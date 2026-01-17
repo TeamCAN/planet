@@ -1,14 +1,17 @@
 import BoxRenderer from "@/common/components/BoxRenderer";
-import PhysicsLoop from "@/common/lifecycles/PhysicsLoop";
+import GroundRenderer from "@/common/components/GroundRenderer";
+import { Physics } from '@react-three/rapier';
 
 export default function Game() {
   return <>
-    <PhysicsLoop />
-    <BoxRenderer />
-    <mesh position={[0, -1, 0]} receiveShadow>
+    <Physics gravity={[0, -9.81, 0]}>
+      <BoxRenderer />
+      <GroundRenderer />
+    </Physics>
+    <mesh position={[0, -1, -10]} receiveShadow>
       <planeGeometry args={[10, 10]}/>
       <meshStandardMaterial color={"#ddd"} side={2}/>
     </mesh>
-    <ambientLight color={"white"} intensity={Math.PI / 3}/>
+    <ambientLight color={"white"} intensity={3}/>
   </>
 }
