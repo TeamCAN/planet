@@ -1,0 +1,63 @@
+import { useEffect, useRef } from 'react';
+import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
+import { useWorld } from 'koota/react';
+import { IsPlayer } from '@/core/traits/IsPlayer';
+import { Character, CharacterRef } from '@/core/traits/CharacterRef';
+
+const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] }) => {
+  const kootaWorld = useWorld();
+  const { world: rapierWorld } = useRapier();
+  const rbRef = useRef<RapierRigidBody>(null!);
+
+  useEffect(() => {
+    if (!rbRef.current || !rapierWorld) return;
+
+    let playerEntity: any = null;
+
+    const setupPlayer = () => {
+      try {
+        const rawCollider = rbRef.current.collider(0);
+        if (!rawCollider) return false;
+
+        const controller = new Character(rapierWorld, rawCollider, rbRef.current);
+        
+        playerEntity = kootaWorld.spawn(
+          IsPlayer(),
+          CharacterRef(controller)
+        );
+        return true;
+      } catch (e) {
+        console.error("물리 엔진 초기화 중 오류:", e);
+        return false;
+      }
+    };
+
+    const timeoutId = setTimeout(() => {
+      setupPlayer();
+    }, 10); 
+
+    return () => {
+      clearTimeout(timeoutId);
+      if (playerEntity) playerEntity.destroy();
+    };
+  }, [kootaWorld, rapierWorld]);
+
+  return (
+    <RigidBody
+      ref={rbRef}
+      type="kinematicPosition"
+      position={position}
+      colliders="cuboid"
+      enabledRotations={[false, false, false]}
+    >
+      <mesh castShadow>
+        <capsuleGeometry args={[0.5, 1, 16, 32]} />
+        <meshStandardMaterial color="orange" />
+      </mesh>
+    </RigidBody>
+  );
+};
+
+export default function PlayerRenderer() {
+  return <Player />;
+}

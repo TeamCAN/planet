@@ -1,21 +1,25 @@
-import Game from "@/views/game/Game"
+import Game from "@/scenes/Game"
 import { Canvas } from "@react-three/fiber"
 import { Suspense } from "react"
+import { renderSettings, keyboardControlMap } from "@/global/constants";
+import { KeyboardControls } from "@react-three/drei";
 
 function App() {
 
   return (
     <>
-      <Canvas gl = {{antialias: false, powerPreference: "high-performance"}}
-              shadows = {"basic"} linear = {true} flat = {true}
-              style = {{ width: "100vw", height: "100vh", display: "block" }}
-              resize={{ scroll:false }}
-              camera={{ position: [0, 5, 10], fov: 90}}
-      >
-        <Suspense>
-          <Game />
-        </Suspense>
-      </Canvas>
+      <KeyboardControls map={ keyboardControlMap }>
+
+        <Canvas gl = {{antialias: renderSettings.antialiasing, powerPreference: renderSettings.powerPreference}}
+                shadows = { renderSettings.shadowMapType } linear = {true} flat = {true}
+                style = {{ width: "100vw", height: "100vh", display: "block" }}
+                resize={{ scroll:false }}
+                >
+          <Suspense>
+            <Game />
+          </Suspense>
+        </Canvas>
+      </KeyboardControls>
     </>
   )
 }
