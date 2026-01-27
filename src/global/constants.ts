@@ -16,5 +16,11 @@ export const renderSettings = {
   shadowMapSize: [2048, 2048],
   shadowRadius: 4,
   shadowBlurSamples: 25,
+  shadowCastingRange: 100,
+  shadowCameraFar: 1000,
   shadowMapType: THREE.PCFSoftShadowMap as Partial<THREE.WebGLShadowMap>,
+}
+
+export const planetSettings = {
+  radius: 500
 }

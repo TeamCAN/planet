@@ -1,10 +1,11 @@
-import Game from "@/scenes/Game"
 import { Canvas } from "@react-three/fiber"
 import { Suspense } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
+import { SceneManager } from "@/scenes/SceneManager";
 
 function App() {
+  const currentSceneName = "PLANET";
 
   return (
     <>
@@ -16,7 +17,7 @@ function App() {
                 resize={{ scroll:false }}
                 >
           <Suspense>
-            <Game />
+            <SceneManager current={currentSceneName} />
           </Suspense>
         </Canvas>
       </KeyboardControls>

@@ -11,6 +11,7 @@ export class Character {
   characterCollider: Collider;
   characterRigidBody: RapierRigidBody;
   characterController: KinematicCharacterController;
+  currentUp = new THREE.Vector3(0, 1, 0);
 
   readonly gravity: number = playerSettings.gravity;
   verticalVelocity: number = 0;
@@ -43,22 +44,34 @@ export class Character {
     return this.characterRigidBody;
   }
 
+  get up() {
+    return this.currentUp;
+  }
+
   get isGrounded() {
     const checkDist = 0.01;
-    this.characterController.computeColliderMovement(this.characterCollider, {x: 0, y: -checkDist * 2, z: 0}, undefined, undefined, () => true);
-    return Math.abs(this.characterController.computedMovement().y) < checkDist;
+    const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 2);
+
+    this.characterController.computeColliderMovement(this.characterCollider, downVec, undefined, undefined, () => true);
+    const computed = this.characterController.computedMovement();
+    const movedLen = Math.sqrt(computed.x ** 2 + computed.y ** 2 + computed.z ** 2);
+    
+    return movedLen < checkDist * 0.5;
   }
 
   move(movement: THREE.Vector3, delta: number) {
+    const currentPos = this.characterRigidBody.translation();
+
+    this.characterController.setUp(this.currentUp);
+
     if (this.isGrounded && this.verticalVelocity < 0) {
-      this.verticalVelocity = 0;
+      this.verticalVelocity = -0.1;
     } else {
       this.verticalVelocity += this.gravity * delta;
     }
 
-    const finalMovement = new THREE.Vector3()
-      .copy(movement)
-      .add(new THREE.Vector3(0, this.verticalVelocity * delta, 0));
+    const gravityMovement = this.currentUp.clone().multiplyScalar(this.verticalVelocity * delta);
+    const finalMovement = movement.clone().add(gravityMovement);
 
     this.characterController.computeColliderMovement(
       this.collider,
@@ -69,12 +82,17 @@ export class Character {
     );
 
     const computed = this.characterController.computedMovement();
-    const currentPos = this.characterRigidBody.translation();
-
+    
     this.characterRigidBody.setNextKinematicTranslation({
       x: currentPos.x + computed.x,
       y: currentPos.y + computed.y,
       z: currentPos.z + computed.z,
     });
+
+    const targetQuat = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      this.currentUp
+    );
+    this.characterRigidBody.setNextKinematicRotation(targetQuat);
   }
 };
