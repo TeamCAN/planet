@@ -19,5 +19,17 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      "no-unused-vars": "off",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { 
+          "args": "warn", 
+          "argsIgnorePattern": "^_", 
+          "varsIgnorePattern": "^_", 
+          "ignoreRestSiblings": true 
+        }
+      ],
+    },
   },
 ])
