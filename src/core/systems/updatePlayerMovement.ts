@@ -7,8 +7,10 @@ import { useCharacterInputStore } from "@/features/player/stores/useCharacterInp
 import { playerSettings } from "@/features/player/constants";
 
 const _moveVec = new THREE.Vector3();
-const _forward = new THREE.Vector3();
-const _right = new THREE.Vector3();
+const _tempForward = new THREE.Vector3();
+const _tempRight = new THREE.Vector3();
+const _camGaze = new THREE.Vector3();
+const _rotationEuler = new THREE.Euler();
 
 export const updatePlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
@@ -16,20 +18,23 @@ export const updatePlayerMovement = (world: World, delta: number) => {
 
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
 
+    _rotationEuler.set(rotation.pitch, rotation.yaw, 0, 'YXZ');
+    _camGaze.set(0, 0, -1).applyEuler(_rotationEuler); 
+
+    _tempRight.crossVectors(_camGaze, ctrl.up).normalize();
+    _tempForward.crossVectors(ctrl.up, _tempRight).normalize();
+
     _moveVec.set(0, 0, 0);
-    if (inputs.forward) _moveVec.z -= 1;
-    if (inputs.backward) _moveVec.z += 1;
-    if (inputs.left) _moveVec.x -= 1;
-    if (inputs.right) _moveVec.x += 1;
-    _moveVec.normalize();
+    if (inputs.forward) _moveVec.add(_tempForward);
+    if (inputs.backward) _moveVec.sub(_tempForward);
+    if (inputs.left) _moveVec.sub(_tempRight);
+    if (inputs.right) _moveVec.add(_tempRight);
 
-    _forward.set(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation.yaw);
-    _right.set(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotation.yaw);
+    if (_moveVec.length() > 0) {
+      _moveVec.normalize();
+    }
 
-    const targetVelocity = new THREE.Vector3()
-      .addScaledVector(_forward, -_moveVec.z)
-      .addScaledVector(_right, _moveVec.x)
-      .multiplyScalar(playerSettings.movementSpeed * delta);
+    const targetVelocity = _moveVec.multiplyScalar(playerSettings.movementSpeed * delta);
 
     ctrl.move(targetVelocity, delta);
   });

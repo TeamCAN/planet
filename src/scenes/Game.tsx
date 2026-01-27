@@ -22,14 +22,6 @@ export default function Game() {
         </mesh>
       </RigidBody>
     </Physics>
-    <directionalLight
-      castShadow 
-      shadow-mapSize={ renderSettings.shadowMapSize }
-      shadow-radius={ renderSettings.shadowRadius }
-      shadow-blurSamples={ renderSettings.shadowBlurSamples }
-      color={"white"} 
-      intensity={3}
-      position={[0, 5, 10]} />
     <ambientLight color={"white"} intensity={1}/>
   </>
 }
