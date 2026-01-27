@@ -14,7 +14,7 @@ export function ShadowCaster({ targetRef }: { targetRef: React.MutableRefObject<
                 ? targetRef.current.translation() 
                 : targetRef.current.position;
 
-    lightRef.current.position.set(pos.x + 50, pos.y + 100, pos.z + 50);
+    lightRef.current.position.set(pos.x + 10, pos.y + 20, pos.z + 20);
 
     lightTarget.current.position.set(pos.x, pos.y, pos.z);
     lightRef.current.target = lightTarget.current;
@@ -36,7 +36,6 @@ export function ShadowCaster({ targetRef }: { targetRef: React.MutableRefObject<
         shadow-camera-top={renderSettings.shadowCastingRange}
         shadow-camera-bottom={-renderSettings.shadowCastingRange}
         shadow-camera-far={renderSettings.shadowCameraFar}
-        shadow-bias={0.0002}
         intensity={3}
       />
     </>
