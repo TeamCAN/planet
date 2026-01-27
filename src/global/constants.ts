@@ -13,8 +13,15 @@ export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = 
 export const renderSettings = {
   antialiasing: true,
   powerPreference : "high-performance" as WebGLPowerPreference,
+  shadowMapType: THREE.VSMShadowMap as Partial<THREE.WebGLShadowMap>,
+
   shadowMapSize: [2048, 2048],
   shadowRadius: 4,
   shadowBlurSamples: 25,
-  shadowMapType: THREE.PCFSoftShadowMap as Partial<THREE.WebGLShadowMap>,
+  shadowCastingRange: 40,
+  shadowCameraFar: 1000,
+}
+
+export const planetSettings = {
+  radius: 500
 }
