@@ -3,7 +3,6 @@ import CameraRenderer from "@/features/camera/CameraRenderer";
 import GroundRenderer from "@/global/components/GroundRenderer";
 import { Physics, RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
-import { renderSettings } from "@/global/constants";
 
 export default function Game() {
   return <>
