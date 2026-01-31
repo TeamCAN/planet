@@ -5,8 +5,14 @@ import { useWorld } from "koota/react";
 import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import * as THREE from "three";
-import type { CameraProps } from "@/features/camera/types";
 import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
+
+export interface CameraProps {
+  initialPosition?: [number, number, number];
+  fov?: number;
+  near?: number;
+  far?: number;
+}
 
 const BasicCamera = ({
   initialPosition = [0, 0, 10],

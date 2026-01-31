@@ -1,11 +1,14 @@
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { RapierRigidBody, useRapier } from "@react-three/rapier";
-import { type GravityProps } from "@/features/gravity/types";
 import updatePlayerUpVector from "@/core/systems/updatePlayerUpVector";
 
 const _pos = new THREE.Vector3();
 const _forceDir = new THREE.Vector3();
+
+export interface GravityProps {
+  gravityStrength?: number;
+}
 
 export default function SphericalGravitySystem({ gravityStrength = 9.81 } : GravityProps) {
   const { world } = useRapier();
