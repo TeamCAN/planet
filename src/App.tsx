@@ -3,12 +3,14 @@ import { Suspense } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
+import { NetworkManager } from "@/features/network/NetworkManager";
 
 function App() {
   const currentSceneName = "PEER_TEST";
 
   return (
     <>
+    <NetworkManager />
       <KeyboardControls map={keyboardControlMap}>
 
         <Canvas gl={{ antialias: renderSettings.antialiasing, powerPreference: renderSettings.powerPreference }}
