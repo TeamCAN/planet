@@ -1,27 +1,9 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
-import { usePlayerStore } from '@/features/player/stores/usePlayerStore';
-
-// 네트워크로 전송되는 Transform 데이터 구조
-// 플레이어의 위치(position)와 회전(rotation) 정보를 담음
-export interface NetworkTransform {
-    position: { x: number; y: number; z: number };
-    rotation: { x: number; y: number; z: number; w: number }; // Quaternion 형식
-}
-
-// 네트워크 메시지 타입 정의
-// 추후 다양한 메시지 타입 추가 가능 ('chat', 'action' 등)
-interface NetworkMessage {
-    type: 'transform' | 'playerJoin' | 'playerLeave';
-    data: NetworkTransform;
-    senderId?: string; // 메시지를 보낸 플레이어 ID
-}
-
-// 네트워크 업데이트 빈도 제어를 위한 상수
-// 20Hz = 초당 20번 업데이트 (50ms마다 1번)
-const NETWORK_UPDATE_RATE = 20; // Hz
-const NETWORK_UPDATE_INTERVAL = 1000 / NETWORK_UPDATE_RATE; // ms
+import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
+import type { NetworkMessage } from '@/features/network/types';
+import { NETWORK_UPDATE_INTERVAL } from '@/features/network/types';
 
 export const usePeerNetwork = () => {
     // === 상태 관리 ===
@@ -35,7 +17,7 @@ export const usePeerNetwork = () => {
     const lastSendTimeRef = useRef<number>(0); // 마지막 전송 시간 (throttling용)
 
     // Zustand 스토어의 액션 가져오기
-    const { updateRemotePlayer, removeRemotePlayer } = usePlayerStore();
+    const { updateRemotePlayer, removeRemotePlayer } = useRemotePlayerStore();
 
     // === PeerJS 초기화 ===
     useEffect(() => {

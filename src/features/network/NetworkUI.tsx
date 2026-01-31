@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { usePlayerStore } from "@/features/player/stores/usePlayerStore";
+import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 
 /**
  * NetworkUI 컴포넌트
@@ -14,7 +14,7 @@ interface NetworkUIProps {
 }
 
 export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }: NetworkUIProps) {
-  const remotePlayers = usePlayerStore(state => state.remotePlayers);
+  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const [targetId, setTargetId] = useState("");
 
   const handleConnect = () => {
