@@ -6,7 +6,7 @@ import { SceneManager } from "@/scenes/SceneManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 
 function App() {
-  const currentSceneName = "PEER_TEST";
+  const currentSceneName = "PLANET";
 
   return (
     <>

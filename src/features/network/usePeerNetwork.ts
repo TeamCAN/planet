@@ -3,7 +3,7 @@ import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import type { NetworkMessage } from '@/features/network/types';
-import { NETWORK_UPDATE_INTERVAL } from '@/features/network/types';
+import { NETWORK_UPDATE_INTERVAL } from '@/features/network/constants';
 
 export const usePeerNetwork = () => {
     // === 상태 관리 ===
