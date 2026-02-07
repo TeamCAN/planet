@@ -13,14 +13,3 @@ export interface NetworkMessage {
     senderId?: string; // 메시지를 보낸 플레이어 ID
 }
 
-// sendTransform 함수 시그니처 타입
-export type SendTransformFn = (
-    position: { x: number; y: number; z: number },
-    quaternion: { x: number; y: number; z: number; w: number }
-) => void;
-
-// 네트워크 스토어 인터페이스
-export interface NetworkStore {
-    sendTransform: SendTransformFn | null;
-    setSendTransform: (fn: SendTransformFn) => void;
-}

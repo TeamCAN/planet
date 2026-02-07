@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePeerNetwork } from './usePeerNetwork';
 import { NetworkUI } from './NetworkUI';
-import { useNetworkStore } from './useNetworkStore';
 
 /**
  * 네트워크 초기화 및 UI 관리 컴포넌트
@@ -11,13 +10,7 @@ import { useNetworkStore } from './useNetworkStore';
  */
 export function NetworkManager() {
     const networkState = usePeerNetwork();
-    const setSendTransform = useNetworkStore(state => state.setSendTransform);
     const [container, setContainer] = useState<HTMLElement | null>(null);
-
-    // sendTransform 함수를 전역 스토어에 저장
-    useEffect(() => {
-        setSendTransform(networkState.sendTransform);
-    }, [networkState.sendTransform, setSendTransform]);
 
     // DOM 컨테이너 한 번만 생성
     useEffect(() => {
