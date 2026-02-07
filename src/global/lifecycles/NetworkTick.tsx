@@ -1,8 +1,14 @@
 // planet/src/global/lifecycles/NetworkTick.tsx
 import { useWorld } from "koota/react";
 import { useFrame } from "@react-three/fiber";
-import { useNetworkStore } from "@/features/network/useNetworkStore";
-import { syncNetworkTransform } from "@/core/systems/syncNetworkTransform";
+import * as THREE from "three";
+import { IsPlayer } from "@/core/traits/IsPlayer";
+import { CharacterRef } from "@/core/traits/CharacterRef";
+import { useNetworkStore } from "@/features/network/usePeerNetwork";
+
+// 재사용을 위한 THREE 객체들 (성능 최적화)
+const _vec3 = new THREE.Vector3();
+const _quat = new THREE.Quaternion();
 
 /**
  * 네트워크 동기화를 담당하는 Lifecycle 컴포넌트
@@ -13,9 +19,16 @@ export default function NetworkTick() {
     const sendTransform = useNetworkStore(state => state.sendTransform);
 
     useFrame(() => {
-        // sendTransform이 초기화된 경우에만 실행
         if (sendTransform) {
-            syncNetworkTransform(world, sendTransform);
+            world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+                const pos = ctrl.position;
+                _vec3.set(pos.x, pos.y, pos.z);
+
+                const rot = ctrl.rigidBody.rotation();
+                _quat.set(rot.x, rot.y, rot.z, rot.w);
+
+                sendTransform(_vec3, _quat);
+            });
         }
     });
 
