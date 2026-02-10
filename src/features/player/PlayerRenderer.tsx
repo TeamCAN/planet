@@ -1,14 +1,25 @@
 import { useEffect, useRef } from 'react';
 import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
+import { useFrame } from '@react-three/fiber';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
+import { Nametag } from '@/ui/Nametag';
+import { usePlayerStore } from '@/features/player/stores/usePlayerStore';
 
-const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] }) => {
+const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number, number]; nametag?: string }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
+  const setPosition = usePlayerStore((state) => state.setPosition);
+
+  useFrame(() => {
+    if (rbRef.current) {
+      const pos = rbRef.current.translation();
+      setPosition([pos.x, pos.y, pos.z]);
+    }
+  });
 
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
@@ -58,10 +69,11 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
         </mesh>
       </RigidBody>
       <ShadowCaster targetRef={rbRef} />
+      {nametag && <Nametag target={rbRef} label={nametag} />}
     </group>
   );
 };
 
-export default function PlayerRenderer({position}: {position?: [number, number, number]}) {
-  return <Player position={position} />;
+export default function PlayerRenderer({ position, nametag }: { position?: [number, number, number]; nametag?: string }) {
+  return <Player position={position} nametag={nametag} />;
 }
