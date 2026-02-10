@@ -14,6 +14,7 @@
     "@react-three/fiber": "^9.5.0",
     "@react-three/rapier": "^2.2.0",
     "@types/three": "^0.182.0",
+    "firebase": "^12.9.0",
     "koota": "^0.6.3",
     "monomorph": "^1.5.5",
     "peerjs": "^1.5.5",
