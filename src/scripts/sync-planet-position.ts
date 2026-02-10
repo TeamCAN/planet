@@ -24,23 +24,58 @@ async function syncFile() {
 
   files.forEach(filePath => {
     let content = fs.readFileSync(filePath, 'utf-8');
-    const regex = /(<PlanetObject>[\s\S]*?position=\{)\[([-.\d\s,]+)\]([\s\S]*?<\/PlanetObject>)/g;
-
-    const newContent = content.replace(regex, (_match, start, posStr, end) => {
+    let hasChanges = false;
+    
+    // Handle RigidBody positions inside PlanetObject with altitude support
+    const rigidBodyRegex = /(<PlanetObject[^>]*>[\s\S]*?<RigidBody[^>]*)(position=\{)\[([-.\d\s,]+)\]([\s\S]*?<\/RigidBody>[\s\S]*?<\/PlanetObject>)/g;
+    
+    content = content.replace(rigidBodyRegex, (_match, before, positionProp, posStr, after) => {
+      hasChanges = true;
       const coords = posStr.split(',').map(Number) as [number, number, number];
       
       const [x, y, z] = coords;
       const result = GeoMathService.toSpherical(new THREE.Vector3(x, y, z));
+      
+      // Extract altitude from PlanetObject
+      const altitudeMatch = before.match(/altitude(?:=\{(\d+)\}|[^\s>]*)/);
+      const altitude = altitudeMatch ? (altitudeMatch[1] ? parseInt(altitudeMatch[1]) : 0) : 0;
+      const radius = PLANET_RADIUS + altitude;
 
-      const [nx, ny, nz] = GeoMathService.toCartesian(result.lat, result.lon, PLANET_RADIUS).toArray();
+      const [nx, ny, nz] = GeoMathService.toCartesian(result.lat, result.lon, radius).toArray();
 
-      console.log(`📍 Snapping: [${x}, ${y}, ${z}] -> [${nx}, ${ny}, ${nz}]`);
+      console.log(`📍 RigidBody Snapping (altitude=${altitude}): [${x}, ${y}, ${z}] -> [${nx}, ${ny}, ${nz}]`);
 
-      return `${start}[${nx}, ${ny}, ${nz}]${end}`;
+      return `${before}${positionProp}[${nx}, ${ny}, ${nz}]${after}`;
     });
 
-    fs.writeFileSync(filePath, newContent);
-    console.log('✅ All PlanetObjects have been snapped to the surface!');
+    // Handle regular PlanetObject positions with altitude support
+    const planetObjectRegex = /(<PlanetObject[^>]*>[\s\S]*?position=\{)\[([-.\d\s,]+)\]([\s\S]*?<\/PlanetObject>)/g;
+    
+    content = content.replace(planetObjectRegex, (_match, prefix, posStr, suffix) => {
+      hasChanges = true;
+      const coords = posStr.split(',').map(Number) as [number, number, number];
+      
+      const [x, y, z] = coords;
+      const result = GeoMathService.toSpherical(new THREE.Vector3(x, y, z));
+      
+      // Extract altitude from PlanetObject
+      const altitudeMatch = prefix.match(/altitude(?:=\{(\d+)\}|[^\s>]*)/);
+      const altitude = altitudeMatch ? (altitudeMatch[1] ? parseInt(altitudeMatch[1]) : 0) : 0;
+      const radius = PLANET_RADIUS + altitude;
+
+      const [nx, ny, nz] = GeoMathService.toCartesian(result.lat, result.lon, radius).toArray();
+
+      console.log(`📍 PlanetObject Snapping (altitude=${altitude}): [${x}, ${y}, ${z}] -> [${nx}, ${ny}, ${nz}]`);
+
+      return `${prefix}[${nx}, ${ny}, ${nz}]${suffix}`;
+    });
+
+    if (hasChanges) {
+      fs.writeFileSync(filePath, content);
+      console.log(`✅ Updated ${filePath}`);
+    } else {
+      console.log(`ℹ️  No changes needed for ${filePath}`);
+    }
   });
 
   
