@@ -3,9 +3,22 @@ import { Suspense } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
+import { Hud } from "@/ui/hud";
+import type { MapMode } from "@/ui/Minimap";
 
 function App() {
   const currentSceneName = "PLANET";
+
+  // Determine map mode based on scene
+  // Use 'spherical' for planet-based scenes, 'flat' for test/flat scenes
+  const getMapMode = (sceneName: string): MapMode => {
+    if (sceneName.toLowerCase().includes('planet')) {
+      return 'spherical';
+    }
+    return 'flat';
+  };
+
+  const mapMode = getMapMode(currentSceneName);
 
   return (
     <>
@@ -21,6 +34,7 @@ function App() {
           </Suspense>
         </Canvas>
       </KeyboardControls>
+      <Hud mapMode={mapMode} />
     </>
   )
 }
