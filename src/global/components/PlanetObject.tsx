@@ -4,20 +4,20 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import { PlanetTransform } from "@/core/traits/PlanetTransform";
 import * as THREE from "three";
 import { planetSettings } from "@/global/constants";
+import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
 import { GeoMathService } from "../utils/GeoMathService";
 
-export function PlanetObject({ lat, lon, altitude = 5, children }: any) {
+
+export function PlanetObject({ lat, lon, altitude = 0, children}: any) {
   const world = useWorld();
   const ref = useRef<THREE.Group>(null!);
   const entity = useRef<any>(null);
+  const rigidBodyRef = useRef<any>(null);
   
-  const lastPropLat = useRef(lat);
-  const lastPropLon = useRef(lon);
-
   useEffect(() => {
     const target = ref.current.children[0];
     if (!target || !world) return;
-
+    
     let startLat = lat;
     let startLon = lon;
 
@@ -25,9 +25,6 @@ export function PlanetObject({ lat, lon, altitude = 5, children }: any) {
       const result = GeoMathService.toSpherical(target.position);
       startLat = result.lat;
       startLon = result.lon;
-    } else {
-      const pos = GeoMathService.toCartesian(startLat, startLon, planetSettings.radius + altitude);
-      target.position.copy(pos);
     }
 
     entity.current = world.spawn(
@@ -35,26 +32,13 @@ export function PlanetObject({ lat, lon, altitude = 5, children }: any) {
       PlanetTransform({ lat: startLat, lon: startLon, altitude })
     );
 
-    return () => { if (entity.current) world.remove(entity.current); };
+
+    return () => { if (entity.current) world.remove(entity.current); updatePlanetSnapSystem(world, planetSettings.radius);};
   }, [world, children]);
 
-  useEffect(() => {
-    if (!entity.current || !world) return;
+  const modifiedChildren = children.type && children.type.name === 'RigidBody' 
+  ? { ...children, ref: rigidBodyRef }
+  : children;
 
-    const isLatChanged = lat !== undefined && lat !== lastPropLat.current;
-    const isLonChanged = lon !== undefined && lon !== lastPropLon.current;
-
-    if (isLatChanged || isLonChanged) {
-      world.set(entity.current, PlanetTransform({ 
-        lat: lat ?? 0, 
-        lon: lon ?? 0, 
-        altitude 
-      }));
-      
-      lastPropLat.current = lat;
-      lastPropLon.current = lon;
-    }
-  }, [lat, lon, altitude, world]);
-
-  return <group ref={ref}>{children}</group>;
+return <group ref={ref}>{modifiedChildren}</group>;
 }

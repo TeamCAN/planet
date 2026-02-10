@@ -4,10 +4,11 @@ import { GeoMathService } from "@/global/utils/GeoMathService";
 import { type World } from "koota";
 import * as THREE from "three";
 
-export const updatePlanetObjectSystem = (world: World, planetRadius:number) => {
+export const updatePlanetSnapSystem = (world: World, planetRadius:number) => {
+  
   world.query(PlanetTransform, ThreeRef).updateEach(([data, visual]) => {
     const obj = visual as THREE.Object3D;
-    if (!obj) return;
+    if (!obj || !obj.parent) return;
 
     const currentRadius = planetRadius + data.altitude;
     const expectedPos = GeoMathService.toCartesian(data.lat, data.lon, currentRadius);

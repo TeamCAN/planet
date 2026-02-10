@@ -3,16 +3,20 @@ import { updateCameraPosition } from "@/core/systems/updateCameraPosition";
 import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
-import { updatePlanetObjectSystem } from "@/core/systems/updatePlanetSnapSystem";
+import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
 import { planetSettings } from "@/global/constants";
+import { TriplexContext } from "@/TriplexProvider";
+import React from "react";
 
 export default function WolrdTick () {
   const world = useWorld();
+  const triplexContext = React.useContext(TriplexContext);
   
   useInputListener();
 
   useFrame((_, delta) => {
-    updatePlanetObjectSystem(world, planetSettings.radius);
+    if (triplexContext.isTriplex) updatePlanetSnapSystem(world, planetSettings.radius);
+    
     updatePlayerMovement(world, delta);
     updateCameraPosition(world, delta);
   });
