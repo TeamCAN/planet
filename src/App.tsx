@@ -4,8 +4,8 @@ import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
-import { useAuthStateListener } from "@/features/auth/hooks/useAuthStateListener";
-import AuthManager from "@/features/auth/components/authManager";
+import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
+import AuthManager from "@/features/accounts/auth/components/authManager";
 
 function App() {
   useAuthStateListener();
