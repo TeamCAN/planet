@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
+import { create } from 'zustand';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import type { NetworkMessage } from '@/features/network/types';
 import { NETWORK_UPDATE_INTERVAL } from '@/features/network/constants';
+
+// sendTransform 함수를 Canvas 안팎으로 전달하기 위한 스토어
+type SendTransformFn = (
+    position: { x: number; y: number; z: number },
+    quaternion: { x: number; y: number; z: number; w: number }
+) => void;
+
+export const useNetworkStore = create<{ sendTransform: SendTransformFn | null }>(() => ({
+    sendTransform: null,
+}));
 
 export const usePeerNetwork = () => {
     // === 상태 관리 ===
@@ -163,6 +174,11 @@ export const usePeerNetwork = () => {
             }
         });
     }, []);
+
+    // sendTransform을 전역 스토어에 자동 등록
+    useEffect(() => {
+        useNetworkStore.setState({ sendTransform });
+    }, [sendTransform]);
 
     // === 특정 피어와의 연결 끊기 ===
     const disconnectFrom = useCallback((targetId: string) => {
