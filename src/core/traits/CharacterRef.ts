@@ -15,6 +15,7 @@ export class Character {
 
   readonly gravity: number = playerSettings.gravity;
   verticalVelocity: number = 0;
+  steeringYaw: number = 0;
 
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
     this.world = world;
@@ -55,11 +56,11 @@ export class Character {
     this.characterController.computeColliderMovement(this.characterCollider, downVec, undefined, undefined, () => true);
     const computed = this.characterController.computedMovement();
     const movedLen = Math.sqrt(computed.x ** 2 + computed.y ** 2 + computed.z ** 2);
-    
+
     return movedLen < checkDist * 0.5;
   }
 
-  move(movement: THREE.Vector3, delta: number) {
+  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
     const currentPos = this.characterRigidBody.translation();
 
     this.characterController.setUp(this.currentUp);
@@ -82,17 +83,21 @@ export class Character {
     );
 
     const computed = this.characterController.computedMovement();
-    
+
     this.characterRigidBody.setNextKinematicTranslation({
       x: currentPos.x + computed.x,
       y: currentPos.y + computed.y,
       z: currentPos.z + computed.z,
     });
 
-    const targetQuat = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, 1, 0),
-      this.currentUp
-    );
-    this.characterRigidBody.setNextKinematicRotation(targetQuat);
+    if (targetRotation) {
+      this.characterRigidBody.setNextKinematicRotation(targetRotation);
+    } else {
+      const targetQuat = new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        this.currentUp
+      );
+      this.characterRigidBody.setNextKinematicRotation(targetQuat);
+    }
   }
 };

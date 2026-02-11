@@ -5,7 +5,7 @@ import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
 
 function App() {
-  const currentSceneName = "PLANET";
+  const currentSceneName = "SNOW";
 
   return (
     <>
