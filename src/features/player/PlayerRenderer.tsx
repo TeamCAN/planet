@@ -4,8 +4,9 @@ import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
+import type { ReactNode } from "react";
 
-const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] }) => {
+const Player = ({ position = [0, 5, 0], children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
@@ -56,12 +57,13 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <meshStandardMaterial color="orange" />
         </mesh>
+        {children}
       </RigidBody>
       <ShadowCaster targetRef={rbRef} />
     </group>
   );
 };
 
-export default function PlayerRenderer({position}: {position?: [number, number, number]}) {
-  return <Player position={position} />;
+export default function PlayerRenderer({position, children}: {position?: [number, number, number], children?: ReactNode}) {
+  return <Player position={position}>{children}</Player>;
 }

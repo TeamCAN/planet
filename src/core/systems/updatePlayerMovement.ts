@@ -7,8 +7,6 @@ import { useCharacterInputStore } from "@/features/player/stores/useCharacterInp
 import { playerSettings } from "@/features/player/constants";
 
 const _moveVec = new THREE.Vector3();
-const _tempForward = new THREE.Vector3();
-const _tempRight = new THREE.Vector3();
 const _camGaze = new THREE.Vector3();
 const _rotationEuler = new THREE.Euler();
 
@@ -18,24 +16,28 @@ export const updatePlayerMovement = (world: World, delta: number) => {
 
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
 
-    _rotationEuler.set(rotation.pitch, rotation.yaw, 0, 'YXZ');
-    _camGaze.set(0, 0, -1).applyEuler(_rotationEuler); 
+    // Car-like steering: A/D rotates the character's heading
+    const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
+    const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
 
-    _tempRight.crossVectors(_camGaze, ctrl.up).normalize();
-    _tempForward.crossVectors(ctrl.up, _tempRight).normalize();
-
-    _moveVec.set(0, 0, 0);
-    if (inputs.forward) _moveVec.add(_tempForward);
-    if (inputs.backward) _moveVec.sub(_tempForward);
-    if (inputs.left) _moveVec.sub(_tempRight);
-    if (inputs.right) _moveVec.add(_tempRight);
-
-    if (_moveVec.length() > 0) {
-      _moveVec.normalize();
+    if (turnInput !== 0) {
+      ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
     }
 
-    const targetVelocity = _moveVec.multiplyScalar(playerSettings.movementSpeed * delta);
+    const finalYaw = rotation.yaw + ctrl.steeringYaw;
+    _rotationEuler.set(0, finalYaw, 0, 'YXZ');
+    _moveVec.set(0, 0, -moveInput).applyEuler(_rotationEuler);
+    _moveVec.projectOnPlane(ctrl.up).normalize();
 
-    ctrl.move(targetVelocity, delta);
+    const targetVelocity = _moveVec.multiplyScalar(Math.abs(moveInput) * playerSettings.movementSpeed * delta);
+
+    _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
+    const forward = _camGaze.clone();
+    forward.projectOnPlane(ctrl.up).normalize();
+
+    const rotationMatrix = new THREE.Matrix4().lookAt(forward, new THREE.Vector3(0, 0, 0), ctrl.up);
+    const targetQuat = new THREE.Quaternion().setFromRotationMatrix(rotationMatrix);
+
+    ctrl.move(targetVelocity, delta, targetQuat);
   });
 };
