@@ -11,8 +11,11 @@ export const getSettings = async (uid: string): Promise<UserSettings> => {
 
 export const saveSettings = async (uid: string, settings: UserSettings): Promise<void> => {
   const existing = await settingsDb.get(uid);
-  const merged = existing ? { ...existing, ...settings, updatedAt: Date.now() } : { ...settings, updatedAt: Date.now() };
-  await settingsDb.create(uid, merged);
+  if (existing) {
+    await updateSettings(uid, settings);
+  } else {
+    await settingsDb.create(uid, { ...settings, updatedAt: Date.now() });
+  }
 };
 
 export const updateSettings = async (uid: string, partial: Partial<UserSettings>): Promise<void> => {
