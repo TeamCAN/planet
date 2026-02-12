@@ -24,7 +24,7 @@ export default function PlanetTestScene() {
       <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
       <SphereRenderer radius={planetSettings.radius} />
       <PlanetObject altitude={5}>
-        <RigidBody type="fixed" colliders="ball" position={[-18.183024837053964, 503.4071133550391, -35.71632443745973]}>
+        <RigidBody type="fixed" colliders="ball" position={[3.2, 512.37, -40.47]}>
           <mesh castShadow={true} receiveShadow={true} position={[0, 0, 0]}>
             <sphereGeometry args={[5]} />
             <meshStandardMaterial color="red" />
