@@ -1,4 +1,4 @@
-import '@/ui/styles/statusBar.css';
+import '@/features/ui/styles/status-bar.css';
 
 export interface StatusBarProps {
   current: number;

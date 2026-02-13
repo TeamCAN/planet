@@ -1,13 +1,4 @@
-import type { ReactNode } from 'react';
-import { useUiStore } from '@/ui/stores/useUiStore';
-
-interface UiManagerProps {
-  children: ReactNode;
-}
-
-export function UiManager({ children }: UiManagerProps) {
-  return <>{children}</>;
-}
+import { useUiStore } from '@/features/ui/stores/useUiStore';
 
 export function useUiManager() {
   const showPanel = useUiStore((state) => state.showPanel);

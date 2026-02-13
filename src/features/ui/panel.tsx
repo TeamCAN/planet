@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { ReactNode } from 'react';
-import { useUiStore } from '@/ui/stores/useUiStore';
+import { useUiStore } from '@/features/ui/stores/useUiStore';
 
 export type RotateMode = "fixed" | "billboard";
 
