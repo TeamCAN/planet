@@ -1,8 +1,8 @@
-import { usePlayerStore } from '@/features/player/stores/usePlayerStore';
-import { StatusBar } from '@/ui/statusBar';
-import { PositionDisplay } from '@/ui/positionDisplay';
-import { Minimap, type MapMode } from '@/ui/Minimap';
-import '@/ui/styles/hud.css';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { StatusBar } from '@/features/ui/components/statusBar';
+import { PositionDisplay } from '@/features/ui/components/positionDisplay';
+import { Minimap, type MapMode } from '@/features/ui/components/minimap';
+import '@/features/ui/styles/hud.css';
 
 export interface HudProps {
   className?: string;
@@ -10,7 +10,7 @@ export interface HudProps {
 }
 
 export function Hud({ className = '', mapMode = 'flat' }: HudProps) {
-  const { health, maxHealth, mana, maxMana, stamina, maxStamina, position } = usePlayerStore();
+  const { health, maxHealth, mana, maxMana, stamina, maxStamina, position } = usePlayerStatsStore();
 
   return (
     <div className={`hud ${className}`}>

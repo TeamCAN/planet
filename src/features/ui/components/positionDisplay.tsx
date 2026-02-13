@@ -1,4 +1,4 @@
-import '@/ui/styles/positionDisplay.css';
+import '@/features/ui/styles/position-display.css';
 
 export interface PositionDisplayProps {
   position: [number, number, number];

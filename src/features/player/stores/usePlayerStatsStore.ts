@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export interface PlayerState {
+export interface PlayerStatsState {
   health: number;
   maxHealth: number;
   mana: number;
@@ -32,7 +32,7 @@ export interface PlayerState {
   removeGold: (amount: number) => void;
 }
 
-export const usePlayerStore = create<PlayerState>((set) => ({
+export const usePlayerStatsStore = create<PlayerStatsState>((set) => ({
   health: 100,
   maxHealth: 100,
   mana: 100,

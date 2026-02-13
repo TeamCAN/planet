@@ -5,15 +5,16 @@ import { useFrame } from '@react-three/fiber';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
-import { Nametag } from '@/ui/Nametag';
-import { usePlayerStore } from '@/features/player/stores/usePlayerStore';
+import { Nametag } from '@/features/ui/nametag';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 
 const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number, number]; nametag?: string }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
-  const setPosition = usePlayerStore((state) => state.setPosition);
+  const setPosition = usePlayerStatsStore((state) => state.setPosition);
 
+  // UI 데이터 동기화: 플레이어의 현재 위치를 스토어에 저장하여 미니맵/좌표 표시 등 UI에서 사용
   useFrame(() => {
     if (rbRef.current) {
       const pos = rbRef.current.translation();

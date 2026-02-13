@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { usePlayerStore } from '@/features/player/stores/usePlayerStore';
-import { useObstacleStore } from '@/ui/stores/useObstacleStore';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { useObstacleStore } from '@/features/ui/stores/useObstacleStore';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import * as THREE from 'three';
-import '@/ui/styles/minimap.css';
+import '@/features/ui/styles/minimap.css';
 
 export type MapMode = 'flat' | 'spherical';
 
@@ -12,6 +12,7 @@ export interface MinimapProps {
   scale?: number;
   mode?: MapMode;
 }
+
 const _up = new THREE.Vector3();
 const _worldUp = new THREE.Vector3(0, 1, 0);
 const _surfaceQuat = new THREE.Quaternion();
@@ -38,8 +39,8 @@ export function Minimap({ size = 150, scale = 2, mode = 'flat' }: MinimapProps) 
 
     const draw = () => {
       // React 리렌더링 없이 직접 상태 읽기
-      const { position } = usePlayerStore.getState();
-      const { obstacles } = useObstacleStore.getState();
+      const { position } = usePlayerStatsStore.getState();
+      const { obstacles, visibleLayers } = useObstacleStore.getState();
       const { rotation } = useCameraStore.getState();
       const [px, py, pz] = position;
 
@@ -92,10 +93,14 @@ export function Minimap({ size = 150, scale = 2, mode = 'flat' }: MinimapProps) 
         ctx.stroke();
       }
 
-      // 장애물 표시
+      // 장애물 표시 (레이어 필터링 적용)
       ctx.fillStyle = 'rgba(200, 50, 50, 0.7)';
       for (let i = 0; i < obstacles.length; i++) {
         const obs = obstacles[i];
+
+        // visibleLayers에 포함된 레이어만 표시
+        if (!visibleLayers.has(obs.layer)) continue;
+
         const [ox, oy, oz] = obs.position;
 
         // 플레이어 기준 상대 위치
