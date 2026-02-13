@@ -1,11 +1,13 @@
 import Game from "@/scenes/Game";
 import PlanetTestScene from "@/scenes/PlanetTestScene";
 import PeerTestScene from "@/scenes/PeerTestScene";
+import AuthTestScene from "@/scenes/authTestScene";
 
 export const SCENES = {
   GAME: Game,
   PLANET: PlanetTestScene,
   PEER_TEST: PeerTestScene,
+  AUTH_TEST: AuthTestScene,
 } as const;
 
 export function SceneManager({ current }: { current: keyof typeof SCENES }) {
