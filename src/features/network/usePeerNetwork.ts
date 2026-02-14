@@ -3,17 +3,25 @@ import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { create } from 'zustand';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
+import { useChatStore } from '@/features/chat/stores/useChatStore';
 import type { NetworkMessage } from '@/features/network/types';
+import type { ChatMessage } from '@/features/chat/types';
 import { NETWORK_UPDATE_INTERVAL } from '@/features/network/constants';
 
-// sendTransform 함수를 Canvas 안팎으로 전달하기 위한 스토어
+// sendTransform, sendChat 함수를 Canvas 안팎으로 전달하기 위한 스토어
 type SendTransformFn = (
     position: { x: number; y: number; z: number },
     quaternion: { x: number; y: number; z: number; w: number }
 ) => void;
 
-export const useNetworkStore = create<{ sendTransform: SendTransformFn | null }>(() => ({
+type SendChatFn = (message: ChatMessage) => void;
+
+export const useNetworkStore = create<{
+    sendTransform: SendTransformFn | null;
+    sendChat: SendChatFn | null;
+}>(() => ({
     sendTransform: null,
+    sendChat: null,
 }));
 
 export const usePeerNetwork = () => {
@@ -75,10 +83,10 @@ export const usePeerNetwork = () => {
         conn.on('data', (data: unknown) => {
             const msg = data as NetworkMessage;
 
-            // Transform 메시지인 경우 해당 플레이어 위치 업데이트
             if (msg.type === 'transform') {
-                // Zustand 스토어에 원격 플레이어 정보 저장
                 updateRemotePlayer(conn.peer, msg.data);
+            } else if (msg.type === 'chat') {
+                useChatStore.getState().addMessage(msg.data as ChatMessage);
             }
         });
 
@@ -175,10 +183,31 @@ export const usePeerNetwork = () => {
         });
     }, []);
 
-    // sendTransform을 전역 스토어에 자동 등록
+    // === 채팅 메시지 전송 ===
+    const sendChat = useCallback((message: ChatMessage) => {
+        if (connectionsRef.current.size === 0) return;
+
+        const msg: NetworkMessage = {
+            type: 'chat',
+            data: message,
+        };
+
+        if (message.channel === 'whisper' && message.targetId) {
+            const conn = connectionsRef.current.get(message.targetId);
+            if (conn) {
+                try { conn.send(msg); } catch (err) { console.error('[PeerJS] 귓속말 전송 에러:', err); }
+            }
+        } else {
+            connectionsRef.current.forEach((conn, peerId) => {
+                try { conn.send(msg); } catch (err) { console.error('[PeerJS] 채팅 전송 에러:', peerId, err); }
+            });
+        }
+    }, []);
+
+    // sendTransform, sendChat을 전역 스토어에 자동 등록
     useEffect(() => {
-        useNetworkStore.setState({ sendTransform });
-    }, [sendTransform]);
+        useNetworkStore.setState({ sendTransform, sendChat });
+    }, [sendTransform, sendChat]);
 
     // === 특정 피어와의 연결 끊기 ===
     const disconnectFrom = useCallback((targetId: string) => {
@@ -202,5 +231,6 @@ export const usePeerNetwork = () => {
         connectionState,     // 연결 상태
         connectedPeers,      // 연결된 모든 피어 ID 배열
         sendTransform,       // Transform 데이터 전송 함수 (throttled)
+        sendChat,            // 채팅 메시지 전송 함수
     };
 };

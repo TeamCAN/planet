@@ -1,0 +1,181 @@
+import { useState, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
+import { useChat } from "@/features/chat/hooks/useChat";
+import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import type { ChatChannel } from "@/features/chat/types";
+
+const CHANNEL_LABELS: Record<ChatChannel, string> = {
+  global: "전체",
+  team: "팀",
+  whisper: "귓속말",
+};
+
+function ChatPanel() {
+  const { messages, activeChannel, setActiveChannel, getMessagesByChannel, sendMessage } = useChat();
+  const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
+  const [input, setInput] = useState("");
+  const [whisperTarget, setWhisperTarget] = useState<string>("");
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const peerIds = Object.keys(remotePlayers);
+  const filtered = getMessagesByChannel(activeChannel);
+
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (activeChannel === "whisper" && !whisperTarget && peerIds.length > 0) {
+      setWhisperTarget(peerIds[0]);
+    }
+  }, [activeChannel, peerIds]);
+
+  const handleSend = () => {
+    if (!input.trim()) return;
+    if (activeChannel === "whisper" && !whisperTarget) return;
+    sendMessage(input, activeChannel, activeChannel === "whisper" ? whisperTarget : undefined);
+    setInput("");
+  };
+
+  return (
+    <div style={{
+      position: "absolute",
+      bottom: 20,
+      right: 20,
+      width: 320,
+      height: 400,
+      background: "rgba(0,0,0,0.85)",
+      color: "white",
+      borderRadius: 8,
+      display: "flex",
+      flexDirection: "column",
+      fontFamily: "monospace",
+      fontSize: 13,
+      zIndex: 1000,
+      pointerEvents: "auto",
+    }}>
+      <div style={{ display: "flex", borderBottom: "1px solid #444", padding: 4, gap: 4 }}>
+        {(Object.keys(CHANNEL_LABELS) as ChatChannel[]).map((ch) => (
+          <button
+            key={ch}
+            onClick={() => setActiveChannel(ch)}
+            style={{
+              flex: 1,
+              padding: "6px 0",
+              border: "none",
+              borderRadius: 4,
+              cursor: "pointer",
+              fontWeight: activeChannel === ch ? "bold" : "normal",
+              background: activeChannel === ch ? "#4CAF50" : "#333",
+              color: "white",
+              fontSize: 12,
+            }}
+          >
+            {CHANNEL_LABELS[ch]}
+          </button>
+        ))}
+      </div>
+
+      {activeChannel === "whisper" && (
+        <div style={{ borderBottom: "1px solid #444", padding: 6 }}>
+          {peerIds.length === 0 ? (
+            <p style={{ color: "#888", margin: 0, fontSize: 11 }}>연결된 플레이어가 없습니다</p>
+          ) : (
+            <select
+              value={whisperTarget}
+              onChange={(e) => setWhisperTarget(e.target.value)}
+              style={{
+                width: "100%",
+                padding: 6,
+                borderRadius: 4,
+                border: "none",
+                fontSize: 12,
+                color: "black",
+              }}
+            >
+              {peerIds.map((id) => (
+                <option key={id} value={id}>
+                  {id.slice(0, 12)}...
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+
+      <div ref={listRef} style={{ flex: 1, overflowY: "auto", padding: 8 }}>
+        {filtered.length === 0 && (
+          <p style={{ color: "#888", textAlign: "center", marginTop: 20 }}>메시지가 없습니다</p>
+        )}
+        {filtered.map((msg) => (
+          <div key={msg.id} style={{ marginBottom: 6 }}>
+            <span style={{
+              color: msg.channel === "whisper" ? "#CE93D8" : "#4CAF50",
+              fontWeight: "bold",
+            }}>
+              {msg.senderName}
+            </span>
+            {msg.channel === "whisper" && (
+              <span style={{ color: "#CE93D8", fontSize: 11 }}> (귓속말)</span>
+            )}
+            <span style={{ color: "#888", fontSize: 11, marginLeft: 6 }}>
+              {new Date(msg.timestamp).toLocaleTimeString()}
+            </span>
+            <div style={{ marginTop: 2 }}>{msg.content}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "flex", borderTop: "1px solid #444", padding: 4, gap: 4 }}>
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") handleSend(); }}
+          placeholder={activeChannel === "whisper" ? "귓속말 입력..." : "메시지 입력..."}
+          style={{
+            flex: 1,
+            padding: 8,
+            border: "none",
+            borderRadius: 4,
+            color: "black",
+            fontSize: 13,
+          }}
+        />
+        <button
+          onClick={handleSend}
+          disabled={!input.trim() || (activeChannel === "whisper" && !whisperTarget)}
+          style={{
+            padding: "8px 12px",
+            border: "none",
+            borderRadius: 4,
+            cursor: input.trim() ? "pointer" : "not-allowed",
+            background: input.trim() ? "#4CAF50" : "#555",
+            color: "white",
+            fontWeight: "bold",
+          }}
+        >
+          전송
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function ChatTestUI() {
+  const [container, setContainer] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const el = document.createElement("div");
+    el.id = "chat-test-ui-container";
+    document.body.appendChild(el);
+    setContainer(el);
+
+    return () => {
+      document.body.removeChild(el);
+    };
+  }, []);
+
+  return container ? createPortal(<ChatPanel />, container) : null;
+}
