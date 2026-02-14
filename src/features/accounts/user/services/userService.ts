@@ -39,3 +39,25 @@ export const updateProfile = async (
 export const removeProfile = async (uid: string): Promise<void> => {
   await userDb.remove(uid);
 };
+
+export const searchByEmail = async (email: string): Promise<UserProfile | null> => {
+  const results = await userDb.queryByFilters([
+    { field: "email", operator: "==", value: email },
+  ]);
+  return results[0] ?? null;
+};
+
+export const searchByDisplayName = async (displayName: string): Promise<UserProfile[]> => {
+  return userDb.queryByFilters([
+    { field: "displayName", operator: "==", value: displayName },
+  ]);
+};
+
+export const updatePeerId = async (uid: string, peerId: string): Promise<void> => {
+  await userDb.update(uid, { peerId } as Partial<UserProfile>);
+};
+
+export const getPeerId = async (uid: string): Promise<string | null> => {
+  const profile = await userDb.get(uid) as (UserProfile & { peerId?: string }) | null;
+  return profile?.peerId ?? null;
+};

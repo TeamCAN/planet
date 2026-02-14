@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useChat } from "@/features/chat/hooks/useChat";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { useFriendStore } from "@/features/friends/stores/useFriendStore";
 import type { ChatChannel } from "@/features/chat/types";
 
 const CHANNEL_LABELS: Record<ChatChannel, string> = {
@@ -11,13 +12,20 @@ const CHANNEL_LABELS: Record<ChatChannel, string> = {
 };
 
 function ChatPanel() {
-  const { messages, activeChannel, setActiveChannel, getMessagesByChannel, sendMessage } = useChat();
+  const { messages, activeChannel, setActiveChannel, getMessagesByChannel, sendMessage, sendDM } = useChat();
   const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
+  const friends = useFriendStore((state) => state.friends);
   const [input, setInput] = useState("");
   const [whisperTarget, setWhisperTarget] = useState<string>("");
   const listRef = useRef<HTMLDivElement>(null);
 
   const peerIds = Object.keys(remotePlayers);
+  const whisperTargets = [
+    ...peerIds.map((id) => ({ id, label: `[피어] ${id.slice(0, 8)}...`, type: "peer" as const })),
+    ...friends
+      .filter((f) => !peerIds.includes(f.uid))
+      .map((f) => ({ id: f.uid, label: `[친구] ${f.displayName}`, type: "friend" as const })),
+  ];
   const filtered = getMessagesByChannel(activeChannel);
 
   useEffect(() => {
@@ -27,15 +35,25 @@ function ChatPanel() {
   }, [messages]);
 
   useEffect(() => {
-    if (activeChannel === "whisper" && !whisperTarget && peerIds.length > 0) {
-      setWhisperTarget(peerIds[0]);
+    if (activeChannel === "whisper" && !whisperTarget && whisperTargets.length > 0) {
+      setWhisperTarget(whisperTargets[0].id);
     }
-  }, [activeChannel, peerIds]);
+  }, [activeChannel, whisperTargets.length]);
 
   const handleSend = () => {
     if (!input.trim()) return;
     if (activeChannel === "whisper" && !whisperTarget) return;
-    sendMessage(input, activeChannel, activeChannel === "whisper" ? whisperTarget : undefined);
+
+    if (activeChannel === "whisper") {
+      const target = whisperTargets.find((t) => t.id === whisperTarget);
+      if (target?.type === "friend") {
+        sendDM(whisperTarget, input);
+      } else {
+        sendMessage(input, "whisper", whisperTarget);
+      }
+    } else {
+      sendMessage(input);
+    }
     setInput("");
   };
 
@@ -80,8 +98,8 @@ function ChatPanel() {
 
       {activeChannel === "whisper" && (
         <div style={{ borderBottom: "1px solid #444", padding: 6 }}>
-          {peerIds.length === 0 ? (
-            <p style={{ color: "#888", margin: 0, fontSize: 11 }}>연결된 플레이어가 없습니다</p>
+          {whisperTargets.length === 0 ? (
+            <p style={{ color: "#888", margin: 0, fontSize: 11 }}>대상이 없습니다</p>
           ) : (
             <select
               value={whisperTarget}
@@ -95,9 +113,9 @@ function ChatPanel() {
                 color: "black",
               }}
             >
-              {peerIds.map((id) => (
-                <option key={id} value={id}>
-                  {id.slice(0, 12)}...
+              {whisperTargets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
                 </option>
               ))}
             </select>
