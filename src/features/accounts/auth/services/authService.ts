@@ -4,11 +4,13 @@ import {
   signOut as firebaseSignOut,
   signInWithPopup,
   sendPasswordResetEmail,
+  updateProfile,
   type UserCredential,
 } from "firebase/auth";
 import { auth } from "@/db/firebase/config";
 import { authErrorMessages } from "@/features/accounts/auth/constants";
 import { createAuthProvider } from "@/features/accounts/auth/services/authProviderFactory";
+import { writeLog } from "@/features/accounts/logs/services/logService";
 import type { AuthProviderType, AuthUser } from "@/features/accounts/auth/types";
 
 const normalizeError = (err: unknown): never => {
@@ -27,7 +29,9 @@ const toAuthUser = (credential: UserCredential): AuthUser => ({
 export const signIn = async (email: string, password: string): Promise<AuthUser> => {
   try {
     const credential = await signInWithEmailAndPassword(auth, email, password);
-    return toAuthUser(credential);
+    const user = toAuthUser(credential);
+    writeLog(user.uid, "info", "auth", "이메일 로그인", email).catch(console.error);
+    return user;
   } catch (err) {
     return normalizeError(err);
   }
@@ -36,6 +40,8 @@ export const signIn = async (email: string, password: string): Promise<AuthUser>
 export const signUp = async (email: string, password: string): Promise<AuthUser> => {
   try {
     const credential = await createUserWithEmailAndPassword(auth, email, password);
+    const displayName = email.split("@")[0];
+    await updateProfile(credential.user, { displayName });
     return toAuthUser(credential);
   } catch (err) {
     return normalizeError(err);
@@ -54,7 +60,9 @@ export const signInWithProvider = async (providerType: AuthProviderType): Promis
   try {
     const provider = createAuthProvider(providerType);
     const credential = await signInWithPopup(auth, provider);
-    return toAuthUser(credential);
+    const user = toAuthUser(credential);
+    writeLog(user.uid, "info", "auth", `${providerType} 로그인`, user.email ?? "").catch(console.error);
+    return user;
   } catch (err) {
     return normalizeError(err);
   }

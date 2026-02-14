@@ -1,3 +1,5 @@
+import type { ChatMessage } from "@/features/chat/types";
+
 // 네트워크로 전송되는 Transform 데이터 구조
 // 플레이어의 위치(position)와 회전(rotation) 정보를 담음
 export interface NetworkTransform {
@@ -6,10 +8,9 @@ export interface NetworkTransform {
 }
 
 // 네트워크 메시지 타입 정의
-// 추후 다양한 메시지 타입 추가 가능 ('chat', 'action' 등)
-export interface NetworkMessage {
-    type: 'transform' | 'playerJoin' | 'playerLeave';
-    data: NetworkTransform;
-    senderId?: string; // 메시지를 보낸 플레이어 ID
-}
+export type NetworkMessage =
+    | { type: "transform"; data: NetworkTransform; senderId?: string }
+    | { type: "playerJoin"; data: NetworkTransform; senderId?: string }
+    | { type: "playerLeave"; data: NetworkTransform; senderId?: string }
+    | { type: "chat"; data: ChatMessage; senderId?: string };
 
