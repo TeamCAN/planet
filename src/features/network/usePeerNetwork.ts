@@ -3,11 +3,11 @@ import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { create } from 'zustand';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
-import { useChatStore } from '@/features/chat/stores/useChatStore';
+import { useChatStore } from '@/features/social/chat/stores/useChatStore';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import { updatePeerId } from '@/features/accounts/user/services/userService';
 import type { NetworkMessage } from '@/features/network/types';
-import type { ChatMessage } from '@/features/chat/types';
+import type { ChatMessage } from '@/features/social/chat/types';
 import { NETWORK_UPDATE_INTERVAL } from '@/features/network/constants';
 
 // sendTransform, sendChat 함수를 Canvas 안팎으로 전달하기 위한 스토어

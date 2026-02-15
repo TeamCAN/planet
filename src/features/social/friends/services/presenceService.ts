@@ -1,5 +1,5 @@
 import { firestoreService } from "@/shared/services/firestoreService";
-import type { UserPresence } from "@/features/friends/types";
+import type { UserPresence } from "@/features/social/friends/types";
 
 const presenceDb = firestoreService<UserPresence>("presence");
 

@@ -1,15 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { useChat } from "@/features/chat/hooks/useChat";
+import { useChat } from "@/features/social/chat/hooks/useChat";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
-import { useFriendStore } from "@/features/friends/stores/useFriendStore";
-import type { ChatChannel } from "@/features/chat/types";
-
-const CHANNEL_LABELS: Record<ChatChannel, string> = {
-  global: "전체",
-  team: "팀",
-  whisper: "귓속말",
-};
+import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
+import { CHANNEL_LABELS } from "@/features/social/chat/types";
+import type { ChatChannel } from "@/features/social/chat/types";
 
 function ChatPanel() {
   const { messages, activeChannel, setActiveChannel, getMessagesByChannel, sendMessage, sendDM } = useChat();

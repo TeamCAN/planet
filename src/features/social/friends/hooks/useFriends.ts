@@ -1,9 +1,9 @@
 import { useCallback } from "react";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
-import { useFriendStore } from "@/features/friends/stores/useFriendStore";
+import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
-import * as friendService from "@/features/friends/services/friendService";
-import type { FriendInfo, FriendRequest } from "@/features/friends/types";
+import * as friendService from "@/features/social/friends/services/friendService";
+import type { FriendInfo, FriendRequest } from "@/features/social/friends/types";
 
 export const useFriends = () => {
   const { loading, error, execute, reset } = useAsyncAction<FriendInfo[] | FriendRequest[] | void>();

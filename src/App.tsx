@@ -6,8 +6,8 @@ import { SceneManager } from "@/scenes/SceneManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
 import AuthManager from "@/features/accounts/auth/components/authManager";
-import ChatTestUI from "@/features/chat/components/chatTestUI";
-import FriendTestUI from "@/features/friends/components/friendTestUI";
+import ChatTestUI from "@/features/social/chat/components/chatTestUI";
+import FriendTestUI from "@/features/social/friends/components/friendTestUI";
 
 function App() {
   useAuthStateListener();

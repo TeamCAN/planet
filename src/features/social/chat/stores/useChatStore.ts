@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import type { ChatMessage, ChatChannel } from "@/features/chat/types";
-import { MAX_HISTORY_SIZE } from "@/features/chat/constants";
+import type { ChatMessage, ChatChannel } from "@/features/social/chat/types";
+import { MAX_HISTORY_SIZE } from "@/features/social/chat/constants";
 
 interface ChatState {
   messages: ChatMessage[];

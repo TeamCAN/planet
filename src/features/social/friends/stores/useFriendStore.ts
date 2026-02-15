@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { FriendInfo, FriendRequest } from "@/features/friends/types";
+import type { FriendInfo, FriendRequest } from "@/features/social/friends/types";
 
 interface FriendState {
   friends: FriendInfo[];

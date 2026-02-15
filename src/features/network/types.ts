@@ -1,4 +1,4 @@
-import type { ChatMessage } from "@/features/chat/types";
+import type { ChatMessage } from "@/features/social/chat/types";
 
 // 네트워크로 전송되는 Transform 데이터 구조
 // 플레이어의 위치(position)와 회전(rotation) 정보를 담음

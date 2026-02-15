@@ -8,8 +8,9 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/db/firebase/config";
-import { getConversationId } from "@/features/friends/services/friendService";
-import type { DirectMessage } from "@/features/friends/types";
+import { MAX_DM_FETCH_SIZE } from "@/features/social/chat/constants";
+import { getConversationId } from "@/features/social/friends/services/friendService";
+import type { DirectMessage } from "@/features/social/friends/types";
 
 const getMessagesRef = (myUid: string, friendUid: string) => {
   const conversationId = getConversationId(myUid, friendUid);
@@ -38,7 +39,7 @@ export const subscribeToMessages = (
   onMessages: (messages: DirectMessage[]) => void,
 ): Unsubscribe => {
   const messagesRef = getMessagesRef(myUid, friendUid);
-  const q = query(messagesRef, orderBy("timestamp", "asc"), limit(100));
+  const q = query(messagesRef, orderBy("timestamp", "asc"), limit(MAX_DM_FETCH_SIZE));
 
   return onSnapshot(q, (snapshot) => {
     const messages = snapshot.docs.map((doc) => ({

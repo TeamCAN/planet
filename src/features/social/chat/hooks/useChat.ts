@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef } from "react";
-import { useChatStore } from "@/features/chat/stores/useChatStore";
+import { useChatStore } from "@/features/social/chat/stores/useChatStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
-import { useFriendStore } from "@/features/friends/stores/useFriendStore";
+import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
 import {
   sendDirectMessage,
   subscribeToMessages,
-} from "@/features/chat/services/directMessageService";
-import { MAX_MESSAGE_LENGTH } from "@/features/chat/constants";
-import type { ChatChannel, ChatMessage } from "@/features/chat/types";
+} from "@/features/social/chat/services/directMessageService";
+import { MAX_MESSAGE_LENGTH } from "@/features/social/chat/constants";
+import type { ChatChannel, ChatMessage } from "@/features/social/chat/types";
 
 export const useChat = () => {
   const messages = useChatStore((state) => state.messages);
@@ -23,13 +23,19 @@ export const useChat = () => {
   const unsubscribesRef = useRef<Map<string, () => void>>(new Map());
   const processedIdsRef = useRef<Set<string>>(new Set());
 
+  // 친구 목록 변경 시 증분 구독 관리 (추가/삭제된 친구만 처리)
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      // 로그아웃 시 모든 구독 해제
+      unsubscribesRef.current.forEach((unsub) => unsub());
+      unsubscribesRef.current.clear();
+      return;
+    }
 
     const currentFriendUids = new Set(friends.map((f) => f.uid));
     const currentSubs = unsubscribesRef.current;
 
-    // 삭제된 친구의 구독 해제
+    // 삭제된 친구의 구독만 해제
     currentSubs.forEach((unsub, uid) => {
       if (!currentFriendUids.has(uid)) {
         unsub();
@@ -37,14 +43,13 @@ export const useChat = () => {
       }
     });
 
-    // 새 친구에 대한 구독 추가
+    // 새로 추가된 친구에 대해서만 구독
     friends.forEach((friend) => {
       if (currentSubs.has(friend.uid)) return;
 
       const unsub = subscribeToMessages(user.uid, friend.uid, (dmMessages) => {
         const addMessage = useChatStore.getState().addMessage;
         dmMessages.forEach((dm) => {
-          // 이미 처리한 메시지는 건너뜀
           if (processedIdsRef.current.has(dm.id)) return;
           processedIdsRef.current.add(dm.id);
 
@@ -62,12 +67,15 @@ export const useChat = () => {
       });
       currentSubs.set(friend.uid, unsub);
     });
-
-    return () => {
-      currentSubs.forEach((unsub) => unsub());
-      currentSubs.clear();
-    };
   }, [user, friends]);
+
+  // 언마운트 시에만 전체 구독 해제
+  useEffect(() => {
+    return () => {
+      unsubscribesRef.current.forEach((unsub) => unsub());
+      unsubscribesRef.current.clear();
+    };
+  }, []);
 
   const sendMessage = useCallback(
     (content: string, channel?: ChatChannel, targetId?: string) => {

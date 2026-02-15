@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { useFriends } from "@/features/friends/hooks/useFriends";
+import { useFriends } from "@/features/social/friends/hooks/useFriends";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import * as userService from "@/features/accounts/user/services/userService";
 
