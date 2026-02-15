@@ -32,3 +32,21 @@ export interface UserPresence {
   online: boolean;
   lastSeen: number;
 }
+
+export type FriendErrorCode =
+  | "ALREADY_FRIENDS"
+  | "REQUEST_ALREADY_SENT"
+  | "REQUEST_NOT_FOUND"
+  | "FRIEND_NOT_FOUND"
+  | "TRANSACTION_FAILED";
+
+export class FriendServiceError extends Error {
+  constructor(
+    public readonly code: FriendErrorCode,
+    message: string,
+    public readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = "FriendServiceError";
+  }
+}
