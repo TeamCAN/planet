@@ -2,7 +2,6 @@ import type { World } from "koota";
 import * as THREE from "three";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
-import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
 import { playerSettings } from "@/features/player/constants";
 
@@ -12,7 +11,6 @@ const _rotationEuler = new THREE.Euler();
 
 export const updatePlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
-  const { rotation } = useCameraStore.getState();
 
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
 
@@ -24,7 +22,7 @@ export const updatePlayerMovement = (world: World, delta: number) => {
       ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
     }
 
-    const finalYaw = rotation.yaw + ctrl.steeringYaw;
+    const finalYaw = ctrl.steeringYaw;
     _rotationEuler.set(0, finalYaw, 0, 'YXZ');
     _moveVec.set(0, 0, -moveInput).applyEuler(_rotationEuler);
     _moveVec.projectOnPlane(ctrl.up).normalize();

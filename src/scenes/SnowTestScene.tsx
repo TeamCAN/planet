@@ -17,6 +17,7 @@ export default function SnowTestScene() {
         <Physics
             gravity={[0, 0, 0]}
             interpolate={true}
+            debug={true}
         >
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />

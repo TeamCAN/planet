@@ -50,8 +50,8 @@ export class Character {
   }
 
   get isGrounded() {
-    const checkDist = 0.01;
-    const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 2);
+    const checkDist = 0.05;
+    const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 1.5);
 
     this.characterController.computeColliderMovement(this.characterCollider, downVec, undefined, undefined, () => true);
     const computed = this.characterController.computedMovement();
@@ -62,6 +62,9 @@ export class Character {
 
   move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
     const currentPos = this.characterRigidBody.translation();
+
+    // 현재 위치를 기반으로 up 벡터를 계산 (동기화 지연을 막기 위해 playerUpVector를 사용하지 않음) 
+    this.currentUp.set(currentPos.x, currentPos.y, currentPos.z).normalize();
 
     this.characterController.setUp(this.currentUp);
 

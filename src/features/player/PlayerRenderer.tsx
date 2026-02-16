@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
+import { CuboidCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
@@ -36,7 +36,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
 
     const timeoutId = setTimeout(() => {
       setupPlayer();
-    }, 10); 
+    }, 10);
 
     return () => {
       clearTimeout(timeoutId);
@@ -50,20 +50,21 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
         ref={rbRef}
         type="kinematicPosition"
         position={position}
-        colliders="cuboid"
+        colliders={false}
         enabledRotations={[false, false, false]}
       >
+        <CuboidCollider args={[0.5, 1, 0.5]} />
         <mesh castShadow>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <meshStandardMaterial color="orange" />
         </mesh>
-        {children}
       </RigidBody>
+      {children}
       <ShadowCaster targetRef={rbRef} />
     </group>
   );
 };
 
-export default function PlayerRenderer({position, children}: {position?: [number, number, number], children?: ReactNode}) {
+export default function PlayerRenderer({ position, children }: { position?: [number, number, number], children?: ReactNode }) {
   return <Player position={position}>{children}</Player>;
 }

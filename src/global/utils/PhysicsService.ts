@@ -18,7 +18,7 @@ export const PhysicsService = {
       const adjustedDistance = hit.timeOfImpact * 0.9;
       return origin.clone().add(direction.multiplyScalar(adjustedDistance));
     }
-    
+
     return idealTarget;
   },
 };
