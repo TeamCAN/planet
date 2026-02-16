@@ -39,7 +39,6 @@ export const updateCameraPosition = (world: World, delta: number) => {
       const { radius } = useSnowballStore.getState();
       const dynamicDistance = cameraSettings.initialDistance + (radius * cameraSettings.radiusDistanceMultiplier); // 반지름에 비례하여 거리 증가
 
-      _rayOrigin.copy(playerPos).add(_localUp.clone().multiplyScalar(cameraSettings.yOffset));
       _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
       _idealTarget.copy(_rayOrigin).add(_camOffset);
 

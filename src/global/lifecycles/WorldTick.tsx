@@ -4,9 +4,9 @@ import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
 import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
 
-export default function WolrdTick () {
+export default function WolrdTick() {
   const world = useWorld();
-  
+
   useInputListener();
 
   useFrame((_, delta) => {
