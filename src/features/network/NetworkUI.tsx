@@ -1,11 +1,7 @@
 import { useState } from "react";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import * as userService from "@/features/accounts/user/services/userService";
 
-/**
- * NetworkUI 컴포넌트
- * PeerJS 멀티플레이어 네트워크 정보를 표시하는 UI
- * 3D 캔버스 위에 오버레이되어 표시됨
- */
 interface NetworkUIProps {
   peerId: string;
   connectTo: (targetId: string) => void;
@@ -15,13 +11,30 @@ interface NetworkUIProps {
 
 export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }: NetworkUIProps) {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
-  const [targetId, setTargetId] = useState("");
+  const [targetInput, setTargetInput] = useState("");
+  const [error, setError] = useState("");
 
-  const handleConnect = () => {
-    if (targetId.trim()) {
-      connectTo(targetId.trim());
-      setTargetId("");
+  const handleConnect = async () => {
+    const input = targetInput.trim();
+    if (!input) return;
+    setError("");
+
+    if (input.includes("@")) {
+      const found = await userService.searchByEmail(input);
+      if (!found) { setError("유저를 찾을 수 없습니다"); return; }
+      const pId = await userService.getPeerId(found.uid);
+      if (!pId) { setError("상대방이 오프라인입니다"); return; }
+      connectTo(pId);
+    } else if (input.length > 20) {
+      connectTo(input);
+    } else {
+      const results = await userService.searchByDisplayName(input);
+      if (results.length === 0) { setError("유저를 찾을 수 없습니다"); return; }
+      const pId = await userService.getPeerId(results[0].uid);
+      if (!pId) { setError("상대방이 오프라인입니다"); return; }
+      connectTo(pId);
     }
+    setTargetInput("");
   };
 
   return (
@@ -77,10 +90,13 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
       )}
 
       <div style={{ marginTop: '15px', paddingTop: '10px', borderTop: '1px solid #555' }}>
+        {error && (
+          <p style={{ margin: '0 0 5px', fontSize: '11px', color: '#f44336' }}>{error}</p>
+        )}
         <input
-          value={targetId}
-          onChange={(e) => setTargetId(e.target.value)}
-          placeholder="상대방 Peer ID 입력"
+          value={targetInput}
+          onChange={(e) => { setTargetInput(e.target.value); setError(""); }}
+          placeholder="이메일, 닉네임 또는 Peer ID"
           style={{
             padding: '8px',
             color: 'black',
@@ -95,12 +111,12 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
         />
         <button
           onClick={handleConnect}
-          disabled={!targetId.trim()}
+          disabled={!targetInput.trim()}
           style={{
             padding: '8px',
-            cursor: targetId.trim() ? 'pointer' : 'not-allowed',
+            cursor: targetInput.trim() ? 'pointer' : 'not-allowed',
             color: 'white',
-            background: targetId.trim() ? '#4CAF50' : '#555',
+            background: targetInput.trim() ? '#4CAF50' : '#555',
             border: 'none',
             borderRadius: '4px',
             width: '100%',
