@@ -8,6 +8,10 @@ import { playerSettings } from "@/features/player/constants";
 const _moveVec = new THREE.Vector3();
 const _camGaze = new THREE.Vector3();
 const _rotationEuler = new THREE.Euler();
+const _forward = new THREE.Vector3();
+const _zero = new THREE.Vector3(0, 0, 0);
+const _rotationMatrix = new THREE.Matrix4();
+const _targetQuat = new THREE.Quaternion();
 
 export const updatePlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
@@ -30,12 +34,12 @@ export const updatePlayerMovement = (world: World, delta: number) => {
     const targetVelocity = _moveVec.multiplyScalar(Math.abs(moveInput) * playerSettings.movementSpeed * delta);
 
     _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
-    const forward = _camGaze.clone();
-    forward.projectOnPlane(ctrl.up).normalize();
+    _forward.copy(_camGaze);
+    _forward.projectOnPlane(ctrl.up).normalize();
 
-    const rotationMatrix = new THREE.Matrix4().lookAt(forward, new THREE.Vector3(0, 0, 0), ctrl.up);
-    const targetQuat = new THREE.Quaternion().setFromRotationMatrix(rotationMatrix);
+    _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
+    _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
-    ctrl.move(targetVelocity, delta, targetQuat);
+    ctrl.move(targetVelocity, delta, _targetQuat);
   });
 };
