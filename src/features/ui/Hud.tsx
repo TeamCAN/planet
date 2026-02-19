@@ -1,7 +1,7 @@
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
-import { StatusBar } from '@/features/ui/components/statusBar';
-import { PositionDisplay } from '@/features/ui/components/positionDisplay';
-import { Minimap, type MapMode } from '@/features/ui/components/minimap';
+import { StatusBar } from '@/features/ui/components/StatusBar';
+import { PositionDisplay } from '@/features/ui/components/PositionDisplay';
+import { Minimap, type MapMode } from '@/features/ui/components/Minimap';
 import '@/features/ui/styles/hud.css';
 
 export interface HudProps {

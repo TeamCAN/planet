@@ -1,16 +1,14 @@
-import { useEffect } from 'react';
 import { Physics } from '@react-three/rapier';
-import { UiManager } from '@/features/ui/uiManager';
+import { UiManager } from '@/features/ui/UiManager';
 import { useUiManager } from '@/features/ui/stores/useUiManager';
-import { Panel } from '@/features/ui/panel';
-import { Button } from '@/features/ui/button';
+import { Panel } from '@/features/ui/Panel';
+import { Button } from '@/features/ui/Button';
 import PlayerRenderer from '@/features/player/PlayerRenderer';
 import CameraRenderer from '@/features/camera/CameraRenderer';
 import WorldTick from '@/global/lifecycles/WorldTick';
 import GroundRenderer from '@/global/components/GroundRenderer';
-import { DynamicSphereObstacle } from '@/global/components/dynamicSphereObstacle';
-import { DynamicBoxObstacle } from '@/global/components/dynamicBoxObstacle';
-import { useObstacleStore } from '@/features/ui/stores/useObstacleStore';
+import { DynamicSphereObstacle } from '@/global/components/DynamicSphereObstacle';
+import { DynamicBoxObstacle } from '@/global/components/DynamicBoxObstacle';
 import { ObstacleLayer } from '@/features/ui/stores/types';
 
 function TestControls() {
@@ -48,29 +46,6 @@ function FixedPanel() {
 }
 
 export default function UiTestScene() {
-  const addObstacle = useObstacleStore((state) => state.addObstacle);
-  const clearObstacles = useObstacleStore((state) => state.clearObstacles);
-
-  useEffect(() => {
-    clearObstacles();
-
-    addObstacle({
-      id: 'sphere-1',
-      position: [0, 10, 20],
-      size: [10, 10, 10],
-      type: 'sphere',
-      layer: ObstacleLayer.Default,
-    });
-
-    addObstacle({
-      id: 'box-1',
-      position: [-15, 10, 20],
-      size: [1, 1, 1],
-      type: 'box',
-      layer: ObstacleLayer.Default,
-    });
-  }, [addObstacle, clearObstacles]);
-
   return (
     <>
       <Physics gravity={[0, -9.81, 0]} interpolate={true}>
@@ -78,8 +53,8 @@ export default function UiTestScene() {
         <CameraRenderer />
         <PlayerRenderer nametag="Player" />
         <GroundRenderer />
-        <DynamicSphereObstacle id="sphere-1" position={[0, 10, 20]} />
-        <DynamicBoxObstacle id="box-1" position={[-15, 10, 20]} />
+        <DynamicSphereObstacle id="sphere-1" position={[0, 10, 20]} layer={ObstacleLayer.Default} />
+        <DynamicBoxObstacle id="box-1" position={[-15, 10, 20]} layer={ObstacleLayer.Default} />
       </Physics>
       <UiManager>
         <TestControls />

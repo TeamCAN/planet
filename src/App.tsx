@@ -3,8 +3,8 @@ import { Suspense } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
-import { Hud } from "@/features/ui/hud";
-import type { MapMode } from "@/features/ui/components/minimap";
+import { Hud } from "@/features/ui/Hud";
+import type { MapMode } from "@/features/ui/components/Minimap";
 
 function App() {
   const currentSceneName = "PLANET";
