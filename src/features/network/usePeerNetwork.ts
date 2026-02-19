@@ -9,21 +9,26 @@ import { updatePeerId } from '@/features/accounts/user/services/userService';
 import type { NetworkMessage } from '@/features/network/types';
 import type { ChatMessage } from '@/features/social/chat/types';
 import { NETWORK_UPDATE_INTERVAL } from '@/features/network/constants';
+import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import type { NameTagSyncPayload } from '@/features/nameTag/types';
 
-// sendTransform, sendChat 함수를 Canvas 안팎으로 전달하기 위한 스토어
+// sendTransform, sendChat, sendNameTagSync 함수를 Canvas 안팎으로 전달하기 위한 스토어
 type SendTransformFn = (
     position: { x: number; y: number; z: number },
     quaternion: { x: number; y: number; z: number; w: number }
 ) => void;
 
 type SendChatFn = (message: ChatMessage) => void;
+type SendNameTagSyncFn = (displayName: string) => void;
 
 export const useNetworkStore = create<{
     sendTransform: SendTransformFn | null;
     sendChat: SendChatFn | null;
+    sendNameTagSync: SendNameTagSyncFn | null;
 }>(() => ({
     sendTransform: null,
     sendChat: null,
+    sendNameTagSync: null,
 }));
 
 export const usePeerNetwork = () => {
@@ -34,6 +39,7 @@ export const usePeerNetwork = () => {
 
     // === Ref로 관리되는 값들 (리렌더링 방지) ===
     const peerRef = useRef<Peer | null>(null); // PeerJS 인스턴스
+    const peerIdRef = useRef<string>(''); // 콜백에서 안전하게 접근하기 위한 내 Peer ID 미러
     const connectionsRef = useRef<Map<string, DataConnection>>(new Map()); // 여러 연결을 Map으로 관리
     const lastSendTimeRef = useRef<number>(0); // 마지막 전송 시간 (throttling용)
 
@@ -50,6 +56,7 @@ export const usePeerNetwork = () => {
         peer.on('open', (id: string) => {
             console.log('[PeerJS] 내 Peer ID:', id);
             setPeerId(id);
+            peerIdRef.current = id;
             const uid = useAuthStore.getState().user?.uid;
             if (uid) updatePeerId(uid, id).catch(console.error);
         });
@@ -83,6 +90,23 @@ export const usePeerNetwork = () => {
         setConnectedPeers(prev => [...prev, conn.peer]);
         setConnectionState('connected');
 
+        // 새 피어에게 내 이름표를 즉시 전송 (연결 확립 후)
+        const sendMyNameTag = () => {
+            const { localName } = useNameTagStore.getState();
+            if (!peerIdRef.current) return;
+            const payload: NameTagSyncPayload = {
+                peerId: peerIdRef.current,
+                displayName: localName,
+                updatedAt: Date.now(),
+            };
+            try { conn.send({ type: 'nameTagSync', data: payload }); } catch (_) { /* ignore */ }
+        };
+        if (conn.open) {
+            sendMyNameTag();
+        } else {
+            conn.once('open', sendMyNameTag);
+        }
+
         // 데이터 수신 이벤트
         conn.on('data', (data: unknown) => {
             const msg = data as NetworkMessage;
@@ -91,6 +115,8 @@ export const usePeerNetwork = () => {
                 updateRemotePlayer(conn.peer, msg.data);
             } else if (msg.type === 'chat') {
                 useChatStore.getState().addMessage(msg.data as ChatMessage);
+            } else if (msg.type === 'nameTagSync') {
+                useNameTagStore.getState().applySync(msg.data);
             }
         });
 
@@ -106,6 +132,7 @@ export const usePeerNetwork = () => {
 
             // Zustand 스토어에서 해당 플레이어 제거
             removeRemotePlayer(conn.peer);
+            useNameTagStore.getState().removeNameTag(conn.peer);
 
             // 모든 연결이 끊어진 경우
             if (connectionsRef.current.size === 0) {
@@ -187,6 +214,20 @@ export const usePeerNetwork = () => {
         });
     }, []);
 
+    // === 이름표 동기화 브로드캐스트 ===
+    const sendNameTagSync = useCallback((displayName: string) => {
+        if (connectionsRef.current.size === 0 || !peerIdRef.current) return;
+        const payload: NameTagSyncPayload = {
+            peerId: peerIdRef.current,
+            displayName,
+            updatedAt: Date.now(),
+        };
+        const msg: NetworkMessage = { type: 'nameTagSync', data: payload };
+        connectionsRef.current.forEach((conn, id) => {
+            try { conn.send(msg); } catch (err) { console.error('[PeerJS] nameTag 전송 에러:', id, err); }
+        });
+    }, []);
+
     // === 채팅 메시지 전송 ===
     const sendChat = useCallback((message: ChatMessage) => {
         if (connectionsRef.current.size === 0) return;
@@ -208,10 +249,10 @@ export const usePeerNetwork = () => {
         }
     }, []);
 
-    // sendTransform, sendChat을 전역 스토어에 자동 등록
+    // sendTransform, sendChat, sendNameTagSync를 전역 스토어에 자동 등록
     useEffect(() => {
-        useNetworkStore.setState({ sendTransform, sendChat });
-    }, [sendTransform, sendChat]);
+        useNetworkStore.setState({ sendTransform, sendChat, sendNameTagSync });
+    }, [sendTransform, sendChat, sendNameTagSync]);
 
     // === 특정 피어와의 연결 끊기 ===
     const disconnectFrom = useCallback((targetId: string) => {
@@ -236,5 +277,6 @@ export const usePeerNetwork = () => {
         connectedPeers,      // 연결된 모든 피어 ID 배열
         sendTransform,       // Transform 데이터 전송 함수 (throttled)
         sendChat,            // 채팅 메시지 전송 함수
+        sendNameTagSync,     // 이름표 동기화 브로드캐스트 함수
     };
 };

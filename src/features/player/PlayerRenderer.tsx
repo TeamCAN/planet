@@ -4,11 +4,14 @@ import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
+import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
+import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 
 const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
+  const localName = useNameTagStore(state => state.localName);
 
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
@@ -57,6 +60,10 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
           <meshStandardMaterial color="orange" />
         </mesh>
       </RigidBody>
+
+      {/* 내 이름표 (주황색) */}
+      <NameTagLabel targetRef={rbRef} displayName={localName} isLocal />
+
       <ShadowCaster targetRef={rbRef} />
     </group>
   );
