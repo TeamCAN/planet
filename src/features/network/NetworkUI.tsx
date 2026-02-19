@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import * as userService from "@/features/accounts/user/services/userService";
+import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
+import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 
 interface NetworkUIProps {
   peerId: string;
@@ -12,29 +15,86 @@ interface NetworkUIProps {
 export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }: NetworkUIProps) {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const [targetInput, setTargetInput] = useState("");
-  const [error, setError] = useState("");
+  const [connectError, setConnectError] = useState("");
 
+  const nameTags   = useNameTagStore(state => state.nameTags);
+  const localName  = useNameTagStore(state => state.localName);
+  const setLocalName  = useNameTagStore(state => state.setLocalName);
+  const sendNameTagSync = useNetworkStore(state => state.sendNameTagSync);
+  const authUser   = useAuthStore(state => state.user);
+
+  const [nameInput, setNameInput]   = useState(localName);
+  const [nameError, setNameError]   = useState("");
+  const [nameLoading, setNameLoading] = useState(false);
+
+  // ── 닉네임 변경 ──────────────────────────────────────────────
+  const handleSetName = async () => {
+    const trimmed = nameInput.trim();
+    if (!trimmed || trimmed === localName) return;
+    setNameError("");
+    setNameLoading(true);
+
+    try {
+      // 1) 접속 중인 피어와 중복 확인 (즉시)
+      const takenByPeer = Object.values(nameTags).some(
+        m => m.displayName.toLowerCase() === trimmed.toLowerCase()
+      );
+      if (takenByPeer) {
+        setNameError("현재 접속 중인 플레이어가 같은 닉네임을 사용 중입니다");
+        return;
+      }
+
+      // 2) Firebase 전체 중복 확인
+      const existing = await userService.searchByDisplayName(trimmed);
+      const takenGlobally = existing.some(u => u.uid !== authUser?.uid);
+      if (takenGlobally) {
+        setNameError("이미 사용 중인 닉네임입니다");
+        return;
+      }
+
+      // 3) 적용: 로컬 스토어 + P2P 브로드캐스트 + Firebase 동기화
+      setLocalName(trimmed);
+      sendNameTagSync?.(trimmed);
+      if (authUser) {
+        await userService.updateProfile(authUser.uid, { displayName: trimmed });
+      }
+    } catch {
+      setNameError("닉네임 변경 중 오류가 발생했습니다");
+    } finally {
+      setNameLoading(false);
+    }
+  };
+
+  // ── Peer 연결 (이메일 / 닉네임(=이름표) / Peer ID) ──────────
   const handleConnect = async () => {
     const input = targetInput.trim();
     if (!input) return;
-    setError("");
+    setConnectError("");
 
-    if (input.includes("@")) {
-      const found = await userService.searchByEmail(input);
-      if (!found) { setError("유저를 찾을 수 없습니다"); return; }
-      const pId = await userService.getPeerId(found.uid);
-      if (!pId) { setError("상대방이 오프라인입니다"); return; }
-      connectTo(pId);
-    } else if (input.length > 20) {
-      connectTo(input);
-    } else {
-      const results = await userService.searchByDisplayName(input);
-      if (results.length === 0) { setError("유저를 찾을 수 없습니다"); return; }
-      const pId = await userService.getPeerId(results[0].uid);
-      if (!pId) { setError("상대방이 오프라인입니다"); return; }
-      connectTo(pId);
+    try {
+      if (input.includes("@")) {
+        // 이메일로 검색
+        const found = await userService.searchByEmail(input);
+        if (!found) { setConnectError("유저를 찾을 수 없습니다"); return; }
+        const pId = await userService.getPeerId(found.uid);
+        if (!pId) { setConnectError("상대방이 오프라인입니다"); return; }
+        connectTo(pId);
+      } else if (input.length > 20) {
+        // 길이 기준으로 raw Peer ID 처리
+        connectTo(input);
+      } else {
+        // 닉네임(이름표)로 Firebase 검색 → Peer ID 조회
+        const results = await userService.searchByDisplayName(input);
+        if (results.length === 0) { setConnectError("유저를 찾을 수 없습니다"); return; }
+        if (results.length > 1) { setConnectError("동일한 닉네임이 여럿 있습니다. 이메일로 검색해 주세요"); return; }
+        const pId = await userService.getPeerId(results[0].uid);
+        if (!pId) { setConnectError("상대방이 오프라인입니다"); return; }
+        connectTo(pId);
+      }
+      setTargetInput("");
+    } catch {
+      setConnectError("연결 중 오류가 발생했습니다");
     }
-    setTargetInput("");
   };
 
   return (
@@ -59,7 +119,54 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
         내 ID: <strong style={{ color: '#4CAF50' }}>{peerId || "생성 중..."}</strong>
       </p>
 
-      <p style={{ margin: '5px 0' }}>
+      {/* ── 닉네임(이름표) 설정 ── */}
+      <div style={{ marginTop: '8px' }}>
+        <p style={{ margin: '0 0 4px', fontSize: '11px', color: '#aaa' }}>
+          닉네임: <strong style={{ color: '#CE93D8' }}>{localName}</strong>
+        </p>
+        {nameError && (
+          <p style={{ margin: '0 0 4px', fontSize: '11px', color: '#f44336' }}>{nameError}</p>
+        )}
+        <div style={{ display: 'flex', gap: '4px' }}>
+          <input
+            value={nameInput}
+            onChange={e => { setNameInput(e.target.value); setNameError(""); }}
+            placeholder="새 닉네임 입력"
+            maxLength={20}
+            disabled={nameLoading}
+            style={{
+              flex: 1,
+              padding: '5px',
+              color: 'black',
+              borderRadius: '4px',
+              border: 'none',
+              fontSize: '12px',
+              opacity: nameLoading ? 0.6 : 1,
+            }}
+            onKeyDown={e => { if (e.key === 'Enter') handleSetName(); }}
+          />
+          <button
+            onClick={handleSetName}
+            disabled={nameLoading || !nameInput.trim() || nameInput.trim() === localName}
+            style={{
+              padding: '5px 8px',
+              background: nameLoading ? '#555' : '#7C4DFF',
+              color: 'white',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: nameLoading ? 'not-allowed' : 'pointer',
+              fontSize: '11px',
+              fontWeight: 'bold',
+              minWidth: '42px',
+            }}
+          >
+            {nameLoading ? '…' : '적용'}
+          </button>
+        </div>
+      </div>
+
+      {/* ── 연결 상태 ── */}
+      <p style={{ margin: '10px 0 5px' }}>
         상태: <span style={{
           color: connectionState === 'connected' ? '#4CAF50' : '#FF9800',
           fontWeight: 'bold'
@@ -68,46 +175,53 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
         </span>
       </p>
 
+      {/* ── 연결된 플레이어 목록 (닉네임 표시) ── */}
       {connectedPeers.length > 0 && (
-        <div style={{ marginTop: '10px' }}>
-          <p style={{ margin: '5px 0', fontWeight: 'bold' }}>
-            연결된 플레이어 ({connectedPeers.length}명):
+        <div style={{ marginTop: '8px' }}>
+          <p style={{ margin: '0 0 4px', fontWeight: 'bold', fontSize: '12px' }}>
+            연결된 플레이어 ({connectedPeers.length}명)
           </p>
-          <ul style={{ margin: '5px 0', paddingLeft: '20px', fontSize: '12px' }}>
-            {connectedPeers.map(id => (
-              <li key={id} style={{ color: '#00BCD4' }}>{id}</li>
-            ))}
+          <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '12px' }}>
+            {connectedPeers.map(id => {
+              const name = nameTags[id]?.displayName ?? id.slice(0, 10) + '…';
+              return (
+                <li key={id} style={{ color: '#00BCD4', marginBottom: '2px' }}>
+                  {name}
+                  <span style={{ color: '#555', fontSize: '10px', marginLeft: '4px' }}>
+                    ({id.slice(0, 6)}…)
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
 
       {Object.keys(remotePlayers).length > 0 && (
-        <div style={{ marginTop: '10px' }}>
-          <p style={{ margin: '5px 0', fontWeight: 'bold' }}>
-            렌더링된 원격 플레이어: {Object.keys(remotePlayers).length}명
-          </p>
-        </div>
+        <p style={{ margin: '6px 0 0', fontSize: '11px', color: '#888' }}>
+          렌더링된 원격 플레이어: {Object.keys(remotePlayers).length}명
+        </p>
       )}
 
-      <div style={{ marginTop: '15px', paddingTop: '10px', borderTop: '1px solid #555' }}>
-        {error && (
-          <p style={{ margin: '0 0 5px', fontSize: '11px', color: '#f44336' }}>{error}</p>
+      {/* ── 연결하기 (닉네임 / 이메일 / Peer ID) ── */}
+      <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #555' }}>
+        {connectError && (
+          <p style={{ margin: '0 0 5px', fontSize: '11px', color: '#f44336' }}>{connectError}</p>
         )}
         <input
           value={targetInput}
-          onChange={(e) => { setTargetInput(e.target.value); setError(""); }}
-          placeholder="이메일, 닉네임 또는 Peer ID"
+          onChange={e => { setTargetInput(e.target.value); setConnectError(""); }}
+          placeholder="닉네임, 이메일 또는 Peer ID"
           style={{
             padding: '8px',
             color: 'black',
             width: '100%',
             marginBottom: '5px',
             borderRadius: '4px',
-            border: 'none'
+            border: 'none',
+            boxSizing: 'border-box',
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleConnect();
-          }}
+          onKeyDown={e => { if (e.key === 'Enter') handleConnect(); }}
         />
         <button
           onClick={handleConnect}
@@ -120,7 +234,7 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
             border: 'none',
             borderRadius: '4px',
             width: '100%',
-            fontWeight: 'bold'
+            fontWeight: 'bold',
           }}
         >
           연결하기

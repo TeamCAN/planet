@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
 import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
+import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import * as friendService from "@/features/social/friends/services/friendService";
 import type { FriendInfo, FriendRequest } from "@/features/social/friends/types";
 
@@ -14,6 +15,7 @@ export const useFriends = () => {
   const setIncomingRequests = useFriendStore((state) => state.setIncomingRequests);
 
   const user = useAuthStore((state) => state.user);
+  const localName = useNameTagStore((state) => state.localName);
 
   const loadFriends = useCallback(
     () =>
@@ -41,16 +43,16 @@ export const useFriends = () => {
     (toUid: string) =>
       execute(async () => {
         if (!user) return;
-        await friendService.sendRequest(user.uid, user.displayName ?? "익명", toUid);
+        await friendService.sendRequest(user.uid, localName, toUid);
       }),
-    [user, execute],
+    [user, localName, execute],
   );
 
   const acceptRequest = useCallback(
     (fromUid: string, fromName: string) =>
       execute(async () => {
         if (!user) return;
-        await friendService.acceptRequest(user.uid, user.displayName ?? "익명", fromUid, fromName);
+        await friendService.acceptRequest(user.uid, localName, fromUid, fromName);
         const list = await friendService.getFriendList(user.uid);
         setFriends(list);
         const requests = await friendService.getIncomingRequests(user.uid);

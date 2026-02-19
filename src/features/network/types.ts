@@ -1,4 +1,5 @@
 import type { ChatMessage } from "@/features/social/chat/types";
+import type { NameTagSyncPayload } from "@/features/nameTag/types";
 
 // 네트워크로 전송되는 Transform 데이터 구조
 // 플레이어의 위치(position)와 회전(rotation) 정보를 담음
@@ -12,5 +13,6 @@ export type NetworkMessage =
     | { type: "transform"; data: NetworkTransform; senderId?: string }
     | { type: "playerJoin"; data: NetworkTransform; senderId?: string }
     | { type: "playerLeave"; data: NetworkTransform; senderId?: string }
-    | { type: "chat"; data: ChatMessage; senderId?: string };
+    | { type: "chat"; data: ChatMessage; senderId?: string }
+    | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string };
 
