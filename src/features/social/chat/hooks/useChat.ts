@@ -3,6 +3,7 @@ import { useChatStore } from "@/features/social/chat/stores/useChatStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
+import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import {
   sendDirectMessage,
   subscribeToMessages,
@@ -53,10 +54,16 @@ export const useChat = () => {
           if (processedIdsRef.current.has(dm.id)) return;
           processedIdsRef.current.add(dm.id);
 
+          // uid 기반 이름 매핑 — Firestore에 저장된 senderName 미사용
+          const senderName =
+            dm.senderId === user.uid
+              ? useNameTagStore.getState().localName  // 내 메시지
+              : friend.displayName;                   // 친구 메시지 (users 컬렉션 기준)
+
           const chatMsg: ChatMessage = {
             id: `dm_${dm.id}`,
             senderId: dm.senderId,
-            senderName: dm.senderName,
+            senderName,
             channel: "whisper",
             content: dm.content,
             targetId: dm.senderId === user.uid ? friend.uid : user.uid,
@@ -83,27 +90,28 @@ export const useChat = () => {
       if (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH) return;
 
       const resolvedChannel = channel ?? useChatStore.getState().activeChannel;
+      const senderName = useNameTagStore.getState().localName;
 
       const message: ChatMessage = {
         id: `${user?.uid ?? "anon"}_${Date.now()}`,
         senderId: user?.uid ?? "anonymous",
-        senderName: user?.displayName ?? "익명",
+        senderName,
         channel: resolvedChannel,
         content: trimmed,
         ...(targetId && { targetId }),
         timestamp: Date.now(),
       };
 
-      const sendChat = useNetworkStore.getState().sendChat;
+      const syncChat = useNetworkStore.getState().syncChat;
 
       if (resolvedChannel === "whisper" && targetId && user) {
-        if (sendChat) {
-          sendChat(message);
+        if (syncChat) {
+          syncChat(message);
         } else {
-          sendDirectMessage(user.uid, user.displayName ?? "익명", targetId, trimmed).catch(console.error);
+          sendDirectMessage(user.uid, targetId, trimmed).catch(console.error);
         }
-      } else if (sendChat) {
-        sendChat(message);
+      } else if (syncChat) {
+        syncChat(message);
       }
 
       useChatStore.getState().addMessage(message);
@@ -116,8 +124,8 @@ export const useChat = () => {
       const trimmed = content.trim();
       if (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH || !user) return;
 
-      // Firestore에 DM 전송 (구독이 자동으로 로컬 스토어에 추가함)
-      sendDirectMessage(user.uid, user.displayName ?? "익명", friendUid, trimmed).catch(console.error);
+      // uid만 저장 — 이름은 수신 시 users 컬렉션에서 매핑
+      sendDirectMessage(user.uid, friendUid, trimmed).catch(console.error);
     },
     [user],
   );

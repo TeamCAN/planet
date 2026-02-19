@@ -26,7 +26,7 @@ const getIncomingRequests = async (uid: string): Promise<FriendRequest[]> => {
   return snapshot.data()?.incoming ?? [];
 };
 
-const sendRequest = async (fromUid: string, fromName: string, toUid: string): Promise<void> => {
+const sendRequest = async (fromUid: string, toUid: string): Promise<void> => {
   try {
     await runTransaction(db, async (transaction) => {
       const [friendSnap, requestSnap] = await Promise.all([
@@ -44,9 +44,10 @@ const sendRequest = async (fromUid: string, fromName: string, toUid: string): Pr
         throw new FriendServiceError("REQUEST_ALREADY_SENT", "이미 요청을 보냈습니다.");
       }
 
+      // uid만 저장 — 이름은 users 컬렉션에서 실시간 조회
       transaction.set(
         requestsRef(toUid),
-        { incoming: arrayUnion({ fromUid, fromName, sentAt: Date.now() }) },
+        { incoming: arrayUnion({ fromUid, sentAt: Date.now() }) },
         { merge: true },
       );
     }, { maxAttempts: TRANSACTION_MAX_ATTEMPTS });
@@ -56,12 +57,7 @@ const sendRequest = async (fromUid: string, fromName: string, toUid: string): Pr
   }
 };
 
-const acceptRequest = async (
-  myUid: string,
-  myName: string,
-  fromUid: string,
-  fromName: string,
-): Promise<void> => {
+const acceptRequest = async (myUid: string, fromUid: string): Promise<void> => {
   const now = Date.now();
 
   try {
@@ -73,14 +69,15 @@ const acceptRequest = async (
         throw new FriendServiceError("REQUEST_NOT_FOUND", "해당 친구 요청을 찾을 수 없습니다.");
       }
 
+      // uid+addedAt만 저장 — 이름은 users 컬렉션에서 실시간 조회
       transaction.set(
         friendsRef(myUid),
-        { friends: arrayUnion({ uid: fromUid, displayName: fromName, addedAt: now }) },
+        { friends: arrayUnion({ uid: fromUid, addedAt: now }) },
         { merge: true },
       );
       transaction.set(
         friendsRef(fromUid),
-        { friends: arrayUnion({ uid: myUid, displayName: myName, addedAt: now }) },
+        { friends: arrayUnion({ uid: myUid, addedAt: now }) },
         { merge: true },
       );
 

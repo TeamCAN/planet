@@ -1,8 +1,10 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useChat } from "@/features/social/chat/hooks/useChat";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
+import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
+import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { CHANNEL_LABELS } from "@/features/social/chat/types";
 import type { ChatChannel } from "@/features/social/chat/types";
 
@@ -10,13 +12,28 @@ function ChatPanel() {
   const { messages, activeChannel, setActiveChannel, getMessagesByChannel, sendMessage, sendDM } = useChat();
   const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
   const friends = useFriendStore((state) => state.friends);
+  const nameTags = useNameTagStore((state) => state.nameTags);
+  const localName = useNameTagStore((state) => state.localName);
+  const localUser = useAuthStore((state) => state.user);
+
+  // uid → 이름 맵: 친구(users 컬렉션 기준) + 본인
+  // DM 표시 시점에 최신 nametag 반영
+  const uidNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    friends.forEach((f) => { map[f.uid] = f.displayName; });
+    if (localUser?.uid) map[localUser.uid] = localName;
+    return map;
+  }, [friends, localUser, localName]);
   const [input, setInput] = useState("");
   const [whisperTarget, setWhisperTarget] = useState<string>("");
   const listRef = useRef<HTMLDivElement>(null);
 
   const peerIds = Object.keys(remotePlayers);
   const whisperTargets = [
-    ...peerIds.map((id) => ({ id, label: `[피어] ${id.slice(0, 8)}...`, type: "peer" as const })),
+    ...peerIds.map((id) => {
+      const name = nameTags[id]?.displayName ?? id.slice(0, 8) + "...";
+      return { id, label: `[피어] ${name}`, type: "peer" as const };
+    }),
     ...friends
       .filter((f) => !peerIds.includes(f.uid))
       .map((f) => ({ id: f.uid, label: `[친구] ${f.displayName}`, type: "friend" as const })),
@@ -128,7 +145,7 @@ function ChatPanel() {
               color: msg.channel === "whisper" ? "#CE93D8" : "#4CAF50",
               fontWeight: "bold",
             }}>
-              {msg.senderName}
+              {uidNameMap[msg.senderId] ?? nameTags[msg.senderId]?.displayName ?? msg.senderName}
             </span>
             {msg.channel === "whisper" && (
               <span style={{ color: "#CE93D8", fontSize: 11 }}> (귓속말)</span>

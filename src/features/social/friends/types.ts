@@ -21,7 +21,7 @@ export interface FriendRequestList {
 export interface DirectMessage {
   id: string;
   senderId: string;
-  senderName: string;
+  senderName?: string; // 구버전 Firestore 데이터 호환용 — 신규 저장 시 미포함
   content: string;
   timestamp: number;
   read: boolean;
