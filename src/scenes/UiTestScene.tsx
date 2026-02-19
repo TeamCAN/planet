@@ -1,8 +1,8 @@
 import { Physics } from '@react-three/rapier';
 import { UiManager } from '@/features/ui/UiManager';
 import { useUiManager } from '@/features/ui/stores/useUiManager';
-import { Panel } from '@/features/ui/Panel';
-import { Button } from '@/features/ui/Button';
+import { Panel } from '@/features/ui/components/Panel';
+import { Button } from '@/features/ui/components/Button';
 import PlayerRenderer from '@/features/player/PlayerRenderer';
 import CameraRenderer from '@/features/camera/CameraRenderer';
 import WorldTick from '@/global/lifecycles/WorldTick';

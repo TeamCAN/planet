@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
-import { Nametag } from '@/features/ui/Nametag';
+import { Nametag } from '@/features/ui/components/Nametag';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 
 const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number, number]; nametag?: string }) => {
