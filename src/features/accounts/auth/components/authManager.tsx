@@ -7,6 +7,7 @@ import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginB
 import UserProfile from "@/features/accounts/user/components/userProfile";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import * as userService from "@/features/accounts/user/services/userService";
+import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 
 function AuthPage() {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -32,14 +33,26 @@ function AuthOverlay() {
   const user = useAuthStore((state) => state.user);
 
   useEffect(() => {
-    if (user) {
-      userService.createProfile(
+    if (!user) return;
+
+    const initProfile = async () => {
+      // 프로필 생성(첫 가입 시에만 실제 write)
+      await userService.createProfile(
         user.uid,
         user.email ?? "",
         user.displayName ?? "",
         user.photoURL ?? "",
       );
-    }
+
+      // Firebase에 저장된 displayName을 localName으로 복원
+      const profile = await userService.getProfile(user.uid);
+      const savedName = profile?.displayName?.trim();
+      if (savedName) {
+        useNameTagStore.getState().setLocalName(savedName);
+      }
+    };
+
+    initProfile().catch(console.error);
   }, [user]);
 
   return (

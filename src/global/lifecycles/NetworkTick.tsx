@@ -16,10 +16,10 @@ const _quat = new THREE.Quaternion();
  */
 export default function NetworkTick() {
     const world = useWorld();
-    const sendTransform = useNetworkStore(state => state.sendTransform);
+    const syncTransform = useNetworkStore(state => state.syncTransform);
 
     useFrame(() => {
-        if (sendTransform) {
+        if (syncTransform) {
             world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
                 const pos = ctrl.position;
                 _vec3.set(pos.x, pos.y, pos.z);
@@ -27,7 +27,7 @@ export default function NetworkTick() {
                 const rot = ctrl.rigidBody.rotation();
                 _quat.set(rot.x, rot.y, rot.z, rot.w);
 
-                sendTransform(_vec3, _quat);
+                syncTransform(_vec3, _quat);
             });
         }
     });

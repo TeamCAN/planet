@@ -1,35 +1,39 @@
 import { Html } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
+import type { RefObject } from 'react';
 import * as THREE from 'three';
-import type { RapierRigidBody } from '@react-three/rapier';
 
 interface NameTagLabelProps {
-    targetRef: React.RefObject<RapierRigidBody>;
+    /** 부모가 매 프레임 갱신하는 THREE.Vector3 ref를 그대로 전달
+     *  RigidBody를 거치지 않으므로 플레이어 이동과 완전히 동기화됨 */
+    positionRef: RefObject<THREE.Vector3>;
     displayName: string;
     /** 로컬 플레이어이면 true (주황색), 원격이면 false (청록색) */
     isLocal?: boolean;
 }
 
-// 캡슐 위쪽에 표시되는 3D 이름표
-// targetRef의 RigidBody 위치를 매 프레임 추적하여 따라다님
-export function NameTagLabel({ targetRef, displayName, isLocal = false }: NameTagLabelProps) {
+/**
+ * 플레이어 머리 위에 표시되는 3D 이름표
+ *
+ * priority=1 로 useFrame을 등록하여 플레이어 이동(priority=0)이
+ * 완전히 끝난 뒤 위치를 읽음 → 잔상 없음
+ */
+export function NameTagLabel({ positionRef, displayName, isLocal = false }: NameTagLabelProps) {
     const groupRef = useRef<THREE.Group>(null);
 
+    // priority 파라미터 없음 — 부모(PlayerRenderer/RemotePlayerRenderer)의
+    // useFrame이 먼저 등록되므로 마운트 순서상 자연스럽게 이후에 실행됨
     useFrame(() => {
-        if (!targetRef.current || !groupRef.current) return;
-        const pos = targetRef.current.translation();
+        if (!positionRef.current || !groupRef.current) return;
+        const p = positionRef.current;
         // 캡슐 높이(1) + 반지름(0.5) + 여백 → 약 2.2 위
-        groupRef.current.position.set(pos.x, pos.y + 2.2, pos.z);
+        groupRef.current.position.set(p.x, p.y + 2.2, p.z);
     });
 
     return (
         <group ref={groupRef}>
-            <Html
-                center
-                distanceFactor={12}
-                style={{ pointerEvents: 'none' }}
-            >
+            <Html center distanceFactor={12} style={{ pointerEvents: 'none' }} zIndexRange={[10, 0]}>
                 <div style={{
                     background: isLocal
                         ? 'rgba(255, 140, 0, 0.85)'

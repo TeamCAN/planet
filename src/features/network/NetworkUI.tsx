@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
@@ -20,12 +20,17 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
   const nameTags   = useNameTagStore(state => state.nameTags);
   const localName  = useNameTagStore(state => state.localName);
   const setLocalName  = useNameTagStore(state => state.setLocalName);
-  const sendNameTagSync = useNetworkStore(state => state.sendNameTagSync);
+  const syncNameTag = useNetworkStore(state => state.syncNameTag);
   const authUser   = useAuthStore(state => state.user);
 
   const [nameInput, setNameInput]   = useState(localName);
   const [nameError, setNameError]   = useState("");
   const [nameLoading, setNameLoading] = useState(false);
+
+  // Firebase에서 localName이 복원되면 입력창도 동기화
+  useEffect(() => {
+    setNameInput(localName);
+  }, [localName]);
 
   // ── 닉네임 변경 ──────────────────────────────────────────────
   const handleSetName = async () => {
@@ -54,7 +59,7 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
 
       // 3) 적용: 로컬 스토어 + P2P 브로드캐스트 + Firebase 동기화
       setLocalName(trimmed);
-      sendNameTagSync?.(trimmed);
+      syncNameTag?.(trimmed);
       if (authUser) {
         await userService.updateProfile(authUser.uid, { displayName: trimmed });
       }

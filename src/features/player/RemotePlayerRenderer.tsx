@@ -102,8 +102,8 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
                 </mesh>
             </RigidBody>
 
-            {/* 이름표: RigidBody 위치를 매 프레임 추적 */}
-            <NameTagLabel targetRef={rbRef} displayName={displayName} />
+            {/* 이름표: 보간된 currentPositionRef를 직접 공유 → 잔상 없음 */}
+            <NameTagLabel positionRef={currentPositionRef} displayName={displayName} />
 
             {/* 그림자 캐스터: 행성 표면에 그림자 투영 */}
             <ShadowCaster targetRef={rbRef} />
