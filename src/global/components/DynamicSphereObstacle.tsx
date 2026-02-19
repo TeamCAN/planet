@@ -3,6 +3,7 @@ import { BallCollider, RigidBody, type RapierRigidBody } from '@react-three/rapi
 import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import { IsObstacle } from '@/core/traits/IsObstacle';
+import { ObstacleRef } from '@/core/traits/ObstacleRef';
 import { useObstacleStore } from '@/features/ui/stores/useObstacleStore';
 import { ObstacleLayer } from '@/features/ui/stores/types';
 
@@ -21,7 +22,8 @@ export function DynamicSphereObstacle({ id, position, radius = 5, layer = Obstac
     const size: [number, number, number] = [radius * 2, radius * 2, radius * 2];
 
     const entity = kootaWorld.spawn(
-      IsObstacle({ id, size, type: 'sphere', layer })
+      IsObstacle(),
+      ObstacleRef({ id, size, type: 'sphere', layer })
     );
 
     useObstacleStore.getState().addObstacle({

@@ -3,6 +3,7 @@ import { RigidBody, type RapierRigidBody } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import { IsObstacle } from '@/core/traits/IsObstacle';
+import { ObstacleRef } from '@/core/traits/ObstacleRef';
 import { useObstacleStore } from '@/features/ui/stores/useObstacleStore';
 import { ObstacleLayer } from '@/features/ui/stores/types';
 
@@ -19,7 +20,8 @@ export function DynamicBoxObstacle({ id, position, size = [1, 1, 1], layer = Obs
 
   useEffect(() => {
     const entity = kootaWorld.spawn(
-      IsObstacle({ id, size, type: 'box', layer })
+      IsObstacle(),
+      ObstacleRef({ id, size, type: 'box', layer })
     );
 
     useObstacleStore.getState().addObstacle({
