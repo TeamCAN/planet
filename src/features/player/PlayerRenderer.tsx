@@ -2,19 +2,21 @@ import { useEffect, useRef } from 'react';
 import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
+import * as THREE from 'three';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
-import type { NameTagLabelHandle } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 
 const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
-  const nameTagRef = useRef<NameTagLabelHandle>(null);
   const localName = useNameTagStore(state => state.localName);
+
+  // 이름표와 공유할 Vector3 ref — priority 0 useFrame에서 매 프레임 갱신
+  const positionRef = useRef(new THREE.Vector3());
 
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
@@ -49,12 +51,12 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
     };
   }, [kootaWorld, rapierWorld]);
 
-  // 바디 위치 갱신 직후 같은 프레임에서 이름표 위치도 동시에 갱신
-  // → 어떤 주사율에서도 바디와 이름표 사이에 1프레임 오프셋 없음
+  // priority 0: 물리 시뮬레이션 직후 positionRef 동기화
+  // NameTagLabel(priority 1)이 반드시 이 뒤에 실행됨
   useFrame(() => {
     if (!rbRef.current) return;
     const t = rbRef.current.translation();
-    nameTagRef.current?.setPosition(t.x, t.y, t.z);
+    positionRef.current.set(t.x, t.y, t.z);
   }, 0);
 
   return (
@@ -72,7 +74,8 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
         </mesh>
       </RigidBody>
 
-      <NameTagLabel ref={nameTagRef} displayName={localName} isLocal />
+      {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
+      <NameTagLabel positionRef={positionRef} displayName={localName} isLocal />
 
       <ShadowCaster targetRef={rbRef} />
     </group>
