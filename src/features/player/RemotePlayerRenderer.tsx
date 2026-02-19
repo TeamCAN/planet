@@ -4,6 +4,7 @@ import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
+import type { NameTagLabelHandle } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 
 interface RemotePlayerProps {
@@ -12,32 +13,31 @@ interface RemotePlayerProps {
     rotation: { x: number; y: number; z: number; w: number };
 }
 
-// 보간(interpolation) 속도 조절 상수
-// 값이 클수록 빠르게 목표 위치에 도달 (0~1 사이 권장)
+/**
+ * 보간 속도 (60fps 기준)
+ * 델타 타임 공식으로 변환되므로 어떤 주사율에서도 동일한 체감 속도
+ */
 const INTERPOLATION_SPEED = 0.2;
 
 export default function RemotePlayerRenderer({ peerId, position, rotation }: RemotePlayerProps) {
     const rbRef = useRef<RapierRigidBody>(null);
+    const nameTagRef = useRef<NameTagLabelHandle>(null);
     const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
     const displayName = nameMeta?.displayName ?? peerId.slice(0, 8);
 
     // === 보간을 위한 내부 상태 ===
-    // 네트워크에서 받은 목표 위치와 현재 렌더링 위치를 분리하여 관리
     const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const targetRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
     const currentRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
 
-    // 초기화 플래그: 첫 위치는 보간 없이 즉시 적용
     const isInitializedRef = useRef(false);
 
     // === 네트워크에서 새 Transform 받았을 때 목표 위치 업데이트 ===
     useEffect(() => {
-        // 목표 위치 업데이트
         targetPositionRef.current.set(position.x, position.y, position.z);
         targetRotationRef.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
-        // 첫 위치는 바로 적용 (보간 없이)
         if (!isInitializedRef.current && rbRef.current) {
             currentPositionRef.current.copy(targetPositionRef.current);
             currentRotationRef.current.copy(targetRotationRef.current);
@@ -47,11 +47,14 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
         }
     }, [position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w]);
 
-    // === 매 프레임마다 부드럽게 보간하여 이동 ===
-    useFrame(() => {
+    // === 매 프레임 보간 + 이름표 동시 갱신 ===
+    // delta를 사용하여 60fps / 180fps 등 어떤 주사율에서도 동일한 보간 속도 유지
+    // 공식: alpha = 1 - (1 - speed)^(delta * 60)
+    // - 60fps (delta≈0.0167): alpha ≈ 0.200 (INTERPOLATION_SPEED 그대로)
+    // - 180fps (delta≈0.0056): alpha ≈ 0.073 (3배 더 자주 실행되어 최종 결과 동일)
+    useFrame((_, delta) => {
         if (!rbRef.current) return;
 
-        // 초기화되지 않았으면 즉시 초기화
         if (!isInitializedRef.current) {
             currentPositionRef.current.copy(targetPositionRef.current);
             currentRotationRef.current.copy(targetRotationRef.current);
@@ -67,45 +70,45 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
             return;
         }
 
-        // 선형 보간(Lerp)을 사용하여 현재 위치를 목표 위치로 부드럽게 이동
-        // lerp(start, end, alpha) = start + (end - start) * alpha
-        currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
+        // 델타 타임 기반 보간 계수 — 주사율 무관하게 동일한 속도
+        const alpha = 1 - Math.pow(1 - INTERPOLATION_SPEED, delta * 60);
 
-        // 구면 선형 보간(Slerp)을 사용하여 회전을 부드럽게 적용
-        // Quaternion은 lerp보다 slerp가 더 자연스러움
-        currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);
+        currentPositionRef.current.lerp(targetPositionRef.current, alpha);
+        currentRotationRef.current.slerp(targetRotationRef.current, alpha);
 
-        // RigidBody에 보간된 위치와 회전 적용
         rbRef.current.setTranslation(
             { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
-            true // wake: true로 설정하여 물리 시뮬레이션 활성화
+            true
         );
         rbRef.current.setRotation(
             { x: currentRotationRef.current.x, y: currentRotationRef.current.y, z: currentRotationRef.current.z, w: currentRotationRef.current.w },
             true
         );
+
+        // 바디 위치 갱신 직후 같은 프레임에서 이름표도 동시에 갱신 → 잔상 없음
+        nameTagRef.current?.setPosition(
+            currentPositionRef.current.x,
+            currentPositionRef.current.y,
+            currentPositionRef.current.z,
+        );
     });
 
     return (
         <group>
-            {/* Kinematic RigidBody: 물리 엔진에 의해 움직이지 않고 코드로 직접 제어 */}
             <RigidBody
                 ref={rbRef}
                 type="kinematicPosition"
                 colliders="cuboid"
-                enabledRotations={[false, false, false]} // 물리 회전 비활성화 (직접 제어)
+                enabledRotations={[false, false, false]}
             >
-                {/* 원격 플레이어 모델: 청록색 캡슐로 표시 */}
                 <mesh castShadow>
                     <capsuleGeometry args={[0.5, 1, 16, 32]} />
                     <meshStandardMaterial color="cyan" />
                 </mesh>
             </RigidBody>
 
-            {/* 이름표: 보간된 currentPositionRef를 직접 공유 → 잔상 없음 */}
-            <NameTagLabel positionRef={currentPositionRef} displayName={displayName} />
+            <NameTagLabel ref={nameTagRef} displayName={displayName} />
 
-            {/* 그림자 캐스터: 행성 표면에 그림자 투영 */}
             <ShadowCaster targetRef={rbRef} />
         </group>
     );
