@@ -1,6 +1,6 @@
 import Game from "@/scenes/Game";
 import PlanetTestScene from "@/scenes/PlanetTestScene";
-import UiTestScene from "@/scenes/uiTestScene";
+import UiTestScene from "@/scenes/UiTestScene";
 
 export const SCENES = {
   GAME: Game,
