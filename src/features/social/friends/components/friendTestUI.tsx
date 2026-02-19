@@ -86,7 +86,7 @@ function FriendPanel() {
               <div key={req.fromUid} style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
                 <span style={{ flex: 1, color: "#FFF" }}>{req.fromName}</span>
                 <button
-                  onClick={() => acceptRequest(req.fromUid, req.fromName)}
+                  onClick={() => acceptRequest(req.fromUid)}
                   style={{ padding: "3px 8px", border: "none", borderRadius: 3, background: "#4CAF50", color: "white", cursor: "pointer", fontSize: 11 }}
                 >
                   수락
