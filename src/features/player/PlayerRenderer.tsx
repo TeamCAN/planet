@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
-import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
-import * as THREE from 'three';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
@@ -14,9 +12,6 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
   const localName = useNameTagStore(state => state.localName);
-
-  // 이름표와 공유할 Vector3 ref — priority 0 useFrame에서 매 프레임 갱신
-  const positionRef = useRef(new THREE.Vector3());
 
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
@@ -51,14 +46,6 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
     };
   }, [kootaWorld, rapierWorld]);
 
-  // priority 0: 물리 시뮬레이션 직후 positionRef 동기화
-  // NameTagLabel(priority 1)이 반드시 이 뒤에 실행됨
-  useFrame(() => {
-    if (!rbRef.current) return;
-    const t = rbRef.current.translation();
-    positionRef.current.set(t.x, t.y, t.z);
-  }, 0);
-
   return (
     <group>
       <RigidBody
@@ -68,14 +55,17 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
         colliders="cuboid"
         enabledRotations={[false, false, false]}
       >
+        {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
+        <group position={[0, 2.2, 0]}>
+          <NameTagLabel displayName={localName} isLocal />
+        </group>
+
         <mesh castShadow>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <meshStandardMaterial color="orange" />
         </mesh>
       </RigidBody>
 
-      {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
-      <NameTagLabel positionRef={positionRef} displayName={localName} isLocal />
 
       <ShadowCaster targetRef={rbRef} />
     </group>
