@@ -17,16 +17,15 @@ const getMessagesRef = (myUid: string, friendUid: string) => {
   return collection(db, "directMessages", conversationId, "messages");
 };
 
+// myName 미저장 — 이름은 users 컬렉션에서 실시간 조회
 export const sendDirectMessage = async (
   myUid: string,
-  myName: string,
   friendUid: string,
   content: string,
 ): Promise<void> => {
   const messagesRef = getMessagesRef(myUid, friendUid);
   await addDoc(messagesRef, {
     senderId: myUid,
-    senderName: myName,
     content,
     timestamp: Date.now(),
     read: false,

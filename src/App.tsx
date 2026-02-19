@@ -8,10 +8,9 @@ import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStat
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import ChatTestUI from "@/features/social/chat/components/chatTestUI";
 import FriendTestUI from "@/features/social/friends/components/friendTestUI";
-
 function App() {
   useAuthStateListener();
-  const currentSceneName = "INTEGRATED";
+  const currentSceneName = "NAMETAG_TEST";
 
   return (
     <>

@@ -3,8 +3,11 @@ import { RigidBody, RapierRigidBody } from '@react-three/rapier';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
+import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 
 interface RemotePlayerProps {
+    peerId: string;
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
 }
@@ -13,8 +16,10 @@ interface RemotePlayerProps {
 // 값이 클수록 빠르게 목표 위치에 도달 (0~1 사이 권장)
 const INTERPOLATION_SPEED = 0.2;
 
-export default function RemotePlayerRenderer({ position, rotation }: RemotePlayerProps) {
+export default function RemotePlayerRenderer({ peerId, position, rotation }: RemotePlayerProps) {
     const rbRef = useRef<RapierRigidBody>(null);
+    const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
+    const displayName = nameMeta?.displayName ?? peerId.slice(0, 8);
 
     // === 보간을 위한 내부 상태 ===
     // 네트워크에서 받은 목표 위치와 현재 렌더링 위치를 분리하여 관리
@@ -90,12 +95,17 @@ export default function RemotePlayerRenderer({ position, rotation }: RemotePlaye
                 colliders="cuboid"
                 enabledRotations={[false, false, false]} // 물리 회전 비활성화 (직접 제어)
             >
+                <group position={[0, 2.2, 0]}>
+                  <NameTagLabel displayName={displayName} />
+                </group>
+                
                 {/* 원격 플레이어 모델: 청록색 캡슐로 표시 */}
                 <mesh castShadow>
                     <capsuleGeometry args={[0.5, 1, 16, 32]} />
                     <meshStandardMaterial color="cyan" />
                 </mesh>
             </RigidBody>
+
 
             {/* 그림자 캐스터: 행성 표면에 그림자 투영 */}
             <ShadowCaster targetRef={rbRef} />
