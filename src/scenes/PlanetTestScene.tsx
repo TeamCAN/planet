@@ -1,19 +1,20 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import CameraRenderer from "@/features/camera/CameraRenderer";
-import SphereRenderer from "@/global/components/SphereRenderer";
 import { Physics, RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
-import { planetSettings } from "@/global/constants";
+import { planetSettings } from "@/features/planet/constants";
 import { useHelper } from "@react-three/drei";
 import { PlanetObject } from '@/global/components/PlanetObject';
 import { useRef } from "react";
 import * as THREE from "three"
+import SnowyPlanetRenderer from "@/features/planet/SnowyPlanetRenderer";
 
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
+    <color attach="background" args={["#050505"]} />
     <Physics
       gravity={[0, 0, 0]}
       interpolate={true}
@@ -21,8 +22,8 @@ export default function PlanetTestScene() {
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
       <CameraRenderer />
-      <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
-      <SphereRenderer radius={planetSettings.radius} />
+      <PlayerRenderer position={[0, planetSettings.radius + 200, 0]} />
+      <SnowyPlanetRenderer/>
       <PlanetObject altitude={5}>
         <RigidBody type="fixed" colliders="ball" position={[3.2, 512.37, -40.47]}>
           <mesh castShadow={true} receiveShadow={true} position={[0, 0, 0]}>
@@ -40,6 +41,6 @@ export default function PlanetTestScene() {
         </RigidBody>
       </PlanetObject>
     </Physics>
-    <ambientLight color={"white"} intensity={3} />
+    <ambientLight color={"white"} intensity={2} />
   </>
 }
