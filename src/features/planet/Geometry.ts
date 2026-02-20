@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createNoise3D } from "simplex-noise";
+import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
 
 export default class Geometry {
@@ -13,7 +14,9 @@ export default class Geometry {
       const flatGeo = geo.toNonIndexed();
       const pos = geo.attributes.position;
       const v = new THREE.Vector3();
-      const noise3D = createNoise3D();
+
+      const seed = "seed";
+      const noise3D = createNoise3D(alea(seed));
 
       const mountainCenters = [
         new THREE.Vector3(0, -1, 0).normalize(),
