@@ -7,22 +7,15 @@ import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import { Nametag } from '@/features/ui/components/Nametag';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
+import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 
 const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number, number]; nametag?: string }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
-  const setPosition = usePlayerStatsStore((state) => state.setPosition);
 
-  // 플레이어 이동 로직이 아님. controller(Character.move)가 이동을 처리한 결과를
-  // RigidBody에서 읽어 zustand에 저장하는 읽기 전용 동기화.
-  // Minimap, PositionDisplay 등 UI가 이 position을 참조함.
-  useFrame(() => {
-    if (rbRef.current) {
-      const pos = rbRef.current.translation();
-      setPosition([pos.x, pos.y, pos.z]);
-    }
-  });
+  const localName = useNameTagStore(state => state.localName);
 
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
@@ -49,7 +42,7 @@ const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number,
 
     const timeoutId = setTimeout(() => {
       setupPlayer();
-    }, 10); 
+    }, 10);
 
     return () => {
       clearTimeout(timeoutId);
@@ -66,17 +59,24 @@ const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number,
         colliders="cuboid"
         enabledRotations={[false, false, false]}
       >
+        {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
+        <group position={[0, 2.2, 0]}>
+          <NameTagLabel displayName={localName} isLocal />
+        </group>
+
         <mesh castShadow>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <meshStandardMaterial color="orange" />
         </mesh>
       </RigidBody>
+
+
       <ShadowCaster targetRef={rbRef} />
       {nametag && <Nametag target={rbRef} label={nametag} />}
     </group>
   );
 };
 
-export default function PlayerRenderer({ position, nametag }: { position?: [number, number, number]; nametag?: string }) {
-  return <Player position={position} nametag={nametag} />;
+export default function PlayerRenderer({ position }: { position?: [number, number, number] }) {
+  return <Player position={position} />;
 }
