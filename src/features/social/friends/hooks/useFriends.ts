@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useAsyncAction } from "@/global/hooks/useAsyncAction";
 import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import * as friendService from "@/features/social/friends/services/friendService";

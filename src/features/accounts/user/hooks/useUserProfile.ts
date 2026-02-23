@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useAsyncAction } from "@/global/hooks/useAsyncAction";
 import * as userService from "@/features/accounts/user/services/userService";
 import type { UserProfile } from "@/features/accounts/user/types";
 
