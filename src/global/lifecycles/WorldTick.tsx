@@ -4,18 +4,19 @@ import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
 import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
-import { planetSettings } from "@/global/constants";
 import { TriplexContext } from "@/TriplexProvider";
 import React from "react";
+import { useRapier } from "@react-three/rapier";
 
 export default function WolrdTick () {
   const world = useWorld();
   const triplexContext = React.useContext(TriplexContext);
+  const { world: rapierWorld } = useRapier();
   
   useInputListener();
 
   useFrame((_, delta) => {
-    if (triplexContext.isTriplex) updatePlanetSnapSystem(world, planetSettings.radius);
+    if (triplexContext.isTriplex) updatePlanetSnapSystem(world, rapierWorld);
     
     updatePlayerMovement(world, delta);
     updateCameraPosition(world, delta);
