@@ -1,4 +1,4 @@
-import { firestoreService } from "@/shared/services/firestoreService";
+import { firestoreService } from "@/global/services/firestoreService";
 import type { GameSaveData } from "@/features/accounts/saves/types";
 
 const saveDb = firestoreService<GameSaveData>("saves");

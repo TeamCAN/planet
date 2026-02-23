@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
-import FormField from "@/shared/components/formField";
+import FormField from "@/global/components/formField";
 
 interface SignUpFormProps {
   onSwitchToLogin: () => void;

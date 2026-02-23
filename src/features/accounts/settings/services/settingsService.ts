@@ -1,4 +1,4 @@
-import { firestoreService } from "@/shared/services/firestoreService";
+import { firestoreService } from "@/global/services/firestoreService";
 import { defaultSettings } from "@/features/accounts/settings/constants";
 import type { UserSettings } from "@/features/accounts/settings/types";
 

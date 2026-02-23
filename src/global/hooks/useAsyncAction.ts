@@ -8,7 +8,7 @@
  */
 
 import { useState, useCallback } from "react";
-import type { AsyncState } from "@/shared/types/async";
+import type { AsyncState } from "@/global/types";
 
 export const useAsyncAction = <T>() => {
   const [state, setState] = useState<AsyncState<T>>({
