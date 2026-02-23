@@ -10,6 +10,9 @@ import GroundRenderer from '@/global/components/GroundRenderer';
 import { DynamicSphereObstacle } from '@/global/components/DynamicSphereObstacle';
 import { DynamicBoxObstacle } from '@/global/components/DynamicBoxObstacle';
 import { ObstacleLayer } from '@/features/ui/stores/types';
+import { Html } from '@react-three/drei';
+import type { MapMode } from '@/features/ui/components/Minimap';
+import { Hud } from '@/features/ui/Hud';
 
 function TestControls() {
   const { togglePanel, showPanel } = useUiManager();
@@ -46,8 +49,21 @@ function FixedPanel() {
 }
 
 export default function UiTestScene() {
+  // Determine map mode based on scene
+  // Use 'spherical' for planet-based scenes, 'flat' for test/flat scenes
+  const getMapMode = (sceneName: string): MapMode => {
+    if (sceneName.toLowerCase().includes('planet')) {
+      return 'spherical';
+    }
+    return 'flat';
+  };
+
+  const mapMode = getMapMode("planet");
   return (
     <>
+      <Html>
+        <Hud mapMode={mapMode} />
+      </Html>
       <Physics gravity={[0, -9.81, 0]} interpolate={true}>
         <WorldTick />
         <CameraRenderer />
