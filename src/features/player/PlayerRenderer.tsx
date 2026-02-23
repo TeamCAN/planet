@@ -1,16 +1,20 @@
 import { useEffect, useRef } from 'react';
 import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
+import { useFrame } from '@react-three/fiber';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
+import { Nametag } from '@/features/ui/components/Nametag';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 
-const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] }) => {
+const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number, number]; nametag?: string }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
+
   const localName = useNameTagStore(state => state.localName);
 
   useEffect(() => {
@@ -68,6 +72,7 @@ const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] 
 
 
       <ShadowCaster targetRef={rbRef} />
+      {nametag && <Nametag target={rbRef} label={nametag} />}
     </group>
   );
 };
