@@ -23,23 +23,21 @@ export default function PlanetTestScene() {
       <WorldTick />
       <CameraRenderer />
       <PlayerRenderer position={[0, planetSettings.radius + 200, 0]} />
-      <SnowyPlanetRenderer/>
-      <PlanetObject altitude={5}>
-        <RigidBody type="fixed" colliders="ball" position={[3.2, 512.37, -40.47]}>
-          <mesh castShadow={true} receiveShadow={true} position={[0, 0, 0]}>
-            <sphereGeometry args={[5]} />
-            <meshStandardMaterial color="red" />
-          </mesh>
-        </RigidBody>
+      <SnowyPlanetRenderer />
+      <PlanetObject position={[15.38, 541.45, -27]} altitude={5}>
+        <mesh castShadow={true} receiveShadow={true} position={[0, 0, 0]}>
+          <sphereGeometry args={[5]} />
+          <meshStandardMaterial color="red" />
+        </mesh>
       </PlanetObject>
-      <PlanetObject altitude={0.5}>
-        <RigidBody type="dynamic" position={[5.229539489600843, 499.52715582212153, -21.10148129844475]}>
+      {/* <PlanetObject altitude={0.5}>
+        <RigidBody type="dynamic" position={[0.51, 588.29, -1.66]}>
           <mesh receiveShadow castShadow>
             <boxGeometry />
             <meshStandardMaterial color={"#ddd"} side={2} />
           </mesh>
         </RigidBody>
-      </PlanetObject>
+      </PlanetObject> */}
     </Physics>
     <ambientLight color={"white"} intensity={2} />
   </>

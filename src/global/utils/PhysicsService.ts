@@ -21,4 +21,26 @@ export const PhysicsService = {
     
     return idealTarget;
   },
+
+  findPlanetSurfaceFromPosition: (
+    world: World,
+    objectPosition: THREE.Vector3,
+    altitude: number,
+    planetCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0)
+  ) : THREE.Vector3 | null => {
+    // const direction = new THREE.Vector3().subVectors(objectPosition, planetCenter).normalize();
+    const direction = objectPosition.clone().normalize().negate();
+    const ray = new Ray(objectPosition, direction);
+    const maxDistance = objectPosition.distanceTo(planetCenter);
+
+    const hit = world.castRay(ray, maxDistance, false);
+
+    if (hit) {
+      const surfacePoint = objectPosition.clone().add(direction.clone().multiplyScalar(hit.timeOfImpact));
+      return surfacePoint.clone().add(direction.clone().multiplyScalar(-altitude));
+      return surfacePoint;
+    }
+
+    return null;
+  },
 };

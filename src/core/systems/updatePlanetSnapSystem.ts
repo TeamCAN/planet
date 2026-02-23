@@ -1,25 +1,25 @@
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import { PlanetTransform } from "@/core/traits/PlanetTransform";
-import { GeoMathService } from "@/global/utils/GeoMathService";
+import { PhysicsService } from "@/global/utils/PhysicsService";
 import { type World } from "koota";
 import * as THREE from "three";
+import { World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 
-export const updatePlanetSnapSystem = (world: World, planetRadius:number) => {
+export const updatePlanetSnapSystem = (world: World, rapierWorld: RapierWorld | null) => {
   
   world.query(PlanetTransform, ThreeRef).updateEach(([data, visual]) => {
     const obj = visual as THREE.Object3D;
     if (!obj || !obj.parent) return;
 
-    const currentRadius = planetRadius + data.altitude;
-    const expectedPos = GeoMathService.toCartesian(data.lat, data.lon, currentRadius);
+    if (rapierWorld) {
+      const expectedPos = PhysicsService.findPlanetSurfaceFromPosition(
+        rapierWorld,
+        obj.position,
+        data.altitude
+      );
 
-    if (obj.position.distanceToSquared(expectedPos) > 0.001) {
-      const result = GeoMathService.toSpherical(obj.position);
-      data.lat = result.lat;
-      data.lon = result.lon;
-      obj.position.copy(GeoMathService.toCartesian(data.lat, data.lon, currentRadius));
-    } else {
-      obj.position.copy(expectedPos);
+      if (expectedPos)
+        obj.position.copy(expectedPos);
     }
     
     const up = obj.position.clone().normalize();
