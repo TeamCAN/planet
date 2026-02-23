@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useAsyncAction } from "@/global/hooks/useAsyncAction";
 import * as settingsService from "@/features/accounts/settings/services/settingsService";
 import { useSettingsStore } from "@/features/accounts/settings/stores/useSettingsStore";
 import type { UserSettings } from "@/features/accounts/settings/types";

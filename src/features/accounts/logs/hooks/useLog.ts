@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useAsyncAction } from "@/global/hooks/useAsyncAction";
 import * as logService from "@/features/accounts/logs/services/logService";
 import type { LogEntry, LogLevel, LogCategory } from "@/features/accounts/logs/types";
 

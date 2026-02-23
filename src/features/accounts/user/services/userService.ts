@@ -1,4 +1,4 @@
-import { firestoreService } from "@/shared/services/firestoreService";
+import { firestoreService } from "@/global/services/firestoreService";
 import type { UserProfile } from "@/features/accounts/user/types";
 
 const userDb = firestoreService<UserProfile>("users");
