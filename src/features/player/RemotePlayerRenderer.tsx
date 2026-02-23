@@ -95,6 +95,10 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
                 colliders="cuboid"
                 enabledRotations={[false, false, false]} // 물리 회전 비활성화 (직접 제어)
             >
+                <group position={[0, 2.2, 0]}>
+                  <NameTagLabel displayName={displayName} />
+                </group>
+                
                 {/* 원격 플레이어 모델: 청록색 캡슐로 표시 */}
                 <mesh castShadow>
                     <capsuleGeometry args={[0.5, 1, 16, 32]} />
@@ -102,8 +106,6 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
                 </mesh>
             </RigidBody>
 
-            {/* 이름표: 보간된 currentPositionRef를 직접 공유 → 잔상 없음 */}
-            <NameTagLabel positionRef={currentPositionRef} displayName={displayName} />
 
             {/* 그림자 캐스터: 행성 표면에 그림자 투영 */}
             <ShadowCaster targetRef={rbRef} />
