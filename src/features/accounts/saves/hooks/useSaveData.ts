@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useAsyncAction } from "@/shared/hooks/useAsyncAction";
+import { useAsyncAction } from "@/global/hooks/useAsyncAction";
 import * as saveService from "@/features/accounts/saves/services/saveService";
 import type { GameSaveData } from "@/features/accounts/saves/types";
 

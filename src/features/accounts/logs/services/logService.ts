@@ -1,4 +1,4 @@
-import { firestoreService } from "@/shared/services/firestoreService";
+import { firestoreService } from "@/global/services/firestoreService";
 import type { LogEntry, LogLevel, LogCategory } from "@/features/accounts/logs/types";
 
 const logDb = firestoreService<LogEntry>("logs");
