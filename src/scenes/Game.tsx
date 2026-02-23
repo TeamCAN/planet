@@ -6,7 +6,7 @@ import WorldTick from "@/global/lifecycles/WorldTick";
 
 export default function Game() {
   return <>
-    <Physics 
+    <Physics
       gravity={[0, -9.81, 0]}
       interpolate={true}
     >
