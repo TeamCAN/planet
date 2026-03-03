@@ -6,23 +6,29 @@ import * as THREE from "three";
 import { World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 
 export const updatePlanetSnapSystem = (world: World, rapierWorld: RapierWorld | null) => {
+  let expectedPos = new THREE.Vector3();
   
   world.query(PlanetTransform, ThreeRef).updateEach(([data, visual]) => {
-    const obj = visual as THREE.Object3D;
-    if (!obj || !obj.parent) return;
+    const targetObj = visual as THREE.Object3D;
+    if (!targetObj) return;
 
     if (rapierWorld) {
-      const expectedPos = PhysicsService.findPlanetSurfaceFromPosition(
+      const sourcePos = (targetObj as any).sourcePosition || new THREE.Vector3();
+      (targetObj as any).sourcePosition = sourcePos;
+
+      expectedPos.copy(PhysicsService.findPlanetSurfaceFromPosition(
         rapierWorld,
-        obj.position,
+        sourcePos,
         data.altitude
-      );
+      ) || new THREE.Vector3());
 
       if (expectedPos)
-        obj.position.copy(expectedPos);
+        targetObj.position.copy(expectedPos);
     }
     
-    const up = obj.position.clone().normalize();
-    obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+    const up = targetObj.position.clone().normalize();
+    targetObj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
   });
+
+  return expectedPos;
 };
