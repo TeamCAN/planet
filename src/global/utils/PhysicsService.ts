@@ -34,11 +34,9 @@ export const PhysicsService = {
     const maxDistance = objectPosition.distanceTo(planetCenter);
 
     const hit = world.castRay(ray, maxDistance, false);
-
     if (hit) {
       const surfacePoint = objectPosition.clone().add(direction.clone().multiplyScalar(hit.timeOfImpact));
       return surfacePoint.clone().add(direction.clone().multiplyScalar(-altitude));
-      return surfacePoint;
     }
 
     return null;

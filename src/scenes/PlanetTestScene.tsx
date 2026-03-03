@@ -19,25 +19,23 @@ export default function PlanetTestScene() {
       gravity={[0, 0, 0]}
       interpolate={true}
     >
-      <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
+      <SphericalGravitySystem gravityStrength={9.81} />
       <CameraRenderer />
       <PlayerRenderer position={[0, planetSettings.radius + 200, 0]} />
       <SnowyPlanetRenderer />
-      <PlanetObject position={[15.38, 541.45, -27]} altitude={5}>
+      <PlanetObject position={[26.48, 555.61, 14.72]} altitude={5}>
         <mesh castShadow={true} receiveShadow={true} position={[0, 0, 0]}>
           <sphereGeometry args={[5]} />
           <meshStandardMaterial color="red" />
         </mesh>
       </PlanetObject>
-      {/* <PlanetObject altitude={0.5}>
-        <RigidBody type="dynamic" position={[0.51, 588.29, -1.66]}>
-          <mesh receiveShadow castShadow>
-            <boxGeometry />
-            <meshStandardMaterial color={"#ddd"} side={2} />
-          </mesh>
-        </RigidBody>
-      </PlanetObject> */}
+      <PlanetObject altitude={0.5} position={[30.65, 522.66, -18.5]}>
+        <mesh receiveShadow castShadow>
+          <boxGeometry />
+          <meshStandardMaterial color={"#ddd"} side={2} />
+        </mesh>
+      </PlanetObject>
     </Physics>
     <ambientLight color={"white"} intensity={2} />
   </>
