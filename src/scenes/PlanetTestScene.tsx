@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import CameraRenderer from "@/features/camera/CameraRenderer";
 import SphereRenderer from "@/global/components/SphereRenderer";
-import { Physics, RigidBody } from '@react-three/rapier';
+import { RigidBody } from '@react-three/rapier';
+import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/global/constants";
@@ -13,13 +13,9 @@ export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
-    <Physics
-      gravity={[0, 0, 0]}
-      interpolate={true}
-    >
+    <PhysicsWrapper>
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
-      <CameraRenderer />
       <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
       <SphereRenderer radius={planetSettings.radius} />
       <RigidBody type="dynamic" position={[0, planetSettings.radius + 10, 20]}>
@@ -28,7 +24,7 @@ export default function PlanetTestScene() {
           <meshStandardMaterial color={"#ddd"} side={2} />
         </mesh>
       </RigidBody>
-    </Physics>
+    </PhysicsWrapper>
     <ambientLight color={"white"} intensity={3} />
   </>
 }
