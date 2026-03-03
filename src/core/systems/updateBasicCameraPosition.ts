@@ -17,7 +17,7 @@ const _idealTarget = new Three.Vector3();
 const _rayOrigin = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 
-export const updateCameraPosition = (world: World, delta: number) => {
+export const updateBasicCameraPosition = (world: World, delta: number) => {
   world.query(IsCamera, ThreeRef).updateEach(([, camera]) => {
     world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
       const cam = camera as Three.PerspectiveCamera;
