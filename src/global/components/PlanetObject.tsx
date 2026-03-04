@@ -13,7 +13,6 @@ export function PlanetObject({ position, altitude = 0, children }: { position?: 
 
   const entityRef = usePlanetEntity(groupRef, { world, position, altitude });
   const initialized = usePlanetInitialSnap(groupRef, world, rapierWorld);
-  
   usePlanetFrameSnap(groupRef, position, altitude, world, rapierWorld);
 
   entityRef && initialized
