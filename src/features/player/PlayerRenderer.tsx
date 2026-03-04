@@ -1,12 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
-import { useFrame } from '@react-three/fiber';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import { Nametag } from '@/features/ui/components/Nametag';
-import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 

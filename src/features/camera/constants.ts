@@ -3,3 +3,9 @@ export const cameraSettings = {
   yOffset: 1,
   initialDistance: 5,
 }
+
+export const debugCameraSettings = {
+  moveSpeed: 10,
+  sprintMultiplier: 3,
+  mouseSensitivity: 0.002,
+}

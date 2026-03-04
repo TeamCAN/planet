@@ -1,5 +1,6 @@
 import { useWorld } from "koota/react";
-import { updateCameraPosition } from "@/core/systems/updateCameraPosition";
+import { updateBasicCameraPosition } from "@/core/systems/updateBasicCameraPosition";
+import { updateDebugCameraPosition } from "@/core/systems/updateDebugCameraPosition";
 import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
@@ -19,7 +20,8 @@ export default function WorldTick () {
     if (triplexContext.isTriplex) updatePlanetSnapSystem(world, rapierWorld);
     // updatePlanetSnapSystem(world, rapierWorld);
     updatePlayerMovement(world, delta);
-    updateCameraPosition(world, delta);
+    updateBasicCameraPosition(world, delta);
+    updateDebugCameraPosition(world, delta);
   });
 
   return null;

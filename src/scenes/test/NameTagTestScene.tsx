@@ -1,6 +1,6 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
-import CameraRenderer from "@/features/camera/CameraRenderer";
+import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import SphereRenderer from "@/global/components/SphereRenderer";
 import { Physics } from "@react-three/rapier";
 import WorldTick from "@/global/lifecycles/WorldTick";
@@ -21,7 +21,7 @@ export default function NameTagTestScene() {
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
             <NetworkTick />
-            <CameraRenderer />
+            <BasicCameraRenderer />
 
             {/* 로컬 플레이어 (주황색, 이름표 포함) */}
             <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
