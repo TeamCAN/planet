@@ -13,6 +13,9 @@ const _camGaze = new THREE.Vector3();
 const _rotationEuler = new THREE.Euler();
 
 export const updatePlayerMovement = (world: World, delta: number) => {
+  const { isDebugCamera } = useCameraStore.getState();
+  if (isDebugCamera) return;
+
   const inputs = useCharacterInputStore.getState();
   const { rotation } = useCameraStore.getState();
 
