@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import CameraRenderer from "@/features/camera/CameraRenderer";
 import { Physics, RigidBody } from '@react-three/rapier';
@@ -6,7 +7,6 @@ import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/features/planet/constants";
 import { useHelper } from "@react-three/drei";
 import { PlanetObject } from '@/global/components/PlanetObject';
-import { useRef } from "react";
 import * as THREE from "three"
 import SnowyPlanetRenderer from "@/features/planet/SnowyPlanetRenderer";
 
