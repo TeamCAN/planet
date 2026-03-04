@@ -1,5 +1,5 @@
-# Logs
-logs
+# Logs (루트의 logs/ 폴더만 제외, src 내부 logs 폴더는 추적)
+/logs
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 
+# Environment variables
 .env
 
 # Editor directories and files
