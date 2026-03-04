@@ -54,6 +54,6 @@ const BasicCamera = ({
   );
 }
 
-export default function CameraRenderer(){
+export default function BasicCameraRenderer(){
   return <BasicCamera />;
 };
