@@ -14,15 +14,22 @@ export default function WorldTick () {
   const { world: rapierWorld } = useRapier();
   const triplexContext = React.useContext(TriplexContext);
   
+  if (triplexContext.isTriplex) {
+    useFrame(() => {
+      updatePlanetSnapSystem(world, rapierWorld);
+    });
+
+    return null;
+  }
+
   useInputListener();
   
   useFrame((_, delta) => {
-    if (triplexContext.isTriplex) updatePlanetSnapSystem(world, rapierWorld);
-    // updatePlanetSnapSystem(world, rapierWorld);
     updatePlayerMovement(world, delta);
     updateBasicCameraPosition(world, delta);
     updateDebugCameraPosition(world, delta);
   });
+
 
   return null;
 }

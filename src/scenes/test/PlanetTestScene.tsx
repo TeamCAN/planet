@@ -19,13 +19,13 @@ export default function PlanetTestScene() {
       <WorldTick />
       <PlayerRenderer position={[0, planetSettings.radius + 100, 0]} />
       <SnowyPlanetRenderer />
-      <PlanetObject position={[26.48, 555.61, 14.72]} altitude={5}>
-        <mesh castShadow={true} receiveShadow={true} position={[0, 0, 0]}>
+      <PlanetObject position={[13.19, 542.94, 17.15]} altitude={5}>
+        <mesh castShadow={true} receiveShadow={true} position={[7.24, 576.17, -21.64]} visible={true}>
           <sphereGeometry args={[5]} />
           <meshStandardMaterial color="red" />
         </mesh>
       </PlanetObject>
-      <PlanetObject altitude={0.5} position={[30.65, 522.66, -18.5]}>
+      <PlanetObject altitude={0.5} position={[41.38, 531.87, -39.14]}>
         <mesh receiveShadow castShadow>
           <boxGeometry />
           <meshStandardMaterial color={"#ddd"} side={2} />
