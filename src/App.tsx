@@ -6,7 +6,7 @@ import { SceneManager } from "@/scenes/SceneManager";
 import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
 function App() {
   useAuthStateListener();
-  const currentSceneName = "UI_TEST";
+  const currentSceneName = "PLANET";
 
   return (
     <>
