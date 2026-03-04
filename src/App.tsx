@@ -11,6 +11,7 @@ import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 
 function App() {
   useAuthStateListener();
+  
   const currentSceneName = "PLANET";
 
   const { debugCamera } = useControls({ debugCamera: false });
