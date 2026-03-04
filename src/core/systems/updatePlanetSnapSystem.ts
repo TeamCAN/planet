@@ -1,0 +1,34 @@
+import { ThreeRef } from "@/core/traits/ThreeRef";
+import { PlanetTransform } from "@/core/traits/PlanetTransform";
+import { PhysicsService } from "@/global/utils/PhysicsService";
+import { type World } from "koota";
+import * as THREE from "three";
+import { World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+
+export const updatePlanetSnapSystem = (world: World, rapierWorld: RapierWorld | null) => {
+  let expectedPos = new THREE.Vector3();
+  
+  world.query(PlanetTransform, ThreeRef).updateEach(([data, visual]) => {
+    const targetObj = visual as THREE.Object3D;
+    if (!targetObj) return;
+
+    if (rapierWorld) {
+      const sourcePos = (targetObj as any).sourcePosition || new THREE.Vector3();
+      (targetObj as any).sourcePosition = sourcePos;
+
+      expectedPos.copy(PhysicsService.findPlanetSurfaceFromPosition(
+        rapierWorld,
+        sourcePos,
+        data.altitude
+      ) || new THREE.Vector3());
+
+      if (expectedPos)
+        targetObj.position.copy(expectedPos);
+    }
+    
+    const up = targetObj.position.clone().normalize();
+    targetObj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+  });
+
+  return expectedPos;
+};
