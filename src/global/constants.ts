@@ -11,8 +11,8 @@ export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = 
     {name: "right", keys: ["KeyD"]},
     {name: "forward", keys: ["KeyW"]},
     {name: "backward", keys: ["KeyS"]},
-    {name: "up", keys: ["KeyQ"]},
-    {name: "down", keys: ["KeyE"]},
+    {name: "up", keys: ["Space"]},
+    {name: "down", keys: ["KeyC"]},
     {name: "shift", keys: ["ShiftLeft", "ShiftRight"]},
 ]
 
