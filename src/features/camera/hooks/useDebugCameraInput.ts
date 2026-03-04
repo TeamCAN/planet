@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
+import { useKeyboardControls } from "@/global/constants";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { debugCameraSettings } from "@/features/camera/constants";
 
 export const useDebugCameraInput = () => {
   const { gl } = useThree();
+  const [sub, getKeys] = useKeyboardControls();
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -24,39 +26,22 @@ export const useDebugCameraInput = () => {
       }
     };
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
-      
-      if (key === "w" || key === "a" || key === "s" || key === "d" || 
-          key === "q" || key === "e" || key === "shift") {
-        const { debugKeys } = useCameraStore.getState();
-        
-        if (key === "w") useCameraStore.setState({ debugKeys: { ...debugKeys, forward: true } });
-        if (key === "s") useCameraStore.setState({ debugKeys: { ...debugKeys, backward: true } });
-        if (key === "a") useCameraStore.setState({ debugKeys: { ...debugKeys, left: true } });
-        if (key === "d") useCameraStore.setState({ debugKeys: { ...debugKeys, right: true } });
-        if (key === "q") useCameraStore.setState({ debugKeys: { ...debugKeys, up: true } });
-        if (key === "e") useCameraStore.setState({ debugKeys: { ...debugKeys, down: true } });
-        if (key === "shift") useCameraStore.setState({ debugKeys: { ...debugKeys, shift: true } });
-      }
+    const updateKeys = () => {
+      const keys = getKeys();
+      useCameraStore.setState({
+        debugKeys: {
+          forward: keys.forward,
+          backward: keys.backward,
+          left: keys.left,
+          right: keys.right,
+          up: keys.up,
+          down: keys.down,
+          shift: keys.shift,
+        }
+      });
     };
 
-    const handleKeyUp = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
-      
-      if (key === "w" || key === "a" || key === "s" || key === "d" || 
-          key === "q" || key === "e" || key === "shift") {
-        const { debugKeys } = useCameraStore.getState();
-        
-        if (key === "w") useCameraStore.setState({ debugKeys: { ...debugKeys, forward: false } });
-        if (key === "s") useCameraStore.setState({ debugKeys: { ...debugKeys, backward: false } });
-        if (key === "a") useCameraStore.setState({ debugKeys: { ...debugKeys, left: false } });
-        if (key === "d") useCameraStore.setState({ debugKeys: { ...debugKeys, right: false } });
-        if (key === "q") useCameraStore.setState({ debugKeys: { ...debugKeys, up: false } });
-        if (key === "e") useCameraStore.setState({ debugKeys: { ...debugKeys, down: false } });
-        if (key === "shift") useCameraStore.setState({ debugKeys: { ...debugKeys, shift: false } });
-      }
-    };
+    const unsubscribe = sub(updateKeys);
 
     const handleCanvasClick = () => {
       gl.domElement.requestPointerLock();
@@ -64,14 +49,11 @@ export const useDebugCameraInput = () => {
 
     gl.domElement.addEventListener("click", handleCanvasClick);
     window.addEventListener("mousemove", handleMouseMove);
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
 
     return () => {
       gl.domElement.removeEventListener("click", handleCanvasClick);
       window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
+      unsubscribe();
     };
-  }, [gl]);
+  }, [gl, sub, getKeys]);
 };
