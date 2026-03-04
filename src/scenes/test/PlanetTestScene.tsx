@@ -13,10 +13,11 @@ export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
+    <color attach="background" args={["black"]} />
     <PhysicsWrapper>
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
-      <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
+      <PlayerRenderer position={[0, planetSettings.radius + 100, 0]} />
       <SnowyPlanetRenderer />
       <PlanetObject position={[26.48, 555.61, 14.72]} altitude={5}>
         <mesh castShadow={true} receiveShadow={true} position={[0, 0, 0]}>
