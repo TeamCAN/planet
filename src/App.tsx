@@ -8,12 +8,14 @@ import { useControls } from "leva";
 import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
+import PostProcessingManager from "@/features/postprocessing/PostprocessingManager";
 
 const LevaContext = createContext(null);
 
 function App() {
   useAuthStateListener();
   const currentSceneName = "PLANET";
+  const currentMapType = "snowy"; // 나중에 Scene Name으로 통합
 
   const { debugCamera } = useControls({ debugCamera: false });
   const setIsDebugCamera = useCameraStore((state) => state.setIsDebugCamera);
@@ -30,6 +32,7 @@ function App() {
             resize={{ scroll: false }}
             >
             <Suspense>
+              <PostProcessingManager mode={"snowy"} />
               {debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
               <SceneManager current={currentSceneName} />
             </Suspense>
