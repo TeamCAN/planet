@@ -33,6 +33,7 @@ export const PhysicsService = {
     return world.castRay(ray, maxDistance, true, undefined, undefined, undefined, excludeBody);
   },
 
+  // 추후 getSurfaceInfo와 findPlanetSurfaceFromPosition을 하나의 함수로 통합할 필요가 있음. (같은 역할의 함수)
   getSurfaceInfo: (
     world: World,
     searchPos: THREE.Vector3,
@@ -57,5 +58,25 @@ export const PhysicsService = {
       return { hitPoint, hitNormal, timeOfImpact: hit.timeOfImpact };
     }
     return null;
-  }
+  },
+
+  findPlanetSurfaceFromPosition: (
+    world: World,
+    objectPosition: THREE.Vector3,
+    altitude: number,
+    planetCenter: THREE.Vector3 = new THREE.Vector3(0, 0, 0)
+  ) : THREE.Vector3 | null => {
+    // const direction = new THREE.Vector3().subVectors(objectPosition, planetCenter).normalize();
+    const direction = objectPosition.clone().normalize().negate();
+    const ray = new Ray(objectPosition, direction);
+    const maxDistance = objectPosition.distanceTo(planetCenter);
+
+    const hit = world.castRay(ray, maxDistance, false);
+    if (hit) {
+      const surfacePoint = objectPosition.clone().add(direction.clone().multiplyScalar(hit.timeOfImpact));
+      return surfacePoint.clone().add(direction.clone().multiplyScalar(-altitude));
+    }
+
+    return null;
+  },
 };

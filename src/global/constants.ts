@@ -1,13 +1,19 @@
 import type { KeyboardControlsEntry } from "@react-three/drei";
+import { useKeyboardControls } from "@react-three/drei";
 import * as THREE from "three";
 
-export type KeyboardControlType = "left" | "right" | "forward" | "backward";
+export type KeyboardControlType = "left" | "right" | "forward" | "backward" | "up" | "down" | "shift";
+
+export { useKeyboardControls };
 
 export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = [
     {name: "left", keys: ["KeyA"]},
     {name: "right", keys: ["KeyD"]},
     {name: "forward", keys: ["KeyW"]},
     {name: "backward", keys: ["KeyS"]},
+    {name: "up", keys: ["Space"]},
+    {name: "down", keys: ["KeyC"]},
+    {name: "shift", keys: ["ShiftLeft", "ShiftRight"]},
 ]
 
 export const renderSettings = {

@@ -1,18 +1,17 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import CameraRenderer from "@/features/camera/CameraRenderer";
+import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import GroundRenderer from "@/global/components/GroundRenderer";
 import { Physics, RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
-import { renderSettings } from "@/global/constants";
 
 export default function Game() {
   return <>
-    <Physics 
+    <Physics
       gravity={[0, -9.81, 0]}
       interpolate={true}
     >
       <WorldTick />
-      <CameraRenderer />
+      <BasicCameraRenderer />
       <PlayerRenderer />
       <GroundRenderer />
       <RigidBody type="fixed" position={[0, -1, -2]}>
