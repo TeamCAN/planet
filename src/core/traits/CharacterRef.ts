@@ -16,6 +16,7 @@ export class Character {
   readonly gravity: number = playerSettings.gravity;
   verticalVelocity: number = 0;
   steeringYaw: number = 0;
+  targetTranslation: { x: number, y: number, z: number } | null = null;
 
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
     this.world = world;
@@ -87,11 +88,13 @@ export class Character {
 
     const computed = this.characterController.computedMovement();
 
-    this.characterRigidBody.setNextKinematicTranslation({
+    this.targetTranslation = {
       x: currentPos.x + computed.x,
       y: currentPos.y + computed.y,
       z: currentPos.z + computed.z,
-    });
+    };
+
+    this.characterRigidBody.setNextKinematicTranslation(this.targetTranslation);
 
     if (targetRotation) {
       this.characterRigidBody.setNextKinematicRotation(targetRotation);
