@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Mesh, Vector3 } from "three";
+import { Vector3 } from "three";
 import { BallCollider, RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
 import { snowballSettings } from "./constants";
 import * as THREE from "three";
@@ -13,7 +13,6 @@ import { PhysicsService } from "@/global/utils/PhysicsService";
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
     const { world: rapierWorld } = useRapier();
-    const meshRef = useRef<Mesh>(null);
     const rbRef = useRef<RapierRigidBody>(null!);
     const [radius, setRadius] = useState(snowballSettings.initialRadius);
     const lastPosition = useRef<Vector3 | null>(null);
@@ -22,7 +21,7 @@ export default function SnowballRenderer() {
     const distanceTraveled = useRef(0);
 
     useFrame(() => {
-        if (!meshRef.current || !rbRef.current || !rapierWorld) return;
+        if (!rbRef.current || !rapierWorld) return;
 
         // Koota 월드에서 플레이어 캐릭터 정보를 가져옵니다
         let playerPos: THREE.Vector3 | null = null;
@@ -90,10 +89,6 @@ export default function SnowballRenderer() {
                     setRadius(newRadius);
                     useSnowballStore.getState().setRadius(newRadius);
                 }
-
-                // 굴러가는 시각적 효과 (로컬 X축 회전)
-                const rotationAngle = distance / radius;
-                meshRef.current.rotateX(rotationAngle);
             }
         }
 
@@ -109,7 +104,7 @@ export default function SnowballRenderer() {
             <BallCollider args={[radius]} />
 
             {/* 시각적 메지는 물리 객체 중심에 위치 (이미 Translation으로 위치를 잡았으므로 오프셋 불필요) */}
-            <mesh ref={meshRef} castShadow receiveShadow>
+            <mesh castShadow receiveShadow>
                 <sphereGeometry args={[radius, 32, 32]} />
                 <meshStandardMaterial color="#ffffff" roughness={0.8} />
             </mesh>
