@@ -8,6 +8,7 @@ import { useHelper } from "@react-three/drei";
 import { PlanetObject } from '@/global/components/PlanetObject';
 import * as THREE from "three"
 import SnowyPlanetRenderer from "@/features/planet/SnowyPlanetRenderer";
+import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
@@ -17,7 +18,9 @@ export default function PlanetTestScene() {
     <PhysicsWrapper>
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
-      <PlayerRenderer position={[0, planetSettings.radius + 100, 0]} />
+      <PlayerRenderer position={[0, planetSettings.radius + 100, 0]}>
+        <SnowballRenderer />
+      </PlayerRenderer>
       <SnowyPlanetRenderer />
       <PlanetObject position={[13.19, 542.94, 17.15]} altitude={5}>
         <mesh castShadow={true} receiveShadow={true} position={[7.24, 576.17, -21.64]} visible={true}>

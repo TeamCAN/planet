@@ -7,6 +7,7 @@ import { cameraSettings } from "@/features/camera/constants";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
+import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 
 const _localUp = new Three.Vector3();
 const _surfaceQuat = new Three.Quaternion();
@@ -35,7 +36,10 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       _combinedQuat.multiplyQuaternions(_surfaceQuat, _inputQuat);
 
       _rayOrigin.copy(playerPos).add(_localUp.clone().multiplyScalar(cameraSettings.yOffset));
-      _camOffset.set(0, 0, cameraSettings.initialDistance).applyQuaternion(_combinedQuat);
+      const { radius } = useSnowballStore.getState();
+      const dynamicDistance = cameraSettings.initialDistance + (radius * cameraSettings.radiusDistanceMultiplier); // 반지름에 비례하여 거리 증가
+
+      _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
       _idealTarget.copy(_rayOrigin).add(_camOffset);
 
       const finalTarget = PhysicsService.clampDistanceByObstacles(

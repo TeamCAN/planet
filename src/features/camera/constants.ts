@@ -1,6 +1,7 @@
 export const cameraSettings = {
   lerpFactorMultiplier: 40,
   yOffset: 1,
+  radiusDistanceMultiplier: 4.0,
   initialDistance: 5,
 }
 

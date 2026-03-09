@@ -15,6 +15,8 @@ export class Character {
 
   readonly gravity: number = playerSettings.gravity;
   verticalVelocity: number = 0;
+  steeringYaw: number = 0;
+  targetTranslation: { x: number, y: number, z: number } | null = null;
 
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
     this.world = world;
@@ -49,18 +51,21 @@ export class Character {
   }
 
   get isGrounded() {
-    const checkDist = 0.01;
-    const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 2);
+    const checkDist = 0.05;
+    const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 1.5);
 
     this.characterController.computeColliderMovement(this.characterCollider, downVec, undefined, undefined, () => true);
     const computed = this.characterController.computedMovement();
     const movedLen = Math.sqrt(computed.x ** 2 + computed.y ** 2 + computed.z ** 2);
-    
+
     return movedLen < checkDist * 0.5;
   }
 
-  move(movement: THREE.Vector3, delta: number) {
+  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
     const currentPos = this.characterRigidBody.translation();
+
+    // 현재 위치를 기반으로 up 벡터를 계산 (동기화 지연을 막기 위해 playerUpVector를 사용하지 않음) 
+    this.currentUp.set(currentPos.x, currentPos.y, currentPos.z).normalize();
 
     this.characterController.setUp(this.currentUp);
 
@@ -82,17 +87,23 @@ export class Character {
     );
 
     const computed = this.characterController.computedMovement();
-    
-    this.characterRigidBody.setNextKinematicTranslation({
+
+    this.targetTranslation = {
       x: currentPos.x + computed.x,
       y: currentPos.y + computed.y,
       z: currentPos.z + computed.z,
-    });
+    };
 
-    const targetQuat = new THREE.Quaternion().setFromUnitVectors(
-      new THREE.Vector3(0, 1, 0),
-      this.currentUp
-    );
-    this.characterRigidBody.setNextKinematicRotation(targetQuat);
+    this.characterRigidBody.setNextKinematicTranslation(this.targetTranslation);
+
+    if (targetRotation) {
+      this.characterRigidBody.setNextKinematicRotation(targetRotation);
+    } else {
+      const targetQuat = new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        this.currentUp
+      );
+      this.characterRigidBody.setNextKinematicRotation(targetQuat);
+    }
   }
 };
