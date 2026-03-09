@@ -4,10 +4,10 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 
 export default function updatePlayerUpVector() {
-  const kootaWorld = useWorld();
+  const world = useWorld();
 
   useFrame(() => {
-    kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+    world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
       const pos = ctrl.position;
       ctrl.currentUp.set(pos.x, pos.y, pos.z).normalize();
     });

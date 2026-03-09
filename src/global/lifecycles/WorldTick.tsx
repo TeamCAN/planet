@@ -1,18 +1,35 @@
 import { useWorld } from "koota/react";
-import { updateCameraPosition } from "@/core/systems/updateCameraPosition";
+import { updateBasicCameraPosition } from "@/core/systems/updateBasicCameraPosition";
+import { updateDebugCameraPosition } from "@/core/systems/updateDebugCameraPosition";
+import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
-import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
+import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
+import { TriplexContext } from "@/TriplexProvider";
+import React from "react";
+import { useRapier } from "@react-three/rapier";
 
-export default function WolrdTick() {
+export default function WorldTick () {
   const world = useWorld();
+  const { world: rapierWorld } = useRapier();
+  const triplexContext = React.useContext(TriplexContext);
+  
+  if (triplexContext.isTriplex) {
+    useFrame(() => {
+      updatePlanetSnapSystem(world, rapierWorld);
+    });
+
+    return null;
+  }
 
   useInputListener();
-
+  
   useFrame((_, delta) => {
     updatePlayerMovement(world, delta);
-    updateCameraPosition(world, delta);
+    updateBasicCameraPosition(world, delta);
+    updateDebugCameraPosition(world, delta);
   });
+
 
   return null;
 }

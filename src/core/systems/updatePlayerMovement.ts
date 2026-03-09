@@ -4,6 +4,7 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
 import { playerSettings } from "@/features/player/constants";
+import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 
 const _moveVec = new THREE.Vector3();
 const _camGaze = new THREE.Vector3();
@@ -14,6 +15,9 @@ const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
 
 export const updatePlayerMovement = (world: World, delta: number) => {
+  const { isDebugCamera } = useCameraStore.getState();
+  if (isDebugCamera) return;
+
   const inputs = useCharacterInputStore.getState();
 
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {

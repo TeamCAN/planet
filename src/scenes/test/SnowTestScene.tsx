@@ -1,5 +1,4 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import CameraRenderer from "@/features/camera/CameraRenderer";
 import SphereRenderer from "@/global/components/SphereRenderer";
 import { BallCollider, Physics, RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
@@ -21,7 +20,6 @@ export default function SnowTestScene() {
         >
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
-            <CameraRenderer />
             <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]}>
                 <SnowballRenderer />
             </PlayerRenderer>
