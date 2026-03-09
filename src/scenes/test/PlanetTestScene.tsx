@@ -32,6 +32,6 @@ export default function PlanetTestScene() {
         </mesh>
       </PlanetObject>
     </PhysicsWrapper>
-    <ambientLight color={"white"} intensity={3} />/test/PlanetTestScene.tsx
+    <ambientLight color={"white"} intensity={3} />
   </>
 }
