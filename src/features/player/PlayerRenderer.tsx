@@ -1,15 +1,14 @@
 import { useEffect, useRef } from 'react';
-import { CuboidCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
+import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
-import type { ReactNode } from "react";
 import { Nametag } from '@/features/ui/components/Nametag';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 
-const Player = ({ position = [0, 5, 0], nametag, children }: { position?: [number, number, number]; nametag?: string; children?: ReactNode }) => {
+const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number, number]; nametag?: string }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
@@ -55,26 +54,27 @@ const Player = ({ position = [0, 5, 0], nametag, children }: { position?: [numbe
         ref={rbRef}
         type="kinematicPosition"
         position={position}
-        colliders={false}
+        colliders="cuboid"
         enabledRotations={[false, false, false]}
       >
-        <CuboidCollider args={[0.5, 1, 0.5]} />
         {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
         <group position={[0, 2.2, 0]}>
           <NameTagLabel displayName={localName} isLocal />
         </group>
+
         <mesh castShadow>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <meshStandardMaterial color="orange" />
         </mesh>
       </RigidBody>
-      {children}
+
+
       <ShadowCaster targetRef={rbRef} />
       {nametag && <Nametag target={rbRef} label={nametag} />}
     </group>
   );
 };
 
-export default function PlayerRenderer({ position, children }: { position?: [number, number, number], children?: ReactNode }) {
-  return <Player position={position}>{children}</Player>;
+export default function PlayerRenderer({ position }: { position?: [number, number, number] }) {
+  return <Player position={position} />;
 }
