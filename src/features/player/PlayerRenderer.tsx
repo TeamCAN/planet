@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
 import { RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
@@ -7,13 +8,18 @@ import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import { Nametag } from '@/features/ui/components/Nametag';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
 
 const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number, number]; nametag?: string }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
+  const meshRef = useRef<THREE.Group>(null!);
 
   const localName = useNameTagStore(state => state.localName);
+
+  // Player mesh에 반사광 shader 적용
+  usePlanetLightBounceShader(meshRef, 2.0);
 
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
@@ -62,7 +68,7 @@ const Player = ({ position = [0, 5, 0], nametag }: { position?: [number, number,
           <NameTagLabel displayName={localName} isLocal />
         </group>
 
-        <mesh castShadow>
+        <mesh castShadow ref={meshRef}>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <meshStandardMaterial color="orange" />
         </mesh>

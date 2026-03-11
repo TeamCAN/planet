@@ -2,8 +2,8 @@ import Game from "@/scenes/Game";
 import PlanetTestScene from "@/scenes/test/PlanetTestScene";
 import UiTestScene from "@/scenes/test/UiTestScene";
 import PeerTestScene from "@/scenes/test/PeerTestScene";
-import AuthTestScene from "@/scenes/test/AuthTestScene";
-import IntegratedTestScene from "@/scenes/test/IntegratedTestScene";
+import AuthTestScene from "@/scenes/test/authTestScene";
+import IntegratedTestScene from "@/scenes/test/integratedTestScene";
 import NameTagTestScene from "@/scenes/test/NameTagTestScene";
 
 export const SCENES = {
