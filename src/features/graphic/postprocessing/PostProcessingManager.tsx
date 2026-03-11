@@ -1,4 +1,4 @@
-import { Bloom, Autofocus, EffectComposer, Noise, ToneMapping } from '@react-three/postprocessing';
+import { Bloom, EffectComposer, Noise, ToneMapping } from '@react-three/postprocessing';
 import { useMemo } from 'react';
 
 export default function PostProcessingManager({mode = 'default', intensity = 1}) {

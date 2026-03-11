@@ -8,7 +8,7 @@ import { useControls } from "leva";
 import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
-import PostProcessingManager from "@/features/postprocessing/PostprocessingManager";
+import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 
 const LevaContext = createContext(null);
 

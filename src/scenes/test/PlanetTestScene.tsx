@@ -17,10 +17,10 @@ export default function PlanetTestScene() {
     <PhysicsWrapper>
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
-      <PlayerRenderer position={[0, planetSettings.radius + 100, 0]} />
+      <PlayerRenderer position={[0, planetSettings.radius + 15, 0]} />
       <SnowyPlanetRenderer />
       <PlanetObject position={[13.19, 542.94, 17.15]} altitude={5}>
-        <mesh castShadow={true} receiveShadow={true} position={[7.24, 576.17, -21.64]} visible={true}>
+        <mesh castShadow={true} receiveShadow={true} visible={true}>
           <sphereGeometry args={[5]} />
           <meshStandardMaterial color="red" />
         </mesh>
