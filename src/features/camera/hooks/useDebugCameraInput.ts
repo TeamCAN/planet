@@ -11,18 +11,10 @@ export const useDebugCameraInput = () => {
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement === gl.domElement) {
-        const { rotation } = useCameraStore.getState();
+        const deltaYaw = -e.movementX * debugCameraSettings.mouseSensitivity;
+        const deltaPitch = -e.movementY * debugCameraSettings.mouseSensitivity;
 
-        const newYaw = rotation.yaw - e.movementX * debugCameraSettings.mouseSensitivity;
-        
-        const newPitch = Math.max(
-          -Math.PI / 2, 
-          Math.min(Math.PI / 2, rotation.pitch - e.movementY * debugCameraSettings.mouseSensitivity)
-        );
-
-        useCameraStore.setState({ 
-          rotation: { yaw: newYaw, pitch: newPitch } 
-        });
+        useCameraStore.getState().addRotationDelta(deltaYaw, deltaPitch);
       }
     };
 

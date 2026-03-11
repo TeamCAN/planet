@@ -14,9 +14,16 @@ const defaultDebugKeys = {
 export const useCameraStore = create<CameraState>((set) => ({
   isDebugCamera: false,
   setIsDebugCamera: (isDebug: boolean) => set(() => ({ isDebugCamera: isDebug })),
-  rotation: { yaw: 0, pitch: 0 },
-  setRotation: (yaw: number, pitch: number) =>
-    set(() => ({ rotation: { yaw, pitch } })),
+  rotationDelta: { yaw: 0, pitch: 0 },
+  addRotationDelta: (yaw: number, pitch: number) =>
+    set((state) => ({
+      rotationDelta: {
+        yaw: state.rotationDelta.yaw + yaw,
+        pitch: state.rotationDelta.pitch + pitch
+      }
+    })),
+  absolutePitch: 0,
+  setAbsolutePitch: (pitch: number) => set(() => ({ absolutePitch: pitch })),
   debugKeys: defaultDebugKeys,
   setDebugKeys: (keys: Partial<typeof defaultDebugKeys>) =>
     set((state) => ({ debugKeys: { ...state.debugKeys, ...keys } })),

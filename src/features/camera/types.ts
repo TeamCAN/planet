@@ -1,8 +1,10 @@
 export interface CameraState {
   isDebugCamera: boolean;
   setIsDebugCamera: (isDebug: boolean) => void;
-  rotation: { yaw: number; pitch: number };
-  setRotation: (yaw: number, pitch: number) => void;
+  rotationDelta: { yaw: number; pitch: number };
+  addRotationDelta: (yaw: number, pitch: number) => void;
+  absolutePitch: number;
+  setAbsolutePitch: (pitch: number) => void;
   debugKeys: {
     forward: boolean;
     backward: boolean;
