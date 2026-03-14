@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Vector3 } from "three";
 import { BallCollider, RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
+import type { IntersectionEnterPayload } from "@react-three/rapier";
 import { snowballSettings } from "./constants";
 import * as THREE from "three";
 import { useSnowballStore } from "./stores/useSnowballStore";
@@ -19,6 +20,21 @@ export default function SnowballRenderer() {
 
     // Accumulated distance to calculate growth
     const distanceTraveled = useRef(0);
+
+    const handleCollision = (payload: IntersectionEnterPayload) => {
+        // 충돌한 대상이 'snowballObstacle'이라는 userData를 가졌을 때만 반응
+        const colliderUserData = payload.other.rigidBody?.userData;
+        if (colliderUserData && (colliderUserData as any).isSnowballObstacle) {
+            
+            // 1. 눈덩이 크기 대폭 감소 (물리량 감소)
+            const currentRadius = useSnowballStore.getState().radius;
+            const newRadius = Math.max(snowballSettings.initialRadius, currentRadius - 1.0); // 1.0 유닛 감소
+            
+            setRadius(newRadius);
+            useSnowballStore.getState().setRadius(newRadius);
+            distanceTraveled.current = 0; // 누적 거리도 초기화
+        }
+    };
 
     useFrame(() => {
         if (!rbRef.current || !rapierWorld) return;
@@ -62,8 +78,15 @@ export default function SnowballRenderer() {
 
         let targetPos: THREE.Vector3;
         if (surfaceInfo) {
-            // 정확한 지면 지점으로부터 법선 방향(위쪽)으로 반지름만큼 띄웁니다.
-            targetPos = surfaceInfo.hitPoint.clone().add(surfaceInfo.hitNormal.clone().multiplyScalar(radius));
+            // 레이캐스트가 부딪힌 대상이 '눈덩이 장애물'인지 확인
+            const surfaceUserData = surfaceInfo.collider.parent()?.userData;
+            if (surfaceUserData && (surfaceUserData as any).isSnowballObstacle) {
+                // 장애물 위를 지면으로 인식해 올라타는 현상 방지: 그냥 목표 높이(수평) 유지
+                targetPos = intendedPos.clone();
+            } else {
+                // 정상적인 지면일 경우, 정확한 지면 지점으로부터 법선 방향(위쪽)으로 반지름만큼 띄웁니다.
+                targetPos = surfaceInfo.hitPoint.clone().add(surfaceInfo.hitNormal.clone().multiplyScalar(radius));
+            }
         } else {
             // 레이캐스트 실패 시 차선책 (부드러운 구체 지형 가정)
             targetPos = intendedPos.clone(); 
@@ -101,13 +124,41 @@ export default function SnowballRenderer() {
             type="kinematicPosition"
             colliders={false}
         >
-            <BallCollider args={[radius]} />
+            {/* 충돌 감지를 위해 sensor 속성을 켜고 이벤트를 연결합니다. */}
+            <BallCollider args={[radius]} sensor onIntersectionEnter={handleCollision} />
 
-            {/* 시각적 메지는 물리 객체 중심에 위치 (이미 Translation으로 위치를 잡았으므로 오프셋 불필요) */}
+            {/* 시각적 본체 메쉬 */}
             <mesh castShadow receiveShadow>
                 <sphereGeometry args={[radius, 32, 32]} />
                 <meshStandardMaterial color="#ffffff" roughness={0.8} />
             </mesh>
+            
+            {/* 이펙트 컴포넌트 마운트 */}
+            <SnowballEffects radius={radius} />
         </RigidBody>
+    );
+}
+
+// 가속/감속 효과를 위한 보조 컴포넌트
+function SnowballEffects({ radius }: { radius: number }) {
+    const isAccelerating = useSnowballStore(state => state.isAccelerating);
+    const isDecelerating = useSnowballStore(state => state.isDecelerating);
+    
+    // 파티클/메쉬 이펙트로 가속(파란 오라)과 감속(주황 마찰) 표시
+    return (
+        <group>
+            {isAccelerating && (
+                <mesh scale={[radius * 1.2, radius * 1.2, radius * 1.2]}>
+                    <sphereGeometry args={[1, 16, 16]} />
+                    <meshBasicMaterial color="#aaddff" transparent opacity={0.3} wireframe />
+                </mesh>
+            )}
+            {isDecelerating && (
+                <mesh scale={[radius * 1.1, radius * 0.3, radius * 1.1]} position={[0, -radius * 0.8, 0]}>
+                    <cylinderGeometry args={[1, 1, 1, 16]} />
+                    <meshBasicMaterial color="#ffaa55" transparent opacity={0.6} wireframe={true}/>
+                </mesh>
+            )}
+        </group>
     );
 }

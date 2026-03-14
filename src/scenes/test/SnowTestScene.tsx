@@ -24,17 +24,22 @@ export default function SnowTestScene() {
                 <SnowballRenderer />
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
-            <RigidBody type="dynamic" position={[0, planetSettings.radius + 10, 20]} colliders={false}>
+            {/* 테스터용 거대 눈덩이 장애물 (파란색) */}
+            <RigidBody 
+                type="fixed" 
+                position={[10, planetSettings.radius + 2, 20]} 
+                colliders={false}
+                userData={{ isSnowballObstacle: true }}
+            >
                 <BallCollider args={[5]} />
                 <mesh receiveShadow castShadow>
                     <sphereGeometry args={[5]} />
-                    <meshStandardMaterial color={"#ddd"} side={2} />
-                </mesh>
-            </RigidBody>
-            <RigidBody type="dynamic" position={[0, planetSettings.radius + 10, 20]}>
-                <mesh receiveShadow castShadow>
-                    <boxGeometry />
-                    <meshStandardMaterial color={"#ddd"} side={2} />
+                    <meshStandardMaterial 
+                        color={"#4488ff"} 
+                        emissive={"#112244"}
+                        roughness={0.2}
+                        metalness={0.8}
+                    />
                 </mesh>
             </RigidBody>
         </Physics>
