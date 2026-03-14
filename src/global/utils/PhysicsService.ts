@@ -55,7 +55,7 @@ export const PhysicsService = {
     if (hit) {
       const hitPoint = new THREE.Vector3().copy(searchPos).add(downDirection.clone().multiplyScalar(hit.timeOfImpact));
       const hitNormal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
-      return { hitPoint, hitNormal, timeOfImpact: hit.timeOfImpact };
+      return { hitPoint, hitNormal, timeOfImpact: hit.timeOfImpact, collider: hit.collider };
     }
     return null;
   },
