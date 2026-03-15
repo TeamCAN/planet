@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Vector3 } from "three";
 import { BallCollider, RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
@@ -10,13 +10,23 @@ import { useWorld } from "koota/react";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { PhysicsService } from "@/global/utils/PhysicsService";
+import { useControls } from "leva";
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
     const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null!);
-    const [radius, setRadius] = useState(snowballSettings.initialRadius);
+    const [{ radius }, setRadius] = useControls(() => ({
+      radius: {
+        value: snowballSettings.initialRadius,
+        min: snowballSettings.initialRadius,
+        max: snowballSettings.maxRadius,
+        label: "Snowball Radius",
+        editable: false, // UI에서 직접 수정하지 못하게 하려면 추가
+      },
+    }));
     const lastPosition = useRef<Vector3 | null>(null);
+
 
     // Accumulated distance to calculate growth
     const distanceTraveled = useRef(0);
@@ -30,7 +40,7 @@ export default function SnowballRenderer() {
             const currentRadius = useSnowballStore.getState().radius;
             const newRadius = Math.max(snowballSettings.initialRadius, currentRadius - 1.0); // 1.0 유닛 감소
             
-            setRadius(newRadius);
+            setRadius({ radius: newRadius });
             useSnowballStore.getState().setRadius(newRadius);
             distanceTraveled.current = 0; // 누적 거리도 초기화
         }
@@ -109,7 +119,7 @@ export default function SnowballRenderer() {
                 );
 
                 if (newRadius !== radius) {
-                    setRadius(newRadius);
+                    setRadius({radius: newRadius});
                     useSnowballStore.getState().setRadius(newRadius);
                 }
             }
