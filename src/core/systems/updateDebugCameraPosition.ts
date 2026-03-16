@@ -17,29 +17,28 @@ const _pitchQuat = new THREE.Quaternion();
 const _moveDir = new THREE.Vector3();
 const _rotationMat = new THREE.Matrix4();
 
-let _initialized = false;
-
+// removed global _initialized to prevent state contamination between mounts
 export const updateDebugCameraPosition = (world: World, delta: number) => {
   world.query(IsDebugCamera, ThreeRef).updateEach(([, camera]) => {
     const cam = camera as THREE.PerspectiveCamera;
     const { consumeMouseDelta, absolutePitch, setAbsolutePitch, debugKeys } = useCameraStore.getState();
 
-    // 0. Initialize _planarForward to the camera's rotation exactly once
-    if (!_initialized) {
-      _localUp.copy(cam.position).normalize();
+    // 0. 점프 감지: 카메라가 완전히 다른 행성/반구로 텔레포트(켜짐) 했는지 판단해 로컬축 강제 재초기화
+    // 이전 로컬 업 벡터와 현재 카메라 위치의 방향이 확연히 다르다면(각도 차이가 크면) 강제 갱신
+    const currentPosDir = cam.position.clone().normalize();
+    if (_localUp.dot(currentPosDir) < 0.99) {
+      _localUp.copy(currentPosDir);
       if (_localUp.lengthSq() < 0.000001) _localUp.set(0, 1, 0);
 
       _planarForward.set(0, 0, -1).applyQuaternion(cam.quaternion);
       _planarForward.addScaledVector(_localUp, -_planarForward.dot(_localUp));
 
       if (_planarForward.lengthSq() < 0.000001) {
-        // Fallback if looking straight down/up
         _planarForward.set(1, 0, 0).applyQuaternion(cam.quaternion);
         _planarForward.addScaledVector(_localUp, -_planarForward.dot(_localUp));
       }
 
       _planarForward.normalize();
-      _initialized = true;
     }
 
     const speed = debugKeys.shift
