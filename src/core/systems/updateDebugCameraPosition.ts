@@ -5,42 +5,118 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import type { World } from "koota";
 import { IsDebugCamera } from "@/core/traits/IsDebugCamera";
 
-const _forward = new THREE.Vector3();
+const _localUp = new THREE.Vector3(0, 1, 0);
+const _oldUp = new THREE.Vector3(0, 1, 0);
+const _planarForward = new THREE.Vector3(0, 0, -1);
+const _transportQuat = new THREE.Quaternion();
+
 const _right = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _camUp = new THREE.Vector3();
+const _pitchQuat = new THREE.Quaternion();
 const _moveDir = new THREE.Vector3();
+const _rotationMat = new THREE.Matrix4();
+
+let _initialized = false;
 
 export const updateDebugCameraPosition = (world: World, delta: number) => {
   world.query(IsDebugCamera, ThreeRef).updateEach(([, camera]) => {
     const cam = camera as THREE.PerspectiveCamera;
-    const { rotation, debugKeys } = useCameraStore.getState();
+    const { consumeMouseDelta, absolutePitch, setAbsolutePitch, debugKeys } = useCameraStore.getState();
 
-    const speed = debugKeys.shift 
-      ? debugCameraSettings.moveSpeed * debugCameraSettings.sprintMultiplier 
+    // 0. Initialize _planarForward to the camera's rotation exactly once
+    if (!_initialized) {
+      _localUp.copy(cam.position).normalize();
+      if (_localUp.lengthSq() < 0.000001) _localUp.set(0, 1, 0);
+
+      _planarForward.set(0, 0, -1).applyQuaternion(cam.quaternion);
+      _planarForward.addScaledVector(_localUp, -_planarForward.dot(_localUp));
+
+      if (_planarForward.lengthSq() < 0.000001) {
+        // Fallback if looking straight down/up
+        _planarForward.set(1, 0, 0).applyQuaternion(cam.quaternion);
+        _planarForward.addScaledVector(_localUp, -_planarForward.dot(_localUp));
+      }
+
+      _planarForward.normalize();
+      _initialized = true;
+    }
+
+    const speed = debugKeys.shift
+      ? debugCameraSettings.moveSpeed * debugCameraSettings.sprintMultiplier
       : debugCameraSettings.moveSpeed;
 
-    const euler = new THREE.Euler(rotation.pitch, rotation.yaw, 0, "YXZ");
-    cam.quaternion.setFromEuler(euler);
+    // 1. Parallel Transport of Planar Forward due to camera surface movement
+    _oldUp.copy(_localUp);
+    _localUp.copy(cam.position).normalize();
+    if (_localUp.lengthSq() < 0.000001) _localUp.set(0, 1, 0);
 
-    _forward.set(0, 0, -1).applyQuaternion(cam.quaternion);
-    _forward.y = 0;
-    _forward.normalize();
+    _transportQuat.setFromUnitVectors(_oldUp, _localUp);
+    _planarForward.applyQuaternion(_transportQuat).normalize();
 
-    _right.set(1, 0, 0).applyQuaternion(cam.quaternion);
-    _right.y = 0;
-    _right.normalize();
+    // 2. Consume Input Delta (dx, dy)
+    const { dx, dy } = consumeMouseDelta();
+    const yawDelta = -dx * debugCameraSettings.mouseSensitivity;
+    const pitchDelta = -dy * debugCameraSettings.mouseSensitivity;
 
+    // 3. Apply Yaw Input
+    if (yawDelta !== 0) {
+      _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
+    }
+
+    // 4. Apply Pitch Input & Clamp Absolute Pitch
+    let newAbsolutePitch = absolutePitch + pitchDelta;
+    const maxPitch = Math.PI / 2 - 0.01;
+    if (newAbsolutePitch > maxPitch) {
+      newAbsolutePitch = maxPitch;
+    } else if (newAbsolutePitch < -maxPitch) {
+      newAbsolutePitch = -maxPitch;
+    }
+
+    // Update state if pitch changed
+    if (pitchDelta !== 0) {
+      setAbsolutePitch(newAbsolutePitch);
+    }
+
+    // 5. Construct Orthogonal Basis (Gram-Schmidt implementation for Precision)
+    // _right is purely tangent and perpendicular to forward.
+    _right.crossVectors(_planarForward, _localUp).normalize();
+
+    // Actual _camForward is _planarForward pitched up/down around _right
+    _pitchQuat.setFromAxisAngle(_right, newAbsolutePitch);
+    _camForward.copy(_planarForward).applyQuaternion(_pitchQuat).normalize();
+
+    // _camUp is exactly orthogonal to _right and _camForward
+    _camUp.crossVectors(_right, _camForward).normalize();
+
+    // 6. Apply to Camera Matrix
+    _rotationMat.makeBasis(_right, _camUp, _camForward.clone().negate());
+    cam.quaternion.setFromRotationMatrix(_rotationMat);
+
+    // 7. Apply Movement Limits (handling Vector Collinearity gracefully)
     _moveDir.set(0, 0, 0);
-
-    if (debugKeys.forward) _moveDir.add(_forward);
-    if (debugKeys.backward) _moveDir.sub(_forward);
+    if (debugKeys.forward) _moveDir.add(_planarForward);
+    if (debugKeys.backward) _moveDir.sub(_planarForward);
     if (debugKeys.right) _moveDir.add(_right);
     if (debugKeys.left) _moveDir.sub(_right);
-    if (debugKeys.up) _moveDir.y += 1;
-    if (debugKeys.down) _moveDir.y -= 1;
+    if (debugKeys.up) _moveDir.add(_localUp);
+    if (debugKeys.down) _moveDir.sub(_localUp);
 
-    if (_moveDir.length() > 0) {
+    const radius = cam.position.length();
+    const hasVertical = debugKeys.up || debugKeys.down;
+
+    if (_moveDir.lengthSq() > 0.000001) {
       _moveDir.normalize();
       cam.position.addScaledVector(_moveDir, speed * delta);
+    }
+
+    // 8. Altitude Preservation (Resolving Longitudinal Convergence)
+    // The old code's implementation of drift negation is perfect.
+    if (!hasVertical && radius > 0.001) {
+      const newLen = cam.position.length();
+      if (newLen > 0.001) {
+        cam.position.multiplyScalar(radius / newLen);
+      }
     }
   });
 };
