@@ -11,7 +11,6 @@ export default class Geometry {
     if (!this._snowyPlanetGeometry) {
       const detail = 32; 
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
-      const flatGeo = geo.toNonIndexed();
       const pos = geo.attributes.position;
       const v = new THREE.Vector3();
 
@@ -54,8 +53,8 @@ export default class Geometry {
         pos.setXYZ(i, v.x, v.y, v.z);
       }
 
-      flatGeo.computeVertexNormals();
-      this._snowyPlanetGeometry = flatGeo;
+      geo.computeVertexNormals();
+      this._snowyPlanetGeometry = geo;
     }
     return this._snowyPlanetGeometry;
   }

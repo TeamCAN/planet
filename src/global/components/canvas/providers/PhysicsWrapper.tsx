@@ -5,10 +5,8 @@ export function PhysicsWrapper({ children }: { children: React.ReactNode }) {
   const { collider } = useControls({ collider: false });
   
   return (
-    <>
-      <Physics gravity={[0, 0, 0]} interpolate={true} debug={collider}>
-        {children}
-      </Physics>
-    </>
+    <Physics gravity={[0, 0, 0]} interpolate={true} debug={collider}>
+      {children}
+    </Physics>
   );
 }
