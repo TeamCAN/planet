@@ -1,6 +1,6 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
-import SphereRenderer from "@/global/components/SphereRenderer";
+import SphereRenderer from "@/global/components/canvas/models/SphereRenderer";
 import { Physics } from "@react-three/rapier";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
