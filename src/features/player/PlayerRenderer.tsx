@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { CuboidCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
+import { CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
@@ -9,6 +9,7 @@ import { Nametag } from '@/features/ui/components/Nametag';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
+import * as THREE from "three";
 
 const Player = ({ position = [0, 5, 0], nametag, children }: { position?: [number, number, number]; nametag?: string; children?: ReactNode }) => {
   const kootaWorld = useWorld();
@@ -63,7 +64,7 @@ const Player = ({ position = [0, 5, 0], nametag, children }: { position?: [numbe
         colliders={false}
         enabledRotations={[false, false, false]}
       >
-        <CuboidCollider args={[0.5, 1, 0.5]} />
+        <CapsuleCollider args={[0.5, 0.5]} />
         {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
         <group position={[0, 2.2, 0]}>
           <NameTagLabel displayName={localName} isLocal />
