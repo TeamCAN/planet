@@ -2,6 +2,7 @@ import { useWorld } from "koota/react";
 import { updateBasicCameraPosition } from "@/core/systems/updateBasicCameraPosition";
 import { updateDebugCameraPosition } from "@/core/systems/updateDebugCameraPosition";
 import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
+import { updateSnowballSystem } from "@/core/systems/updateSnowballSystem";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
 import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
@@ -26,6 +27,7 @@ export default function WorldTick () {
   
   useFrame((_, delta) => {
     updatePlayerMovement(world, delta);
+    updateSnowballSystem(world, rapierWorld);
     updateBasicCameraPosition(world, delta);
     updateDebugCameraPosition(world, delta);
   });

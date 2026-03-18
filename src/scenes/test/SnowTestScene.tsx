@@ -8,6 +8,7 @@ import { useHelper } from "@react-three/drei";
 import { useRef } from "react";
 import * as THREE from "three"
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
+import { COLLISION_GROUPS } from "@/global/constants";
 
 export default function SnowTestScene() {
     const lightRef = useRef(null!);
@@ -29,7 +30,7 @@ export default function SnowTestScene() {
                 type="fixed" 
                 position={[10, planetSettings.radius + 2, 20]} 
                 colliders={false}
-                userData={{ isSnowballObstacle: true }}
+                collisionGroups={COLLISION_GROUPS.OBSTACLE}
             >
                 <BallCollider args={[5]} />
                 <mesh receiveShadow castShadow>
