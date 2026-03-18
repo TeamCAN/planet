@@ -1,8 +1,8 @@
 import type { World } from "koota";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useSceneStore } from "@/global/stores/useSceneStore";
-import { updateDefaultPlayerMovement } from "@/features/player/systems/updateDefaultPlayerMovement";
-import { updateSnowPlayerMovement } from "@/features/snowball/systems/updateSnowPlayerMovement";
+import { updateDefaultPlayerMovement } from "@/core/systems/updateDefaultPlayerMovement";
+import { updateSnowPlayerMovement } from "@/core/systems/updateSnowPlayerMovement";
 
 export const updatePlayerMovement = (world: World, delta: number) => {
   const { isDebugCamera } = useCameraStore.getState();
