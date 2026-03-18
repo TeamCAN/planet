@@ -3,15 +3,21 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import * as Three from "three";
-import { cameraSettings } from "@/features/camera/constants";
+import { cameraSettings, debugCameraSettings } from "@/features/camera/constants";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 
-const _localUp = new Three.Vector3();
-const _surfaceQuat = new Three.Quaternion();
-const _inputQuat = new Three.Quaternion();
+const _localUp = new Three.Vector3(0, 1, 0);
+const _oldUp = new Three.Vector3(0, 1, 0);
+const _planarForward = new Three.Vector3(0, 0, -1);
+const _transportQuat = new Three.Quaternion();
+const _right = new Three.Vector3();
+const _camForward = new Three.Vector3();
+const _camUp = new Three.Vector3();
+const _pitchQuat = new Three.Quaternion();
+const _rotationMat = new Three.Matrix4();
 const _combinedQuat = new Three.Quaternion();
 const _camOffset = new Three.Vector3();
 const _idealTarget = new Three.Vector3();
@@ -24,16 +30,44 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       const cam = camera as Three.PerspectiveCamera;
       const playerPos = new Three.Vector3().copy(ctrl.position);
 
+      _oldUp.copy(_localUp);
       _localUp.copy(ctrl.up);
 
-      _surfaceQuat.setFromUnitVectors(new Three.Vector3(0, 1, 0), _localUp);
+      if (_localUp.lengthSq() < 0.000001) _localUp.set(0, 1, 0);
 
-      // 사용자의 마우스 입력 (Yaw, Pitch) 회전
-      const { rotation } = useCameraStore.getState();
-      _inputQuat.setFromEuler(new Three.Euler(rotation.pitch, rotation.yaw, 0, "YXZ"));
+      _transportQuat.setFromUnitVectors(_oldUp, _localUp);
+      _planarForward.applyQuaternion(_transportQuat).normalize();
 
-      // 행성 표면 각도 위에 마우스 회전을 얹음
-      _combinedQuat.multiplyQuaternions(_surfaceQuat, _inputQuat);
+      const { consumeMouseDelta, absolutePitch, setAbsolutePitch } = useCameraStore.getState();
+      const { dx, dy } = consumeMouseDelta();
+      
+      const yawDelta = -dx * debugCameraSettings.mouseSensitivity;
+      const pitchDelta = -dy * debugCameraSettings.mouseSensitivity;
+
+      if (yawDelta !== 0) {
+        _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
+      }
+
+      let newAbsolutePitch = absolutePitch + pitchDelta; 
+      const maxPitch = Math.PI / 2 - 0.01;
+      
+      if (newAbsolutePitch > maxPitch) {
+        newAbsolutePitch = maxPitch;
+      } else if (newAbsolutePitch < -maxPitch) {
+        newAbsolutePitch = -maxPitch;
+      }
+
+      if (pitchDelta !== 0) {
+        setAbsolutePitch(newAbsolutePitch);
+      }
+
+      _right.crossVectors(_planarForward, _localUp).normalize();
+      _pitchQuat.setFromAxisAngle(_right, newAbsolutePitch);
+      _camForward.copy(_planarForward).applyQuaternion(_pitchQuat).normalize();
+      _camUp.crossVectors(_right, _camForward).normalize();
+
+      _rotationMat.makeBasis(_right, _camUp, _camForward.clone().negate());
+      _combinedQuat.setFromRotationMatrix(_rotationMat);
 
       _rayOrigin.copy(playerPos).add(_localUp.clone().multiplyScalar(cameraSettings.yOffset));
       const { radius } = useSnowballStore.getState();
@@ -50,10 +84,20 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       );
 
       // 카메라 Up 벡터 동기화
-      cam.up.lerp(_localUp, delta * cameraSettings.lerpFactorMultiplier);
+      // 만약 이전 카메라의 Up 벡터와 새 위치의 수직축 벡터가 정반대거나(Dot < -0.99), 0이라면
+      // Lerp 도중 (0,0,0)을 거쳐 매트릭스가 붕괴하므로 즉시 스냅시킵니다.
+      if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {
+        cam.up.copy(_localUp);
+      } else {
+        cam.up.lerp(_localUp, delta * cameraSettings.lerpFactorMultiplier).normalize();
+      }
 
       cam.position.lerp(finalTarget, delta * cameraSettings.lerpFactorMultiplier);
-      _lookAtPos.lerp(_rayOrigin, delta * cameraSettings.lerpFactorMultiplier);
+      if (_lookAtPos.lengthSq() < 0.001) {
+        _lookAtPos.copy(_rayOrigin);
+      } else {
+        _lookAtPos.lerp(_rayOrigin, delta * cameraSettings.lerpFactorMultiplier);
+      }
       cam.lookAt(_lookAtPos);
     });
   });
