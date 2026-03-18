@@ -1,42 +1,22 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import AuthGuard from "@/features/accounts/auth/components/authGuard";
-import LoginForm from "@/features/accounts/auth/components/loginForm";
-import SignUpForm from "@/features/accounts/auth/components/signUpForm";
-import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
 import UserProfile from "@/features/accounts/user/components/userProfile";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
+import { useGamePhaseStore } from "@/features/ui/stores/useGamePhaseStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
+import "@/features/ui/styles/entry-screen.css";
 
-function AuthPage() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
-
-  return (
-    <div className="auth-page">
-      <div className="auth-page__card">
-        {mode === "login" ? (
-          <LoginForm onSwitchToSignUp={() => setMode("signup")} />
-        ) : (
-          <SignUpForm onSwitchToLogin={() => setMode("login")} />
-        )}
-        <div className="auth-page__divider">
-          <span>OR</span>
-        </div>
-        <SocialLoginButtons />
-      </div>
-    </div>
-  );
-}
-
-function AuthOverlay() {
+function GameAuthOverlay() {
   const user = useAuthStore((state) => state.user);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const backToEntry = useGamePhaseStore((state) => state.backToEntry);
+  const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
 
   useEffect(() => {
     if (!user) return;
 
     const initProfile = async () => {
-      // 프로필 생성(첫 가입 시에만 실제 write)
       await userService.createProfile(
         user.uid,
         user.email ?? "",
@@ -44,7 +24,6 @@ function AuthOverlay() {
         user.photoURL ?? "",
       );
 
-      // Firebase에 저장된 displayName을 localName으로 복원
       const profile = await userService.getProfile(user.uid);
       const savedName = profile?.displayName?.trim();
       if (savedName) {
@@ -53,14 +32,23 @@ function AuthOverlay() {
     };
 
     initProfile().catch(console.error);
-  }, [user]);
+    // 게스트 상태에서 로그인 성공 시 자동으로 user 상태 전환
+    enterAsUser();
+  }, [user, enterAsUser]);
 
-  return (
-    <AuthGuard fallback={<AuthPage />}>
+  if (isAuthenticated) {
+    return (
       <div className="auth-overlay">
         <UserProfile />
       </div>
-    </AuthGuard>
+    );
+  }
+
+  // 게스트 모드: 우상단에 작은 로그인 버튼
+  return (
+    <button className="game-login-btn" onClick={backToEntry}>
+      로그인 / 회원가입
+    </button>
   );
 }
 
@@ -78,5 +66,5 @@ export default function AuthManager() {
     };
   }, []);
 
-  return container ? createPortal(<AuthOverlay />, container) : null;
+  return container ? createPortal(<GameAuthOverlay />, container) : null;
 }

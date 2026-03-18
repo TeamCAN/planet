@@ -3,10 +3,11 @@ import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import FormField from "@/global/components/formField";
 
 interface LoginFormProps {
-  onSwitchToSignUp: () => void;
+  onSwitchToSignUp?: () => void;
+  hideSwitch?: boolean;
 }
 
-export default function LoginForm({ onSwitchToSignUp }: LoginFormProps) {
+export default function LoginForm({ onSwitchToSignUp, hideSwitch }: LoginFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const { login, loading, error, reset } = useAuth();
@@ -18,7 +19,7 @@ export default function LoginForm({ onSwitchToSignUp }: LoginFormProps) {
 
   const handleSwitchToSignUp = () => {
     reset();
-    onSwitchToSignUp();
+    onSwitchToSignUp?.();
   };
 
   return (
@@ -49,11 +50,13 @@ export default function LoginForm({ onSwitchToSignUp }: LoginFormProps) {
         {loading ? "Loading..." : "Login"}
       </button>
 
-      <p className="auth-form__switch">
-        <span onClick={handleSwitchToSignUp} className="auth-form__link">
-          Sign Up
-        </span>
-      </p>
+      {!hideSwitch && (
+        <p className="auth-form__switch">
+          <span onClick={handleSwitchToSignUp} className="auth-form__link">
+            Sign Up
+          </span>
+        </p>
+      )}
     </form>
   );
 }
