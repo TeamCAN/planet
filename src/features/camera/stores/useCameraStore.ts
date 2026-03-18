@@ -14,6 +14,24 @@ const defaultDebugKeys = {
 export const useCameraStore = create<CameraState>((set) => ({
   isDebugCamera: false,
   setIsDebugCamera: (isDebug: boolean) => set(() => ({ isDebugCamera: isDebug })),
+  mouseDelta: { dx: 0, dy: 0 },
+  addMouseDelta: (dx: number, dy: number) =>
+    set((state) => ({
+      mouseDelta: {
+        dx: state.mouseDelta.dx + dx,
+        dy: state.mouseDelta.dy + dy,
+      },
+    })),
+  consumeMouseDelta: () => {
+    let delta = { dx: 0, dy: 0 };
+    set((state) => {
+      delta = { ...state.mouseDelta };
+      return { mouseDelta: { dx: 0, dy: 0 } };
+    });
+    return delta;
+  },
+  absolutePitch: 0,
+  setAbsolutePitch: (pitch: number) => set(() => ({ absolutePitch: pitch })),
   rotation: { yaw: 0, pitch: 0 },
   setRotation: (yaw: number, pitch: number) =>
     set(() => ({ rotation: { yaw, pitch } })),
