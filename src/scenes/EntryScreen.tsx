@@ -5,6 +5,7 @@ import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginB
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/features/ui/stores/useGamePhaseStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
+import HtmlButton from "@/features/ui/components/HtmlButton";
 import "@/features/ui/styles/entry-screen.css";
 
 type Tab = "login" | "signup";
@@ -33,13 +34,13 @@ function AlreadyLoggedInCard() {
         <p className="entry-screen__user-email">{user.email}</p>
       </div>
 
-      <button className="entry-screen__enter-btn" onClick={enterAsUser}>
+      <HtmlButton variant="primary" size="md" fullWidth onClick={enterAsUser}>
         게임 입장
-      </button>
+      </HtmlButton>
 
-      <button className="entry-screen__switch-account" onClick={() => logout()}>
+      <HtmlButton variant="text" size="sm" type="button" onClick={() => logout()}>
         다른 계정으로 로그인
-      </button>
+      </HtmlButton>
     </div>
   );
 }
@@ -96,23 +97,19 @@ export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
-
   return (
     <div className="entry-screen">
-      {/* Background layers */}
       <div className="entry-screen__nebula entry-screen__nebula--1" />
       <div className="entry-screen__nebula entry-screen__nebula--2" />
       <div className="entry-screen__nebula entry-screen__nebula--3" />
       <div className="entry-screen__stars" />
 
-      {/* Planet */}
       <div className="entry-screen__planet-wrap">
         <div className="entry-screen__planet-ring" />
         <div className="entry-screen__planet" />
         <div className="entry-screen__planet-atmo" />
       </div>
 
-      {/* Main content */}
       <div className="entry-screen__content">
         <div className="entry-screen__title">
           <p className="entry-screen__title-eyebrow">Welcome to</p>
@@ -127,9 +124,15 @@ export default function EntryScreen() {
             <AuthCard />
           )}
 
-          <button className="entry-screen__guest-btn" onClick={enterAsGuest}>
+          <HtmlButton
+            variant="ghost"
+            size="md"
+            fullWidth
+            onClick={enterAsGuest}
+            style={{ marginTop: "10px" }}
+          >
             비회원으로 입장 (게스트)
-          </button>
+          </HtmlButton>
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import FormField from "@/global/components/formField";
+import HtmlButton from "@/features/ui/components/HtmlButton";
 
 interface SignUpFormProps {
   onSwitchToLogin?: () => void;
@@ -69,15 +70,15 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
 
       {displayError && <p className="auth-form__error">{displayError}</p>}
 
-      <button className="auth-form__submit" type="submit" disabled={loading}>
-        {loading ? "Loading..." : "Sign Up"}
-      </button>
+      <HtmlButton variant="primary" size="md" fullWidth type="submit" disabled={loading} style={{ marginTop: "12px" }}>
+        {loading ? "Loading..." : "회원가입"}
+      </HtmlButton>
 
       {!hideSwitch && (
         <p className="auth-form__switch">
-          <span onClick={handleSwitchToLogin} className="auth-form__link">
+          <HtmlButton variant="text" size="sm" type="button" onClick={handleSwitchToLogin}>
             Login
-          </span>
+          </HtmlButton>
         </p>
       )}
     </form>
