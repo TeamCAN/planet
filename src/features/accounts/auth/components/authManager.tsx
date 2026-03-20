@@ -5,7 +5,9 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/features/ui/stores/useGamePhaseStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
+import HtmlButton from "@/features/ui/components/HtmlButton";
 import "@/features/ui/styles/entry-screen.css";
+
 
 function GameAuthOverlay() {
   const user = useAuthStore((state) => state.user);
@@ -25,10 +27,11 @@ function GameAuthOverlay() {
       );
 
       const profile = await userService.getProfile(user.uid);
-      const savedName = profile?.displayName?.trim();
-      if (savedName) {
-        useNameTagStore.getState().setLocalName(savedName);
-      }
+      const savedName = profile?.displayName?.trim()
+        || user.displayName?.trim()
+        || user.email?.split("@")[0]
+        || "Player";
+      useNameTagStore.getState().setLocalName(savedName);
     };
 
     initProfile().catch(console.error);
@@ -44,11 +47,21 @@ function GameAuthOverlay() {
     );
   }
 
-  // 게스트 모드: 우상단에 작은 로그인 버튼
+  // 게스트 모드: 좌상단에 게스트 ID + 로그인 버튼
+  const guestInfo = useGamePhaseStore.getState().guestInfo;
+
   return (
-    <button className="game-login-btn" onClick={backToEntry}>
-      로그인 / 회원가입
-    </button>
+    <div style={{ position: "fixed", top: 20, left: 20, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "6px" }}>
+      {guestInfo && (
+        <div style={{ padding: "4px 10px", background: "rgba(0,0,0,0.45)", borderRadius: "6px", border: "1px solid rgba(148,163,184,0.2)" }}>
+          <p style={{ margin: 0, fontSize: "0.65em", color: "rgba(148,163,184,0.5)", letterSpacing: "0.08em" }}>게스트 ID</p>
+          <p style={{ margin: 0, fontSize: "0.8em", color: "rgba(148,163,184,0.9)", fontFamily: "monospace" }}>{guestInfo.guestId}</p>
+        </div>
+      )}
+      <HtmlButton variant="overlay" size="sm" onClick={backToEntry}>
+        로그인 / 회원가입
+      </HtmlButton>
+    </div>
   );
 }
 

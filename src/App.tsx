@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, createContext } from "react"
+import { Suspense, createContext, useEffect } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -12,12 +12,12 @@ import PostProcessingManager from "@/features/graphic/postprocessing/Postprocess
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import EntryScreen from "@/scenes/EntryScreen";
 import { useGamePhaseStore } from "@/features/ui/stores/useGamePhaseStore";
+import { useSceneStore } from "@/features/ui/stores/useSceneStore";
 
 const LevaContext = createContext(null);
 
 function GameCanvas() {
-  const currentSceneName = "PLANET";
-
+  const currentScene = useSceneStore((state) => state.currentScene);
   const { debugCamera } = useControls({ debugCamera: false });
   const setIsDebugCamera = useCameraStore((state) => state.setIsDebugCamera);
 
@@ -37,7 +37,7 @@ function GameCanvas() {
           <Suspense>
             <PostProcessingManager mode={"snowy"} />
             {debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
-            <SceneManager current={currentSceneName} />
+            <SceneManager current={currentScene} />
           </Suspense>
         </Canvas>
       </KeyboardControls>
@@ -49,6 +49,13 @@ function GameCanvas() {
 function App() {
   useAuthStateListener();
   const phase = useGamePhaseStore((state) => state.phase);
+  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+
+  useEffect(() => {
+    if (phase === "playing") {
+      setCurrentScene("PLANET");
+    }
+  }, [phase, setCurrentScene]);
 
   if (phase === "entry") {
     return <EntryScreen />;

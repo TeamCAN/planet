@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useUserProfile } from "@/features/accounts/user/hooks/useUserProfile";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
+import HtmlButton from "@/features/ui/components/HtmlButton";
 
 export default function UserProfile() {
   const user = useAuthStore((state) => state.user);
@@ -33,9 +34,9 @@ export default function UserProfile() {
           <p className="user-profile__email">{user.email}</p>
         </div>
       </div>
-      <button className="user-profile__logout" onClick={logout} type="button">
-        Logout
-      </button>
+      <HtmlButton variant="danger" size="sm" fullWidth type="button" onClick={logout}>
+        로그아웃
+      </HtmlButton>
     </div>
   );
 }

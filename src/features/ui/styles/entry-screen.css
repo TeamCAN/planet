@@ -512,46 +512,6 @@
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
 }
 
-.entry-screen__card .auth-form__submit {
-  background: linear-gradient(135deg, #6366f1 0%, #818cf8 50%, #6366f1 100%);
-  background-size: 200% auto;
-  border-radius: 10px;
-  font-family: inherit;
-  letter-spacing: 0.06em;
-  font-weight: 600;
-  box-shadow: 0 4px 24px rgba(99, 102, 241, 0.4);
-  transition: background-position 0.4s, transform 0.15s, box-shadow 0.2s;
-}
-
-.entry-screen__card .auth-form__submit:hover {
-  background-position: right center;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 28px rgba(99, 102, 241, 0.5);
-}
-
-.entry-screen__card .auth-form__submit:disabled {
-  background: rgba(99, 102, 241, 0.25);
-  box-shadow: none;
-  transform: none;
-}
-
-.entry-screen__card .social-login__button {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  color: var(--es-text-dim);
-  font-family: inherit;
-  font-size: 0.85em;
-  letter-spacing: 0.04em;
-  transition: background 0.2s, border-color 0.2s, color 0.2s;
-}
-
-.entry-screen__card .social-login__button:hover {
-  background: rgba(129, 140, 248, 0.08);
-  border-color: rgba(129, 140, 248, 0.25);
-  color: #c7d2fe;
-}
-
 /* ── Version ── */
 .entry-screen__version {
   position: absolute;
@@ -564,30 +524,3 @@
   font-family: 'Space Grotesk', monospace;
 }
 
-/* ── In-game guest login button ── */
-.game-login-btn {
-  position: fixed;
-  top: 20px;
-  left: 20px;
-  z-index: 1000;
-  padding: 8px 18px;
-  background: rgba(7, 6, 15, 0.75);
-  color: rgba(165, 180, 252, 0.85);
-  border: 1px solid rgba(129, 140, 248, 0.25);
-  border-radius: 8px;
-  font-size: 0.82em;
-  font-weight: 600;
-  cursor: pointer;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  transition: background 0.2s, border-color 0.2s, color 0.2s;
-  letter-spacing: 0.05em;
-  pointer-events: auto;
-  font-family: 'Space Grotesk', system-ui, sans-serif;
-}
-
-.game-login-btn:hover {
-  background: rgba(99, 102, 241, 0.15);
-  border-color: rgba(129, 140, 248, 0.5);
-  color: #c7d2fe;
-}
