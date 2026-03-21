@@ -6,7 +6,7 @@ import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
-import { World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
 
 const _playerPos = new THREE.Vector3();
@@ -20,6 +20,9 @@ const _searchOrigin = new THREE.Vector3();
 // 눈덩이 시스템 상태 (거리 계산용)
 let lastPosition: THREE.Vector3 | null = null;
 let distanceTraveled = 0;
+
+// 충돌 감지 여부 플래그
+let isCollidingWithObstacle = false;
 
 export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld) => {
     // 1. 플레이어 정보 획득
@@ -51,30 +54,57 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld) => 
 
         // 지면 찾기 (충돌 그룹 필터링 적용: GROUND만 감지)
         _downDirection.copy(_playerUp).negate();
-        _searchOrigin.copy(_intendedPos).add(_playerUp.clone().multiplyScalar(5));
+        _searchOrigin.copy(_intendedPos).add(_playerUp.clone().multiplyScalar(2)); // 너무 높지 않게 설정하여 점핑 방지
 
         const surfaceInfo = PhysicsService.getSurfaceInfo(
             rapierWorld,
             _searchOrigin,
             _downDirection,
-            15,
+            10,
             rb,
             COLLISION_GROUPS.GROUND
         );
 
         let targetPos: THREE.Vector3;
         if (surfaceInfo) {
+            // 지면 위 수직 오프셋 적용
             targetPos = surfaceInfo.hitPoint.clone().add(surfaceInfo.hitNormal.clone().multiplyScalar(currentRadius));
         } else {
             targetPos = _intendedPos.clone();
+        }
+
+        // --- 충돌 감지 로직 추가 (OBSTACLE) ---
+        const snowballShape = new Ball(currentRadius * 0.95); // 약간 작게 설정하여 지면과의 미세한 충돌 무시
+        isCollidingWithObstacle = false;
+        
+        rapierWorld.intersectionsWithShape(targetPos, _playerRotation, snowballShape, (collider) => {
+            // 본인(눈덩이)의 콜라이더는 제외
+            if (collider.parent()?.handle === rb.handle) return true;
+
+            const membership = (collider.collisionGroups() >> 16) & 0xffff;
+            if (membership & 0x0008) { // OBSTACLE 그룹 (0x0008)
+                isCollidingWithObstacle = true;
+                return false; // 중지
+            }
+            return true; // 계속
+        });
+
+        useSnowballStore.getState().setIsColliding(isCollidingWithObstacle);
+
+        if (isCollidingWithObstacle) {
+            const newRadius = Math.max(snowballSettings.initialRadius, currentRadius - 0.05); // 매 프레임 조금씩 감소
+            if (newRadius !== currentRadius) {
+                useSnowballStore.getState().setRadius(newRadius);
+                distanceTraveled = 0; // 성장 리셋
+            }
         }
 
         // 물리 객체 이동
         rb.setNextKinematicTranslation(targetPos);
         rb.setNextKinematicRotation(_playerRotation);
 
-        // 성장 로직
-        if (lastPosition) {
+        // 성장 로직 (장애물과 충돌 중이 아닐 때만 성장)
+        if (!isCollidingWithObstacle && lastPosition) {
             const dist = targetPos.distanceTo(lastPosition);
             if (dist > 0.001) {
                 distanceTraveled += dist;
