@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BallCollider, RigidBody } from "@react-three/rapier";
-import type { IntersectionEnterPayload, RapierRigidBody } from "@react-three/rapier";
+import type { RapierRigidBody } from "@react-three/rapier";
 import { snowballSettings } from "./constants";
 import { useSnowballStore } from "./stores/useSnowballStore";
 import { useWorld } from "koota/react";
@@ -13,7 +13,7 @@ export default function SnowballRenderer() {
     const world = useWorld();
     const rbRef = useRef<RapierRigidBody>(null!);
     
-    const [{ radius }, setRadius] = useControls(() => ({
+    const [controls, setControls] = useControls(() => ({
       radius: {
         value: snowballSettings.initialRadius,
         min: snowballSettings.initialRadius,
@@ -21,7 +21,29 @@ export default function SnowballRenderer() {
         label: "Snowball Radius",
         editable: false,
       },
+      movementSpeed: {
+        value: useSnowballStore.getState().movementSpeed,
+        min: 0,
+        max: 50,
+        step: 0.5,
+        label: "Max Speed",
+        onChange: (v) => {
+            useSnowballStore.getState().setMovementSpeed(v);
+        }
+      },
+      currentVelocity: {
+        value: 0,
+        label: "Current Vel",
+        editable: false,
+      },
+      isColliding: {
+        value: false,
+        label: "Is Colliding",
+        editable: false,
+      }
     }));
+
+    const { radius } = controls;
 
     // 엔티티 관리용 이펙트
     useEffect(() => {
@@ -39,26 +61,15 @@ export default function SnowballRenderer() {
     useEffect(() => {
         const unsubscribe = useSnowballStore.subscribe(
             (state) => {
-                setRadius({ radius: state.radius });
+                setControls({ 
+                    radius: state.radius,
+                    currentVelocity: Number(state.currentVelocity.toFixed(2)),
+                    isColliding: state.isColliding
+                });
             }
         );
         return unsubscribe;
-    }, [setRadius]);
-
-    const handleCollision = (payload: IntersectionEnterPayload) => {
-        const otherCollider = payload.other.collider;
-        if (!otherCollider) return;
-        
-        // Rapier membership 확인 (OBSTACLE은 0x0008 << 16)
-        const membership = (otherCollider.collisionGroups() >> 16) & 0xffff;
-        
-        if (membership & 0x0008) {
-            const currentRadius = useSnowballStore.getState().radius;
-            const newRadius = Math.max(snowballSettings.initialRadius, currentRadius - 1.0);
-            
-            useSnowballStore.getState().setRadius(newRadius);
-        }
-    };
+    }, [setControls]);
 
     return (
         <RigidBody
@@ -69,7 +80,6 @@ export default function SnowballRenderer() {
             <BallCollider 
                 args={[radius]} 
                 sensor 
-                onIntersectionEnter={handleCollision}
                 collisionGroups={COLLISION_GROUPS.SNOWBALL}
             />
 

@@ -21,7 +21,10 @@ let currentVelocity = 0;
 
 export const updateSnowPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
-  const currentRadius = useSnowballStore.getState().radius;
+  const snowballStore = useSnowballStore.getState();
+  const currentRadius = snowballStore.radius;
+  const baseSpeed = snowballStore.movementSpeed;
+  const isColliding = snowballStore.isColliding;
 
   // 크기에 비례하여 이동 속도와 회전 속도를 감소시킵니다.
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
@@ -46,23 +49,28 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     _rotationEuler.set(0, finalYaw, 0, 'YXZ');
     
     // 2. 가속 및 감속 로직 (관성)
-    const maxSpeed = playerSettings.movementSpeed * speedMultiplier;
+    const maxSpeed = baseSpeed * speedMultiplier;
     const acceleration = 10.0 * speedMultiplier; // 무거울수록 가속도 느림
     const deceleration = 25.0; // 감속 폭 크게
 
+    // --- 충돌시 넉백 로직 ---
+    if (isColliding && currentVelocity > -1.0) {
+       currentVelocity = -3.0; // 즉시 뒤로 튕김
+    }
+
     // 파티클 시스템 등을 위해 가속/감속 상태 노출용 변수 
-    let isAccelerating = false;
+    let isAccelerating = moveInput > 0 && !isColliding;
     let isDecelerating = false;
 
-    if (moveInput > 0 && turnInput === 0) {
-      // 순수 직진일 때만 가속 (방향 전환 중엔 가속 불가)
+    if (moveInput > 0 && turnInput === 0 && !isColliding) {
+      // 순수 직진일 때만 가속 (방향 전환 중엔 가속 불가 / 충돌 중엔 가속 불가)
       if (currentVelocity < maxSpeed) {
          currentVelocity += acceleration * delta;
-         isAccelerating = true;
       }
       if (currentVelocity > maxSpeed) currentVelocity = maxSpeed;
     } else if (moveInput < 0) {
       // 후진 시 (감속 또는 뒤로 걷기)
+      if (currentVelocity > 0) isDecelerating = true; // 전진 중 후진 키 누르면 감속 효과
       currentVelocity -= acceleration * delta;
       if (currentVelocity < -maxSpeed * 0.5) currentVelocity = -maxSpeed * 0.5;
     } else {
@@ -85,6 +93,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
       isAccelerating, 
       isDecelerating && Math.abs(currentVelocity) > 0.5
     );
+    useSnowballStore.getState().setCurrentVelocity(currentVelocity);
 
     // 최종 속도 합산 (전진 방향)
     const finalVelocity = currentVelocity;
