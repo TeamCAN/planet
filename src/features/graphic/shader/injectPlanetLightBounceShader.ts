@@ -70,8 +70,6 @@ export const injectPlanetShader = (material: THREE.Material) => {
         shader.fragmentShader += '\n' + fragmentMain;
       }
     }
-
-    console.log('Shader injected:', { vertexPars: !!vertexPars, vertexMain: !!vertexMain, fragmentPars: !!fragmentPars, fragmentMain: !!fragmentMain });
   };
   material.needsUpdate = true;
 };
