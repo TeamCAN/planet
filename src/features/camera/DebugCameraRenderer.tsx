@@ -5,7 +5,7 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import * as THREE from "three";
 import { useDebugCameraInput } from "@/features/camera/hooks/useDebugCameraInput";
 import { IsDebugCamera } from "@/core/traits/IsDebugCamera";
-import getPlayerLocation from "@/core/systems/getPlayerLocation";
+import { useCameraStore } from "./stores/useCameraStore";
 
 export interface DebugCameraProps {
   initialPosition?: [number, number, number];
@@ -15,13 +15,14 @@ export interface DebugCameraProps {
 }
 
 const DebugCamera = ({
-  initialPosition = [0, 505, 10],
+  initialPosition = [0, 0, 0],
   fov = 75,
   near = 0.1,
   far = 1000,
 }: DebugCameraProps) => {
   const world = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
+  const cameraStore = useCameraStore.getState();
 
   useEffect(() => {
     if (cameraRef.current) {
@@ -37,9 +38,13 @@ const DebugCamera = ({
   }, [world]);
 
   useEffect(() => {
-    const playerLocation = getPlayerLocation(world);
-    if (playerLocation.lengthSq() > 0) {
-      cameraRef.current.position.set(playerLocation.x, playerLocation.y, playerLocation.z);
+    const initPos = cameraStore.debugCameraInitialPosition;
+    if (initPos.lengthSq() > 0) {
+      cameraRef.current.position.set(
+        initPos.x,
+        initPos.y,
+        initPos.z
+      );
     } else {
       cameraRef.current.position.set(initialPosition[0], initialPosition[1], initialPosition[2]);
     }
