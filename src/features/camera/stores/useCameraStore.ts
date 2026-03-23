@@ -14,6 +14,11 @@ const defaultDebugKeys = {
 export const useCameraStore = create<CameraState>((set) => ({
   isDebugCamera: false,
   setIsDebugCamera: (isDebug: boolean) => set(() => ({ isDebugCamera: isDebug })),
+
+  debugCameraSpeed: 0,
+  setDebugCameraSpeed: (speed: number) => set(()=> ({ debugCameraSpeed: speed })),
+
+  
   mouseDelta: { dx: 0, dy: 0 },
   addMouseDelta: (dx: number, dy: number) =>
     set((state) => ({

@@ -1,6 +1,8 @@
 export interface CameraState {
   isDebugCamera: boolean;
   setIsDebugCamera: (isDebug: boolean) => void;
+  debugCameraSpeed: number;
+  setDebugCameraSpeed: (speed: number) => void;
   mouseDelta: { dx: number; dy: number };
   addMouseDelta: (dx: number, dy: number) => void;
   consumeMouseDelta: () => { dx: number; dy: number };

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import { PhysicsWrapper } from "@/global/components/canvas/providers/PhysicsWrapper";
+import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/features/planet/constants";

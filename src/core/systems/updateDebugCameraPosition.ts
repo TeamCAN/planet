@@ -21,7 +21,7 @@ const _rotationMat = new THREE.Matrix4();
 export const updateDebugCameraPosition = (world: World, delta: number) => {
   world.query(IsDebugCamera, ThreeRef).updateEach(([, camera]) => {
     const cam = camera as THREE.PerspectiveCamera;
-    const { consumeMouseDelta, absolutePitch, setAbsolutePitch, debugKeys } = useCameraStore.getState();
+    const { consumeMouseDelta, absolutePitch, setAbsolutePitch, debugKeys, debugCameraSpeed } = useCameraStore.getState();
 
     // 0. 점프 감지: 카메라가 완전히 다른 행성/반구로 텔레포트(켜짐) 했는지 판단해 로컬축 강제 재초기화
     // 이전 로컬 업 벡터와 현재 카메라 위치의 방향이 확연히 다르다면(각도 차이가 크면) 강제 갱신
@@ -42,8 +42,8 @@ export const updateDebugCameraPosition = (world: World, delta: number) => {
     }
 
     const speed = debugKeys.shift
-      ? debugCameraSettings.moveSpeed * debugCameraSettings.sprintMultiplier
-      : debugCameraSettings.moveSpeed;
+      ? debugCameraSpeed * debugCameraSettings.sprintMultiplier
+      : debugCameraSpeed;
 
     // 1. Parallel Transport of Planar Forward due to camera surface movement
     _oldUp.copy(_localUp);
