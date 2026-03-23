@@ -11,7 +11,6 @@ import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
 
 function App() {
   useAuthStateListener();
-  const currentSceneName = "PLANET";
   const currentMapType = "snowy"; // 나중에 Scene Name으로 통합
 
   const leva = useContext(LevaContext);
@@ -27,7 +26,7 @@ function App() {
           <Suspense>
             <PostProcessingManager mode={currentMapType} />
             {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
-            <SceneManager current={currentSceneName} />
+            <SceneManager current={leva.currentSceneName} />
           </Suspense>
         </Canvas>
       </KeyboardControls>

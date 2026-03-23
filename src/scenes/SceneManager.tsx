@@ -6,6 +6,7 @@ import PeerTestScene from "@/scenes/test/PeerTestScene";
 import AuthTestScene from "@/scenes/test/authTestScene";
 import IntegratedTestScene from "@/scenes/test/integratedTestScene";
 import NameTagTestScene from "@/scenes/test/NameTagTestScene";
+import type { SceneType } from "./types";
 
 export const SCENES = {
   GAME: Game,
@@ -18,7 +19,8 @@ export const SCENES = {
   NAMETAG_TEST: NameTagTestScene,
 } as const;
 
-export function SceneManager({ current }: { current: keyof typeof SCENES }) {
-  const SceneComponent = SCENES[current];
+export function SceneManager({ current }: { current: string }) {
+  const SceneComponent = SCENES[current as SceneType];
+
   return <SceneComponent />;
 }
