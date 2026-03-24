@@ -10,11 +10,11 @@ import { TriplexContext } from "@/TriplexProvider";
 import React from "react";
 import { useRapier } from "@react-three/rapier";
 
-export default function WorldTick () {
+export default function WorldTick() {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
   const triplexContext = React.useContext(TriplexContext);
-  
+
   if (triplexContext.isTriplex) {
     useFrame(() => {
       updatePlanetSnapSystem(world, rapierWorld);
@@ -24,10 +24,10 @@ export default function WorldTick () {
   }
 
   useInputListener();
-  
+
   useFrame((_, delta) => {
     updatePlayerMovement(world, delta);
-    updateSnowballSystem(world, rapierWorld);
+    updateSnowballSystem(world, rapierWorld, delta);
     updateBasicCameraPosition(world, delta);
     updateDebugCameraPosition(world, delta);
   });
