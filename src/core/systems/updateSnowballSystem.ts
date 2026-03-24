@@ -24,7 +24,35 @@ let distanceTraveled = 0;
 // 충돌 감지 여부 플래그
 let isCollidingWithObstacle = false;
 
-export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld) => {
+// 충돌 쿨다운 (매 프레임 감소 방지)
+let collisionCooldown = 0;
+const COLLISION_COOLDOWN_TIME = 0.5; // 0.5초마다 한 번만 데미지
+
+/**
+ * 운동에너지 기반 충돌 데미지 계산
+ * - 빠를수록, 클수록 더 많이 깎임
+ * - 에너지 임계값 미만일 경우 0 반환 (정지/저속 완전 무시)
+ */
+function calcCollisionDamage(currentRadius: number): number {
+    const velocity = Math.abs(useSnowballStore.getState().currentVelocity);
+    const mass = currentRadius ** 3; // 구 부피에 비례
+    const kineticEnergy = 0.5 * mass * velocity * velocity;
+
+    // 디버그용 에너지 값 저장
+    useSnowballStore.getState().setKineticEnergy(kineticEnergy);
+
+    const ENERGY_THRESHOLD = 2.0;
+    if (kineticEnergy < ENERGY_THRESHOLD) {
+        return 0; // 정지/저속은 완전 무시
+    }
+
+    const BASE_DAMAGE = 0.01;
+    const ENERGY_SCALE = 0.008; // 감소 스케일 더 축소
+    const damage = BASE_DAMAGE + Math.log1p(kineticEnergy) * ENERGY_SCALE;
+    return Math.min(damage, 0.15); // 최대 0.15 클램프
+}
+
+export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, delta: number) => {
     // 1. 플레이어 정보 획득
     let hasPlayer = false;
     world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
@@ -76,7 +104,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld) => 
         // --- 충돌 감지 로직 추가 (OBSTACLE) ---
         const snowballShape = new Ball(currentRadius * 0.95); // 약간 작게 설정하여 지면과의 미세한 충돌 무시
         isCollidingWithObstacle = false;
-        
+
         rapierWorld.intersectionsWithShape(targetPos, _playerRotation, snowballShape, (collider) => {
             // 본인(눈덩이)의 콜라이더는 제외
             if (collider.parent()?.handle === rb.handle) return true;
@@ -91,11 +119,24 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld) => 
 
         useSnowballStore.getState().setIsColliding(isCollidingWithObstacle);
 
+        // 쿨다운 차감 (충돌 여부와 상관없이 계속 감소)
+        if (collisionCooldown > 0) {
+            collisionCooldown -= delta;
+        }
+
         if (isCollidingWithObstacle) {
-            const newRadius = Math.max(snowballSettings.initialRadius, currentRadius - 0.05); // 매 프레임 조금씩 감소
-            if (newRadius !== currentRadius) {
-                useSnowballStore.getState().setRadius(newRadius);
-                distanceTraveled = 0; // 성장 리셋
+            if (collisionCooldown <= 0) {
+                const damage = calcCollisionDamage(currentRadius);
+                if (damage > 0) {
+                    const newRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
+                    if (newRadius !== currentRadius) {
+                        useSnowballStore.getState().setRadius(newRadius);
+                        // 거리를 0으로 초기화하는 대신, 줄어든 반지름에 맞춰 거리를 역산 (스냅 방지)
+                        distanceTraveled = Math.max(0, (newRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
+                    }
+                    useSnowballStore.getState().setLastDamage(damage);
+                    collisionCooldown = COLLISION_COOLDOWN_TIME; // 쿨다운 리셋 (0.5초)
+                }
             }
         }
 

@@ -12,35 +12,45 @@ import { COLLISION_GROUPS } from "@/global/constants";
 export default function SnowballRenderer() {
     const world = useWorld();
     const rbRef = useRef<RapierRigidBody>(null!);
-    
+
     const [controls, setControls] = useControls(() => ({
-      radius: {
-        value: snowballSettings.initialRadius,
-        min: snowballSettings.initialRadius,
-        max: snowballSettings.maxRadius,
-        label: "Snowball Radius",
-        editable: false,
-      },
-      movementSpeed: {
-        value: useSnowballStore.getState().movementSpeed,
-        min: 0,
-        max: 50,
-        step: 0.5,
-        label: "Max Speed",
-        onChange: (v) => {
-            useSnowballStore.getState().setMovementSpeed(v);
+        radius: {
+            value: snowballSettings.initialRadius,
+            min: snowballSettings.initialRadius,
+            max: snowballSettings.maxRadius,
+            label: "Snowball Radius",
+            editable: false,
+        },
+        movementSpeed: {
+            value: useSnowballStore.getState().movementSpeed,
+            min: 0,
+            max: 50,
+            step: 0.5,
+            label: "Max Speed",
+            onChange: (v) => {
+                useSnowballStore.getState().setMovementSpeed(v);
+            }
+        },
+        currentVelocity: {
+            value: 0,
+            label: "Current Vel",
+            editable: false,
+        },
+        isColliding: {
+            value: false,
+            label: "Is Colliding",
+            editable: false,
+        },
+        lastDamage: {
+            value: 0,
+            label: "Last Damage",
+            editable: false,
+        },
+        kineticEnergy: {
+            value: 0,
+            label: "Kinetic Energy",
+            editable: false,
         }
-      },
-      currentVelocity: {
-        value: 0,
-        label: "Current Vel",
-        editable: false,
-      },
-      isColliding: {
-        value: false,
-        label: "Is Colliding",
-        editable: false,
-      }
     }));
 
     const { radius } = controls;
@@ -48,7 +58,7 @@ export default function SnowballRenderer() {
     // 엔티티 관리용 이펙트
     useEffect(() => {
         if (!rbRef.current) return;
-        
+
         // SnowballRef 트레이트가 포함된 엔티티 생성
         const entity = world.spawn(SnowballRef({ rigidBody: rbRef.current }));
 
@@ -61,10 +71,12 @@ export default function SnowballRenderer() {
     useEffect(() => {
         const unsubscribe = useSnowballStore.subscribe(
             (state) => {
-                setControls({ 
+                setControls({
                     radius: state.radius,
                     currentVelocity: Number(state.currentVelocity.toFixed(2)),
-                    isColliding: state.isColliding
+                    isColliding: state.isColliding,
+                    lastDamage: Number(state.lastDamage.toFixed(4)),
+                    kineticEnergy: Number(state.kineticEnergy.toFixed(2)),
                 });
             }
         );
@@ -77,9 +89,9 @@ export default function SnowballRenderer() {
             type="kinematicPosition"
             colliders={false}
         >
-            <BallCollider 
-                args={[radius]} 
-                sensor 
+            <BallCollider
+                args={[radius]}
+                sensor
                 collisionGroups={COLLISION_GROUPS.SNOWBALL}
             />
 
@@ -87,7 +99,7 @@ export default function SnowballRenderer() {
                 <sphereGeometry args={[radius, 32, 32]} />
                 <meshStandardMaterial color="#ffffff" roughness={0.8} />
             </mesh>
-            
+
             <SnowballEffects radius={radius} />
         </RigidBody>
     );
@@ -97,7 +109,7 @@ export default function SnowballRenderer() {
 function SnowballEffects({ radius }: { radius: number }) {
     const isAccelerating = useSnowballStore(state => state.isAccelerating);
     const isDecelerating = useSnowballStore(state => state.isDecelerating);
-    
+
     // 파티클/메쉬 이펙트로 가속(파란 오라)과 감속(주황 마찰) 표시
     return (
         <group>
@@ -110,7 +122,7 @@ function SnowballEffects({ radius }: { radius: number }) {
             {isDecelerating && (
                 <mesh scale={[radius * 1.1, radius * 0.3, radius * 1.1]} position={[0, -radius * 0.8, 0]}>
                     <cylinderGeometry args={[1, 1, 1, 16]} />
-                    <meshBasicMaterial color="#ffaa55" transparent opacity={0.6} wireframe={true}/>
+                    <meshBasicMaterial color="#ffaa55" transparent opacity={0.6} wireframe={true} />
                 </mesh>
             )}
         </group>

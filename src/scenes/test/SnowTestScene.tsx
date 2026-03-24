@@ -26,21 +26,35 @@ export default function SnowTestScene() {
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
             {/* 테스터용 거대 눈덩이 장애물 (파란색) */}
-            <RigidBody 
-                type="fixed" 
-                position={[10, planetSettings.radius + 2, 20]} 
+            <RigidBody
+                type="fixed"
+                position={[10, planetSettings.radius + 2, 20]}
                 colliders={false}
                 collisionGroups={COLLISION_GROUPS.OBSTACLE}
             >
                 <BallCollider args={[5]} />
                 <mesh receiveShadow castShadow>
                     <sphereGeometry args={[5]} />
-                    <meshStandardMaterial 
-                        color={"#4488ff"} 
+                    <meshStandardMaterial
+                        color={"#4488ff"}
                         emissive={"#112244"}
                         roughness={0.2}
                         metalness={0.8}
                     />
+                </mesh>
+            </RigidBody>
+
+            {/* 테스트용 작은 눈덩이 장애물 (초록색) */}
+            <RigidBody
+                type="fixed"
+                position={[-5, planetSettings.radius + 1, -10]}
+                colliders={false}
+                collisionGroups={COLLISION_GROUPS.OBSTACLE}
+            >
+                <BallCollider args={[1]} />
+                <mesh receiveShadow castShadow>
+                    <sphereGeometry args={[1]} />
+                    <meshStandardMaterial color={"#44ff88"} />
                 </mesh>
             </RigidBody>
         </Physics>
