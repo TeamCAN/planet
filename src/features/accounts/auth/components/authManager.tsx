@@ -1,42 +1,24 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import AuthGuard from "@/features/accounts/auth/components/authGuard";
-import LoginForm from "@/features/accounts/auth/components/loginForm";
-import SignUpForm from "@/features/accounts/auth/components/signUpForm";
-import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
 import UserProfile from "@/features/accounts/user/components/userProfile";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
+import { useGamePhaseStore } from "@/features/ui/stores/useGamePhaseStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
+import HtmlButton from "@/features/ui/components/HtmlButton";
+import "@/features/ui/styles/entry-screen.css";
 
-function AuthPage() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
 
-  return (
-    <div className="auth-page">
-      <div className="auth-page__card">
-        {mode === "login" ? (
-          <LoginForm onSwitchToSignUp={() => setMode("signup")} />
-        ) : (
-          <SignUpForm onSwitchToLogin={() => setMode("login")} />
-        )}
-        <div className="auth-page__divider">
-          <span>OR</span>
-        </div>
-        <SocialLoginButtons />
-      </div>
-    </div>
-  );
-}
-
-function AuthOverlay() {
+function GameAuthOverlay() {
   const user = useAuthStore((state) => state.user);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const backToEntry = useGamePhaseStore((state) => state.backToEntry);
+  const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
 
   useEffect(() => {
     if (!user) return;
 
     const initProfile = async () => {
-      // 프로필 생성(첫 가입 시에만 실제 write)
       await userService.createProfile(
         user.uid,
         user.email ?? "",
@@ -44,23 +26,42 @@ function AuthOverlay() {
         user.photoURL ?? "",
       );
 
-      // Firebase에 저장된 displayName을 localName으로 복원
       const profile = await userService.getProfile(user.uid);
-      const savedName = profile?.displayName?.trim();
-      if (savedName) {
-        useNameTagStore.getState().setLocalName(savedName);
-      }
+      const savedName = profile?.displayName?.trim()
+        || user.displayName?.trim()
+        || user.email?.split("@")[0]
+        || "Player";
+      useNameTagStore.getState().setLocalName(savedName);
     };
 
     initProfile().catch(console.error);
-  }, [user]);
+    // 게스트 상태에서 로그인 성공 시 자동으로 user 상태 전환
+    enterAsUser();
+  }, [user, enterAsUser]);
 
-  return (
-    <AuthGuard fallback={<AuthPage />}>
+  if (isAuthenticated) {
+    return (
       <div className="auth-overlay">
         <UserProfile />
       </div>
-    </AuthGuard>
+    );
+  }
+
+  // 게스트 모드: 좌상단에 게스트 ID + 로그인 버튼
+  const guestInfo = useGamePhaseStore.getState().guestInfo;
+
+  return (
+    <div style={{ position: "fixed", top: 20, left: 20, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "6px" }}>
+      {guestInfo && (
+        <div style={{ padding: "4px 10px", background: "rgba(0,0,0,0.45)", borderRadius: "6px", border: "1px solid rgba(148,163,184,0.2)" }}>
+          <p style={{ margin: 0, fontSize: "0.65em", color: "rgba(148,163,184,0.5)", letterSpacing: "0.08em" }}>게스트 ID</p>
+          <p style={{ margin: 0, fontSize: "0.8em", color: "rgba(148,163,184,0.9)", fontFamily: "monospace" }}>{guestInfo.guestId}</p>
+        </div>
+      )}
+      <HtmlButton variant="overlay" size="sm" onClick={backToEntry}>
+        로그인 / 회원가입
+      </HtmlButton>
+    </div>
   );
 }
 
@@ -78,5 +79,5 @@ export default function AuthManager() {
     };
   }, []);
 
-  return container ? createPortal(<AuthOverlay />, container) : null;
+  return container ? createPortal(<GameAuthOverlay />, container) : null;
 }
