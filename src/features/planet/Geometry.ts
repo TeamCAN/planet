@@ -9,7 +9,7 @@ export default class Geometry {
   // 눈 덮인 행성의 지형
   get snowyPlanetGeometry(): THREE.BufferGeometry {
     if (!this._snowyPlanetGeometry) {
-      const detail = 32; 
+      const detail = 16; 
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
       const pos = geo.attributes.position;
       const v = new THREE.Vector3();
