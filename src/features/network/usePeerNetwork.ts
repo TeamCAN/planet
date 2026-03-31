@@ -18,10 +18,12 @@ type SyncChatFn = (message: ChatMessage) => void;
 type SyncNameTagFn = (displayName: string) => void;
 
 export const useNetworkStore = create<{
+    myPeerId: string;
     syncTransform: SyncTransformFn | null;
     syncChat: SyncChatFn | null;
     syncNameTag: SyncNameTagFn | null;
 }>(() => ({
+    myPeerId: '',
     syncTransform: null,
     syncChat: null,
     syncNameTag: null,
@@ -141,8 +143,8 @@ export const usePeerNetwork = () => {
 
     // === 전역 스토어에 액션 등록 ===
     useEffect(() => {
-        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag });
-    }, [syncTransform, syncChat, syncNameTag]);
+        useNetworkStore.setState({ myPeerId: peerId, syncTransform, syncChat, syncNameTag });
+    }, [peerId, syncTransform, syncChat, syncNameTag]);
 
     return {
         peerId,
