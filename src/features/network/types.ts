@@ -14,5 +14,15 @@ export type NetworkMessage =
     | { type: "playerJoin"; data: NetworkTransform; senderId?: string }
     | { type: "playerLeave"; data: NetworkTransform; senderId?: string }
     | { type: "chat"; data: ChatMessage; senderId?: string }
-    | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string };
+    | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
+    | {
+        type: "snowballSync";
+        data: {
+            peerId: string;
+            position: { x: number; y: number; z: number };
+            rotation: { x: number; y: number; z: number; w: number };
+            radius: number;
+        };
+        senderId?: string;
+    };
 

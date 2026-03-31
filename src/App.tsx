@@ -8,9 +8,6 @@ import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
-// import EntryScreen from "@/scenes/EntryScreen";
-// import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
-// import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
 
 function GameCanvas() {
