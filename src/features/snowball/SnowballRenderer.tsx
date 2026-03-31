@@ -9,6 +9,8 @@ import { useWorld } from "koota/react";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { PhysicsService } from "@/global/utils/PhysicsService";
+import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { SnowballHit } from "@/core/events/SnowballHit";
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
@@ -95,11 +97,28 @@ export default function SnowballRenderer() {
         lastPosition.current = targetPos.clone();
     });
 
+    const handleCollisionEnter = ({ other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
+        const { myPeerId } = useNetworkStore.getState();
+        const targetPeerId = (other.rigidBodyObject?.userData as { peerId?: string } | undefined)?.peerId ?? '';
+        const pos = rbRef.current.translation();
+
+        kootaWorld.spawn(
+            SnowballHit({
+                ownerPeerId: myPeerId,
+                targetPeerId,
+                hitPosition: { x: pos.x, y: pos.y, z: pos.z },
+                impactRadius: radius,
+                timestamp: Date.now(),
+            })
+        );
+    };
+
     return (
         <RigidBody
             ref={rbRef}
             type="kinematicPosition"
             colliders={false}
+            onCollisionEnter={handleCollisionEnter}
         >
             <BallCollider args={[radius]} />
 
