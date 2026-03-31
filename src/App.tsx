@@ -14,7 +14,7 @@ const LevaContext = createContext(null);
 
 function App() {
   useAuthStateListener();
-  const currentSceneName = "PLANET";
+  const currentSceneName = "SNOW";
   const currentMapType = "snowy"; // 나중에 Scene Name으로 통합
 
   const { debugCamera } = useControls({ debugCamera: false });
