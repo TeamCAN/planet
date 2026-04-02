@@ -26,7 +26,6 @@ let isCollidingWithObstacle = false;
 
 // 충돌 쿨다운 (매 프레임 감소 방지)
 let collisionCooldown = 0;
-const COLLISION_COOLDOWN_TIME = 0.5; // 0.5초마다 한 번만 데미지
 
 /**
  * 운동에너지 기반 충돌 데미지 계산
@@ -41,15 +40,12 @@ function calcCollisionDamage(currentRadius: number): number {
     // 디버그용 에너지 값 저장
     useSnowballStore.getState().setKineticEnergy(kineticEnergy);
 
-    const ENERGY_THRESHOLD = 2.0;
-    if (kineticEnergy < ENERGY_THRESHOLD) {
+    if (kineticEnergy < snowballSettings.energyThreshold) {
         return 0; // 정지/저속은 완전 무시
     }
 
-    const BASE_DAMAGE = 0.01;
-    const ENERGY_SCALE = 0.008; // 감소 스케일 더 축소
-    const damage = BASE_DAMAGE + Math.log1p(kineticEnergy) * ENERGY_SCALE;
-    return Math.min(damage, 0.15); // 최대 0.15 클램프
+    const damage = snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale;
+    return Math.min(damage, snowballSettings.maxDamage);
 }
 
 export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, delta: number) => {
@@ -135,7 +131,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                         distanceTraveled = Math.max(0, (newRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
                     }
                     useSnowballStore.getState().setLastDamage(damage);
-                    collisionCooldown = COLLISION_COOLDOWN_TIME; // 쿨다운 리셋 (0.5초)
+                    collisionCooldown = snowballSettings.collisionCooldown; // 쿨다운 리셋 (constants.ts 값 적용)
                 }
             }
         }
