@@ -31,9 +31,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   const currentProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
   
   // 페널티 비율 계산 (0.0은 페널티 없음, 1.0은 최대 페널티)
-  const maxPenalty = 0.6; // 최대 크기일 때 최고 속도 60% 감소 
   const turnPenalty = 0.85; // 눈덩이가 커질수록 방향 전환은 훨씬 더 안됨 (최대 85% 감소)
-  const speedMultiplier = 1.0 - (currentProgress * maxPenalty);
   const turnMultiplier = 1.0 - (currentProgress * turnPenalty); 
 
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
@@ -49,8 +47,8 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     _rotationEuler.set(0, finalYaw, 0, 'YXZ');
     
     // 2. 가속 및 감속 로직 (관성)
-    const maxSpeed = baseSpeed * speedMultiplier;
-    const acceleration = 10.0 * speedMultiplier; // 무거울수록 가속도 느림
+    const maxSpeed = baseSpeed;
+    const acceleration = 10.0; // 눈덩이가 커져도 가속도 페널티 없음 
     const deceleration = 25.0; // 감속 폭 크게
 
     // --- 충돌시 넉백 로직 ---
