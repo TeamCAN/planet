@@ -20,7 +20,7 @@ interface SnowballState {
 
 export const useSnowballStore = create<SnowballState>((set) => ({
     radius: 0.5,
-    movementSpeed: 10,
+    movementSpeed: 5,
     isAccelerating: false,
     isDecelerating: false,
     isColliding: false,

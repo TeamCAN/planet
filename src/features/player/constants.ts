@@ -1,7 +1,9 @@
 export const playerSettings = {
-  movementSpeed: 20,
-  turnSpeed: 3.5,
-  turnAcceleration: 2.0,
+  movementSpeed: 5,
+  maxMovementSpeed: 40,
+  turnSpeed: 2.0,
+  turnAcceleration: 3.5,
+  turnDeceleration: 8.0,
   gravity: -30,
 
   controller: {
