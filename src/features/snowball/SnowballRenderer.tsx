@@ -1,6 +1,8 @@
-import { useEffect, useRef } from "react";
-import { BallCollider, RigidBody } from "@react-three/rapier";
-import type { RapierRigidBody } from "@react-three/rapier";
+import { useRef, useState, useEffect } from "react";
+import { useFrame } from "@react-three/fiber";
+import { Vector3 } from "three";
+import { BallCollider, RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
+import { SNOWBALL_COLLISION_GROUPS } from "@/global/utils/physicsGroups";
 import { snowballSettings } from "./constants";
 import { useSnowballStore } from "./stores/useSnowballStore";
 import { useWorld } from "koota/react";
@@ -89,11 +91,7 @@ export default function SnowballRenderer() {
             type="kinematicPosition"
             colliders={false}
         >
-            <BallCollider
-                args={[radius]}
-                sensor
-                collisionGroups={COLLISION_GROUPS.SNOWBALL}
-            />
+            <BallCollider args={[radius]} sensor collisionGroups={SNOWBALL_COLLISION_GROUPS} />
 
             <mesh castShadow receiveShadow>
                 <sphereGeometry args={[radius, 32, 32]} />
