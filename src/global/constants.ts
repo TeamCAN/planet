@@ -28,6 +28,15 @@ export const renderSettings = {
   shadowCameraFar: 1000,
 }
 
+// Rapier Collision Groups (Membership << 16 | Filter)
+// Note: bits 0-15 are Filter, bits 16-31 are Membership
+export const COLLISION_GROUPS = {
+  GROUND: (0x0001 << 16) | 0xffff,    // Group 0, interacts with everything
+  PLAYER: (0x0002 << 16) | 0xffff,    // Group 1, interacts with everything
+  SNOWBALL: (0x0004 << 16) | 0xffff,  // Group 2, interacts with everything
+  OBSTACLE: (0x0008 << 16) | 0xffff,  // Group 3, interacts with everything
+} as const;
+
 export const planetSettings = {
   radius: 500
 }

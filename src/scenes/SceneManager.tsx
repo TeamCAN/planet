@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import Game from "@/scenes/Game";
 import PlanetTestScene from "@/scenes/test/PlanetTestScene";
 import SnowTestScene from "@/scenes/test/SnowTestScene";
