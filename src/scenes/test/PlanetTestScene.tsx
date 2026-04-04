@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/features/planet/constants";
@@ -16,29 +15,27 @@ export default function PlanetTestScene() {
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
     <color attach="background" args={["black"]} />
-    <PhysicsWrapper>
-      <SphericalGravitySystem gravityStrength={9.81} />
-      <WorldTick />\
-      <PlayerRenderer position={[0, planetSettings.radius + 100, 0]}>
-        <SnowballRenderer />
-      </PlayerRenderer>\
-      <SnowyPlanetRenderer />
-      <group>
-        <PlanetObject position={[13.19, 542.94, 17.15]} altitude={5 + 10}>
-          <mesh castShadow={true} receiveShadow={true} visible={true}>
-            <sphereGeometry args={[5]} />
-            <meshStandardMaterial color="red" />
-          </mesh>
-        </PlanetObject>
-        <PlanetObject altitude={0.5} position={[41.38, 531.87, -39.14]}>
-          <mesh receiveShadow castShadow>
-            <boxGeometry />
-            <meshStandardMaterial color={"#ddd"} side={2} />
-          </mesh>
-        </PlanetObject>
-        <TreeRenderer type={"005"} position={[-9.09, 538.85, -1.27]} />
-      </group>
-    </PhysicsWrapper>
+    <SphericalGravitySystem gravityStrength={9.81} />
+    <WorldTick />\
+    <PlayerRenderer position={[0, planetSettings.radius + 20, 0]}>
+      <SnowballRenderer />
+    </PlayerRenderer>\
+    <SnowyPlanetRenderer />
+    <group>
+      <PlanetObject position={[13.19, 542.94, 17.15]} altitude={5 + 10}>
+        <mesh castShadow={true} receiveShadow={true} visible={true}>
+          <sphereGeometry args={[5]} />
+          <meshStandardMaterial color="red" />
+        </mesh>
+      </PlanetObject>
+      <PlanetObject altitude={0.5} position={[41.38, 531.87, -39.14]}>
+        <mesh receiveShadow castShadow>
+          <boxGeometry />
+          <meshStandardMaterial color={"#ddd"} side={2} />
+        </mesh>
+      </PlanetObject>
+      <TreeRenderer type={"005"} position={[-9.09, 538.85, -1.27]} />
+    </group>
     <ambientLight color={"white"} intensity={3} />
   </>
 }

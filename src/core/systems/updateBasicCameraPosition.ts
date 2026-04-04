@@ -92,7 +92,8 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         cam.up.lerp(_localUp, delta * cameraSettings.lerpFactorMultiplier).normalize();
       }
 
-      cam.position.lerp(finalTarget, delta * cameraSettings.lerpFactorMultiplier);
+      // cam.position.lerp(finalTarget, delta * cameraSettings.lerpFactorMultiplier);
+      cam.position.lerp(_idealTarget, delta * cameraSettings.lerpFactorMultiplier);
       if (_lookAtPos.lengthSq() < 0.001) {
         _lookAtPos.copy(_rayOrigin);
       } else {

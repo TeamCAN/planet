@@ -8,8 +8,8 @@ const WaterMaterialImpl = shaderMaterial(
   {
     uTime: 0,
     uColor: new THREE.Color('#05C3DD'),
-    uWaveSpeed: 0.8,
-    uWaveStrength: 0.15,
+    uWaveSpeed: 0.6,
+    uWaveStrength: 0.2,
   },
   '#define VERTEX_SHADER\n' + rawShader,
   '#define FRAGMENT_SHADER\n' + rawShader

@@ -6,12 +6,16 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import * as THREE from "three";
 import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
 import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
+import { BallCollider, RigidBody } from "@react-three/rapier";
+import { useFrame } from "@react-three/fiber";
 export interface CameraProps {
   initialPosition?: [number, number, number];
   fov?: number;
   near?: number;
   far?: number;
 }
+
+const _vec = new THREE.Vector3();
 
 const BasicCamera = ({
   initialPosition = [0, 0, 10],
@@ -21,6 +25,7 @@ const BasicCamera = ({
 }: CameraProps) => {
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
+  const rbRef = useRef<any>(null);
 
   useEffect(() => {
     if (cameraRef.current) {
@@ -35,18 +40,33 @@ const BasicCamera = ({
     }
   }, [kootaWorld]);
 
+  // 센서 위치 동기화
+  useFrame(() => {
+    if (rbRef.current && cameraRef.current) {
+      cameraRef.current.getWorldPosition(_vec);
+      rbRef.current.setTranslation(_vec);
+
+      // console.log(rbRef.current.translation()); // 카메라와 센서의 상대 위치 확인
+    }
+  });
+
   usePersistCameraPosition(cameraRef);
   useCameraInput();
 
   return (
-    <PerspectiveCamera
-      ref={cameraRef}
-      makeDefault 
-      position={initialPosition}
-      fov={fov}
-      near={near}
-      far={far}
-    />
+    <>
+      <PerspectiveCamera
+        ref={cameraRef}
+        makeDefault 
+        position={initialPosition}
+        fov={fov}
+        near={near}
+        far={far}
+        />
+      <RigidBody ref={rbRef} type="kinematicPosition" name="playerCamera" colliders={false} sensor >
+        <BallCollider args={[0.5]} sensor />
+      </RigidBody>
+    </>
   );
 }
 

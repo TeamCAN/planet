@@ -13,6 +13,9 @@ const defaultDebugKeys = {
 };
 
 export const useCameraStore = create<CameraState>((set) => ({
+  isUnderWater: false,
+  setIsUnderWater: (isUnderWater: boolean) => set(() => ({ isUnderWater })),
+
   isDebugCamera: false,
   setIsDebugCamera: (isDebug: boolean) => set(() => ({ isDebugCamera: isDebug })),
 

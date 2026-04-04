@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 
 export interface CameraState {
+  isUnderWater: boolean;
+  setIsUnderWater: (isUnderWater: boolean) => void;
   isDebugCamera: boolean;
   setIsDebugCamera: (isDebug: boolean) => void;
   debugCameraSpeed: number;
