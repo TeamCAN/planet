@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { type CameraState } from "@/features/camera/types";
+import { Vector3 } from "three";
 
 const defaultDebugKeys = {
   forward: false,
@@ -14,6 +15,14 @@ const defaultDebugKeys = {
 export const useCameraStore = create<CameraState>((set) => ({
   isDebugCamera: false,
   setIsDebugCamera: (isDebug: boolean) => set(() => ({ isDebugCamera: isDebug })),
+
+  debugCameraSpeed: 0,
+  setDebugCameraSpeed: (speed: number) => set(()=> ({ debugCameraSpeed: speed })),
+
+  debugCameraInitialPosition: new Vector3(0, 0, 0),
+  setDebugCameraInitialPosition: (pos) => set(() => ({debugCameraInitialPosition: pos})),
+
+  
   mouseDelta: { dx: 0, dy: 0 },
   addMouseDelta: (dx: number, dy: number) =>
     set((state) => ({
