@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Vector3 } from "three";
 import { BallCollider, RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
+import { SNOWBALL_COLLISION_GROUPS } from "@/global/utils/physicsGroups";
 import { snowballSettings } from "./constants";
 import * as THREE from "three";
 import { useSnowballStore } from "./stores/useSnowballStore";
@@ -101,7 +102,7 @@ export default function SnowballRenderer() {
             type="kinematicPosition"
             colliders={false}
         >
-            <BallCollider args={[radius]} />
+            <BallCollider args={[radius]} collisionGroups={SNOWBALL_COLLISION_GROUPS} />
 
             {/* 시각적 메지는 물리 객체 중심에 위치 (이미 Translation으로 위치를 잡았으므로 오프셋 불필요) */}
             <mesh castShadow receiveShadow>
