@@ -1,12 +1,11 @@
 import { useEffect, useRef } from "react";
-import { useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
 import { useWorld } from "koota/react";
 import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import * as THREE from "three";
 import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
-
+import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
 export interface CameraProps {
   initialPosition?: [number, number, number];
   fov?: number;
@@ -23,12 +22,8 @@ const BasicCamera = ({
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
 
-  const { set } = useThree();
-
   useEffect(() => {
     if (cameraRef.current) {
-      set({ camera: cameraRef.current });
-
       const cameraEntity = kootaWorld.spawn(
         IsCamera(),
         ThreeRef(cameraRef.current)
@@ -38,8 +33,9 @@ const BasicCamera = ({
         cameraEntity.destroy();
       };
     }
-  }, [kootaWorld, set]);
+  }, [kootaWorld]);
 
+  usePersistCameraPosition(cameraRef);
   useCameraInput();
 
   return (

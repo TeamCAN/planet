@@ -1,6 +1,17 @@
+import * as THREE from 'three'
+
 export interface CameraState {
   isDebugCamera: boolean;
   setIsDebugCamera: (isDebug: boolean) => void;
+  debugCameraSpeed: number;
+  setDebugCameraSpeed: (speed: number) => void;
+  debugCameraInitialPosition: THREE.Vector3;
+  setDebugCameraInitialPosition: (pos: THREE.Vector3) => void;
+  mouseDelta: { dx: number; dy: number };
+  addMouseDelta: (dx: number, dy: number) => void;
+  consumeMouseDelta: () => { dx: number; dy: number };
+  absolutePitch: number;
+  setAbsolutePitch: (pitch: number) => void;
   rotation: { yaw: number; pitch: number };
   setRotation: (yaw: number, pitch: number) => void;
   debugKeys: {

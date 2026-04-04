@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useSceneStore } from "@/global/stores/useSceneStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import Game from "@/scenes/Game";
 import PlanetTestScene from "@/scenes/test/PlanetTestScene";
 import SnowTestScene from "@/scenes/test/SnowTestScene";
@@ -8,6 +8,7 @@ import PeerTestScene from "@/scenes/test/PeerTestScene";
 import AuthTestScene from "@/scenes/test/authTestScene";
 import IntegratedTestScene from "@/scenes/test/integratedTestScene";
 import NameTagTestScene from "@/scenes/test/NameTagTestScene";
+import type { SceneType } from "./types";
 
 export const SCENES = {
   GAME: Game,
@@ -20,15 +21,8 @@ export const SCENES = {
   NAMETAG_TEST: NameTagTestScene,
 } as const;
 
-export type SceneKey = keyof typeof SCENES;
+export function SceneManager({ current }: { current: string }) {
+  const SceneComponent = SCENES[current as SceneType];
 
-export function SceneManager({ current }: { current: SceneKey }) {
-  const setScene = useSceneStore((state) => state.setScene);
-
-  useEffect(() => {
-    setScene(current);
-  }, [current, setScene]);
-
-  const SceneComponent = SCENES[current];
   return <SceneComponent />;
 }

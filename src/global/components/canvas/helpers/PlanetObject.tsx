@@ -5,11 +5,16 @@ import * as THREE from "three";
 import { usePlanetFrameSnap } from "@/global/hooks/usePlanetFrameSnap";
 import { usePlanetInitialSnap } from "@/global/hooks/usePlanetInitialSnap";
 import { usePlanetEntity } from "@/global/hooks/usePlanetEntity";
-import { usePlanetLightBounceShader } from "../hooks/usePlanetLightBounceShader";
+import { usePlanetLightBounceShader } from "@/global/hooks/usePlanetLightBounceShader";
 
-const PlanetContext = createContext({ altitude: 0 });
+export const PlanetContext = createContext<{ altitude: number; groupRef?: React.RefObject<THREE.Group> }>({ altitude: 0 });
 
-export function PlanetObject({ position, altitude = 0, children }: { position?: [number, number, number], altitude?: number, children: any }) {
+export interface PlanetProps {
+  position?: [number, number, number],
+  altitude?: number
+}
+
+export function PlanetObject({ position, altitude = 0, children }: { children: any } & PlanetProps) {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
   const groupRef = useRef<THREE.Group>(null!);
@@ -23,7 +28,7 @@ export function PlanetObject({ position, altitude = 0, children }: { position?: 
 
   return (
     <group ref={groupRef}>
-      <PlanetContext.Provider value={{ altitude }}>
+      <PlanetContext.Provider value={{ altitude, groupRef }}>
         {children}
       </PlanetContext.Provider>
     </group>
