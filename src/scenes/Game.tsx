@@ -1,6 +1,6 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
-import GroundRenderer from "@/global/components/GroundRenderer";
+import GroundRenderer from "@/global/components/canvas/models/GroundRenderer";
 import { Physics, RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
 

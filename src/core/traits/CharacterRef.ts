@@ -12,6 +12,8 @@ export class Character {
   characterRigidBody: RapierRigidBody;
   characterController: KinematicCharacterController;
   currentUp = new THREE.Vector3(0, 1, 0);
+  oldUp = new THREE.Vector3(0, 1, 0);
+  planarForward = new THREE.Vector3(0, 0, -1);
 
   readonly gravity: number = playerSettings.gravity;
   verticalVelocity: number = 0;

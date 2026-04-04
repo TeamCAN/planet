@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import { useKeyboardControls } from "@/global/constants";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
-import { debugCameraSettings } from "@/features/camera/constants";
 
 export const useDebugCameraInput = () => {
   const { gl } = useThree();
@@ -11,18 +10,7 @@ export const useDebugCameraInput = () => {
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement === gl.domElement) {
-        const { rotation } = useCameraStore.getState();
-
-        const newYaw = rotation.yaw - e.movementX * debugCameraSettings.mouseSensitivity;
-        
-        const newPitch = Math.max(
-          -Math.PI / 2, 
-          Math.min(Math.PI / 2, rotation.pitch - e.movementY * debugCameraSettings.mouseSensitivity)
-        );
-
-        useCameraStore.setState({ 
-          rotation: { yaw: newYaw, pitch: newPitch } 
-        });
+        useCameraStore.getState().addMouseDelta(e.movementX, e.movementY);
       }
     };
 

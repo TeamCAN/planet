@@ -1,14 +1,13 @@
 import { Physics } from "@react-three/rapier";
-import { useControls } from 'leva'
+import { LevaContext } from "./canvas/helpers/LevaProvider";
+import { useContext } from "react";
 
 export function PhysicsWrapper({ children }: { children: React.ReactNode }) {
-  const { collider } = useControls({ collider: false });
+  const leva = useContext(LevaContext);
   
   return (
-    <>
-      <Physics gravity={[0, 0, 0]} interpolate={true} debug={collider}>
-        {children}
-      </Physics>
-    </>
+    <Physics gravity={[0, 0, 0]} interpolate={true} debug={leva.collider}>
+      {children}
+    </Physics>
   );
 }

@@ -1,6 +1,6 @@
 import type { World } from "koota";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
-import { useSceneStore } from "@/global/stores/useSceneStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { updateDefaultPlayerMovement } from "@/core/systems/updateDefaultPlayerMovement";
 import { updateSnowPlayerMovement } from "@/core/systems/updateSnowPlayerMovement";
 
