@@ -13,7 +13,7 @@ export const PhysicsService = {
     const maxDistance = origin.distanceTo(idealTarget);
     const ray = new Ray(origin, direction);
 
-    const hit = world.castRay(ray, maxDistance, true, undefined, filterGroups ?? 0xffffffff, undefined, excludeBody);
+    const hit = world.castRay(ray, maxDistance, true, undefined, filterGroups, undefined, excludeBody);
 
     if (hit) {
       const adjustedDistance = hit.timeOfImpact * 0.9;
