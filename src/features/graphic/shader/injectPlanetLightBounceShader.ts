@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import planetBounceShader from '@/features/graphic/shader/glsl/planetLightBounce.glsl?raw';
+import { planetSettings } from '@/global/constants';
 
-export const injectPlanetShader = (material: THREE.Material, altitude: number) => {
+export const injectPlanetShader = (material: THREE.Material) => {
   material.onBeforeCompile = (shader) => {
-    // 오브젝트 고도 정보
-    shader.uniforms.uAltitude = { value: altitude };
+    // 행성의 반지름
+    shader.uniforms.uPlanetRadius = { value: planetSettings.radius }
     // 행성 표면의 색상
     shader.uniforms.uBounceColor = { value: new THREE.Color('#ffffff') };
     // 반사광이 미치는 거리
     shader.uniforms.uFalloff = { value: 50.0 };
     // 반사광의 강도
-    shader.uniforms.uStrength = { value: 0.3 };
+    shader.uniforms.uStrength = { value: 0.4 };
 
     // 섹션 추출 함수
     const getSection = (tag: string): string => {
@@ -69,8 +70,6 @@ export const injectPlanetShader = (material: THREE.Material, altitude: number) =
         shader.fragmentShader += '\n' + fragmentMain;
       }
     }
-
-    console.log('Shader injected:', { vertexPars: !!vertexPars, vertexMain: !!vertexMain, fragmentPars: !!fragmentPars, fragmentMain: !!fragmentMain });
   };
   material.needsUpdate = true;
 };

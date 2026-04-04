@@ -15,8 +15,8 @@ export function usePlanetFrameSnap(
     const target = groupRef.current.children[0] as any;
     target.sourcePosition = new THREE.Vector3(...(position || [0, 0, 0]));
     
-    const expected = updatePlanetSnapSystem(world, rapierWorld);
-    console.log(expected)
+    updatePlanetSnapSystem(world, rapierWorld);
+    
     
   }, [position, altitude, world, rapierWorld, groupRef]); 
 }

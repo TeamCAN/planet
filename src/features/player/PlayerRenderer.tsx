@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { CuboidCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
+import { CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
@@ -84,19 +84,16 @@ const Player = ({ position = [0, 5, 0], nametag, children }: { position?: [numbe
         position={position}
         colliders={false}
       >
-        <CuboidCollider args={[0.5, 1, 0.5]} />
-      </RigidBody>
-      {/* 비주얼 요소: RigidBody 밖에서 position/rotation 직접 관리 */}
-      <group ref={visualRef}>
-        {/* 내 이름표 (주황색) */}
-        <group position={[0, 2.2, 0]}>
+        <CapsuleCollider args={[0.5, 0.5]} />
+        {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
+        <group ref={visualRef} position={[0, 2.2, 0]}>
           <NameTagLabel displayName={localName} isLocal />
         </group>
         <mesh castShadow ref={meshRef}>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <meshStandardMaterial color="orange" />
         </mesh>
-      </group>
+      </RigidBody>
       {children}
       <ShadowCaster targetRef={rbRef} />
       {nametag && <Nametag target={rbRef} label={nametag} />}

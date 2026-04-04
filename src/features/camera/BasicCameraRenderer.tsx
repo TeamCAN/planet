@@ -5,7 +5,7 @@ import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import * as THREE from "three";
 import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
-
+import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
 export interface CameraProps {
   initialPosition?: [number, number, number];
   fov?: number;
@@ -35,6 +35,7 @@ const BasicCamera = ({
     }
   }, [kootaWorld]);
 
+  usePersistCameraPosition(cameraRef);
   useCameraInput();
 
   return (

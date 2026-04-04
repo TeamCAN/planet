@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import FormField from "@/global/components/formField";
+import HtmlButton from "@/features/ui/components/HtmlButton";
 
 interface SignUpFormProps {
-  onSwitchToLogin: () => void;
+  onSwitchToLogin?: () => void;
+  hideSwitch?: boolean;
 }
 
-export default function SignUpForm({ onSwitchToLogin }: SignUpFormProps) {
+export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -28,7 +30,7 @@ export default function SignUpForm({ onSwitchToLogin }: SignUpFormProps) {
   const handleSwitchToLogin = () => {
     reset();
     setLocalError(null);
-    onSwitchToLogin();
+    onSwitchToLogin?.();
   };
 
   const displayError = localError ?? error;
@@ -68,15 +70,17 @@ export default function SignUpForm({ onSwitchToLogin }: SignUpFormProps) {
 
       {displayError && <p className="auth-form__error">{displayError}</p>}
 
-      <button className="auth-form__submit" type="submit" disabled={loading}>
-        {loading ? "Loading..." : "Sign Up"}
-      </button>
+      <HtmlButton variant="primary" size="md" fullWidth type="submit" disabled={loading} style={{ marginTop: "12px" }}>
+        {loading ? "Loading..." : "회원가입"}
+      </HtmlButton>
 
-      <p className="auth-form__switch">
-        <span onClick={handleSwitchToLogin} className="auth-form__link">
-          Login
-        </span>
-      </p>
+      {!hideSwitch && (
+        <p className="auth-form__switch">
+          <HtmlButton variant="text" size="sm" type="button" onClick={handleSwitchToLogin}>
+            Login
+          </HtmlButton>
+        </p>
+      )}
     </form>
   );
 }
