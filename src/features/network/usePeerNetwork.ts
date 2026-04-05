@@ -7,6 +7,7 @@ import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import { updatePeerId } from '@/features/accounts/user/services/userService';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlayerNetworkActions } from '@/features/player/hooks/usePlayerNetworkActions';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import type { ChatMessage } from '@/features/social/chat/types';
 
 // syncTransform, syncChat, syncNameTag를 Canvas 안팎으로 공유하기 위한 전역 스토어
@@ -16,15 +17,25 @@ type SyncTransformFn = (
 ) => void;
 type SyncChatFn = (message: ChatMessage) => void;
 type SyncNameTagFn = (displayName: string) => void;
+type SyncSnowballFn = (
+    peerId: string,
+    position: { x: number; y: number; z: number },
+    rotation: { x: number; y: number; z: number; w: number },
+    radius: number,
+) => void;
 
 export const useNetworkStore = create<{
+    myPeerId: string;
     syncTransform: SyncTransformFn | null;
     syncChat: SyncChatFn | null;
     syncNameTag: SyncNameTagFn | null;
+    syncSnowball: SyncSnowballFn | null;
 }>(() => ({
+    myPeerId: '',
     syncTransform: null,
     syncChat: null,
     syncNameTag: null,
+    syncSnowball: null,
 }));
 
 export const usePeerNetwork = () => {
@@ -43,6 +54,7 @@ export const usePeerNetwork = () => {
         syncChat,
         syncNameTag,
         sendNameTagTo,
+        syncSnowball,
     } = usePlayerNetworkActions(peerIdRef);
 
     // === 연결 처리 (생명주기 관리만 담당) ===
@@ -67,6 +79,7 @@ export const usePeerNetwork = () => {
             setConnectedPeers(prev => prev.filter(id => id !== conn.peer));
             removeRemotePlayer(conn.peer);
             useNameTagStore.getState().removeNameTag(conn.peer);
+            useSnowballStore.getState().removeSnowball(conn.peer);
             if (connectionsRef.current.size === 0) {
                 setConnectionState('disconnected');
             }
@@ -141,8 +154,8 @@ export const usePeerNetwork = () => {
 
     // === 전역 스토어에 액션 등록 ===
     useEffect(() => {
-        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag });
-    }, [syncTransform, syncChat, syncNameTag]);
+        useNetworkStore.setState({ myPeerId: peerId, syncTransform, syncChat, syncNameTag, syncSnowball });
+    }, [peerId, syncTransform, syncChat, syncNameTag, syncSnowball]);
 
     return {
         peerId,

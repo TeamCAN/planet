@@ -9,6 +9,7 @@ import { NETWORK_UPDATE_INTERVAL } from '@/features/network/constants';
 import type { NetworkMessage, NetworkTransform } from '@/features/network/types';
 import type { ChatMessage } from '@/features/social/chat/types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
+import { useSnowballStore, type SnowballData } from '@/features/snowball/stores/useSnowballStore';
 
 /**
  * 메시지 타입 → 핸들러 레지스트리
@@ -28,6 +29,15 @@ const MESSAGE_HANDLERS: Partial<Record<
 
     nameTagSync: (data) =>
         useNameTagStore.getState().applySync(data as NameTagSyncPayload),
+
+    snowballSync: (data) => {
+        const payload = data as { peerId: string } & SnowballData;
+        useSnowballStore.getState().updateSnowball(payload.peerId, {
+            position: payload.position,
+            rotation: payload.rotation,
+            radius: payload.radius,
+        });
+    },
 };
 
 /**
@@ -96,5 +106,16 @@ export const usePlayerNetworkActions = (peerIdRef: RefObject<string>) => {
         try { conn.send({ type: 'nameTagSync', data: payload }); } catch (_) { /* ignore */ }
     }, [peerIdRef]);
 
-    return { connectionsRef, handleMessage, syncTransform, syncChat, syncNameTag, sendNameTagTo };
+    /** 내 눈덩이 정보를 모든 피어에게 브로드캐스트 */
+    const syncSnowball = useCallback((
+        peerId: string,
+        position: { x: number; y: number; z: number },
+        rotation: { x: number; y: number; z: number; w: number },
+        radius: number,
+    ) => {
+        if (connectionsRef.current.size === 0) return;
+        broadcast({ type: 'snowballSync', data: { peerId, position, rotation, radius } });
+    }, [connectionsRef, broadcast]);
+
+    return { connectionsRef, handleMessage, syncTransform, syncChat, syncNameTag, sendNameTagTo, syncSnowball };
 };
