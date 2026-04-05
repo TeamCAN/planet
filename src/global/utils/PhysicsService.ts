@@ -6,13 +6,14 @@ export const PhysicsService = {
     world: World,
     origin: THREE.Vector3,
     idealTarget: THREE.Vector3,
-    excludeBody?: any
+    excludeBody?: any,
+    filterGroups?: number
   ) => {
     const direction = new THREE.Vector3().subVectors(idealTarget, origin).normalize();
     const maxDistance = origin.distanceTo(idealTarget);
     const ray = new Ray(origin, direction);
 
-    const hit = world.castRay(ray, maxDistance, true, undefined, undefined, undefined, excludeBody);
+    const hit = world.castRay(ray, maxDistance, true, undefined, filterGroups, undefined, excludeBody);
 
     if (hit) {
       const adjustedDistance = hit.timeOfImpact * 0.9;
