@@ -19,12 +19,19 @@ export default function SnowballRenderer() {
     const rbRef = useRef<RapierRigidBody>(null!);
     const [radius, setRadius] = useState(snowballSettings.initialRadius);
     const lastPosition = useRef<Vector3 | null>(null);
-    const lastSyncTime = useRef(0);
+    const syncElapsed = useRef(0);
+    const myPeerIdRef = useRef(useNetworkStore.getState().myPeerId);
+    const syncSnowballRef = useRef(useNetworkStore.getState().syncSnowball);
+
+    useNetworkStore.subscribe((state) => {
+        myPeerIdRef.current = state.myPeerId;
+        syncSnowballRef.current = state.syncSnowball;
+    });
 
     // Accumulated distance to calculate growth
     const distanceTraveled = useRef(0);
 
-    useFrame((state) => {
+    useFrame((_, delta) => {
         if (!rbRef.current || !rapierWorld) return;
 
         // Koota 월드에서 플레이어 캐릭터 정보를 가져옵니다
@@ -92,11 +99,10 @@ export default function SnowballRenderer() {
         lastPosition.current = targetPos.clone();
 
         // Network Sync (20Hz)
-        const now = state.clock.getElapsedTime() * 1000;
-        if (now - lastSyncTime.current > NETWORK_SYNC_INTERVAL) {
-            lastSyncTime.current = now;
+        syncElapsed.current += delta;
+        if (syncElapsed.current * 1000 > NETWORK_SYNC_INTERVAL) {
+            syncElapsed.current %= (NETWORK_SYNC_INTERVAL / 1000);
 
-            const { myPeerId, syncSnowball } = useNetworkStore.getState();
             const rot = playerRotation as THREE.Quaternion;
             const snowballData = {
                 position: { x: targetPos.x, y: targetPos.y, z: targetPos.z },
@@ -104,9 +110,9 @@ export default function SnowballRenderer() {
                 radius,
             };
 
-            if (myPeerId) {
-                useSnowballStore.getState().updateSnowball(myPeerId, snowballData);
-                syncSnowball?.(myPeerId, snowballData.position, snowballData.rotation, radius);
+            if (myPeerIdRef.current) {
+                useSnowballStore.getState().updateSnowball(myPeerIdRef.current, snowballData);
+                syncSnowballRef.current?.(myPeerIdRef.current, snowballData.position, snowballData.rotation, radius);
             }
         }
     });
