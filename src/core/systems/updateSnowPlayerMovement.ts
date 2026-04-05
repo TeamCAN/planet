@@ -18,89 +18,109 @@ const _targetQuat = new THREE.Quaternion();
 
 // 눈덩이 물리량을 위한 모듈 스코프 상태 (싱글 플레이어 기준)
 let currentVelocity = 0;
+let currentTurnVelocity = 0;
 
 export const updateSnowPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
   const snowballStore = useSnowballStore.getState();
   const currentRadius = snowballStore.radius;
-  const baseSpeed = snowballStore.movementSpeed;
   const isColliding = snowballStore.isColliding;
 
-  // 크기에 비례하여 이동 속도와 회전 속도를 감소시킵니다.
+  // 1. 크기에 비례하여 회전 패널티 계산
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
-  const currentProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
-  
-  // 페널티 비율 계산 (0.0은 페널티 없음, 1.0은 최대 페널티)
-  const turnPenalty = 0.85; // 눈덩이가 커질수록 방향 전환은 훨씬 더 안됨 (최대 85% 감소)
-  const turnMultiplier = 1.0 - (currentProgress * turnPenalty); 
+  const radiusProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
+  const radiusTurnPenalty = 0.5; // 눈덩이가 커질수록 방향 전환이 힘들어짐
+  let turnMultiplier = 1.0 - (radiusProgress * radiusTurnPenalty);
+
+  // 2. 속도에 비례하여 회전 패널티 추가 (고속 주행 시 회전 반경 확대)
+  const speedTurnPenalty = Math.max(0.2, 1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * 0.7);
+  turnMultiplier *= speedTurnPenalty;
 
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
 
-    // 1. 회전 로직 (페널티 적용)
-    if (turnInput !== 0) {
-      ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * turnMultiplier * delta;
-    }
-
-    const finalYaw = ctrl.steeringYaw;
-    _rotationEuler.set(0, finalYaw, 0, 'YXZ');
+    // --- 회전 로직 (관성 도입 - 조작을 불편하게 만듦) ---
+    const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
     
-    // 2. 가속 및 감속 로직 (관성)
-    const maxSpeed = baseSpeed;
-    const acceleration = 10.0; // 눈덩이가 커져도 가속도 페널티 없음 
-    const deceleration = 25.0; // 감속 폭 크게
-
-    // --- 충돌시 넉백 로직 ---
-    if (isColliding && currentVelocity > -1.0) {
-       currentVelocity = -3.0; // 즉시 뒤로 튕김
+    if (turnInput !== 0) {
+      // 회전 가속
+      currentTurnVelocity += turnInput * playerSettings.turnAcceleration * delta;
+      // 최대 회전 속도 제한
+      if (Math.abs(currentTurnVelocity) > Math.abs(targetTurnVelocity)) {
+        currentTurnVelocity = targetTurnVelocity;
+      }
+    } else {
+      // 회전 감속 (관성으로 인해 바로 멈추지 않음)
+      const decel = playerSettings.turnDeceleration || 4.0;
+      if (currentTurnVelocity > 0) {
+        currentTurnVelocity -= decel * delta;
+        if (currentTurnVelocity < 0) currentTurnVelocity = 0;
+      } else if (currentTurnVelocity < 0) {
+        currentTurnVelocity += decel * delta;
+        if (currentTurnVelocity > 0) currentTurnVelocity = 0;
+      }
     }
 
-    // 파티클 시스템 등을 위해 가속/감속 상태 노출용 변수 
+    ctrl.steeringYaw += currentTurnVelocity * delta;
+    _rotationEuler.set(0, ctrl.steeringYaw, 0, 'YXZ');
+    
+    // --- 이동 로직 (가속 및 감속) ---
+    const maxSpeed = playerSettings.maxMovementSpeed;
+    const baseAccel = 5.0;
+    // 비선형 가속: 속도가 높을수록 가속도가 더 붙음 (Exponential feeling) - 가속 폭 소폭 하향
+    const acceleration = baseAccel + (currentVelocity * 0.8); 
+    const deceleration = 20.0;
+    const brakeForce = 40.0; // S키(후진 키)는 강력한 브레이크로 동작
+
+    // 충돌 시 즉시 감속 및 넉백 (기존 유지)
+    if (isColliding && currentVelocity > 0.1) {
+       currentVelocity = -2.0; // 살짝 튀어오름
+    }
+
     let isAccelerating = moveInput > 0 && !isColliding;
     let isDecelerating = false;
 
-    if (moveInput > 0 && turnInput === 0 && !isColliding) {
-      // 순수 직진일 때만 가속 (방향 전환 중엔 가속 불가 / 충돌 중엔 가속 불가)
+    if (moveInput > 0 && !isColliding) {
+      // 전진 가속
       if (currentVelocity < maxSpeed) {
-         currentVelocity += acceleration * delta;
+        currentVelocity += acceleration * delta;
       }
       if (currentVelocity > maxSpeed) currentVelocity = maxSpeed;
     } else if (moveInput < 0) {
-      // 후진 시 (감속 또는 뒤로 걷기)
-      if (currentVelocity > 0) isDecelerating = true; // 전진 중 후진 키 누르면 감속 효과
-      currentVelocity -= acceleration * delta;
-      if (currentVelocity < -maxSpeed * 0.5) currentVelocity = -maxSpeed * 0.5;
-    } else {
-      // 직진 외의 상황 (입력이 없거나 직진+회전 시) 자연 감속
+      // 후진 키 = 브레이크 (후진 기능 삭제)
       if (currentVelocity > 0) {
-        // 회전 중이면 감속(브레이크)을 약간 덜 받게 조정하거나 동일하게 적용 (사용자 요청: 감속폭 큼)
-        const activeDecelerate = (turnInput !== 0) ? deceleration * 0.8 : deceleration;
-        currentVelocity -= activeDecelerate * delta;
+        currentVelocity -= brakeForce * delta;
         isDecelerating = true;
-        
+        if (currentVelocity < 0) currentVelocity = 0;
+      }
+    } else {
+      // 자연 감속
+      if (currentVelocity > 0) {
+        currentVelocity -= deceleration * delta;
+        isDecelerating = true;
         if (currentVelocity < 0) currentVelocity = 0;
       } else if (currentVelocity < 0) {
+        // 넉백 후 자연 복구
         currentVelocity += deceleration * delta;
         if (currentVelocity > 0) currentVelocity = 0;
       }
     }
 
-    // 스토어에 상태 전달 (렌더러에서 이펙트를 표시하기 위함)
+    // 스토어 상태 업데이트
     useSnowballStore.getState().setPhysicsState(
       isAccelerating, 
-      isDecelerating && Math.abs(currentVelocity) > 0.5
+      isDecelerating && currentVelocity > 0.5
     );
     useSnowballStore.getState().setCurrentVelocity(currentVelocity);
 
-    // 최종 속도 합산 (전진 방향)
-    const finalVelocity = currentVelocity;
-
-    _moveVec.set(0, 0, -1).applyEuler(_rotationEuler); // 무조건 바라보는 방향 기준
+    // 전진 벡터 계산 및 적용
+    _moveVec.set(0, 0, -1).applyEuler(_rotationEuler);
     _moveVec.projectOnPlane(ctrl.up).normalize();
 
-    const targetVelocity = _moveVec.multiplyScalar(finalVelocity * delta);
+    const targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
 
+    // 카메라 및 캐릭터 방향 동기화
     _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
     _forward.copy(_camGaze);
     _forward.projectOnPlane(ctrl.up).normalize();
