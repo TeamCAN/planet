@@ -28,10 +28,11 @@ export const PhysicsService = {
     origin: THREE.Vector3,
     direction: THREE.Vector3,
     maxDistance: number,
-    excludeBody?: any
+    excludeBody?: any,
+    filterGroups?: number
   ) => {
     const ray = new Ray(origin, direction);
-    return world.castRay(ray, maxDistance, true, undefined, undefined, undefined, excludeBody);
+    return world.castRay(ray, maxDistance, true, undefined, filterGroups ?? 0xffffffff, undefined, excludeBody);
   },
 
   // 추후 getSurfaceInfo와 findPlanetSurfaceFromPosition을 하나의 함수로 통합할 필요가 있음. (같은 역할의 함수)
@@ -40,7 +41,8 @@ export const PhysicsService = {
     searchPos: THREE.Vector3,
     downDirection: THREE.Vector3,
     searchDistance: number,
-    excludeBody?: any
+    excludeBody?: any,
+    filterGroups?: number
   ) => {
     const ray = new Ray(searchPos, downDirection);
     const hit = world.castRayAndGetNormal(
@@ -48,7 +50,7 @@ export const PhysicsService = {
       searchDistance,
       true,
       undefined,
-      undefined,
+      filterGroups ?? 0xffffffff,
       undefined,
       excludeBody
     );
@@ -56,7 +58,7 @@ export const PhysicsService = {
     if (hit) {
       const hitPoint = new THREE.Vector3().copy(searchPos).add(downDirection.clone().multiplyScalar(hit.timeOfImpact));
       const hitNormal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
-      return { hitPoint, hitNormal, timeOfImpact: hit.timeOfImpact };
+      return { hitPoint, hitNormal, timeOfImpact: hit.timeOfImpact, collider: hit.collider };
     }
     return null;
   },

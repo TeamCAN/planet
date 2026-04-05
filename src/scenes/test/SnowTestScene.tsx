@@ -8,6 +8,7 @@ import { useHelper } from "@react-three/drei";
 import { useRef } from "react";
 import * as THREE from "three"
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
+import { COLLISION_GROUPS } from "@/global/constants";
 
 export default function SnowTestScene() {
     const lightRef = useRef(null!);
@@ -24,17 +25,36 @@ export default function SnowTestScene() {
                 <SnowballRenderer />
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
-            <RigidBody type="dynamic" position={[0, planetSettings.radius + 10, 20]} colliders={false}>
+            {/* 테스터용 거대 눈덩이 장애물 (파란색) */}
+            <RigidBody
+                type="fixed"
+                position={[10, planetSettings.radius + 2, 20]}
+                colliders={false}
+                collisionGroups={COLLISION_GROUPS.OBSTACLE}
+            >
                 <BallCollider args={[5]} />
                 <mesh receiveShadow castShadow>
                     <sphereGeometry args={[5]} />
-                    <meshStandardMaterial color={"#ddd"} side={2} />
+                    <meshStandardMaterial
+                        color={"#4488ff"}
+                        emissive={"#112244"}
+                        roughness={0.2}
+                        metalness={0.8}
+                    />
                 </mesh>
             </RigidBody>
-            <RigidBody type="dynamic" position={[0, planetSettings.radius + 10, 20]}>
+
+            {/* 테스트용 작은 눈덩이 장애물 (초록색) */}
+            <RigidBody
+                type="fixed"
+                position={[-5, planetSettings.radius + 1, -10]}
+                colliders={false}
+                collisionGroups={COLLISION_GROUPS.OBSTACLE}
+            >
+                <BallCollider args={[1]} />
                 <mesh receiveShadow castShadow>
-                    <boxGeometry />
-                    <meshStandardMaterial color={"#ddd"} side={2} />
+                    <sphereGeometry args={[1]} />
+                    <meshStandardMaterial color={"#44ff88"} />
                 </mesh>
             </RigidBody>
         </Physics>
