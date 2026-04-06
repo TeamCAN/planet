@@ -10,9 +10,14 @@ const WaterMaterialImpl = shaderMaterial(
     uColor: new THREE.Color('#05C3DD'),
     uWaveSpeed: 0.6,
     uWaveStrength: 0.2,
+    tDepth: null,
+    uResolution: new THREE.Vector2(0, 0),
+    cameraNear: 0.1,
+    cameraFar: 1000,
+    uFoamThickness: 0.2,
   },
   '#define VERTEX_SHADER\n' + rawShader,
-  '#define FRAGMENT_SHADER\n' + rawShader
+  '#define FRAGMENT_SHADER\n' + rawShader,
 );
 
 extend({ WaterMaterialImpl });

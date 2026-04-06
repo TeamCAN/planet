@@ -1,40 +1,64 @@
-// Vertex Shader 부분
+// --- 공통 변수 ---
+varying vec2 vUv;
+varying float vDepth;
+varying vec4 vScreenPosition;
+varying vec3 vNormal; // 💡 추가: 부드러운 Normal 벡터를 Fragment로 넘깁니다.
+
+uniform float uTime;
+uniform vec3 uColor;
+uniform float uWaveSpeed;
+uniform float uWaveStrength;
+uniform sampler2D tDepth;
+uniform vec2 uResolution;
+uniform float cameraNear;
+uniform float cameraFar;
+uniform float uFoamThickness;
+
 #ifdef VERTEX_SHADER
-  varying vec3 vPosition;
-  varying vec3 vNormal;
-  uniform float uTime;
-  uniform float uWaveSpeed;
-  uniform float uWaveStrength;
-
-  void main() {
-    vNormal = normal;
+void main() {
+    vUv = uv;
+    vNormal = normalize(normalMatrix * normal); 
     
-    // 파동 계산
-    float wave = sin(position.x * 2.0 + uTime * uWaveSpeed) 
-               * cos(position.y * 2.0 + uTime * uWaveSpeed) 
-               * sin(position.z * 2.0 + uTime * uWaveSpeed);
-    
-    vec3 newPosition = position + normal * (wave * uWaveStrength);
-    vPosition = newPosition;
+    vec3 pos = position;
+    float wave = sin(pos.x * 2.0 + uTime * uWaveSpeed) * cos(pos.z * 2.0 + uTime * uWaveSpeed);
+    pos += normal * wave * uWaveStrength;
 
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(newPosition, 1.0);
-  }
+    vec4 viewPosition = modelViewMatrix * vec4(pos, 1.0);
+    vDepth = -viewPosition.z; 
+    vScreenPosition = projectionMatrix * viewPosition;
+    gl_Position = vScreenPosition;
+}
 #endif
 
-// Fragment Shader 부분
 #ifdef FRAGMENT_SHADER
-  varying vec3 vPosition;
-  varying vec3 vNormal;
-  uniform vec3 uColor;
+float getLinearDepth(vec2 uv) {
+    float rawDepth = texture2D(tDepth, uv).r;
+    float z = rawDepth * 2.0 - 1.0;
+    return (2.0 * cameraNear * cameraFar) / (cameraFar + cameraNear - z * (cameraFar - cameraNear));
+}
 
-  void main() {
-    // 로우폴리
-    // normal 계산
-    vec3 fNormal = normalize(cross(dFdx(vPosition), dFdy(vPosition)));
+void main() {
+    vec2 screenUV = gl_FragCoord.xy / uResolution;
+
+    float sceneDepth = getLinearDepth(screenUV);
+    float currentDepth = vDepth;
+    float depthDiff = sceneDepth - currentDepth;
     
-    // 조명 계산
-    float light = max(dot(fNormal, vec3(1.0, 1.0, 1.0)), 0.4);
+    float falloff = 25.0; 
+    float foam = exp(-pow(max(depthDiff, 0.0) / uFoamThickness, 2.0) * falloff);
+    foam = smoothstep(0.01, 0.99, foam);
+
+    if (depthDiff < 0.0) foam = 0.0;
+
+    // 광원
+    vec3 N = normalize(vNormal);
+    vec3 L = normalize(vec3(0.0, 1.0, 1.0)); 
+    float diffuse = max(dot(N, L), 0.0) * 0.5 + 0.4; // 너무 어둡지 않게 보정
+
+    vec3 litWaterColor = uColor * diffuse;
     
-    gl_FragColor = vec4(uColor * light, 0.8);
-  }
+    vec3 finalColor = mix(litWaterColor, vec3(1.0), foam);
+    
+    gl_FragColor = vec4(finalColor, 0.95);
+}
 #endif

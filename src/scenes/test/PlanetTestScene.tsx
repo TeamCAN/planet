@@ -22,7 +22,7 @@ export default function PlanetTestScene() {
     </PlayerRenderer>\
     <SnowyPlanetRenderer />
     <group>
-      <PlanetObject position={[13.19, 542.94, 17.15]} altitude={5 + 10}>
+      <PlanetObject position={[-89.73, 542.94, -61.03]} altitude={0}>
         <mesh castShadow={true} receiveShadow={true} visible={true}>
           <sphereGeometry args={[5]} />
           <meshStandardMaterial color="red" />
@@ -34,7 +34,7 @@ export default function PlanetTestScene() {
           <meshStandardMaterial color={"#ddd"} side={2} />
         </mesh>
       </PlanetObject>
-      <TreeRenderer type={"005"} position={[-9.09, 538.85, -1.27]} />
+      <TreeRenderer type={"005"} position={[-26.64, 624.1, 23.24]} />
     </group>
     <ambientLight color={"white"} intensity={3} />
   </>

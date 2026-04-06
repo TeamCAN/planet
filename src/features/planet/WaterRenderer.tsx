@@ -1,27 +1,53 @@
 import { planetSettings } from './constants';
-import { WaterMaterial } from '../graphic/materials/WaterMaterial';'@/features/graphic/materials/WaterMaterial';
-import { useFrame } from '@react-three/fiber';
-import React from 'react';
+import { WaterMaterial } from '@/features/graphic/materials/WaterMaterial';
+import { useFrame, useThree } from '@react-three/fiber';
+import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import { BallCollider, RigidBody } from '@react-three/rapier';
 import { useCameraStore } from '../camera/stores/useCameraStore';
 import { UnderwaterFog } from './UnderwaterFog';
+import { useFBO } from '@react-three/drei';
 
-const _waterRadius = planetSettings.radius - 12;
+const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
 const _waterSensorBias = 0.6;
 
 const Water = () => {
   const waterRef = React.useRef<THREE.ShaderMaterial>(null);
+  const meshRef = React.useRef<THREE.Mesh>(null);
   const cameraStore = useCameraStore();
+  const { size, camera, gl, scene } = useThree();
 
-  useFrame((state) => {
-    if (waterRef.current) {
-      waterRef.current.uniforms.uTime.value = state.clock.getElapsedTime();
-    }
-
-    console.log(cameraStore.isUnderWater);
+  const renderTarget = useFBO(size.width, size.height, {
+    depthBuffer: true,
+    depthTexture: new THREE.DepthTexture(size.width, size.height),
   });
 
+  const terrainLayer = useMemo(() => {
+    const layers = new THREE.Layers();
+    layers.set(0); 
+    return layers;
+  }, []);
+
+  useFrame((state) => {
+    if (!waterRef.current || !meshRef.current) return;
+    const originalLayers = camera.layers.mask;
+    camera.layers.mask = terrainLayer.mask;
+
+    const oldTarget = gl.getRenderTarget();
+    gl.setRenderTarget(renderTarget);
+    gl.render(scene, camera);
+
+    gl.setRenderTarget(oldTarget);
+    camera.layers.mask = originalLayers;
+
+    const { uniforms } = waterRef.current;
+    uniforms.uTime.value = state.clock.getElapsedTime();
+    uniforms.uResolution.value.set(size.width, size.height);
+    uniforms.cameraNear.value = camera.near;
+    uniforms.cameraFar.value = camera.far;
+    uniforms.tDepth.value = renderTarget.depthTexture;
+    uniforms.uFoamThickness.value = 1.0;
+  });
 
   return (
     <>
@@ -31,13 +57,29 @@ const Water = () => {
         gravityScale={0}
         name="waterCollider"
         colliders={false}
-        onIntersectionEnter={(e)=>{if(e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(true);}}
-        onIntersectionExit={(e)=>{if(e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(false);}}
+        onIntersectionEnter={(e) => { 
+          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(true); 
+        }}
+        onIntersectionExit={(e) => { 
+          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(false); 
+        }}
       >
         <BallCollider args={[_waterRadius - _waterSensorBias]} sensor={true} />
-        <mesh receiveShadow>
-          <sphereGeometry args={[_waterRadius, 32, 32]} />
-          <WaterMaterial ref={waterRef} transparent={true} side={2} />
+        
+        <mesh 
+          ref={meshRef}
+          receiveShadow 
+          onAfterRender={() => {
+            if (waterRef.current) waterRef.current.uniforms.tDepth.value = null;
+          }}
+        >
+          <sphereGeometry args={[_waterRadius, 64, 64]} />
+          <WaterMaterial 
+            ref={waterRef} 
+            transparent 
+            depthWrite={false} 
+            side={THREE.DoubleSide} 
+          />
         </mesh>
       </RigidBody>
     </>

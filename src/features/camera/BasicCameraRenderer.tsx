@@ -8,6 +8,7 @@ import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
 import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
 import { BallCollider, RigidBody } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
+
 export interface CameraProps {
   initialPosition?: [number, number, number];
   fov?: number;
@@ -45,8 +46,6 @@ const BasicCamera = ({
     if (rbRef.current && cameraRef.current) {
       cameraRef.current.getWorldPosition(_vec);
       rbRef.current.setTranslation(_vec);
-
-      // console.log(rbRef.current.translation()); // 카메라와 센서의 상대 위치 확인
     }
   });
 
@@ -64,7 +63,7 @@ const BasicCamera = ({
         far={far}
         />
       <RigidBody ref={rbRef} type="kinematicPosition" name="playerCamera" colliders={false} sensor >
-        <BallCollider args={[0.5]} sensor />
+        {/* <BallCollider args={[0.5]} sensor /> */}
       </RigidBody>
     </>
   );
