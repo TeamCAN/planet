@@ -20,8 +20,5 @@ export const useDebugCameraLeva = () => {
   const setIsDebugCamera = useCameraStore((state) => state.setIsDebugCamera);
   setIsDebugCamera(isActive);
 
-  const { isUnderwater } = useControls({ isUnderwater: false });
-  useCameraStore((state) => state.setIsUnderWater)(isUnderwater);
-
   return { isActive, speed };
 }
