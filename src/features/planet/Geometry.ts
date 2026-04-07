@@ -6,10 +6,9 @@ import { planetSettings } from "@/features/planet/constants";
 export default class Geometry {
   private _snowyPlanetGeometry: THREE.BufferGeometry | null = null;
 
-  // 눈 덮인 행성의 지형
   get snowyPlanetGeometry(): THREE.BufferGeometry {
     if (!this._snowyPlanetGeometry) {
-      const detail = 16; 
+      const detail = planetSettings.detail; 
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
       const pos = geo.attributes.position;
       const v = new THREE.Vector3();
@@ -31,18 +30,31 @@ export default class Geometry {
         v.fromBufferAttribute(pos, i);
         const unitV = v.clone().normalize();
 
-        const baseNoise = getBaseNoise(v, noise3D);
+        const warpVector = new THREE.Vector3(
+          getFBM(v.x, v.y, v.z, 3, 0.5, 2.0, noise3D),
+          getFBM(v.y, v.z, v.x + 10, 3, 0.8, 2.0, noise3D),
+          getFBM(v.z, v.x, v.y + 20, 3, 0.1, 2.0, noise3D)
+        ).multiplyScalar(0.5); // 왜곡 강도
 
-        // 산맥 효과
-        const totalElevation = baseNoise + getMountainHeight(mountainCenters, unitV);
-        let finalElevation = totalElevation;
+        const warpedV = v.clone().add(warpVector);
+
+        const baseNoise = getFBM(
+          warpedV.x * planetSettings.baseNoiseScale,
+          warpedV.y * planetSettings.baseNoiseScale,
+          warpedV.z * planetSettings.baseNoiseScale,
+          5, 0.5, 2.0, noise3D
+        ) * planetSettings.baseNoiseAmplitude;
+
+        // 산맥 및 최종 높이 계산
+        let finalElevation = baseNoise + getMountainHeight(mountainCenters, unitV);
 
         // 수심 증가 효과
         if (finalElevation < planetSettings.seaLevel) {
-          finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, v, noise3D);
+          finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, warpedV, noise3D);
         }
         
-        v.normalize().multiplyScalar(planetSettings.radius + finalElevation);
+        v.copy(unitV).multiplyScalar(planetSettings.radius + finalElevation);
+
         pos.setXYZ(i, v.x, v.y, v.z);
       }
 
@@ -53,51 +65,48 @@ export default class Geometry {
   }
 }
 
-function getBaseNoise (
-  vertex: THREE.Vector3,
-  noise3D: (x: number, y: number, z: number) => number,
-) {
-  let baseNoise = noise3D(
-    vertex.x * planetSettings.baseNoiseScale,
-    vertex.y * planetSettings.baseNoiseScale,
-    vertex.z * planetSettings.baseNoiseScale
-  ) * planetSettings.baseNoiseAmplitude;
-  baseNoise += noise3D(vertex.x * 0.05, vertex.y * 0.05, vertex.z * 0.05 ) * 3;
+function getFBM(
+  x: number, y: number, z: number,
+  octaves: number,
+  persistence: number,
+  lacunarity: number,
+  noise3D: (x: number, y: number, z: number) => number
+): number {
+  let total = 0;
+  let frequency = 1;
+  let amplitude = 1;
+  let maxValue = 0;
 
-  return baseNoise;
+  for (let i = 0; i < octaves; i++) {
+    total += noise3D(x * frequency, y * frequency, z * frequency) * amplitude;
+    
+    maxValue += amplitude;
+    amplitude *= persistence;
+    frequency *= lacunarity;
+  }
+
+  return total / maxValue; // -1 ~ 1 사이 값 반환
 }
 
-function getMountainHeight (
-  mountainCenters: THREE.Vector3[],
-  unitVertex: THREE.Vector3,
-) {
+function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.Vector3) {
   let totalMountainHeight = 0;
   mountainCenters.forEach(peakCenter => {
     const dot = unitVertex.dot(peakCenter);
-  
     const weight = Math.max(0, (dot - planetSettings.mountainScaleFactor) / 0.15);
     const peakShape = Math.pow(weight, 12) * planetSettings.mountainHeight;
-
     totalMountainHeight += peakShape;
   });
-
   return totalMountainHeight;
 }
 
-function getAdjustedWaterDepth (
+function getAdjustedWaterDepth(
   baseElevation: number,
   seaLevel: number,
   vertex: THREE.Vector3,
-  noise3D: (x: number, y: number, z: number) => number,
+  noise3D: (x: number, y: number, z: number) => number
 ) {
   const depth = seaLevel - baseElevation;
-
-  const steepnessNoise = noise3D(
-    vertex.x * 0.5, 
-    vertex.y * 0.5, 
-    vertex.z * 0.5
-  ) 
-
+  const steepnessNoise = noise3D(vertex.x * 0.5, vertex.y * 0.5, vertex.z * 0.5);
   const steepness = 1.0 + steepnessNoise * 0.5;
   return seaLevel - Math.pow(depth, steepness) * 2.0;
 }
