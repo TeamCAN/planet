@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Vector3 } from "three";
 import { BallCollider, RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
@@ -20,7 +20,8 @@ export default function SnowballRenderer() {
     const kootaWorld = useWorld();
     const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null!);
-    const [radius, setRadius] = useState(snowballSettings.initialRadius);
+    const meshRef = useRef<THREE.Mesh>(null!);
+    const radiusRef = useRef(snowballSettings.initialRadius);
     const lastPosition = useRef<Vector3 | null>(null);
     const distanceTraveled = useRef(0);
 
@@ -64,6 +65,7 @@ export default function SnowballRenderer() {
 
         if (!playerPos || !playerUp || !playerRotation) return;
 
+        const radius = radiusRef.current;
         const zOffset = snowballSettings.pushOffset + radius;
         const horizontalOffset = new THREE.Vector3(0, 0, zOffset).applyQuaternion(playerRotation as THREE.Quaternion);
         const intendedPos = (playerPos as THREE.Vector3).clone().add(horizontalOffset);
@@ -100,10 +102,21 @@ export default function SnowballRenderer() {
                     snowballSettings.maxRadius
                 );
 
-                if (newRadius !== radius) {
-                    setRadius(newRadius);
+                if (newRadius !== radiusRef.current) {
+                    radiusRef.current = newRadius;
+
+                    // mesh scale 직접 업데이트 (리렌더링 없음)
+                    if (meshRef.current) {
+                        const scale = newRadius / snowballSettings.initialRadius;
+                        meshRef.current.scale.setScalar(scale);
+                    }
+
+                    // collider radius 직접 업데이트 (리렌더링 없음)
+                    if (rbRef.current.numColliders() > 0) {
+                        rbRef.current.collider(0).setRadius(newRadius);
+                    }
+
                     useSnowballStore.getState().setRadius(newRadius);
-                    // SnowballRef의 radius도 동기화
                     if (snowballEntityRef.current) {
                         const ref = snowballEntityRef.current.get(SnowballRef);
                         if (ref) ref.radius = newRadius;
@@ -140,7 +153,7 @@ export default function SnowballRenderer() {
                 ownerEntity,
                 targetEntity,
                 hitPosition: { x: pos.x, y: pos.y, z: pos.z },
-                impactRadius: radius,
+                impactRadius: radiusRef.current,
                 timestamp: Date.now(),
                 ownerProcessed: false,
                 targetProcessed: targetEntity === null,
@@ -157,10 +170,10 @@ export default function SnowballRenderer() {
             // userData: 상대방의 눈덩이가 이쪽을 식별할 때 사용
             userData={{ snowballId: snowballId.current, ownerPeerId: myPeerId }}
         >
-            <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.SNOWBALL} />
+            <BallCollider args={[snowballSettings.initialRadius]} collisionGroups={COLLISION_GROUPS.SNOWBALL} />
 
-            <mesh castShadow receiveShadow>
-                <sphereGeometry args={[radius, 32, 32]} />
+            <mesh ref={meshRef} castShadow receiveShadow>
+                <sphereGeometry args={[snowballSettings.initialRadius, 32, 32]} />
                 <meshStandardMaterial color="#ffffff" roughness={0.8} />
             </mesh>
         </RigidBody>
