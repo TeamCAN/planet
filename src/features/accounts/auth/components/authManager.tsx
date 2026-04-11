@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import UserProfile from "@/features/accounts/user/components/userProfile";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import * as userService from "@/features/accounts/user/services/userService";
@@ -40,11 +39,7 @@ function GameAuthOverlay() {
   }, [user, enterAsUser]);
 
   if (isAuthenticated) {
-    return (
-      <div className="auth-overlay">
-        <UserProfile />
-      </div>
-    );
+    return null;
   }
 
   // 게스트 모드: 좌상단에 게스트 ID + 로그인 버튼

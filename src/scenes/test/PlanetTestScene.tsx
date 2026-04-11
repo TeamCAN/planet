@@ -10,18 +10,23 @@ import * as THREE from "three"
 import SnowyPlanetRenderer from "@/features/planet/SnowyPlanetRenderer";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { TreeRenderer } from "@/global/components/canvas/models/TreeRenderer";
+import NetworkTick from "@/global/lifecycles/NetworkTick";
+import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
+import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
+  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
     <color attach="background" args={["black"]} />
     <PhysicsWrapper>
       <SphericalGravitySystem gravityStrength={9.81} />
-      <WorldTick />\
+      <WorldTick />
+      <NetworkTick />
       <PlayerRenderer position={[0, planetSettings.radius + 100, 0]}>
         <SnowballRenderer />
-      </PlayerRenderer>\
+      </PlayerRenderer>
       <SnowyPlanetRenderer />
       <group>
         <PlanetObject position={[13.19, 542.94, 17.15]} altitude={5 + 10}>
@@ -38,6 +43,14 @@ export default function PlanetTestScene() {
         </PlanetObject>
         <TreeRenderer type={"005"} position={[-9.09, 538.85, -1.27]} />
       </group>
+      {Object.entries(remotePlayers).map(([peerId, transform]) => (
+        <RemotePlayerRenderer
+          key={peerId}
+          peerId={peerId}
+          position={transform.position}
+          rotation={transform.rotation}
+        />
+      ))}
     </PhysicsWrapper>
     <ambientLight color={"white"} intensity={3} />
   </>

@@ -8,9 +8,10 @@ import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
-// import EntryScreen from "@/scenes/EntryScreen";
-// import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
-// import { useSceneStore } from "@/scenes/stores/useSceneStore";
+import { NetworkManager } from "@/features/network/NetworkManager";
+import EntryScreen from "@/scenes/EntryScreen";
+import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
 
 function GameCanvas() {
@@ -35,6 +36,7 @@ function GameCanvas() {
         </Canvas>
       </KeyboardControls>
       <AuthManager />
+      <NetworkManager />
     </>
   );
 }
@@ -44,18 +46,18 @@ function App() {
 
   // 나중에 EntryScreen을 씬으로 취급해 SceneManager로 관리하도록 변경
 
-  // const phase = useGamePhaseStore((state) => state.phase);
-  // const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const phase = useGamePhaseStore((state) => state.phase);
+  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
 
-  // useEffect(() => {
-  //   if (phase === "playing") {
-  //     setCurrentScene("PLANET");
-  //   }
-  // }, [phase, setCurrentScene]);
+  useEffect(() => {
+    if (phase === "playing") {
+      setCurrentScene("PLANET");
+    }
+  }, [phase, setCurrentScene]);
 
-  // if (phase === "entry") {
-  //   return <EntryScreen />;
-  // }
+  if (phase === "entry") {
+    return <EntryScreen />;
+  }
 
   return <GameCanvas />;
 }
