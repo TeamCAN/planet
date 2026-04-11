@@ -276,6 +276,59 @@ button:focus-visible {
   color: #aaa;
 }
 
+.user-profile__code {
+  margin-bottom: 10px;
+}
+
+.user-profile__code-label {
+  display: block;
+  font-size: 10px;
+  color: #888;
+  margin-bottom: 4px;
+}
+
+.user-profile__code-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.user-profile__code-value {
+  flex: 1;
+  font-size: 11px;
+  color: #4CAF50;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0.3px;
+}
+
+.user-profile__code-copy {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ccc;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 10px;
+  font-family: monospace;
+}
+
+.user-profile__code-copy:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.user-profile__code-copy:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
 .user-profile__logout {
   width: 100%;
   padding: 8px;
