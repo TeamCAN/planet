@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useContext, useEffect } from "react"
+import { Suspense, useContext } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -8,10 +8,8 @@ import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
-// import EntryScreen from "@/scenes/EntryScreen";
-// import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
-// import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
+import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
@@ -29,8 +27,10 @@ function GameCanvas() {
         >
           <Suspense>
             <PostProcessingManager mode={"snowy"} />
-            {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
-            <SceneManager current={leva.currentSceneName} />
+            <PhysicsWrapper>
+              {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
+              <SceneManager current={leva.currentSceneName} />
+            </PhysicsWrapper>
           </Suspense>
         </Canvas>
       </KeyboardControls>
