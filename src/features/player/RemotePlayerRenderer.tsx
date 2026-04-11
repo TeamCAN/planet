@@ -7,6 +7,7 @@ import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { useWorld } from 'koota/react';
 import { NetworkRef, NetworkObject } from '@/core/traits/NetworkRef';
+import { COLLISION_GROUPS } from '@/global/constants';
 
 interface RemotePlayerProps {
     peerId: string;
@@ -112,7 +113,10 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
                 ref={rbRef}
                 type="kinematicPosition"
                 colliders="cuboid"
-                enabledRotations={[false, false, false]} // 물리 회전 비활성화 (직접 제어)
+                enabledRotations={[false, false, false]}
+                collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
+                // userData: SnowballRenderer 충돌 핸들러에서 원격 플레이어를 식별할 때 사용
+                userData={{ peerId }}
             >
                 <group position={[0, 2.2, 0]}>
                   <NameTagLabel displayName={displayName} />

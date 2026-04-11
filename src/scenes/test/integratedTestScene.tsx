@@ -11,6 +11,8 @@ import { useHelper } from "@react-three/drei";
 import { useRef } from "react";
 import * as THREE from "three";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import RemoteSnowballRenderer from "@/features/snowball/RemoteSnowballRenderer";
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import ChatTestUI from "@/features/social/chat/components/chatTestUI";
@@ -22,6 +24,7 @@ export default function IntegratedTestScene() {
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
 
   const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
+  const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
 
   return (
     <>
@@ -45,6 +48,13 @@ export default function IntegratedTestScene() {
             peerId={peerId}
             position={transform.position}
             rotation={transform.rotation}
+          />
+        ))}
+
+        {Object.values(remoteSnowballs).map((snowball) => (
+          <RemoteSnowballRenderer
+            key={snowball.ownerPeerId}
+            snowball={snowball}
           />
         ))}
 
