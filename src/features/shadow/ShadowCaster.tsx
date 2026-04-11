@@ -7,20 +7,20 @@ export function ShadowCaster({ targetRef }: { targetRef: React.MutableRefObject<
   const lightRef = useRef<THREE.DirectionalLight>(null!);
   const lightTarget = useRef(new THREE.Object3D());
 
-  useFrame(() => {
-    if (!targetRef.current || !lightRef.current) return;
+  // useFrame(() => {
+  //   if (!targetRef.current || !lightRef.current) return;
 
-    const pos = targetRef.current.translation 
-                ? targetRef.current.translation() 
-                : targetRef.current.position;
+  //   const pos = targetRef.current.translation 
+  //               ? targetRef.current.translation() 
+  //               : targetRef.current.position;
 
-    lightRef.current.position.set(pos.x + 10, pos.y + 20, pos.z + 20);
+  //   lightRef.current.position.set(pos.x + 10, pos.y + 20, pos.z + 20);
 
-    lightTarget.current.position.set(pos.x, pos.y, pos.z);
-    lightRef.current.target = lightTarget.current;
+  //   lightTarget.current.position.set(pos.x, pos.y, pos.z);
+  //   lightRef.current.target = lightTarget.current;
     
-    lightTarget.current.updateMatrixWorld();
-  });
+  //   lightTarget.current.updateMatrixWorld();
+  // });
 
   return (
     <>

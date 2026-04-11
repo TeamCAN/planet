@@ -9,7 +9,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
   const config = useMemo(() => {
     switch (mode) {
       case 'snowy':
-        return { bloom: 0.4, vignette: 0.5, noise: 0.08, toneMapping: true };
+        return { bloom: 0.3, vignette: 0.5, noise: 0.08, toneMapping: true };
       default:
         return { bloom: 0.5, vignette: 0.3, noise: 0.02, toneMapping: false };
     }
