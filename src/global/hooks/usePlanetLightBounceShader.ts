@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { useEffect, useRef } from "react";
-import { injectPlanetShader } from "@/features/graphic/shader/injectPlanetLightBounceShader";
+import { injectPlanetShader } from "@/features/graphic/modifiers/injectPlanetLightBounceShader";
 
 export const usePlanetLightBounceShader = (
   groupRef: React.RefObject<THREE.Group>,

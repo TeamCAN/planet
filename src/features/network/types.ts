@@ -24,4 +24,3 @@ export type NetworkMessage =
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string };
-

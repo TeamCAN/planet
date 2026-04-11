@@ -1,7 +1,11 @@
-import { Bloom, EffectComposer, Noise, ToneMapping } from '@react-three/postprocessing';
+import { useCameraStore } from '@/features/camera/stores/useCameraStore';
+import { Bloom, ChromaticAberration, ColorAverage, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { BlendFunction } from 'postprocessing';
 import { useMemo } from 'react';
 
 export default function PostProcessingManager({mode = 'default', intensity = 1}) {
+  const cameraStore = useCameraStore();
+
   const config = useMemo(() => {
     switch (mode) {
       case 'snowy':
@@ -18,8 +22,20 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
         luminanceThreshold={0.5} 
         mipmapBlur 
       />
-      {/* <Vignette eskil={false} offset={config.vignette} darkness={0.4} /> */}
       <Noise opacity={config.noise} />
+
+      <>
+        {cameraStore.isUnderWater && (
+          <>
+            <Vignette eskil={false} offset={config.vignette} darkness={0.4} />
+            {/* <ColorAverage 
+              blendFunction={BlendFunction.COLOR_DODGE}
+            /> */}
+            {/* <ChromaticAberration offset={[0.002, 0.002]} /> */}
+          </>
+        )}
+      </>
+
       <>{config.toneMapping && <ToneMapping adaptive />}</>
     </EffectComposer>
   )
