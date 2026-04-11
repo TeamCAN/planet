@@ -8,9 +8,11 @@ import { useSnowballStore } from "./stores/useSnowballStore";
 import { useWorld } from "koota/react";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
+import { NetworkRef } from "@/core/traits/NetworkRef";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { SnowballHit } from "@/core/events/SnowballHit";
+import type { Entity } from "koota";
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
@@ -98,17 +100,35 @@ export default function SnowballRenderer() {
     });
 
     const handleCollisionEnter = ({ other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
-        const { myPeerId } = useNetworkStore.getState();
         const targetPeerId = (other.rigidBodyObject?.userData as { peerId?: string } | undefined)?.peerId ?? '';
         const pos = rbRef.current.translation();
 
+        // 공격자(로컬 플레이어) 엔티티 조회
+        let ownerEntity: Entity | null = null;
+        kootaWorld.query(IsPlayer).updateEach((_, entity) => {
+            ownerEntity = entity;
+        });
+
+        // 피격자(원격 플레이어) 엔티티 조회 — peerId 일치 여부로 찾기
+        let targetEntity: Entity | null = null;
+        if (targetPeerId) {
+            kootaWorld.query(NetworkRef).updateEach(([netRef], entity) => {
+                if (netRef.peerId === targetPeerId) {
+                    targetEntity = entity;
+                }
+            });
+        }
+
         kootaWorld.spawn(
             SnowballHit({
-                ownerPeerId: myPeerId,
-                targetPeerId,
+                ownerEntity,
+                targetEntity,
                 hitPosition: { x: pos.x, y: pos.y, z: pos.z },
                 impactRadius: radius,
                 timestamp: Date.now(),
+                ownerProcessed: false,
+                // 피격 대상이 없으면 방어 처리를 건너뛰도록 미리 완료 처리
+                targetProcessed: targetEntity === null,
             })
         );
     };
