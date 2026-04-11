@@ -15,7 +15,6 @@ import * as THREE from "three";
 const NETWORK_SYNC_INTERVAL = 50; // 20Hz
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { useControls } from "leva";
-import { COLLISION_GROUPS } from "@/global/constants";
 
 
 export default function SnowballRenderer() {
