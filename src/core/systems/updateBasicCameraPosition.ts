@@ -8,7 +8,7 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
-import { CAMERA_RAY_FILTER_GROUPS } from "@/global/utils/physicsGroups";
+import { COLLISION_GROUPS } from "@/global/constants";
 
 const _localUp = new Three.Vector3(0, 1, 0);
 const _oldUp = new Three.Vector3(0, 1, 0);
@@ -82,7 +82,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         _rayOrigin,
         _idealTarget,
         ctrl.rigidBody,
-        CAMERA_RAY_FILTER_GROUPS
+        COLLISION_GROUPS.CAMERA
       );
 
       // 카메라 Up 벡터 동기화
