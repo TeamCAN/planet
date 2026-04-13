@@ -22,6 +22,9 @@ const G = {
     REMOTE_PLAYER:   2, // 원격 플레이어
     SNOWBALL:        3, // 내 눈덩이
     REMOTE_SNOWBALL: 4, // 상대방 눈덩이
+    WATER: 5, // 물
+    CAMERA: 6,
+    CAMERA_SENSOR: 7, // 충돌 감지용 센서
 } as const;
 
 // ─── 충돌 규칙 ───────────────────────────────────────────────────────────────
@@ -35,6 +38,9 @@ export const COLLISION_GROUPS = {
     REMOTE_PLAYER:   physicsGroups([G.REMOTE_PLAYER],   [G.WORLD, G.PLAYER, G.SNOWBALL]),
     SNOWBALL:        physicsGroups([G.SNOWBALL],         [G.WORLD, G.REMOTE_PLAYER]),
     REMOTE_SNOWBALL: physicsGroups([G.REMOTE_SNOWBALL],  [G.WORLD, G.PLAYER]),
+    WATER:           physicsGroups([G.WATER],           [G.CAMERA_SENSOR]),
+    CAMERA:         physicsGroups([G.CAMERA],          [G.WORLD]),
+    CAMERA_SENSOR:   physicsGroups([G.CAMERA_SENSOR],   [G.WATER]),
 };
 
 export type KeyboardControlType = "left" | "right" | "forward" | "backward" | "up" | "down" | "shift";
