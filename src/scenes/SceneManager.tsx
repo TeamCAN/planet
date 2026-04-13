@@ -24,7 +24,7 @@ export const SCENES = {
 } as const;
 
 export function SceneManager({ current }: { current: string }) {
-  const SceneComponent = SCENES[current as SceneType];
+  const SceneComponent = SCENES[current as SceneType] ?? SCENES.GAME;
 
   return <SceneComponent />;
 }
