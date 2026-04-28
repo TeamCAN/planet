@@ -5,6 +5,9 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import { useWorld } from 'koota/react';
+import { NetworkRef, NetworkObject } from '@/core/traits/NetworkRef';
+import { COLLISION_GROUPS } from '@/global/constants';
 
 interface RemotePlayerProps {
     peerId: string;
@@ -18,6 +21,7 @@ const INTERPOLATION_SPEED = 0.2;
 
 export default function RemotePlayerRenderer({ peerId, position, rotation }: RemotePlayerProps) {
     const rbRef = useRef<RapierRigidBody>(null);
+    const kootaWorld = useWorld();
     const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
     const displayName = nameMeta?.displayName ?? peerId.slice(0, 8);
 
@@ -30,6 +34,22 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
 
     // 초기화 플래그: 첫 위치는 보간 없이 즉시 적용
     const isInitializedRef = useRef(false);
+
+    // === Koota 엔티티 등록: NetworkRef trait으로 ECS 시스템에서 원격 플레이어를 조회할 수 있도록 함 ===
+    useEffect(() => {
+        let remoteEntity: ReturnType<typeof kootaWorld.spawn> | null = null;
+
+        // Rapier RigidBody 초기화가 완료된 후 스폰 (PlayerRenderer와 동일한 패턴)
+        const timeoutId = setTimeout(() => {
+            if (!rbRef.current) return;
+            remoteEntity = kootaWorld.spawn(NetworkRef(new NetworkObject(peerId, rbRef.current)));
+        }, 10);
+
+        return () => {
+            clearTimeout(timeoutId);
+            remoteEntity?.destroy();
+        };
+    }, [peerId, kootaWorld]);
 
     // === 네트워크에서 새 Transform 받았을 때 목표 위치 업데이트 ===
     useEffect(() => {
@@ -93,7 +113,10 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
                 ref={rbRef}
                 type="kinematicPosition"
                 colliders="cuboid"
-                enabledRotations={[false, false, false]} // 물리 회전 비활성화 (직접 제어)
+                enabledRotations={[false, false, false]}
+                collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
+                // userData: SnowballRenderer 충돌 핸들러에서 원격 플레이어를 식별할 때 사용
+                userData={{ peerId }}
             >
                 <group position={[0, 2.2, 0]}>
                   <NameTagLabel displayName={displayName} />

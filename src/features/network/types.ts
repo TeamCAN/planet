@@ -8,6 +8,14 @@ export interface NetworkTransform {
     rotation: { x: number; y: number; z: number; w: number }; // Quaternion 형식
 }
 
+// 눈덩이 동기화 데이터 구조
+export interface SnowballSyncPayload {
+    snowballId: string;  // crypto.randomUUID()로 생성된 고유 ID
+    ownerPeerId: string;
+    position: { x: number; y: number; z: number };
+    radius: number;
+}
+
 // 네트워크 메시지 타입 정의
 export type NetworkMessage =
     | { type: "transform"; data: NetworkTransform; senderId?: string }
@@ -15,14 +23,4 @@ export type NetworkMessage =
     | { type: "playerLeave"; data: NetworkTransform; senderId?: string }
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
-    | {
-        type: "snowballSync";
-        data: {
-            peerId: string;
-            position: { x: number; y: number; z: number };
-            rotation: { x: number; y: number; z: number; w: number };
-            radius: number;
-        };
-        senderId?: string;
-    };
-
+    | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string };
