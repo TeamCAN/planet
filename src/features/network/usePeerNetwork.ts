@@ -3,26 +3,22 @@ import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { create } from 'zustand';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
+import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import { updatePeerId } from '@/features/accounts/user/services/userService';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlayerNetworkActions } from '@/features/player/hooks/usePlayerNetworkActions';
-import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import type { ChatMessage } from '@/features/social/chat/types';
+import type { SnowballSyncPayload } from './types';
 
-// syncTransform, syncChat, syncNameTag를 Canvas 안팎으로 공유하기 위한 전역 스토어
+// syncTransform, syncChat, syncNameTag, syncSnowball을 Canvas 안팎으로 공유하기 위한 전역 스토어
 type SyncTransformFn = (
     position: { x: number; y: number; z: number },
     quaternion: { x: number; y: number; z: number; w: number },
 ) => void;
 type SyncChatFn = (message: ChatMessage) => void;
 type SyncNameTagFn = (displayName: string) => void;
-type SyncSnowballFn = (
-    peerId: string,
-    position: { x: number; y: number; z: number },
-    rotation: { x: number; y: number; z: number; w: number },
-    radius: number,
-) => void;
+type SyncSnowballFn = (payload: SnowballSyncPayload) => void;
 
 export const useNetworkStore = create<{
     myPeerId: string;
@@ -51,10 +47,10 @@ export const usePeerNetwork = () => {
         connectionsRef,
         handleMessage,
         syncTransform,
+        syncSnowball,
         syncChat,
         syncNameTag,
         sendNameTagTo,
-        syncSnowball,
     } = usePlayerNetworkActions(peerIdRef);
 
     // === 연결 처리 (생명주기 관리만 담당) ===
@@ -79,7 +75,8 @@ export const usePeerNetwork = () => {
             setConnectedPeers(prev => prev.filter(id => id !== conn.peer));
             removeRemotePlayer(conn.peer);
             useNameTagStore.getState().removeNameTag(conn.peer);
-            useSnowballStore.getState().removeSnowball(conn.peer);
+            // 연결 종료 시 해당 피어의 눈덩이도 제거
+            useRemoteSnowballStore.getState().removeSnowball(conn.peer);
             if (connectionsRef.current.size === 0) {
                 setConnectionState('disconnected');
             }
@@ -154,8 +151,8 @@ export const usePeerNetwork = () => {
 
     // === 전역 스토어에 액션 등록 ===
     useEffect(() => {
-        useNetworkStore.setState({ myPeerId: peerId, syncTransform, syncChat, syncNameTag, syncSnowball });
-    }, [peerId, syncTransform, syncChat, syncNameTag, syncSnowball]);
+        useNetworkStore.setState({ myPeerId: peerId, syncTransform, syncSnowball, syncChat, syncNameTag });
+    }, [peerId, syncTransform, syncSnowball, syncChat, syncNameTag]);
 
     return {
         peerId,
@@ -164,6 +161,7 @@ export const usePeerNetwork = () => {
         connectionState,
         connectedPeers,
         syncTransform,
+        syncSnowball,
         syncChat,
         syncNameTag,
     };
