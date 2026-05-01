@@ -1,0 +1,98 @@
+{
+    "project_meta": {
+        "title": "P2P Host-Client Game Architecture Migration Plan",
+        "core_tech": [
+            "React",
+            "Zustand",
+            "PeerJS",
+            "Firebase (Temporary Signaling)",
+            "Spring Boot (Future Signaling)"
+        ],
+        "target_model": "Super-Peer (Host) / Client Relay Model"
+    },
+    "development_roadmap": [
+        {
+            "step": 1,
+            "phase": "Architecture Refactoring: Host vs Client Mode",
+            "objective": "Modify the current P2P code to differentiate between 'Host' and 'Client' roles.",
+            "tasks": [
+                "Update 'useNetworkStore' to include 'role: \"host\" | \"client\"' and 'roomId'.",
+                "Modify 'usePeerNetwork.ts' so a Host accepts multiple incoming connections, while a Client ONLY connects to the Host.",
+                "Refactor 'NetworkUI.tsx' to support 'Create Room (Become Host)' and 'Join Room (Become Client)'."
+            ]
+        },
+        {
+            "step": 2,
+            "phase": "Data Relay Implementation (The Super-Peer)",
+            "objective": "Enable the Host to act as a central relay server for all network messages.",
+            "tasks": [
+                "Modify 'handleMessage' in 'usePlayerNetworkActions.ts' to check the role.",
+                "If role === 'host', re-broadcast the received message to all connected peers EXCEPT the original sender (Packet Filtering).",
+                "If role === 'client', only apply the message to the local Zustand store (Current behavior)."
+            ],
+            "branch_points": [
+                {
+                    "option": "A: Full State Sync (Recommended)",
+                    "description": "Host maintains the 'Master State' in its Zustand store. Upon new connection, Host sends the entire current state (snowballs, positions) to the new client.",
+                    "pros": "Reliable game state for late joiners.",
+                    "cons": "Requires a dedicated 'InitialSync' payload definition."
+                },
+                {
+                    "option": "B: Event-Only Sync",
+                    "description": "Host only relays new events. Late joiners start with an empty state and only see things as they update.",
+                    "pros": "Very simple to implement using current code.",
+                    "cons": "Late joiners won't see stationary players or existing items until they move."
+                }
+            ]
+        },
+        {
+            "step": 3,
+            "phase": "Signaling Abstraction (Lobby System)",
+            "objective": "Abstract the Room/Host discovery logic so it can easily switch from Firebase to Spring later.",
+            "tasks": [
+                "Create 'src/features/network/services/RoomService.ts' (Interface/Abstraction).",
+                "Implement Firebase-backed methods: createRoom(), joinRoom(), leaveRoom(), onRoomUpdated().",
+                "Store the 'Host PeerJS ID' and 'List of Clients' in the Room document."
+            ],
+            "branch_points": [
+                {
+                    "option": "A: Firebase Firestore (Current Stack)",
+                    "description": "Use Firestore snapshots to detect Room creation and Host ID changes.",
+                    "pros": "Already integrated via 'userService.ts', fast implementation.",
+                    "cons": "Slight latency (1-2s) in snapshot listeners compared to WebSockets."
+                },
+                {
+                    "option": "B: Abstract Interface (Preparation for Spring)",
+                    "description": "Build strict API contracts (Promises) so we can simply swap the fetch/WebSocket URLs to Spring later.",
+                    "pros": "Zero tech debt when Spring is ready.",
+                    "cons": "Requires strict typing and mock data handling now."
+                }
+            ]
+        },
+        {
+            "step": 4,
+            "phase": "Host Migration (Fault Tolerance)",
+            "objective": "Seamlessly recover when the Super-Peer (Host) disconnects.",
+            "tasks": [
+                "Client side: Detect Host disconnection via 'conn.on('close')'.",
+                "Signaling side: If Host leaves, the RoomService picks the oldest Client to be the new Host.",
+                "New Host updates 'RoomService' with its PeerJS ID and changes its role to 'host'.",
+                "Other Clients observe the Host ID change in 'RoomService' and automatically call 'connectTo(newHostId)'."
+            ],
+            "sub_steps": [
+                "4.1: Add 'connection timeout' logic. If Host heartbeat stops, consider Host dead.",
+                "4.2: Implement Zustand state persistence or transfer during the handover to prevent game reset."
+            ]
+        }
+    ],
+    "abstracted_signal_service_template": {
+        "interface": "IRoomService",
+        "methods": {
+            "createRoom": "params: (roomName, myPeerId) -> Returns: Room ID",
+            "joinRoom": "params: (roomId, myPeerId) -> Returns: Host PeerID",
+            "listenToRoomChanges": "params: (roomId, callback) -> Triggers: When Host changes",
+            "promoteToHost": "params: (roomId, myPeerId) -> Action: Updates DB to make me the Host",
+            "leaveRoom": "params: (roomId, myPeerId) -> Action: Removes me from member list"
+        }
+    }
+}

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import UserProfile from "@/features/accounts/user/components/userProfile";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import HtmlButton from "@/features/ui/components/HtmlButton";
@@ -14,6 +15,12 @@ function GameAuthOverlay() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const backToEntry = useGamePhaseStore((state) => state.backToEntry);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
+  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+
+  const handleGoToEntry = () => {
+    backToEntry();
+    setCurrentScene("ENTRY");
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -58,7 +65,7 @@ function GameAuthOverlay() {
           <p style={{ margin: 0, fontSize: "0.8em", color: "rgba(148,163,184,0.9)", fontFamily: "monospace" }}>{guestInfo.guestId}</p>
         </div>
       )}
-      <HtmlButton variant="overlay" size="sm" onClick={backToEntry}>
+      <HtmlButton variant="overlay" size="sm" onClick={handleGoToEntry}>
         로그인 / 회원가입
       </HtmlButton>
     </div>

@@ -10,6 +10,8 @@ import PostProcessingManager from "@/features/graphic/postprocessing/Postprocess
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
+import EntryScreen from "@/scenes/EntryScreen";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
@@ -41,21 +43,11 @@ function GameCanvas() {
 
 function App() {
   useAuthStateListener();
+  const currentScene = useSceneStore((state) => state.currentScene);
 
-  // 나중에 EntryScreen을 씬으로 취급해 SceneManager로 관리하도록 변경
-
-  // const phase = useGamePhaseStore((state) => state.phase);
-  // const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
-
-  // useEffect(() => {
-  //   if (phase === "playing") {
-  //     setCurrentScene("PLANET");
-  //   }
-  // }, [phase, setCurrentScene]);
-
-  // if (phase === "entry") {
-  //   return <EntryScreen />;
-  // }
+  if (currentScene === "ENTRY") {
+    return <EntryScreen />;
+  }
 
   return <GameCanvas />;
 }
