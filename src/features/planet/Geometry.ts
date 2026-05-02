@@ -52,14 +52,17 @@ export default class Geometry {
         if (finalElevation < planetSettings.seaLevel) {
           finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, warpedV, noise3D);
         }
-        
+
         v.copy(unitV).multiplyScalar(planetSettings.radius + finalElevation);
 
         pos.setXYZ(i, v.x, v.y, v.z);
       }
 
-      geo.computeVertexNormals();
-      this._snowyPlanetGeometry = geo;
+      // 면 단위 색칠을 위해 비인덱스화 — 각 페이스가 독립 정점 3개를 가짐
+      const nonIndexed = geo.toNonIndexed();
+      nonIndexed.computeVertexNormals();
+      assignFaceColors(nonIndexed, noise3D, planetSettings.radius);
+      this._snowyPlanetGeometry = nonIndexed;
     }
     return this._snowyPlanetGeometry;
   }
@@ -109,4 +112,65 @@ function getAdjustedWaterDepth(
   const steepnessNoise = noise3D(vertex.x * 0.5, vertex.y * 0.5, vertex.z * 0.5);
   const steepness = 1.0 + steepnessNoise * 0.5;
   return seaLevel - Math.pow(depth, steepness) * 2.0;
+}
+
+const SNOW_COLOR = new THREE.Color('#e2e9ef');
+const ROCK_COLOR = new THREE.Color('#7a7068');
+const DIRT_COLOR = new THREE.Color('#95511a');
+// const SAND_COLOR = new THREE.Color('#c8b485');
+
+function assignFaceColors(
+  geo: THREE.BufferGeometry,
+  noise3D: (x: number, y: number, z: number) => number,
+  radius: number,
+) {
+  const pos = geo.attributes.position;
+  const normalAttr = geo.attributes.normal;
+  const colors = new Float32Array(pos.count * 3);
+
+  const va = new THREE.Vector3();
+  const vb = new THREE.Vector3();
+  const vc = new THREE.Vector3();
+  const centroid = new THREE.Vector3();
+  const upUnit = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const color = new THREE.Color();
+
+  // 비인덱스 지오메트리: 정점 3개씩 묶이면 한 페이스
+  for (let i = 0; i < pos.count; i += 3) {
+    va.fromBufferAttribute(pos, i);
+    vb.fromBufferAttribute(pos, i + 1);
+    vc.fromBufferAttribute(pos, i + 2);
+    centroid.copy(va).add(vb).add(vc).multiplyScalar(1 / 3);
+
+    upUnit.copy(centroid).normalize();
+    normal.fromBufferAttribute(normalAttr, i); // 페이스 내 정점은 모두 동일한 페이스 노멀
+
+    const elevation = centroid.length() - radius;
+    const slope = 1 - Math.max(0, normal.dot(upUnit)); // 0: 평지, 1: 수직 절벽
+    const patch = noise3D(upUnit.x * 2.5, upUnit.y * 2.5, upUnit.z * 2.5);
+
+    if (elevation < planetSettings.seaLevel + 3) {
+      color.copy(SNOW_COLOR);
+    } else if (slope > 0.15) {
+      color.copy(ROCK_COLOR);
+    } else if (patch > 0.8 && elevation < 20) {
+      color.copy(DIRT_COLOR);
+    } else {
+      color.copy(SNOW_COLOR);
+    }
+
+    const jitter = patch * 0.04;
+    const r = color.r + jitter;
+    const g = color.g + jitter;
+    const b = color.b + jitter;
+
+    for (let j = 0; j < 3; j++) {
+      colors[(i + j) * 3 + 0] = r;
+      colors[(i + j) * 3 + 1] = g;
+      colors[(i + j) * 3 + 2] = b;
+    }
+  }
+
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
