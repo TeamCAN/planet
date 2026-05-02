@@ -6,7 +6,7 @@ import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
-import { World as RapierWorld, Ball, ShapeCastHit } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS, NETWORK_SYNC_INTERVAL } from "@/global/constants";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 
@@ -106,21 +106,22 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 // 눈덩이 콜라이더보다 아주 살짝 작은 모양으로 캐스팅
                 const castShape = new Ball(currentRadius * 0.9);
                 
+                // (SNOWBALL membership << 16) | OBSTACLE filter: 자신(눈덩이)은 감지 제외, 장애물만 감지
+                const SNOWBALL_VS_OBSTACLE = (0x0004 << 16) | 0x0008;
                 const hit = rapierWorld.castShape(
                     _castOrigin,
                     _playerRotation,
                     _castDirection,
                     castShape,
                     distance,
+                    0,
                     true,
-                    undefined,
-                    COLLISION_GROUPS.OBSTACLE,
-                    rb
+                    SNOWBALL_VS_OBSTACLE
                 );
 
                 if (hit) {
                     // 장애물에 걸리면 타겟 위치를 히트 지점으로 조정
-                    targetPos.copy(_castOrigin).add(_castDirection.multiplyScalar(hit.toi));
+                    targetPos.copy(_castOrigin).add(_castDirection.multiplyScalar(hit.time_of_impact));
                 }
             }
         }
