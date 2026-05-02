@@ -107,12 +107,12 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
       }
     }
 
-    // 스토어 상태 업데이트
-    useSnowballStore.getState().setPhysicsState(
+    // 스토어 상태 일괄 업데이트
+    useSnowballStore.getState().setPhysicsUpdate({
       isAccelerating, 
-      isDecelerating && currentVelocity > 0.5
-    );
-    useSnowballStore.getState().setCurrentVelocity(currentVelocity);
+      isDecelerating: isDecelerating && currentVelocity > 0.5,
+      currentVelocity
+    });
 
     // 전진 벡터 계산 및 적용
     _moveVec.set(0, 0, -1).applyEuler(_rotationEuler);

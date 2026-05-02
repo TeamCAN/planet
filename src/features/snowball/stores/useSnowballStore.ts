@@ -25,6 +25,13 @@ interface SnowballState {
     setCurrentVelocity: (velocity: number) => void;
     setLastDamage: (damage: number) => void;
     setKineticEnergy: (energy: number) => void;
+    setPhysicsUpdate: (data: {
+        isAccelerating?: boolean;
+        isDecelerating?: boolean;
+        isColliding?: boolean;
+        currentVelocity?: number;
+        kineticEnergy?: number;
+    }) => void;
 }
 
 export const useSnowballStore = create<SnowballState>((set) => ({
@@ -46,10 +53,25 @@ export const useSnowballStore = create<SnowballState>((set) => ({
         delete newSnowballs[peerId];
         return { snowballs: newSnowballs };
     }),
-    setPhysicsState: (isAccelerating, isDecelerating) => set({ isAccelerating, isDecelerating }),
-    setMovementSpeed: (speed) => set({ movementSpeed: speed }),
-    setIsColliding: (isColliding) => set({ isColliding }),
-    setCurrentVelocity: (velocity) => set({ currentVelocity: velocity }),
-    setLastDamage: (damage) => set({ lastDamage: damage }),
-    setKineticEnergy: (energy) => set({ kineticEnergy: energy }),
+    setPhysicsState: (isAccelerating, isDecelerating) => set((s) => 
+        (s.isAccelerating === isAccelerating && s.isDecelerating === isDecelerating) ? s : { isAccelerating, isDecelerating }),
+    setMovementSpeed: (speed) => set((s) => (s.movementSpeed === speed) ? s : { movementSpeed: speed }),
+    setIsColliding: (isColliding) => set((s) => (s.isColliding === isColliding) ? s : { isColliding }),
+    setCurrentVelocity: (velocity) => set((s) => (s.currentVelocity === velocity) ? s : { currentVelocity: velocity }),
+    setLastDamage: (damage) => set((s) => (s.lastDamage === damage) ? s : { lastDamage: damage }),
+    setKineticEnergy: (energy) => set((s) => (s.kineticEnergy === energy) ? s : { kineticEnergy: energy }),
+    setPhysicsUpdate: (data) => set((s) => {
+        let changed = false;
+        const newState = { ...s };
+        
+        for (const key in data) {
+            const k = key as keyof typeof data;
+            if (data[k] !== undefined && s[k as keyof SnowballState] !== data[k]) {
+                (newState as any)[k] = data[k];
+                changed = true;
+            }
+        }
+        
+        return changed ? newState : s;
+    }),
 }));

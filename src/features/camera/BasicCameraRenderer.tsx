@@ -8,7 +8,7 @@ import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
 import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
 import { BallCollider, RigidBody } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { SENSOR_COLLISION_GROUPS } from "@/global/utils/physicsGroups";
+import { COLLISION_GROUPS } from "@/global/constants";
 
 export interface CameraProps {
   initialPosition?: [number, number, number];
@@ -64,7 +64,7 @@ const BasicCamera = ({
         far={far}
         />
       <RigidBody ref={rbRef} type="kinematicPosition" name="playerCamera" colliders={false} sensor >
-        <BallCollider args={[0.5]} sensor collisionGroups={SENSOR_COLLISION_GROUPS}/>
+        <BallCollider args={[0.5]} sensor collisionGroups={COLLISION_GROUPS.SENSOR}/>
       </RigidBody>
     </>
   );

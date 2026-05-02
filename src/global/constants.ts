@@ -31,12 +31,17 @@ export const renderSettings = {
 // Rapier Collision Groups (Membership << 16 | Filter)
 // Note: bits 0-15 are Filter, bits 16-31 are Membership
 export const COLLISION_GROUPS = {
-  GROUND: (0x0001 << 16) | 0xffff,    // Group 0, interacts with everything
-  PLAYER: (0x0002 << 16) | 0xffff,    // Group 1, interacts with everything
-  SNOWBALL: (0x0004 << 16) | 0xffff,  // Group 2, interacts with everything
-  OBSTACLE: (0x0008 << 16) | 0xffff,  // Group 3, interacts with everything
+  GROUND:            (0x0001 << 16) | 0xffff,  // Group 0, interacts with everything
+  PLAYER:            (0x0002 << 16) | 0xffff,  // Group 1, interacts with everything
+  SNOWBALL:          (0x0004 << 16) | 0xffff,  // Group 2, interacts with everything
+  OBSTACLE:          (0x0008 << 16) | 0xffff,  // Group 3, interacts with everything
+  WATER:             (0x0010 << 16) | 0xfff6,  // Group 4, excludes GROUND(0x0001) and OBSTACLE(0x0008) detection
+  SENSOR:            (0x0020 << 16) | 0xffff,  // Group 5, interacts with everything
+  CAMERA_RAY_FILTER: (0x8000 << 16) | 0x0001,  // Ray-only: detects GROUND group only
 } as const;
 
 export const planetSettings = {
   radius: 500
 }
+
+export const NETWORK_SYNC_INTERVAL = 50; // 20Hz (ms)
