@@ -4,67 +4,91 @@ import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
 
 export default class Geometry {
-  private _snowyPlanetGeometry: THREE.BufferGeometry | null = null;
+  private _planetChunks: THREE.BufferGeometry[] = [];
+  private _chunkSize = 20;
 
-  get snowyPlanetGeometry(): THREE.BufferGeometry {
-    if (!this._snowyPlanetGeometry) {
+  get snowyPlanetGeometry(): THREE.BufferGeometry[] {
+    if (this._planetChunks.length === 0) {
       const detail = planetSettings.detail; 
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
-      const pos = geo.attributes.position;
-      const v = new THREE.Vector3();
 
-      const seed = "seed";
-      const noise3D = createNoise3D(alea(seed));
+      const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
+      const posAttr = nonIndexed.attributes.position;
+      const totalVertices = posAttr.count;
 
-      const mountainCenters = [
-        new THREE.Vector3(0, -1, 0).normalize(),
-        new THREE.Vector3(1, 0.1, 0).normalize(),
-        new THREE.Vector3(-1, -0.2, 0.1).normalize(),
-        new THREE.Vector3(0.2, 0.3, 1).normalize(),
-        new THREE.Vector3(-0.3, 0.2, -1).normalize(),
-        new THREE.Vector3(0.6, -0.6, 0.6).normalize(),
-        new THREE.Vector3(-0.5, 0.5, -0.7).normalize(),
-      ];
+      const verticesPerChunk = Math.ceil(totalVertices / this._chunkSize);
 
-      for (let i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i);
-        const unitV = v.clone().normalize();
+      for (let i = 0; i < this._chunkSize; i++) {
+        const chunkGeo = new THREE.BufferGeometry();
+        const start = i * verticesPerChunk;
+        const end = start + verticesPerChunk;
 
-        const warpVector = new THREE.Vector3(
-          getFBM(v.x, v.y, v.z, 3, 0.5, 2.0, noise3D),
-          getFBM(v.y, v.z, v.x + 10, 3, 0.8, 2.0, noise3D),
-          getFBM(v.z, v.x, v.y + 20, 3, 0.1, 2.0, noise3D)
-        ).multiplyScalar(0.5); // 왜곡 강도
+        const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
+        chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
-        const warpedV = v.clone().add(warpVector);
+        this.applyPlanetTerrainNoise(chunkGeo);
+        chunkGeo.computeVertexNormals();
+        chunkGeo.computeBoundingSphere();
 
-        const baseNoise = getFBM(
-          warpedV.x * planetSettings.baseNoiseScale,
-          warpedV.y * planetSettings.baseNoiseScale,
-          warpedV.z * planetSettings.baseNoiseScale,
-          5, 0.5, 2.0, noise3D
-        ) * planetSettings.baseNoiseAmplitude;
+        this.applyColors(chunkGeo);
+        
+        this._planetChunks.push(chunkGeo)
+      }
+    }
+    return this._planetChunks;
+  }
 
-        // 산맥 및 최종 높이 계산
-        let finalElevation = baseNoise + getMountainHeight(mountainCenters, unitV);
+  private applyPlanetTerrainNoise(geo: THREE.BufferGeometry){
+    const pos = geo.attributes.position;
+    const v = new THREE.Vector3();
+    const noise3D = createNoise3D(alea("seed"));
 
-        // 수심 증가 효과
-        if (finalElevation < planetSettings.seaLevel) {
-          finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, warpedV, noise3D);
-        }
+    const mountainCenters = [
+      new THREE.Vector3(0, -1, 0).normalize(),
+      new THREE.Vector3(1, 0.1, 0).normalize(),
+      new THREE.Vector3(-1, -0.2, 0.1).normalize(),
+      new THREE.Vector3(0.2, 0.3, 1).normalize(),
+      new THREE.Vector3(-0.3, 0.2, -1).normalize(),
+      new THREE.Vector3(0.6, -0.6, 0.6).normalize(),
+      new THREE.Vector3(-0.5, 0.5, -0.7).normalize(),
+    ];
 
-        v.copy(unitV).multiplyScalar(planetSettings.radius + finalElevation);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const unitV = v.clone().normalize();
 
-        pos.setXYZ(i, v.x, v.y, v.z);
+      const warpVector = new THREE.Vector3(
+        getFBM(v.x, v.y, v.z, 3, 0.5, 2.0, noise3D),
+        getFBM(v.y, v.z, v.x + 10, 3, 0.8, 2.0, noise3D),
+        getFBM(v.z, v.x, v.y + 20, 3, 0.1, 2.0, noise3D)
+      ).multiplyScalar(0.5); // 왜곡 강도
+
+      const warpedV = v.clone().add(warpVector);
+
+      const baseNoise = getFBM(
+        warpedV.x * planetSettings.baseNoiseScale,
+        warpedV.y * planetSettings.baseNoiseScale,
+        warpedV.z * planetSettings.baseNoiseScale,
+        5, 0.5, 2.0, noise3D
+      ) * planetSettings.baseNoiseAmplitude;
+
+      // 산맥 및 최종 높이 계산
+      let finalElevation = baseNoise + getMountainHeight(mountainCenters, unitV);
+
+      // 수심 증가 효과
+      if (finalElevation < planetSettings.seaLevel) {
+        finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, warpedV, noise3D);
       }
 
-      // 면 단위 색칠을 위해 비인덱스화 — 각 페이스가 독립 정점 3개를 가짐
-      const nonIndexed = geo.toNonIndexed();
-      nonIndexed.computeVertexNormals();
-      assignFaceColors(nonIndexed, noise3D, planetSettings.radius);
-      this._snowyPlanetGeometry = nonIndexed;
+      v.copy(unitV).multiplyScalar(planetSettings.radius + finalElevation);
+
+      pos.setXYZ(i, v.x, v.y, v.z);
     }
-    return this._snowyPlanetGeometry;
+  }
+
+  private applyColors(geo: THREE.BufferGeometry) {
+    const noise3D = createNoise3D(alea("seed"));
+    assignFaceColors(geo, noise3D, planetSettings.radius);
   }
 }
 
@@ -114,7 +138,7 @@ function getAdjustedWaterDepth(
   return seaLevel - Math.pow(depth, steepness) * 2.0;
 }
 
-const SNOW_COLOR = new THREE.Color('#e2e9ef');
+const SNOW_COLOR = new THREE.Color('#f1f5f8');
 const ROCK_COLOR = new THREE.Color('#7a7068');
 const DIRT_COLOR = new THREE.Color('#95511a');
 // const SAND_COLOR = new THREE.Color('#c8b485');
