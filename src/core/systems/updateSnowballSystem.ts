@@ -31,6 +31,13 @@ let syncElapsed = 0;
 
 const _castDirection = new THREE.Vector3();
 const _castOrigin = new THREE.Vector3();
+const _targetOffset = new THREE.Vector3();
+const _smoothedTargetPos = new THREE.Vector3();
+
+// Ball 객체 캐시 — radius가 바뀔 때만 재생성
+let _cachedRadius = -1;
+let _castBall = new Ball(0.45);
+let _intersectBall = new Ball(0.475);
 
 /**
  * 운동에너지 기반 충돌 데미지 계산
@@ -69,27 +76,37 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         const currentRadius = useSnowballStore.getState().radius;
 
+        // Ball 캐시 갱신 (radius 변경 시에만)
+        if (Math.abs(currentRadius - _cachedRadius) > 0.001) {
+            _castBall = new Ball(currentRadius * 0.9);
+            _intersectBall = new Ball(currentRadius * 0.95);
+            _cachedRadius = currentRadius;
+        }
+
         // 플레이어 정면 오프셋 계산
         const zOffset = snowballSettings.pushOffset + currentRadius;
         _horizontalOffset.set(0, 0, zOffset).applyQuaternion(_playerRotation);
         _intendedPos.copy(_playerPos).add(_horizontalOffset);
 
-        // 지면 찾기 (충돌 그룹 필터링 적용: GROUND만 감지)
+        // 지면 찾기 — searchOrigin을 충분히 높여 지형 내부 진입 방지
         _downDirection.copy(_playerUp).negate();
-        _searchOrigin.copy(_intendedPos).add(_playerUp.clone().multiplyScalar(2)); // 너무 높지 않게 설정하여 점핑 방지
+        const searchHeight = currentRadius + 3;
+        _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
 
         const surfaceInfo = PhysicsService.getSurfaceInfo(
             rapierWorld,
             _searchOrigin,
             _downDirection,
-            10,
+            searchHeight + 5,
             rb,
             COLLISION_GROUPS.GROUND
         );
 
         let targetPos: THREE.Vector3;
-        if (surfaceInfo) {
-            targetPos = surfaceInfo.hitPoint.clone().add(surfaceInfo.hitNormal.clone().multiplyScalar(currentRadius));
+        // toi가 0에 가까우면 origin이 지형 내부에 있다는 의미 → solid=true 오탐이므로 무시
+        if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
+            _targetOffset.copy(surfaceInfo.hitNormal).multiplyScalar(currentRadius);
+            targetPos = surfaceInfo.hitPoint.clone().add(_targetOffset);
         } else {
             targetPos = _intendedPos.clone();
         }
@@ -103,16 +120,13 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             if (distance > 0.001) {
                 _castDirection.normalize();
                 
-                // 눈덩이 콜라이더보다 아주 살짝 작은 모양으로 캐스팅
-                const castShape = new Ball(currentRadius * 0.9);
-                
                 // (SNOWBALL membership << 16) | OBSTACLE filter: 자신(눈덩이)은 감지 제외, 장애물만 감지
                 const SNOWBALL_VS_OBSTACLE = (0x0004 << 16) | 0x0008;
                 const hit = rapierWorld.castShape(
                     _castOrigin,
                     _playerRotation,
                     _castDirection,
-                    castShape,
+                    _castBall,
                     distance,
                     0,
                     true,
@@ -127,10 +141,9 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         }
 
         // --- 충돌 감지 로직 추가 (OBSTACLE) ---
-        const snowballShape = new Ball(currentRadius * 0.95); // 약간 작게 설정하여 지면과의 미세한 충돌 무시
         isCollidingWithObstacle = false;
 
-        rapierWorld.intersectionsWithShape(targetPos, _playerRotation, snowballShape, (collider) => {
+        rapierWorld.intersectionsWithShape(targetPos, _playerRotation, _intersectBall, (collider) => {
             // 본인(눈덩이)의 콜라이더는 제외
             if (collider.parent()?.handle === rb.handle) return true;
 
@@ -174,8 +187,13 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             kineticEnergy = 0.5 * (currentRadius ** 3) * velocity * velocity;
         }
 
-        // 물리 객체 이동
-        rb.setNextKinematicTranslation(targetPos);
+        // 물리 객체 이동 (스무딩 적용 — 레이캐스트 노이즈로 인한 순간 점프 완화)
+        if (!lastPosition) {
+            _smoothedTargetPos.copy(targetPos);
+        } else {
+            _smoothedTargetPos.lerp(targetPos, Math.min(delta * 30, 1));
+        }
+        rb.setNextKinematicTranslation(_smoothedTargetPos);
         rb.setNextKinematicRotation(_playerRotation);
 
         // 성장 로직 (장애물과 충돌 중이 아닐 때만 성장)
@@ -202,7 +220,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         }
 
         if (!lastPosition) lastPosition = new THREE.Vector3();
-        lastPosition.copy(targetPos);
+        lastPosition.copy(_smoothedTargetPos);
 
         // --- 네트워크 동기화 (20Hz) ---
         syncElapsed += delta;
