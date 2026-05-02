@@ -7,7 +7,7 @@ import { BallCollider, RigidBody } from '@react-three/rapier';
 import { useCameraStore } from '../camera/stores/useCameraStore';
 import { UnderwaterFog } from './UnderwaterFog';
 import { useFBO } from '@react-three/drei';
-import { WATER_COLLISION_GROUPS } from '@/global/utils/physicsGroups';
+import { COLLISION_GROUPS } from '@/global/constants';
 
 const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
 const _waterSensorBias = 0.6;
@@ -65,7 +65,7 @@ const Water = () => {
           if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(false); 
         }}
       >
-        <BallCollider args={[_waterRadius - _waterSensorBias]} sensor={true} collisionGroups={WATER_COLLISION_GROUPS} />
+        <BallCollider args={[_waterRadius - _waterSensorBias]} sensor={true} collisionGroups={COLLISION_GROUPS.WATER} />
         
         <mesh 
           ref={meshRef}
