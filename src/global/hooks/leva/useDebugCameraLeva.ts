@@ -20,5 +20,5 @@ export const useDebugCameraLeva = () => {
   const setIsDebugCamera = useCameraStore((state) => state.setIsDebugCamera);
   setIsDebugCamera(isActive);
 
-  return { isActive, speed };
+  return { isDebugCameraActive: isActive, speed };
 }

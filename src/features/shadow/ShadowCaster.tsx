@@ -36,7 +36,7 @@ export function ShadowCaster({ targetRef }: { targetRef: React.MutableRefObject<
         shadow-camera-top={renderSettings.shadowCastingRange}
         shadow-camera-bottom={-renderSettings.shadowCastingRange}
         shadow-camera-far={renderSettings.shadowCameraFar}
-        intensity={3}
+        intensity={3.0}
       />
     </>
   );

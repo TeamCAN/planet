@@ -31,6 +31,9 @@ const Water = () => {
 
   useFrame((state) => {
     if (!waterRef.current || !meshRef.current) return;
+
+    meshRef.current.visible = false;
+
     const originalLayers = camera.layers.mask;
     camera.layers.mask = terrainLayer.mask;
 
@@ -40,6 +43,8 @@ const Water = () => {
 
     gl.setRenderTarget(oldTarget);
     camera.layers.mask = originalLayers;
+
+    meshRef.current.visible = true;
 
     const { uniforms } = waterRef.current;
     uniforms.uTime.value = state.clock.getElapsedTime();

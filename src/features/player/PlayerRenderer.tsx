@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useContext, useEffect, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
@@ -13,6 +13,7 @@ import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
 import * as THREE from 'three';
+import { LevaContext } from '@/global/components/canvas/helpers/LevaProvider';
 
 const _targetPos = new THREE.Vector3();
 
@@ -20,30 +21,35 @@ const _targetPos = new THREE.Vector3();
 const Player = ({ position = [0, 5, 0], children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
+  const { gl, scene, camera } = useThree();
   const rbRef = useRef<RapierRigidBody>(null!);
   const meshRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
 
   const localName = useNameTagStore(state => state.localName);
+  const leva = useContext(LevaContext);
 
   // Player mesh에 반사광 shader 적용
   usePlanetLightBounceShader(meshRef, 2.0);
 
   // RigidBody rotation sync가 interpolate={true}에서 kinematic 바디에 적용 안 되는 문제 우회:
   // 비주얼 그룹의 position/rotation을 useFrame에서 직접 계산해 적용
+  // priority>0 useFrame은 R3F 기본 렌더를 비활성화하므로, 마지막에 직접 렌더해야 함
   useFrame(() => {
-    if (!visualRef.current) return;
+    if (visualRef.current) {
+      kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+        const pos = ctrl.position;
+        visualRef.current!.position.set(pos.x, pos.y, pos.z);
 
-    kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
-      const pos = ctrl.position;
-      visualRef.current!.position.set(pos.x, pos.y, pos.z);
+        if (ctrl.planarForward.lengthSq() > 0.001) {
+          _targetPos.copy(pos).add(ctrl.planarForward);
+          visualRef.current!.up.copy(ctrl.up);
+          visualRef.current!.lookAt(_targetPos);
+        }
+      });
+    }
 
-      if (ctrl.planarForward.lengthSq() > 0.001) {
-        _targetPos.copy(pos).add(ctrl.planarForward);
-        visualRef.current!.up.copy(ctrl.up);
-        visualRef.current!.lookAt(_targetPos);
-      }
-    });
+    !leva.postprocessing && gl.render(scene, camera);
   }, 1);
 
   useEffect(() => {

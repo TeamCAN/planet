@@ -36,6 +36,6 @@ export default function PlanetTestScene() {
       </PlanetObject>
       <TreeRenderer type={"005"} position={[-26.64, 624.1, 23.24]} />
     </group>
-    <ambientLight color={"#e7f4fc"} intensity={4.5} />
+    <ambientLight color={"#f1f5f8"} intensity={3} />
   </>
 }

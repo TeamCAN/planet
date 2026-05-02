@@ -10,6 +10,7 @@ import PostProcessingManager from "@/features/graphic/postprocessing/Postprocess
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
+import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
@@ -18,15 +19,19 @@ function GameCanvas() {
     <>
       <KeyboardControls map={keyboardControlMap}>
         <Canvas
-          gl={{ antialias: renderSettings.antialiasing, powerPreference: renderSettings.powerPreference }}
+          gl={{
+            antialias: renderSettings.antialiasing,
+            powerPreference: renderSettings.powerPreference,
+          }}
           shadows={renderSettings.shadowMapType}
-          linear={true}
-          flat={true}
+          linear={leva.postprocessing ? false : true}
+          flat={leva.postprocessing ? false : true}
           style={{ width: "100vw", height: "100vh", display: "block" }}
           resize={{ scroll: false }}
         >
+          {leva.sceneMonitor && <SceneMonitor />}
           <Suspense>
-            <PostProcessingManager mode={"snowy"} />
+            {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
             <PhysicsWrapper>
               {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
               <SceneManager current={leva.currentSceneName} />
