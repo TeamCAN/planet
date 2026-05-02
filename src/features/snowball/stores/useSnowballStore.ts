@@ -31,6 +31,7 @@ interface SnowballState {
         isColliding?: boolean;
         currentVelocity?: number;
         kineticEnergy?: number;
+        lastDamage?: number;
     }) => void;
 }
 
