@@ -25,6 +25,8 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
   const syncNameTag  = useNetworkStore(state => state.syncNameTag);
   const authUser    = useAuthStore(state => state.user);
   const isGuest     = useGamePhaseStore(state => state.isGuest);
+  const guestInfo   = useGamePhaseStore(state => state.guestInfo);
+  const backToEntry = useGamePhaseStore(state => state.backToEntry);
   const { logout }  = useAuth();
 
   const [nameInput, setNameInput]   = useState(localName);
@@ -300,6 +302,46 @@ export function NetworkUI({ peerId, connectTo, connectionState, connectedPeers }
           연결하기
         </button>
       </div>
+
+      {/* ── 게스트 계정 섹션 ── */}
+      {isGuest && (
+        <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #555' }}>
+          <p style={{ margin: '0 0 4px', fontSize: '11px', color: '#aaa', letterSpacing: '0.06em' }}>
+            게스트 ID
+          </p>
+          <div style={{
+            background: 'rgba(255,255,255,0.05)',
+            border: '1px solid rgba(255,255,255,0.10)',
+            borderRadius: '4px',
+            padding: '5px 8px',
+            fontSize: '11px',
+            color: '#FFB74D',
+            fontFamily: 'monospace',
+            marginBottom: '8px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}>
+            {guestInfo?.guestId || '연결 대기 중...'}
+          </div>
+          <button
+            onClick={backToEntry}
+            style={{
+              width: '100%',
+              padding: '8px',
+              background: '#1976D2',
+              color: 'white',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontWeight: 'bold',
+              fontSize: '12px',
+            }}
+          >
+            로그인 / 회원가입
+          </button>
+        </div>
+      )}
 
       {/* ── 로그아웃 ── */}
       {!isGuest && (
