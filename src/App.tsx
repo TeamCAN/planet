@@ -13,6 +13,7 @@ import EntryScreen from "@/scenes/EntryScreen";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
+import LoadingScreen from "@/features/ui/components/LoadingScreen";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
@@ -35,6 +36,7 @@ function GameCanvas() {
           </Suspense>
         </Canvas>
       </KeyboardControls>
+      <LoadingScreen />
       <AuthManager />
       <NetworkManager />
     </>
