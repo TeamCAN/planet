@@ -3,8 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import Geometry from './Geometry';
 import WaterRenderer from './WaterRenderer';
 import * as THREE from 'three';
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, useContext } from 'react';
 import { planetSettings } from './constants';
+import { useCameraStore } from '../camera/stores/useCameraStore';
+import { LevaContext } from '@/global/components/canvas/helpers/LevaProvider';
 
 const PLANET_MIN_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -35,11 +37,18 @@ const SnowyPlanet = () => {
     closest: new THREE.Vector3(),
   });
 
+  const cameraStore = useCameraStore.getState();
+  const targetCameraRef = cameraStore.basicCameraRef;
+  const { debugCamera } = useContext(LevaContext);
   useFrame(({ camera }) => {
     const { camToPlanet, camToChunk, camToChunkDir, closest } = tmp.current;
 
+    const referenceCamera = (debugCamera && targetCameraRef) 
+      ? targetCameraRef
+      : camera;
+
     // 카메라 위치에만 의존하는 값은 프레임당 한 번만 계산
-    camToPlanet.subVectors(new THREE.Vector3(0, 0, 0), camera.position);
+    camToPlanet.subVectors(new THREE.Vector3(0, 0, 0), referenceCamera.position);
     const camDistSq = camToPlanet.lengthSq();
     const camDist = Math.sqrt(camDistSq);
 
@@ -56,7 +65,7 @@ const SnowyPlanet = () => {
 
       // 카메라에서 청크 중심으로 향하는 벡터
       const bounds = chunkBounds[i];
-      camToChunk.copy(bounds.center).sub(camera.position);
+      camToChunk.copy(bounds.center).sub(referenceCamera.position);
 
       // 카메라에서 청크 중심까지의 방향
       camToChunkDir.copy(camToChunk).normalize();
@@ -67,7 +76,7 @@ const SnowyPlanet = () => {
         const camToChunkLen = camToChunk.length();
 
         // 광선과 행성 중심 사이 최소거리
-        closest.copy(camera.position).addScaledVector(camToChunkDir, t);
+        closest.copy(referenceCamera.position).addScaledVector(camToChunkDir, t);
         const minDist = closest.distanceTo(new THREE.Vector3(0, 0, 0));
 
         if (minDist < PLANET_MIN_RADIUS) {
