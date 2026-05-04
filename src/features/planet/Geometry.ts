@@ -5,7 +5,49 @@ import { planetSettings } from "@/features/planet/constants";
 
 export default class Geometry {
   private _planetChunks: THREE.BufferGeometry[] = [];
+  private _waterChunks: THREE.BufferGeometry[] = [];
   private _chunkSize = 20;
+
+  get waterGeometry(): THREE.BufferGeometry[] {
+    if (this._waterChunks.length === 0) {
+      const radius = planetSettings.radius + planetSettings.seaLevel;
+      const detail = planetSettings.detail;
+      const sphere = new THREE.IcosahedronGeometry(radius, detail);
+
+      const nonIndexed = sphere.index ? sphere.toNonIndexed() : sphere;
+      const posAttr = nonIndexed.attributes.position;
+      const normalAttr = nonIndexed.attributes.normal;
+      const uvAttr = nonIndexed.attributes.uv as THREE.BufferAttribute | undefined;
+      const totalVertices = posAttr.count;
+
+      const totalTriangles = totalVertices / 3;
+      const trianglesPerChunk = Math.ceil(totalTriangles / this._chunkSize);
+      const verticesPerChunk = trianglesPerChunk * 3;
+
+      for (let i = 0; i < this._chunkSize; i++) {
+        const start = i * verticesPerChunk;
+        const end = Math.min(start + verticesPerChunk, totalVertices);
+        if (start >= end) break;
+
+        const chunkGeo = new THREE.BufferGeometry();
+        const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
+        const normals = (normalAttr.array as Float32Array).slice(start * 3, end * 3);
+
+        chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        chunkGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+
+        if (uvAttr) {
+          const uvs = (uvAttr.array as Float32Array).slice(start * 2, end * 2);
+          chunkGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        }
+
+        chunkGeo.computeBoundingSphere();
+
+        this._waterChunks.push(chunkGeo);
+      }
+    }
+    return this._waterChunks;
+  }
 
   get snowyPlanetGeometry(): THREE.BufferGeometry[] {
     if (this._planetChunks.length === 0) {

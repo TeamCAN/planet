@@ -3,7 +3,7 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useControls } from "leva";
 
 export const useDebugCameraLeva = () => {
-  const { isActive, speed  } = useControls('Debug Camera', {
+  const { isActive, speed, showCulling  } = useControls('Debug Camera', {
       isActive: false,
       speed: {
         value: debugCameraSettings.moveSpeed,
@@ -12,6 +12,10 @@ export const useDebugCameraLeva = () => {
         step: 1,
         render: (get) => get('Debug Camera.isActive')
       },
+      showCulling: {
+        value: true,
+        render: (get) => get('Debug Camera.isActive')
+      }
     });
   
   const setDebugCamearaSpeed = useCameraStore((state) => state.setDebugCameraSpeed);
@@ -20,5 +24,5 @@ export const useDebugCameraLeva = () => {
   const setIsDebugCamera = useCameraStore((state) => state.setIsDebugCamera);
   setIsDebugCamera(isActive);
 
-  return { isDebugCameraActive: isActive, speed };
+  return { isDebugCameraActive: isActive, speed, showCulling };
 }
