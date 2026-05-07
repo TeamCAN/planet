@@ -14,7 +14,7 @@ export function ShadowCaster({ targetRef }: { targetRef: React.MutableRefObject<
                 ? targetRef.current.translation() 
                 : targetRef.current.position;
 
-    lightRef.current.position.set(pos.x + 10, pos.y + 20, pos.z + 20);
+    lightRef.current.position.set(pos.x + 10, pos.y + 50, pos.z + 20);
 
     lightTarget.current.position.set(pos.x, pos.y, pos.z);
     lightRef.current.target = lightTarget.current;
