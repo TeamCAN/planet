@@ -4,6 +4,7 @@ import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import PlanetBackground from "@/scenes/PlanetBackground";
@@ -15,9 +16,15 @@ type Tab = "login" | "signup";
 function AlreadyLoggedInCard() {
   const user = useAuthStore((state) => state.user);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
+  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const { logout } = useAuth();
 
   if (!user) return null;
+
+  const handleEnter = () => {
+    enterAsUser();
+    setCurrentScene("GAME");
+  };
 
   return (
     <div className="es__already-logged">
@@ -40,7 +47,7 @@ function AlreadyLoggedInCard() {
         <p className="es__user-email">{user.email}</p>
       </div>
 
-      <HtmlButton variant="primary" size="md" fullWidth onClick={enterAsUser}>
+      <HtmlButton variant="primary" size="md" fullWidth onClick={handleEnter}>
         게임 입장
       </HtmlButton>
 
@@ -57,10 +64,14 @@ function AuthCard() {
   const isLoading = useAuthStore((state) => state.isLoading);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
+  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
 
   useEffect(() => {
-    if (isAuthenticated) enterAsUser();
-  }, [isAuthenticated, enterAsUser]);
+    if (isAuthenticated) {
+      enterAsUser();
+      setCurrentScene("GAME");
+    }
+  }, [isAuthenticated, enterAsUser, setCurrentScene]);
 
   if (isLoading) {
     return <div className="es__loading">Loading</div>;
@@ -95,8 +106,26 @@ function AuthCard() {
 /* ── 메인 ── */
 export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
+  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
+
+  const handleEnterAsGuest = () => {
+    enterAsGuest();
+    setCurrentScene("GAME");
+  };
+  return (
+    <div className="entry-screen">
+      <div className="entry-screen__nebula entry-screen__nebula--1" />
+      <div className="entry-screen__nebula entry-screen__nebula--2" />
+      <div className="entry-screen__nebula entry-screen__nebula--3" />
+      <div className="entry-screen__stars" />
+
+      <div className="entry-screen__planet-wrap">
+        <div className="entry-screen__planet-ring" />
+        <div className="entry-screen__planet" />
+        <div className="entry-screen__planet-atmo" />
+      </div>
 
   return (
     <div className="es">
@@ -127,8 +156,13 @@ export default function EntryScreen() {
 
         {/* 게스트 */}
         <div className="es__guest">
-          <HtmlButton variant="ghost" size="md" fullWidth onClick={enterAsGuest}>
-            비회원으로 입장 (게스트)
+          <HtmlButton
+            variant="ghost"
+            size="md"
+            fullWidth
+            onClick={handleEnterAsGuest}
+            style={{ marginTop: "10px" }}
+          >
           </HtmlButton>
         </div>
       </div>
