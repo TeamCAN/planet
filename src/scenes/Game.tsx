@@ -1,11 +1,12 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import GroundRenderer from "@/global/components/canvas/models/GroundRenderer";
-import { Physics, RigidBody } from '@react-three/rapier';
+import { RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { Physics } from '@react-three/rapier';
 
 export default function Game() {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);

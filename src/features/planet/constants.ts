@@ -1,7 +1,9 @@
 export const planetSettings = {
+  detail: 64,
   radius: 500,
   baseNoiseScale: 0.004,
   baseNoiseAmplitude: 20,
+  seaLevel: -7.5,
 
   mountainScaleFactor: 0.878,
   mountainHeight: 800,

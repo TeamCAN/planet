@@ -6,6 +6,8 @@ import { updateSnowballSystem } from "@/core/systems/updateSnowballSystem";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
 import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
+import { processOffensiveHit } from "@/features/snowball/systems/processOffensiveHit";
+import { processDefensiveHit } from "@/features/snowball/systems/processDefensiveHit";
 import { TriplexContext } from "@/TriplexProvider";
 import React from "react";
 import { useRapier } from "@react-three/rapier";
@@ -30,6 +32,8 @@ export default function WorldTick() {
     updateSnowballSystem(world, rapierWorld, delta);
     updateBasicCameraPosition(world, delta);
     updateDebugCameraPosition(world, delta);
+    processOffensiveHit(world);
+    processDefensiveHit(world);
   });
 
 

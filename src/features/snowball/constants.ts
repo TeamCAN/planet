@@ -4,8 +4,8 @@ export const snowballSettings = {
     maxRadius: 3.0,
     pushOffset: 1.5, // Distance from player center
     energyThreshold: 2.0,
-    baseDamage: 0.01,
-    energyScale: 0.01,
-    maxDamage: 1.5,
+    baseDamage: 0.09,
+    energyScale: 0.05,
+    maxDamage: 10,
     collisionCooldown: 0.5,
 }
