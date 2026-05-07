@@ -5,7 +5,7 @@ import type { SceneState } from '../types';
 export const useSceneStore = create<SceneState>()(
   persist(
     (set) => ({
-      currentScene: "GAME", // 기본값
+      currentScene: "ENTRY", // 기본값
       setCurrentScene: (scene) => set({ currentScene: scene }),
     }),
     {
