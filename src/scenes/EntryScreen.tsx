@@ -114,19 +114,7 @@ export default function EntryScreen() {
     enterAsGuest();
     setCurrentScene("GAME");
   };
-  return (
-    <div className="entry-screen">
-      <div className="entry-screen__nebula entry-screen__nebula--1" />
-      <div className="entry-screen__nebula entry-screen__nebula--2" />
-      <div className="entry-screen__nebula entry-screen__nebula--3" />
-      <div className="entry-screen__stars" />
-
-      <div className="entry-screen__planet-wrap">
-        <div className="entry-screen__planet-ring" />
-        <div className="entry-screen__planet" />
-        <div className="entry-screen__planet-atmo" />
-      </div>
-
+  
   return (
     <div className="es">
       {/* ── 3D 행성 배경 ── */}
@@ -163,6 +151,7 @@ export default function EntryScreen() {
             onClick={handleEnterAsGuest}
             style={{ marginTop: "10px" }}
           >
+            게스트로 입장
           </HtmlButton>
         </div>
       </div>
