@@ -4,6 +4,8 @@ import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
+import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
+import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import type { NetworkRole } from "@/features/network/types";
 
 interface NetworkUIProps {
@@ -34,15 +36,26 @@ export function NetworkUI({
   const [targetInput, setTargetInput] = useState("");
   const [connectError, setConnectError] = useState("");
 
-  const nameTags   = useNameTagStore(state => state.nameTags);
-  const localName  = useNameTagStore(state => state.localName);
-  const setLocalName  = useNameTagStore(state => state.setLocalName);
-  const syncNameTag = useNetworkStore(state => state.syncNameTag);
-  const authUser   = useAuthStore(state => state.user);
+  const nameTags    = useNameTagStore(state => state.nameTags);
+  const localName   = useNameTagStore(state => state.localName);
+  const setLocalName = useNameTagStore(state => state.setLocalName);
+  const syncNameTag  = useNetworkStore(state => state.syncNameTag);
+  const authUser    = useAuthStore(state => state.user);
+  const isGuest     = useGamePhaseStore(state => state.isGuest);
+  const { logout }  = useAuth();
 
   const [nameInput, setNameInput]     = useState(localName);
   const [nameError, setNameError]     = useState("");
   const [nameLoading, setNameLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    if (!peerId) return;
+    navigator.clipboard.writeText(peerId).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
+  };
 
   const [roomNameInput, setRoomNameInput] = useState("");
   const [joinRoomInput, setJoinRoomInput] = useState("");
@@ -68,11 +81,15 @@ export function NetworkUI({
         setNameError("현재 접속 중인 플레이어가 같은 닉네임을 사용 중입니다");
         return;
       }
-      const existing = await userService.searchByDisplayName(trimmed);
-      const takenGlobally = existing.some(u => u.uid !== authUser?.uid);
-      if (takenGlobally) {
-        setNameError("이미 사용 중인 닉네임입니다");
-        return;
+
+      // 2) Firebase 전체 중복 확인 (게스트는 Firebase에 등록되지 않으므로 생략)
+      if (!isGuest) {
+        const existing = await userService.searchByDisplayName(trimmed);
+        const takenGlobally = existing.some(u => u.uid !== authUser?.uid);
+        if (takenGlobally) {
+          setNameError("이미 사용 중인 닉네임입니다");
+          return;
+        }
       }
       setLocalName(trimmed);
       syncNameTag?.(trimmed);
@@ -181,9 +198,44 @@ export function NetworkUI({
         </span>
       </h3>
 
-      <p style={{ margin: '5px 0', fontSize: '11px', color: '#aaa' }}>
-        내 ID: <strong style={{ color: '#4CAF50' }}>{peerId || "생성 중..."}</strong>
-      </p>
+      {/* ── 내 코드 ── */}
+      <div style={{ margin: '8px 0' }}>
+        <p style={{ margin: '0 0 4px', fontSize: '11px', color: '#aaa' }}>내 코드</p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{
+            flex: 1,
+            background: 'rgba(255,255,255,0.07)',
+            border: '1px solid rgba(255,255,255,0.15)',
+            borderRadius: '4px',
+            padding: '5px 8px',
+            fontSize: '11px',
+            color: '#4CAF50',
+            letterSpacing: '0.5px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}>
+            {peerId || "생성 중..."}
+          </div>
+          <button
+            onClick={handleCopy}
+            disabled={!peerId}
+            style={{
+              padding: '5px 8px',
+              background: copied ? '#388E3C' : 'rgba(255,255,255,0.1)',
+              color: copied ? '#fff' : '#aaa',
+              border: '1px solid rgba(255,255,255,0.15)',
+              borderRadius: '4px',
+              cursor: peerId ? 'pointer' : 'not-allowed',
+              fontSize: '11px',
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            {copied ? '복사됨 ✓' : '복사'}
+          </button>
+        </div>
+      </div>
 
       {/* ── 닉네임 설정 ── */}
       <div style={{ marginTop: '8px' }}>
@@ -335,25 +387,67 @@ export function NetworkUI({
         </p>
       )}
 
-      {/* ── 직접 연결 (Solo 모드 고급 옵션) ── */}
-      {role === 'solo' && (
-        <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #333' }}>
-          <p style={{ margin: '0 0 5px', fontSize: '10px', color: '#666' }}>직접 연결 (고급)</p>
-          {connectError && <p style={{ margin: '0 0 5px', fontSize: '11px', color: '#f44336' }}>{connectError}</p>}
-          <input
-            value={targetInput}
-            onChange={e => { setTargetInput(e.target.value); setConnectError(""); }}
-            placeholder="닉네임, 이메일 또는 Peer ID"
-            style={{ padding: '8px', color: 'black', width: '100%', marginBottom: '5px', borderRadius: '4px', border: 'none', boxSizing: 'border-box' }}
-            onKeyDown={e => { if (e.key === 'Enter') handleConnect(); }}
-          />
+      {/* ── 연결하기 (닉네임 / 이메일 / Peer ID) ── */}
+      <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #555' }}>
+        {isGuest && (
+          <p style={{ margin: '0 0 6px', fontSize: '11px', color: '#FF9800' }}>
+            ⚠ 게스트는 Peer ID로만 연결 가능합니다
+          </p>
+        )}
+        {connectError && (
+          <p style={{ margin: '0 0 5px', fontSize: '11px', color: '#f44336' }}>{connectError}</p>
+        )}
+        <input
+          value={targetInput}
+          onChange={e => { setTargetInput(e.target.value); setConnectError(""); }}
+          placeholder={isGuest ? "상대방 Peer ID 입력" : "닉네임, 이메일 또는 Peer ID"}
+          style={{
+            padding: '8px',
+            color: 'black',
+            width: '100%',
+            marginBottom: '5px',
+            borderRadius: '4px',
+            border: 'none',
+            boxSizing: 'border-box',
+          }}
+          onKeyDown={e => { if (e.key === 'Enter') handleConnect(); }}
+        />
+        <button
+          onClick={handleConnect}
+          disabled={!targetInput.trim()}
+          style={{
+            padding: '8px',
+            cursor: targetInput.trim() ? 'pointer' : 'not-allowed',
+            color: 'white',
+            background: targetInput.trim() ? '#4CAF50' : '#555',
+            border: 'none',
+            borderRadius: '4px',
+            width: '100%',
+            fontWeight: 'bold',
+          }}
+        >
+          연결하기
+        </button>
+      </div>
+
+      {/* ── 로그아웃 ── */}
+      {!isGuest && (
+        <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #555' }}>
           <button
-            type="button"
-            onClick={handleConnect}
-            disabled={!targetInput.trim()}
-            style={{ padding: '8px', cursor: targetInput.trim() ? 'pointer' : 'not-allowed', color: 'white', background: targetInput.trim() ? '#4CAF50' : '#555', border: 'none', borderRadius: '4px', width: '100%', fontWeight: 'bold' }}
+            onClick={logout}
+            style={{
+              width: '100%',
+              padding: '8px',
+              background: '#c62828',
+              color: 'white',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontWeight: 'bold',
+              fontSize: '12px',
+            }}
           >
-            연결하기
+            로그아웃
           </button>
         </div>
       )}

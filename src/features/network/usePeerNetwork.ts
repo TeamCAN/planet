@@ -6,6 +6,7 @@ import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerSt
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import { updatePeerId } from '@/features/accounts/user/services/userService';
+import { useGamePhaseStore } from '@/scenes/stores/useGamePhaseStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlayerNetworkActions } from '@/features/player/hooks/usePlayerNetworkActions';
 import { roomService } from './services/RoomService';
@@ -22,17 +23,13 @@ type SyncSnowballFn = (payload: SnowballSyncPayload) => void;
 
 // Canvas 안팎으로 공유하는 전역 스토어
 export const useNetworkStore = create<{
-    myPeerId: string;
-    role: NetworkRole;
-    roomId: string;
+    peerId: string;
     syncTransform: SyncTransformFn | null;
     syncChat: SyncChatFn | null;
     syncNameTag: SyncNameTagFn | null;
     syncSnowball: SyncSnowballFn | null;
 }>(() => ({
-    myPeerId: '',
-    role: 'solo',
-    roomId: '',
+    peerId: '',
     syncTransform: null,
     syncChat: null,
     syncNameTag: null,
@@ -140,6 +137,17 @@ export const usePeerNetwork = () => {
             console.log('[PeerJS] 내 Peer ID:', id);
             setPeerId(id);
             peerIdRef.current = id;
+
+            // 전역 스토어에 peerId 저장 (게스트/로그인 유저 모두)
+            useNetworkStore.setState({ peerId: id });
+
+            // 게스트인 경우 guestId에도 동기화
+            const { isGuest, guestInfo } = useGamePhaseStore.getState();
+            if (isGuest && guestInfo) {
+                useGamePhaseStore.setState({ guestInfo: { ...guestInfo, guestId: id } });
+            }
+
+            // 로그인 유저인 경우 Firebase에도 저장
             const uid = useAuthStore.getState().user?.uid;
             if (uid) updatePeerId(uid, id).catch(console.error);
         });
@@ -277,8 +285,9 @@ export const usePeerNetwork = () => {
 
     // === 전역 스토어에 액션 등록 ===
     useEffect(() => {
-        useNetworkStore.setState({ myPeerId: peerId, syncTransform, syncSnowball, syncChat, syncNameTag });
-    }, [peerId, syncTransform, syncSnowball, syncChat, syncNameTag]);
+        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag });
+        if (peerId) useNetworkStore.setState({ peerId });
+    }, [syncTransform, syncChat, syncNameTag, peerId]);
 
     return {
         peerId,

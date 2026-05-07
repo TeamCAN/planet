@@ -63,9 +63,9 @@ export const renderSettings = {
   shadowMapType: THREE.VSMShadowMap as Partial<THREE.WebGLShadowMap>,
 
   shadowMapSize: [2048, 2048],
-  shadowRadius: 4,
+  shadowRadius: 2,
   shadowBlurSamples: 25,
-  shadowCastingRange: 40,
+  shadowCastingRange: 150,
   shadowCameraFar: 1000,
 }
 

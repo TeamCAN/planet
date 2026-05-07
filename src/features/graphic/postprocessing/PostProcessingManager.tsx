@@ -1,5 +1,5 @@
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
-import { Bloom, ChromaticAberration, ColorAverage, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { Bloom, ChromaticAberration, ColorAverage, EffectComposer, Noise, ToneMapping, Vignette, SSAO, HueSaturation } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
 import { useMemo } from 'react';
 
@@ -9,7 +9,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
   const config = useMemo(() => {
     switch (mode) {
       case 'snowy':
-        return { bloom: 0.4, vignette: 0.5, noise: 0.08, toneMapping: true };
+        return { bloom: 0.01, vignette: 0.5, noise: 0.08, toneMapping: true };
       default:
         return { bloom: 0.5, vignette: 0.3, noise: 0.02, toneMapping: false };
     }
@@ -19,7 +19,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
     <EffectComposer enableNormalPass={true}>
       <Bloom 
         intensity={config.bloom * intensity} 
-        luminanceThreshold={0.5} 
+        luminanceThreshold={0.1} 
         mipmapBlur 
       />
       <Noise opacity={config.noise} />
@@ -31,7 +31,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
             {/* <ColorAverage 
               blendFunction={BlendFunction.COLOR_DODGE}
             /> */}
-            {/* <ChromaticAberration offset={[0.002, 0.002]} /> */}
+            <ChromaticAberration offset={[0.002, 0.002]} />
           </>
         )}
       </>

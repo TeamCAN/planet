@@ -13,6 +13,7 @@ uniform vec2 uResolution;
 uniform float cameraNear;
 uniform float cameraFar;
 uniform float uFoamThickness;
+varying vec4 vUvProj;
 
 #ifdef VERTEX_SHADER
 void main() {
@@ -26,6 +27,7 @@ void main() {
     vec4 viewPosition = modelViewMatrix * vec4(pos, 1.0);
     vDepth = -viewPosition.z; 
     vScreenPosition = projectionMatrix * viewPosition;
+    vUvProj = vScreenPosition;
     gl_Position = vScreenPosition;
 }
 #endif
@@ -38,7 +40,7 @@ float getLinearDepth(vec2 uv) {
 }
 
 void main() {
-    vec2 screenUV = gl_FragCoord.xy / uResolution;
+    vec2 screenUV = (vUvProj.xy / vUvProj.w) * 0.5 + 0.5;
 
     float sceneDepth = getLinearDepth(screenUV);
     float currentDepth = vDepth;

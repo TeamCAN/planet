@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useContext } from "react"
+import { Suspense, useContext, useEffect } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -8,6 +8,7 @@ import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
+import { NetworkManager } from "@/features/network/NetworkManager";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import EntryScreen from "@/scenes/EntryScreen";
@@ -37,6 +38,7 @@ function GameCanvas() {
         </Canvas>
       </KeyboardControls>
       <AuthManager />
+      <NetworkManager />
     </>
   );
 }

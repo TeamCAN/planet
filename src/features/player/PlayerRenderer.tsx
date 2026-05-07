@@ -98,8 +98,8 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
           <meshStandardMaterial color="orange" />
         </mesh>
       </RigidBody>
-      {children}
       <ShadowCaster targetRef={rbRef} />
+      {children}
     </group>
   );
 };

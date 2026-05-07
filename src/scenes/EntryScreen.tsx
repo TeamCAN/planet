@@ -7,10 +7,12 @@ import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import HtmlButton from "@/features/ui/components/HtmlButton";
+import PlanetBackground from "@/scenes/PlanetBackground";
 import "@/features/ui/styles/entry-screen.css";
 
 type Tab = "login" | "signup";
 
+/* ── 이미 로그인된 상태 ── */
 function AlreadyLoggedInCard() {
   const user = useAuthStore((state) => state.user);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
@@ -25,20 +27,24 @@ function AlreadyLoggedInCard() {
   };
 
   return (
-    <div className="entry-screen__already-logged">
-      <div className="entry-screen__avatar-wrap">
+    <div className="es__already-logged">
+      <div className="es__avatar-wrap">
         {user.photoURL ? (
           <img
-            className="entry-screen__avatar"
+            className="es__avatar"
             src={user.photoURL}
             alt="avatar"
             referrerPolicy="no-referrer"
           />
         ) : (
-          <div className="entry-screen__avatar-placeholder">👤</div>
+          <div className="es__avatar-placeholder">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+            </svg>
+          </div>
         )}
-        <p className="entry-screen__user-name">{user.displayName ?? "플레이어"}</p>
-        <p className="entry-screen__user-email">{user.email}</p>
+        <p className="es__user-name">{user.displayName ?? "플레이어"}</p>
+        <p className="es__user-email">{user.email}</p>
       </div>
 
       <HtmlButton variant="primary" size="md" fullWidth onClick={handleEnter}>
@@ -52,6 +58,7 @@ function AlreadyLoggedInCard() {
   );
 }
 
+/* ── 인증 폼 (탭) ── */
 function AuthCard() {
   const [tab, setTab] = useState<Tab>("login");
   const isLoading = useAuthStore((state) => state.isLoading);
@@ -67,24 +74,20 @@ function AuthCard() {
   }, [isAuthenticated, enterAsUser, setCurrentScene]);
 
   if (isLoading) {
-    return (
-      <div style={{ textAlign: "center", color: "rgba(148,163,184,0.6)", padding: "28px 0", fontSize: "0.85em", letterSpacing: "0.1em" }}>
-        LOADING...
-      </div>
-    );
+    return <div className="es__loading">Loading</div>;
   }
 
   return (
     <>
-      <div className="entry-screen__tabs">
+      <div className="es__tabs">
         <button
-          className={`entry-screen__tab${tab === "login" ? " entry-screen__tab--active" : ""}`}
+          className={`es__tab${tab === "login" ? " es__tab--active" : ""}`}
           onClick={() => setTab("login")}
         >
           로그인
         </button>
         <button
-          className={`entry-screen__tab${tab === "signup" ? " entry-screen__tab--active" : ""}`}
+          className={`es__tab${tab === "signup" ? " es__tab--active" : ""}`}
           onClick={() => setTab("signup")}
         >
           회원가입
@@ -93,15 +96,14 @@ function AuthCard() {
 
       {tab === "login" ? <LoginForm hideSwitch /> : <SignUpForm hideSwitch />}
 
-      <div className="entry-screen__divider">
-        <span>또는</span>
-      </div>
+      <div className="es__divider"><span>또는</span></div>
 
       <SocialLoginButtons />
     </>
   );
 }
 
+/* ── 메인 ── */
 export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
@@ -112,33 +114,36 @@ export default function EntryScreen() {
     enterAsGuest();
     setCurrentScene("GAME");
   };
+  
   return (
-    <div className="entry-screen">
-      <div className="entry-screen__nebula entry-screen__nebula--1" />
-      <div className="entry-screen__nebula entry-screen__nebula--2" />
-      <div className="entry-screen__nebula entry-screen__nebula--3" />
-      <div className="entry-screen__stars" />
+    <div className="es">
+      {/* ── 3D 행성 배경 ── */}
+      <PlanetBackground />
 
-      <div className="entry-screen__planet-wrap">
-        <div className="entry-screen__planet-ring" />
-        <div className="entry-screen__planet" />
-        <div className="entry-screen__planet-atmo" />
-      </div>
+      {/* ── 그라디언트 보정 레이어 (가독성) ── */}
+      <div className="es__vignette" />
 
-      <div className="entry-screen__content">
-        <div className="entry-screen__title">
-          <p className="entry-screen__title-eyebrow">Welcome to</p>
-          <h1 className="entry-screen__title-main">PLANET</h1>
-          <p className="entry-screen__title-sub">Explore the Universe</p>
+      {/* ── UI 오버레이 ── */}
+      <div className="es__overlay">
+        {/* 로고 */}
+        <div className="es__brand">
+          <span className="es__brand-dot" />
+          <h1 className="es__title">PLANET</h1>
+          <span className="es__brand-dot" />
         </div>
+        <p className="es__tagline">Explore the Universe</p>
 
-        <div className="entry-screen__card">
+        {/* 카드 */}
+        <div className="es__card">
           {!isLoading && isAuthenticated ? (
             <AlreadyLoggedInCard />
           ) : (
             <AuthCard />
           )}
+        </div>
 
+        {/* 게스트 */}
+        <div className="es__guest">
           <HtmlButton
             variant="ghost"
             size="md"
@@ -146,12 +151,12 @@ export default function EntryScreen() {
             onClick={handleEnterAsGuest}
             style={{ marginTop: "10px" }}
           >
-            비회원으로 입장 (게스트)
+            게스트로 입장
           </HtmlButton>
         </div>
       </div>
 
-      <span className="entry-screen__version">v0.1.0 alpha</span>
+      <span className="es__version">v0.1.0 alpha</span>
     </div>
   );
 }
