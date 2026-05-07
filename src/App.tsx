@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useContext, useEffect } from "react"
+import { Suspense, useContext } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -10,13 +10,10 @@ import PostProcessingManager from "@/features/graphic/postprocessing/Postprocess
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import EntryScreen from "@/scenes/EntryScreen";
-import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
-import EntryScreen from "@/scenes/EntryScreen";
-import { useSceneStore } from "@/scenes/stores/useSceneStore";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
