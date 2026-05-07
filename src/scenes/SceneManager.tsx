@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
+import EntryScreen from "@/scenes/EntryScreen";
 import Game from "@/scenes/Game";
 import PlanetTestScene from "@/scenes/test/PlanetTestScene";
 import SnowTestScene from "@/scenes/test/SnowTestScene";
@@ -12,6 +13,7 @@ import SnowPeerSyncTestScene from "@/scenes/test/SnowPeerSyncTestScene";
 import type { SceneType } from "./types";
 
 export const SCENES = {
+  ENTRY: EntryScreen,
   GAME: Game,
   PLANET: PlanetTestScene,
   SNOW: SnowTestScene,
