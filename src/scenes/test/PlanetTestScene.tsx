@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/features/planet/constants";
@@ -13,6 +12,7 @@ import { TreeRenderer } from "@/global/components/canvas/models/TreeRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);

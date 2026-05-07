@@ -13,6 +13,7 @@ import EntryScreen from "@/scenes/EntryScreen";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
+import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
@@ -30,8 +31,10 @@ function GameCanvas() {
         >
           <Suspense>
             <PostProcessingManager mode={"snowy"} />
-            {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
-            <SceneManager current={leva.currentSceneName} />
+            <PhysicsWrapper>
+              {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
+              <SceneManager current={leva.currentSceneName} />
+            </PhysicsWrapper>
           </Suspense>
         </Canvas>
       </KeyboardControls>

@@ -53,11 +53,11 @@ export const searchByDisplayName = async (displayName: string): Promise<UserProf
   ]);
 };
 
-export const updatePeerId = async (uid: string, peerId: string): Promise<void> => {
-  await userDb.update(uid, { peerId } as Partial<UserProfile>);
-};
+  export const updatePeerId = async (uid: string, peerId: string): Promise<void> => {
+    await userDb.update(uid, { peerId } as Partial<UserProfile>);
+  };
 
-export const getPeerId = async (uid: string): Promise<string | null> => {
-  const profile = await userDb.get(uid) as (UserProfile & { peerId?: string }) | null;
+  export const getPeerId = async (uid: string): Promise<string | null> => {
+    const profile = await userDb.get(uid) as (UserProfile & { peerId?: string }) | null;
   return profile?.peerId ?? null;
 };

@@ -1,5 +1,6 @@
 import { trait } from "koota";
 import type { Collider, World, KinematicCharacterController } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { QueryFilterFlags } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { playerSettings } from "@/features/player/constants";
@@ -56,7 +57,7 @@ export class Character {
     const checkDist = 0.05;
     const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 1.5);
 
-    this.characterController.computeColliderMovement(this.characterCollider, downVec, undefined, undefined, () => true);
+    this.characterController.computeColliderMovement(this.characterCollider, downVec, QueryFilterFlags.EXCLUDE_SENSORS, undefined, () => true);
     const computed = this.characterController.computedMovement();
     const movedLen = Math.sqrt(computed.x ** 2 + computed.y ** 2 + computed.z ** 2);
 
@@ -83,7 +84,7 @@ export class Character {
     this.characterController.computeColliderMovement(
       this.collider,
       finalMovement,
-      undefined,
+      QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,
       () => true
     );

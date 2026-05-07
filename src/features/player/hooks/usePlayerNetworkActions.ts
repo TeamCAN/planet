@@ -3,10 +3,11 @@ import type { RefObject } from 'react';
 import type { DataConnection } from 'peerjs';
 import { usePeerDispatcher } from '@/features/network/hooks/usePeerDispatcher';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
+import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { NETWORK_UPDATE_INTERVAL } from '@/features/network/constants';
-import type { NetworkMessage, NetworkTransform } from '@/features/network/types';
+import type { NetworkMessage, NetworkTransform, SnowballSyncPayload } from '@/features/network/types';
 import type { ChatMessage } from '@/features/social/chat/types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
 
@@ -22,6 +23,9 @@ const MESSAGE_HANDLERS: Partial<Record<
 >> = {
     transform: (data, peerId) =>
         useRemotePlayerStore.getState().updateRemotePlayer(peerId, data as NetworkTransform),
+
+    snowballSync: (data) =>
+        useRemoteSnowballStore.getState().updateSnowball(data as SnowballSyncPayload),
 
     chat: (data) =>
         useChatStore.getState().addMessage(data as ChatMessage),
@@ -39,6 +43,7 @@ export const usePlayerNetworkActions = (peerIdRef: RefObject<string>) => {
     const dispatcher = usePeerDispatcher();
     const { connectionsRef, broadcast, sendTo } = dispatcher;
     const lastSendTimeRef = useRef<number>(0);
+    const lastSnowballSendTimeRef = useRef<number>(0);
 
     /**
      * 수신 메시지 디스패치
@@ -60,6 +65,15 @@ export const usePlayerNetworkActions = (peerIdRef: RefObject<string>) => {
         if (now - lastSendTimeRef.current < NETWORK_UPDATE_INTERVAL) return;
         lastSendTimeRef.current = now;
         broadcast({ type: 'transform', data: { position, rotation: quaternion } });
+    }, [connectionsRef, broadcast]);
+
+    /** 눈덩이 상태를 모든 피어에게 브로드캐스트 (20Hz throttle, transform과 독립적으로 throttle) */
+    const syncSnowball = useCallback((payload: SnowballSyncPayload) => {
+        if (connectionsRef.current.size === 0) return;
+        const now = Date.now();
+        if (now - lastSnowballSendTimeRef.current < NETWORK_UPDATE_INTERVAL) return;
+        lastSnowballSendTimeRef.current = now;
+        broadcast({ type: 'snowballSync', data: payload });
     }, [connectionsRef, broadcast]);
 
     /** 채팅 메시지 전송 (whisper는 단방향, 나머지는 브로드캐스트) */
@@ -96,5 +110,5 @@ export const usePlayerNetworkActions = (peerIdRef: RefObject<string>) => {
         try { conn.send({ type: 'nameTagSync', data: payload }); } catch (_) { /* ignore */ }
     }, [peerIdRef]);
 
-    return { connectionsRef, handleMessage, syncTransform, syncChat, syncNameTag, sendNameTagTo };
+    return { connectionsRef, handleMessage, syncTransform, syncSnowball, syncChat, syncNameTag, sendNameTagTo };
 };
