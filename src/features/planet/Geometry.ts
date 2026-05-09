@@ -4,12 +4,12 @@ import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
 
 export default class Geometry {
-  private _planetChunks: THREE.BufferGeometry[] = [];
-  private _waterChunks: THREE.BufferGeometry[] = [];
+  private static _planetChunks: THREE.BufferGeometry[] = [];
+  private static _waterChunks: THREE.BufferGeometry[] = [];
   private _chunkSize = 20;
 
   get waterGeometry(): THREE.BufferGeometry[] {
-    if (this._waterChunks.length === 0) {
+    if (Geometry._waterChunks.length === 0) {
       const radius = planetSettings.radius + planetSettings.seaLevel;
       const detail = planetSettings.detail;
       const sphere = new THREE.IcosahedronGeometry(radius, detail);
@@ -43,21 +43,16 @@ export default class Geometry {
 
         chunkGeo.computeBoundingSphere();
 
-        this._waterChunks.push(chunkGeo);
+        Geometry._waterChunks.push(chunkGeo);
       }
     }
-    return this._waterChunks;
+    return Geometry._waterChunks;
   }
 
   get snowyPlanetGeometry(): THREE.BufferGeometry[] {
-    if (this._planetChunks.length === 0) {
+    if (Geometry._planetChunks.length === 0) {
       const detail = planetSettings.detail;
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
-
-      // IcosahedronGeometry는 비인덱스라 unique 정점이 face마다 중복됨.
-      // 위치 기반으로 vertexIds(unique 정점 ID)를 한 번 만들면:
-      // - 노이즈를 unique 정점당 1회만 평가 (~6× 적은 호출)
-      // - 인접 face 색 보정도 정수 페어 키로 사용
       const pos = geo.attributes.position;
       const N = pos.count;
       const posToId = new Map<string, number>();
@@ -99,10 +94,10 @@ export default class Geometry {
 
         chunkGeo.computeBoundingSphere();
 
-        this._planetChunks.push(chunkGeo);
+        Geometry._planetChunks.push(chunkGeo);
       }
     }
-    return this._planetChunks;
+    return Geometry._planetChunks;
   }
 
   private applyPlanetTerrainNoise(
@@ -132,7 +127,7 @@ export default class Geometry {
     for (let i = 0; i < pos.count; i++) {
       const id = vertexIds[i];
       const m = memo[id];
-      
+
       if (m !== -1) {
         pos.setXYZ(i, pos.getX(m), pos.getY(m), pos.getZ(m));
         continue;
