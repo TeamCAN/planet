@@ -54,14 +54,31 @@ export default class Geometry {
       const detail = planetSettings.detail;
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
 
-      const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
-      this.applyPlanetTerrainNoise(nonIndexed);
-      nonIndexed.computeVertexNormals();
-      this.applyColors(nonIndexed);
+      // IcosahedronGeometry는 비인덱스라 unique 정점이 face마다 중복됨.
+      // 위치 기반으로 vertexIds(unique 정점 ID)를 한 번 만들면:
+      // - 노이즈를 unique 정점당 1회만 평가 (~6× 적은 호출)
+      // - 인접 face 색 보정도 정수 페어 키로 사용
+      const pos = geo.attributes.position;
+      const N = pos.count;
+      const posToId = new Map<string, number>();
+      const vertexIds = new Uint32Array(N);
+      for (let i = 0; i < N; i++) {
+        const key = `${pos.getX(i)},${pos.getY(i)},${pos.getZ(i)}`;
+        let id = posToId.get(key);
+        if (id === undefined) {
+          id = posToId.size;
+          posToId.set(key, id);
+        }
+        vertexIds[i] = id;
+      }
 
-      const posAttr = nonIndexed.attributes.position;
-      const normalAttr = nonIndexed.attributes.normal;
-      const colorAttr = nonIndexed.attributes.color;
+      this.applyPlanetTerrainNoise(geo, vertexIds, posToId.size);
+      geo.computeVertexNormals();
+      this.applyColors(geo, vertexIds);
+
+      const posAttr = geo.attributes.position;
+      const normalAttr = geo.attributes.normal;
+      const colorAttr = geo.attributes.color;
       const totalVertices = posAttr.count;
 
       const verticesPerChunk = Math.ceil(totalVertices / this._chunkSize);
@@ -88,10 +105,17 @@ export default class Geometry {
     return this._planetChunks;
   }
 
-  private applyPlanetTerrainNoise(geo: THREE.BufferGeometry){
+  private applyPlanetTerrainNoise(
+    geo: THREE.BufferGeometry,
+    vertexIds: Uint32Array,
+    uniqueCount: number,
+  ){
     const pos = geo.attributes.position;
-    const v = new THREE.Vector3();
     const noise3D = createNoise3D(alea("seed"));
+
+    const v = new THREE.Vector3();
+    const unitV = new THREE.Vector3();
+    const warpedV = new THREE.Vector3();
 
     const mountainCenters = [
       new THREE.Vector3(0, -1, 0).normalize(),
@@ -103,17 +127,25 @@ export default class Geometry {
       new THREE.Vector3(-0.5, 0.5, -0.7).normalize(),
     ];
 
+    // 메모이제이션
+    const memo = new Int32Array(uniqueCount).fill(-1);
     for (let i = 0; i < pos.count; i++) {
+      const id = vertexIds[i];
+      const m = memo[id];
+      
+      if (m !== -1) {
+        pos.setXYZ(i, pos.getX(m), pos.getY(m), pos.getZ(m));
+        continue;
+      }
+      memo[id] = i;
+
       v.fromBufferAttribute(pos, i);
-      const unitV = v.clone().normalize();
+      unitV.copy(v).normalize();
 
-      const warpVector = new THREE.Vector3(
-        getFBM(v.x, v.y, v.z, 3, 0.5, 2.0, noise3D),
-        getFBM(v.y, v.z, v.x + 10, 3, 0.8, 2.0, noise3D),
-        getFBM(v.z, v.x, v.y + 20, 3, 0.1, 2.0, noise3D)
-      ).multiplyScalar(0.5); // 왜곡 강도
-
-      const warpedV = v.clone().add(warpVector);
+      const wx = getFBM(v.x, v.y, v.z, 3, 0.5, 2.0, noise3D) * 0.5;
+      const wy = getFBM(v.y, v.z, v.x + 10, 3, 0.8, 2.0, noise3D) * 0.5;
+      const wz = getFBM(v.z, v.x, v.y + 20, 3, 0.1, 2.0, noise3D) * 0.5;
+      warpedV.set(v.x + wx, v.y + wy, v.z + wz);
 
       const baseNoise = getFBM(
         warpedV.x * planetSettings.baseNoiseScale,
@@ -141,9 +173,9 @@ export default class Geometry {
     }
   }
 
-  private applyColors(geo: THREE.BufferGeometry) {
+  private applyColors(geo: THREE.BufferGeometry, vertexIds: Uint32Array) {
     const noise3D = createNoise3D(alea("seed"));
-    assignFaceColors(geo, noise3D, planetSettings.radius);
+    assignFaceColors(geo, noise3D, planetSettings.radius, vertexIds);
   }
 }
 
@@ -207,6 +239,7 @@ function assignFaceColors(
   geo: THREE.BufferGeometry,
   noise3D: (x: number, y: number, z: number) => number,
   radius: number,
+  vertexIds: Uint32Array,
 ) {
   const pos = geo.attributes.position;
   const normalAttr = geo.attributes.normal;
@@ -252,27 +285,34 @@ function assignFaceColors(
   }
 
   // 인접 face 정보
-  const edgeMap = new Map<string, number[]>();
-  const vertexKey = (idx: number): string =>
-    `${pos.getX(idx)},${pos.getY(idx)},${pos.getZ(idx)}`;
-  const edgeKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const M = 10_000_000; // ID 생성용 충분히 큰 상수
+  const edgeMap = new Map<number, number[]>();
+  const faceEdgeKeys = new Float64Array(numFaces * 3);
 
-  const faceEdges: string[][] = new Array(numFaces);
   for (let f = 0; f < numFaces; f++) {
     const i = f * 3;
-    const k0 = vertexKey(i);
-    const k1 = vertexKey(i + 1);
-    const k2 = vertexKey(i + 2);
-    const edges = [edgeKey(k0, k1), edgeKey(k1, k2), edgeKey(k2, k0)];
-    faceEdges[f] = edges;
-    for (const e of edges) {
-      let arr = edgeMap.get(e);
-      if (!arr) {
-        arr = [];
-        edgeMap.set(e, arr);
-      }
-      arr.push(f);
-    }
+    const a = vertexIds[i];
+    const b = vertexIds[i + 1];
+    const c = vertexIds[i + 2];
+    const e0 = a < b ? a * M + b : b * M + a;
+    const e1 = b < c ? b * M + c : c * M + b;
+    const e2 = c < a ? c * M + a : a * M + c;
+    const base = f * 3;
+    faceEdgeKeys[base] = e0;
+    faceEdgeKeys[base + 1] = e1;
+    faceEdgeKeys[base + 2] = e2;
+
+    let arr = edgeMap.get(e0);
+    if (!arr) { arr = []; edgeMap.set(e0, arr); }
+    arr.push(f);
+
+    arr = edgeMap.get(e1);
+    if (!arr) { arr = []; edgeMap.set(e1, arr); }
+    arr.push(f);
+
+    arr = edgeMap.get(e2);
+    if (!arr) { arr = []; edgeMap.set(e2, arr); }
+    arr.push(f);
   }
 
   // 인접 face color 보정
@@ -287,7 +327,9 @@ function assignFaceColors(
     let matchesSelf = false;
     const myType = faceType[f];
 
-    for (const e of faceEdges[f]) {
+    const base = f * 3;
+    for (let k = 0; k < 3; k++) {
+      const e = faceEdgeKeys[base + k];
       const faces = edgeMap.get(e);
       if (!faces) continue;
       for (const nf of faces) {

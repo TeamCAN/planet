@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/db/firebase/config";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
+import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import type { AuthUser } from "@/features/accounts/auth/types";
 
 export const useAuthStateListener = () => {
@@ -20,6 +21,7 @@ export const useAuthStateListener = () => {
         setUser(user);
       } else {
         clearUser();
+        useGamePhaseStore.getState().backToEntry();
       }
     });
 

@@ -32,5 +32,17 @@ export const usePeerDispatcher = () => {
         }
     }, []);
 
-    return { connectionsRef, broadcast, sendTo };
+    // 특정 피어를 제외한 모든 피어에게 전송 (호스트 릴레이용)
+    const broadcastExcept = useCallback((excludePeerId: string, msg: NetworkMessage) => {
+        connectionsRef.current.forEach((conn, id) => {
+            if (id === excludePeerId) return;
+            try {
+                conn.send(msg);
+            } catch (err) {
+                console.error('[Dispatcher] broadcastExcept 에러:', id, err);
+            }
+        });
+    }, []);
+
+    return { connectionsRef, broadcast, sendTo, broadcastExcept };
 };
