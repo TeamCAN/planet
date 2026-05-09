@@ -1,5 +1,5 @@
 export const planetSettings = {
-  detail: 64,
+  detail: 128,
   radius: 500,
   baseNoiseScale: 0.004,
   baseNoiseAmplitude: 20,
