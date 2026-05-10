@@ -1,5 +1,6 @@
 import { RigidBody } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
+import React from 'react';
 import Geometry from './Geometry';
 import WaterRenderer from './WaterRenderer';
 import * as THREE from 'three';
@@ -56,6 +57,7 @@ const SnowyPlanet = () => {
   );
 };
 
-export default function SnowyPlanetRenderer() {
+export default React.memo(function SnowyPlanetRenderer() {
   return <SnowyPlanet />;
 }
+);
