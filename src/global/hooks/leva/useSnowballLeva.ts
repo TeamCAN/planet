@@ -2,8 +2,12 @@ import { useControls, folder } from "leva";
 import { useEffect } from "react";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { snowballSettings } from "@/features/snowball/constants";
+import { useWorld } from "koota/react";
+import { SnowballRef } from "@/core/traits/SnowballRef";
 
 export const useSnowballLeva = () => {
+    const world = useWorld();
+
     const [, set] = useControls(() => ({
         Snowball: folder({
             rad: {
@@ -34,17 +38,21 @@ export const useSnowballLeva = () => {
     useEffect(() => {
         let last = { r: 0, v: 0, c: false, d: 0, e: 0 };
 
-        return useSnowballStore.subscribe((state) => {
-            const v = Number(state.currentVelocity.toFixed(2));
-            const d = Number(state.lastDamage.toFixed(4));
-            const e = Number(state.kineticEnergy.toFixed(2));
-            const r = state.radius;
-            const c = state.isColliding;
+        const id = setInterval(() => {
+            world.query(SnowballRef).updateEach(([snowball]) => {
+                const v = Number(snowball.currentVelocity.toFixed(2));
+                const d = Number(snowball.lastDamage.toFixed(4));
+                const e = Number(snowball.kineticEnergy.toFixed(2));
+                const r = snowball.radius;
+                const c = snowball.isColliding;
 
-            if (v !== last.v || d !== last.d || e !== last.e || r !== last.r || c !== last.c) {
-                last = { v, d, e, r, c };
-                set({ rad: r, currentVelocity: v, isColliding: c, lastDamage: d, kineticEnergy: e });
-            }
-        });
-    }, [set]);
+                if (v !== last.v || d !== last.d || e !== last.e || r !== last.r || c !== last.c) {
+                    last = { v, d, e, r, c };
+                    set({ rad: r, currentVelocity: v, isColliding: c, lastDamage: d, kineticEnergy: e });
+                }
+            });
+        }, 100);
+
+        return () => clearInterval(id);
+    }, [world, set]);
 };

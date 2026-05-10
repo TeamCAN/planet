@@ -1,6 +1,24 @@
 import { trait } from "koota";
 import type { RapierRigidBody } from "@react-three/rapier";
+import { snowballSettings } from "@/features/snowball/constants";
+import * as THREE from "three";
 
-export const SnowballRef = trait(() => ({
-    rigidBody: null as RapierRigidBody | null
-}));
+export const SnowballRef = trait(() => ({}) as unknown as Snowball);
+
+export class Snowball {
+    rigidBody: RapierRigidBody;
+    radius = snowballSettings.initialRadius;
+    currentVelocity = 0;
+    isColliding = false;
+    kineticEnergy = 0;
+    lastDamage = 0;
+    distanceTraveled = 0;
+    lastPosition: THREE.Vector3 | null = null;
+    // 시스템이 매 프레임 기록 → 렌더러가 직접 읽어 interpolation 우회
+    targetPosition = new THREE.Vector3();
+    targetRotation = new THREE.Quaternion();
+
+    constructor(rigidBody: RapierRigidBody) {
+        this.rigidBody = rigidBody;
+    }
+}
