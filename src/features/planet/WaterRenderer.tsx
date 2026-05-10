@@ -26,7 +26,7 @@ const Water = () => {
 
   const renderTarget = useFBO(size.width, size.height, {
     depthBuffer: true,
-    depthTexture: new THREE.DepthTexture(size.width, size.height),
+    depthTexture: useMemo(() => new THREE.DepthTexture(size.width, size.height), [size.width, size.height]),
   });
 
   const terrainLayer = useMemo(() => {
