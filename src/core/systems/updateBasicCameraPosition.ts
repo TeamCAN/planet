@@ -2,12 +2,13 @@ import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
+import { SnowballRef } from "@/core/traits/SnowballRef";
 import * as Three from "three";
 import { cameraSettings, debugCameraSettings } from "@/features/camera/constants";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
-import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { snowballSettings } from "@/features/snowball/constants";
 import { COLLISION_GROUPS } from "@/global/constants";
 
 const _localUp = new Three.Vector3(0, 1, 0);
@@ -26,6 +27,11 @@ const _rayOrigin = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 
 export const updateBasicCameraPosition = (world: World, delta: number) => {
+  let snowballRadius = snowballSettings.initialRadius;
+  world.query(SnowballRef).updateEach(([snowball]) => {
+    snowballRadius = snowball.radius;
+  });
+
   world.query(IsCamera, ThreeRef).updateEach(([, camera]) => {
     world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
       const cam = camera as Three.PerspectiveCamera;
@@ -41,7 +47,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
       const { consumeMouseDelta, absolutePitch, setAbsolutePitch } = useCameraStore.getState();
       const { dx, dy } = consumeMouseDelta();
-      
+
       const yawDelta = -dx * debugCameraSettings.mouseSensitivity;
       const pitchDelta = -dy * debugCameraSettings.mouseSensitivity;
 
@@ -49,9 +55,9 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
       }
 
-      let newAbsolutePitch = absolutePitch + pitchDelta; 
+      let newAbsolutePitch = absolutePitch + pitchDelta;
       const maxPitch = Math.PI / 2 - 0.01;
-      
+
       if (newAbsolutePitch > maxPitch) {
         newAbsolutePitch = maxPitch;
       } else if (newAbsolutePitch < -maxPitch) {
@@ -71,8 +77,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       _combinedQuat.setFromRotationMatrix(_rotationMat);
 
       _rayOrigin.copy(playerPos).add(_localUp.clone().multiplyScalar(cameraSettings.yOffset));
-      const { radius } = useSnowballStore.getState();
-      const dynamicDistance = cameraSettings.initialDistance + (radius * cameraSettings.radiusDistanceMultiplier); // 반지름에 비례하여 거리 증가
+      const dynamicDistance = cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
 
       _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
       _idealTarget.copy(_rayOrigin).add(_camOffset);
@@ -85,9 +90,6 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         COLLISION_GROUPS.CAMERA_RAY_FILTER
       );
 
-      // 카메라 Up 벡터 동기화
-      // 만약 이전 카메라의 Up 벡터와 새 위치의 수직축 벡터가 정반대거나(Dot < -0.99), 0이라면
-      // Lerp 도중 (0,0,0)을 거쳐 매트릭스가 붕괴하므로 즉시 스냅시킵니다.
       if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {
         cam.up.copy(_localUp);
       } else {
