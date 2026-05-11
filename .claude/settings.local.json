@@ -1,7 +1,10 @@
 {
   "permissions": {
     "allow": [
-      "Bash(xargs grep *)"
+      "Bash(xargs grep *)",
+      "Bash(git show *)",
+      "Read(//tmp/**)",
+      "Bash(git log *)"
     ]
   }
 }
