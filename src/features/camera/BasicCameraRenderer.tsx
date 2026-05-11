@@ -64,7 +64,7 @@ const BasicCamera = ({
         far={far}
         />
       <RigidBody ref={rbRef} type="kinematicPosition" name="playerCamera" colliders={false} sensor >
-        <BallCollider args={[0.5]} sensor collisionGroups={COLLISION_GROUPS.CAMERA_SENSOR}/>
+        <BallCollider args={[0.5]} sensor collisionGroups={COLLISION_GROUPS.SENSOR}/>
       </RigidBody>
     </>
   );
