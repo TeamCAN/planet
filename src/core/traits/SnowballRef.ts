@@ -6,6 +6,7 @@ import * as THREE from "three";
 export const SnowballRef = trait(() => ({}) as unknown as Snowball);
 
 export class Snowball {
+    id = crypto.randomUUID();
     rigidBody: RapierRigidBody;
     radius = snowballSettings.initialRadius;
     currentVelocity = 0;
@@ -20,5 +21,13 @@ export class Snowball {
 
     constructor(rigidBody: RapierRigidBody) {
         this.rigidBody = rigidBody;
+    }
+
+    get position() {
+      return this.targetPosition;
+    }
+
+    get rotation() {
+      return this.targetRotation;
     }
 }

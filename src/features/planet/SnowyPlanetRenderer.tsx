@@ -12,10 +12,10 @@ const SnowyPlanet = () => {
     <>
       <RigidBody type="fixed" position={[0, 0, 0]} colliders={"trimesh"}>
         <mesh ref={meshRef} geometry={geo.snowyPlanetGeometry} receiveShadow castShadow>
-          <meshStandardMaterial 
-            color="#cfcfcf" 
-            roughness={1} 
-            metalness={0.1} 
+          <meshStandardMaterial
+            vertexColors
+            roughness={1}
+            metalness={0.05}
             flatShading={true}
           />
         </mesh>

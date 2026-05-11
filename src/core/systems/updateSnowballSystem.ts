@@ -204,7 +204,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (syncElapsed * 1000 > NETWORK_SYNC_INTERVAL) {
             syncElapsed %= (NETWORK_SYNC_INTERVAL / 1000);
 
-            const myPeerId = useNetworkStore.getState().myPeerId;
+            const myPeerId = useNetworkStore.getState().peerId;
             const syncSnowball = useNetworkStore.getState().syncSnowball;
 
             if (myPeerId) {
