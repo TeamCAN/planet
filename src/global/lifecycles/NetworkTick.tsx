@@ -42,7 +42,7 @@ export default function NetworkTick() {
             world.query(SnowballRef).updateEach(([snowball]) => {
                 const pos = snowball.position;
                 syncSnowball({
-                    snowballId:  snowball.snowballId,
+                    snowballId:  snowball.id,
                     ownerPeerId: myPeerId,
                     position:    { x: pos.x, y: pos.y, z: pos.z },
                     radius:      snowball.radius,

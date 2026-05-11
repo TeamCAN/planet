@@ -65,13 +65,13 @@ export const usePeerNetwork = () => {
     const updateRole = useCallback((newRole: NetworkRole) => {
         roleRef.current = newRole;
         setRole(newRole);
-        useNetworkStore.setState({ role: newRole });
+        // useNetworkStore.setState({ role: newRole });
     }, []);
 
     const updateRoomId = useCallback((newRoomId: string) => {
         roomIdRef.current = newRoomId;
         setRoomId(newRoomId);
-        useNetworkStore.setState({ roomId: newRoomId });
+        // useNetworkStore.setState({ roomId: newRoomId });
     }, []);
 
     // === 연결 처리 (생명주기 관리만 담당) ===

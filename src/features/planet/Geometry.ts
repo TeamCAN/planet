@@ -4,10 +4,10 @@ import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
 
 export default class Geometry {
-  private _snowyPlanetGeometry: THREE.BufferGeometry | null = null;
+  private static _snowyPlanetGeometry: THREE.BufferGeometry | null = null;
 
   get snowyPlanetGeometry(): THREE.BufferGeometry {
-    if (!this._snowyPlanetGeometry) {
+    if (!Geometry._snowyPlanetGeometry) {
       const detail = planetSettings.detail; 
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
       const pos = geo.attributes.position;
@@ -62,9 +62,9 @@ export default class Geometry {
       const nonIndexed = geo.toNonIndexed();
       nonIndexed.computeVertexNormals();
       assignFaceColors(nonIndexed, noise3D, planetSettings.radius);
-      this._snowyPlanetGeometry = nonIndexed;
+      Geometry._snowyPlanetGeometry = nonIndexed;
     }
-    return this._snowyPlanetGeometry;
+    return Geometry._snowyPlanetGeometry;
   }
 }
 

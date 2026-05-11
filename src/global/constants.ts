@@ -32,16 +32,16 @@ const G = {
 // REMOTE_PLAYER : 지형·로컬플레이어·내눈덩이와 충돌  (상대눈덩이 제외)
 // SNOWBALL      : 지형·원격플레이어와 충돌           (로컬플레이어 제외)
 // REMOTE_SNOWBALL: 지형·로컬플레이어와 충돌          (원격플레이어 제외)
-export const COLLISION_GROUPS = {
-    WORLD:           physicsGroups([G.WORLD],           [G.WORLD, G.PLAYER, G.REMOTE_PLAYER, G.SNOWBALL, G.REMOTE_SNOWBALL]),
-    PLAYER:          physicsGroups([G.PLAYER],          [G.WORLD, G.REMOTE_PLAYER, G.REMOTE_SNOWBALL]),
-    REMOTE_PLAYER:   physicsGroups([G.REMOTE_PLAYER],   [G.WORLD, G.PLAYER, G.SNOWBALL]),
-    SNOWBALL:        physicsGroups([G.SNOWBALL],         [G.WORLD, G.REMOTE_PLAYER]),
-    REMOTE_SNOWBALL: physicsGroups([G.REMOTE_SNOWBALL],  [G.WORLD, G.PLAYER]),
-    WATER:           physicsGroups([G.WATER],           [G.CAMERA_SENSOR]),
-    CAMERA:         physicsGroups([G.CAMERA],          [G.WORLD]),
-    CAMERA_SENSOR:   physicsGroups([G.CAMERA_SENSOR],   [G.WATER]),
-};
+// export const COLLISION_GROUPS = {
+//     WORLD:           physicsGroups([G.WORLD],           [G.WORLD, G.PLAYER, G.REMOTE_PLAYER, G.SNOWBALL, G.REMOTE_SNOWBALL]),
+//     PLAYER:          physicsGroups([G.PLAYER],          [G.WORLD, G.REMOTE_PLAYER, G.REMOTE_SNOWBALL]),
+//     REMOTE_PLAYER:   physicsGroups([G.REMOTE_PLAYER],   [G.WORLD, G.PLAYER, G.SNOWBALL]),
+//     SNOWBALL:        physicsGroups([G.SNOWBALL],         [G.WORLD, G.REMOTE_PLAYER]),
+//     REMOTE_SNOWBALL: physicsGroups([G.REMOTE_SNOWBALL],  [G.WORLD, G.PLAYER]),
+//     WATER:           physicsGroups([G.WATER],           [G.CAMERA_SENSOR]),
+//     CAMERA:         physicsGroups([G.CAMERA],          [G.WORLD]),
+//     CAMERA_SENSOR:   physicsGroups([G.CAMERA_SENSOR],   [G.WATER]),
+// };
 
 export type KeyboardControlType = "left" | "right" | "forward" | "backward" | "up" | "down" | "shift";
 
@@ -69,6 +69,20 @@ export const renderSettings = {
   shadowCameraFar: 1000,
 }
 
+// Rapier Collision Groups (Membership << 16 | Filter)
+// Note: bits 0-15 are Filter, bits 16-31 are Membership
+export const COLLISION_GROUPS = {
+  GROUND:            (0x0001 << 16) | 0xffff,  // Group 0, interacts with everything
+  PLAYER:            (0x0002 << 16) | 0xffff,  // Group 1, interacts with everything
+  SNOWBALL:          (0x0004 << 16) | 0xffff,  // Group 2, interacts with everything
+  OBSTACLE:          (0x0008 << 16) | 0xffff,  // Group 3, interacts with everything
+  WATER:             (0x0010 << 16) | 0xfff6,  // Group 4, excludes GROUND(0x0001) and OBSTACLE(0x0008) detection
+  SENSOR:            (0x0020 << 16) | 0xffff,  // Group 5, interacts with everything
+  CAMERA_RAY_FILTER: (0x8000 << 16) | 0x0001,  // Ray-only: detects GROUND group only
+} as const;
+
 export const planetSettings = {
   radius: 500
 }
+
+export const NETWORK_SYNC_INTERVAL = 50; // 20Hz (ms)
