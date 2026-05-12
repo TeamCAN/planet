@@ -10,7 +10,6 @@ import { COLLISION_GROUPS } from '@/global/constants';
 import type { SnowballSyncPayload } from '@/features/network/types';
 import type { Entity } from 'koota';
 
-// 위치 보간 속도 (RemotePlayerRenderer와 동일한 값 사용)
 const INTERPOLATION_SPEED = 0.2;
 
 interface RemoteSnowballRendererProps {
@@ -20,39 +19,49 @@ interface RemoteSnowballRendererProps {
 /**
  * 원격 플레이어의 눈덩이를 렌더링하는 컴포넌트
  *
- * - useRemoteSnowballStore에서 위치/반지름 수신 → 보간하여 렌더링
+ * - useRemoteSnowballStore에서 위치/회전/반지름 수신 → 보간하여 렌더링
  * - REMOTE_SNOWBALL 충돌 그룹: 로컬 플레이어와만 충돌
  * - 로컬 플레이어와 충돌 시 SnowballHit 이벤트를 ECS 월드에 스폰
  */
 export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRendererProps) {
-    const { ownerPeerId, snowballId, position, radius } = snowball;
+    const { ownerPeerId, snowballId, position, rotation, radius } = snowball;
 
     const kootaWorld = useWorld();
     const rbRef = useRef<RapierRigidBody>(null);
 
     const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
+    const targetRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
+    const currentRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
     const isInitializedRef = useRef(false);
 
-    // 네트워크에서 새 위치 수신 시 목표 위치 업데이트
+    // 네트워크에서 새 위치/회전 수신 시 목표값 업데이트
     useEffect(() => {
         targetPositionRef.current.set(position.x, position.y, position.z);
+        targetRotationRef.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
         if (!isInitializedRef.current && rbRef.current) {
             currentPositionRef.current.copy(targetPositionRef.current);
+            currentRotationRef.current.copy(targetRotationRef.current);
             rbRef.current.setTranslation(position, true);
+            rbRef.current.setRotation(rotation, true);
             isInitializedRef.current = true;
         }
-    }, [position.x, position.y, position.z]);
+    }, [position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w]);
 
-    // 매 프레임 보간 적용
+    // 매 프레임 위치/회전 보간 적용
     useFrame(() => {
         if (!rbRef.current) return;
 
         if (!isInitializedRef.current) {
             currentPositionRef.current.copy(targetPositionRef.current);
+            currentRotationRef.current.copy(targetRotationRef.current);
             rbRef.current.setTranslation(
                 { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
+                true
+            );
+            rbRef.current.setRotation(
+                { x: currentRotationRef.current.x, y: currentRotationRef.current.y, z: currentRotationRef.current.z, w: currentRotationRef.current.w },
                 true
             );
             isInitializedRef.current = true;
@@ -60,8 +69,14 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
         }
 
         currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
+        currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);
+
         rbRef.current.setTranslation(
             { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
+            true
+        );
+        rbRef.current.setRotation(
+            { x: currentRotationRef.current.x, y: currentRotationRef.current.y, z: currentRotationRef.current.z, w: currentRotationRef.current.w },
             true
         );
     });
@@ -69,7 +84,6 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
     const handleCollisionEnter = ({ other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
         if (!rbRef.current) return;
 
-        // REMOTE_SNOWBALL은 PLAYER 그룹과만 충돌하므로 로컬 플레이어가 맞은 것
         const pos = rbRef.current.translation();
 
         let localPlayerEntity: Entity | null = null;
@@ -77,7 +91,6 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
             localPlayerEntity = entity;
         });
 
-        // 눈덩이 소유자(원격 플레이어) 엔티티 조회
         let ownerEntity: Entity | null = null;
         kootaWorld.query(NetworkRef).updateEach(([netRef], entity) => {
             if (netRef.peerId === ownerPeerId) {
@@ -93,7 +106,6 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
                     hitPosition: { x: pos.x, y: pos.y, z: pos.z },
                     impactRadius: radius,
                     timestamp: Date.now(),
-                    // 원격 눈덩이: 공격자 처리는 상대방 측에서 수행 → ownerProcessed=true로 초기화
                     ownerProcessed: true,
                     targetProcessed: false,
                 })
@@ -113,7 +125,6 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
 
             <mesh castShadow receiveShadow>
                 <sphereGeometry args={[radius, 32, 32]} />
-                {/* 원격 눈덩이는 연한 하늘색으로 표시해 로컬 눈덩이와 구분 */}
                 <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
             </mesh>
         </RigidBody>

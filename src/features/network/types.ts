@@ -10,6 +10,7 @@ export interface SnowballSyncPayload {
     snowballId: string;
     ownerPeerId: string;
     position: { x: number; y: number; z: number };
+    rotation: { x: number; y: number; z: number; w: number };
     radius: number;
 }
 
@@ -29,4 +30,5 @@ export type NetworkMessage =
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
-    | { type: "initialSync"; data: InitialSyncPayload; senderId?: string };
+    | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
+    | { type: "worldState"; data: Record<string, NetworkTransform>; senderId?: string };
