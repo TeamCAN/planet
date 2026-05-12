@@ -4,7 +4,9 @@
       "Bash(xargs grep *)",
       "Bash(git show *)",
       "Read(//tmp/**)",
-      "Bash(git log *)"
+      "Bash(git log *)",
+      "Bash(Get-ChildItem \"c:\\\\Users\\\\KIMDH\\\\Documents\\\\Higashiaka\\\\planet\\\\src\" -Directory)",
+      "Bash(Select-Object Name)"
     ]
   }
 }
