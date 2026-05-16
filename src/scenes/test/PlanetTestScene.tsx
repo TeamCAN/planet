@@ -49,6 +49,6 @@ export default function PlanetTestScene() {
         rotation={transform.rotation}
       />
     ))}
-    <ambientLight color={"white"} intensity={3} />
+    <ambientLight color={"white"} intensity={0.6} />
   </>
 }
