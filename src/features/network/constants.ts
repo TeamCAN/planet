@@ -1,2 +1,2 @@
-export const NETWORK_UPDATE_RATE = 60; // Hz
+export const NETWORK_UPDATE_RATE = 30; // Hz
 export const NETWORK_UPDATE_INTERVAL = 1000 / NETWORK_UPDATE_RATE; // ms
