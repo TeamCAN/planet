@@ -22,7 +22,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
         luminanceThreshold={0.1} 
         mipmapBlur 
       />
-      <Noise opacity={config.noise} />
+      {/* <Noise opacity={config.noise} /> */}
 
       <>
         {cameraStore.isUnderWater && (
@@ -35,7 +35,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
           </>
         )}
       </>
-      <SSAO samples={32} radius={1} intensity={0.5} luminanceInfluence={0.9} />
+      {/* <SSAO samples={8} radius={3} intensity={1.5} luminanceInfluence={0.9} /> */}
       <>{config.toneMapping && <ToneMapping adaptive />}</>
     </EffectComposer>
   )

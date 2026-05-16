@@ -7,4 +7,6 @@ export const planetSettings = {
 
   mountainScaleFactor: 0.878,
   mountainHeight: 800,
+
+  vertexJitter: 0.35,
 }

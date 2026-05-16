@@ -112,6 +112,9 @@ export default class Geometry {
     const unitV = new THREE.Vector3();
     const warpedV = new THREE.Vector3();
 
+    const edgeLenOnUnit = 1.0515 / planetSettings.detail; // icosahedron 기준 4 / sqrt(10 + 2sqrt(5)) = 1.0515..., 정이십면체의 한 변 길이
+    const jitterMagnitude = edgeLenOnUnit * planetSettings.vertexJitter;
+
     const mountainCenters = [
       new THREE.Vector3(0, -1, 0).normalize(),
       new THREE.Vector3(1, 0.1, 0).normalize(),
@@ -136,6 +139,11 @@ export default class Geometry {
 
       v.fromBufferAttribute(pos, i);
       unitV.copy(v).normalize();
+
+      if (jitterMagnitude > 0) {
+        applyTangentialJitter(unitV, jitterMagnitude, noise3D);
+        v.copy(unitV).multiplyScalar(planetSettings.radius);
+      }
 
       const wx = getFBM(v.x, v.y, v.z, 3, 0.5, 2.0, noise3D) * 0.5;
       const wy = getFBM(v.y, v.z, v.x + 10, 3, 0.8, 2.0, noise3D) * 0.5;
@@ -195,6 +203,30 @@ function getFBM(
   }
 
   return total / maxValue; // -1 ~ 1 사이 값 반환
+}
+
+const _jitterBasisVecYZ = new THREE.Vector3();
+const _jitterTangentA = new THREE.Vector3();
+const _jitterTangentB = new THREE.Vector3();
+
+function applyTangentialJitter(
+  unitV: THREE.Vector3,
+  magnitude: number,
+  noise3D: (x: number, y: number, z: number) => number,
+) {
+  // 극점 근처에서 cross product가 0이 되는 걸 피하기 위한 보조축 선택
+  const useY = Math.abs(unitV.y) < 0.99;
+  _jitterBasisVecYZ.set(0, useY ? 1 : 0, useY ? 0 : 1);
+  _jitterTangentA.crossVectors(_jitterBasisVecYZ, unitV).normalize();
+  _jitterTangentB.crossVectors(unitV, _jitterTangentA);
+
+  const jA = noise3D(unitV.x * 137.0, unitV.y * 137.0, unitV.z * 137.0);
+  const jB = noise3D(unitV.x * 137.0 + 53.1, unitV.y * 137.0 - 17.7, unitV.z * 137.0 + 91.3);
+
+  unitV
+    .addScaledVector(_jitterTangentA, jA * magnitude)
+    .addScaledVector(_jitterTangentB, jB * magnitude)
+    .normalize();
 }
 
 function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.Vector3) {
