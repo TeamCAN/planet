@@ -4,6 +4,7 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
+import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { playerSettings } from "@/features/player/constants";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { snowballSettings } from "@/features/snowball/constants";
@@ -19,9 +20,46 @@ const _targetQuat = new THREE.Quaternion();
 
 let currentVelocity = 0;
 let currentTurnVelocity = 0;
+let dashTimer = 0;
+let dashCooldownTimer = 0;
+let preDashVelocity = 0;
+let wasShiftPressed = false;
 
 export const updateSnowPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
+
+  // ── Dash edge-detection ──────────────────────────────────────────────────
+  const shiftJustPressed = inputs.shift && !wasShiftPressed;
+  wasShiftPressed = inputs.shift;
+
+  const wasDashing = dashTimer > 0;
+  if (dashTimer > 0) dashTimer -= delta;
+  if (dashCooldownTimer > 0) dashCooldownTimer -= delta;
+
+  // 대쉬가 방금 종료되었다면 대쉬 전 속도로 복구
+  if (wasDashing && dashTimer <= 0) {
+    currentVelocity = preDashVelocity;
+  }
+
+  const canDash = dashTimer <= 0 && dashCooldownTimer <= 0;
+
+  if (shiftJustPressed && canDash) {
+    dashTimer = playerSettings.dash.duration;
+    dashCooldownTimer = playerSettings.dash.cooldown;
+    // 대쉬 시작 전 속도 저장
+    preDashVelocity = currentVelocity;
+    // 즉각적인 속도 부스트
+    currentVelocity = playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier;
+  }
+
+  const isDashing = dashTimer > 0;
+
+  usePlayerStatsStore.getState().setDashState(
+    isDashing,
+    isDashing,
+    Math.max(0, dashCooldownTimer),
+  );
+  // ────────────────────────────────────────────────────────────────────────
 
   let currentRadius = snowballSettings.initialRadius;
   let isColliding = false;
@@ -67,24 +105,34 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     ctrl.steeringYaw += currentTurnVelocity * delta;
     _rotationEuler.set(0, ctrl.steeringYaw, 0, 'YXZ');
 
-    const maxSpeed = playerSettings.maxMovementSpeed;
+    const maxSpeed = isDashing
+      ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
+      : playerSettings.maxMovementSpeed;
     const baseAccel = 5.0;
     const acceleration = baseAccel + (currentVelocity * 0.8);
     const deceleration = 20.0;
     const brakeForce = 40.0;
 
-    if (isColliding && currentVelocity > 0.1) {
-       currentVelocity = -2.0;
+    // 대쉬 중 충돌은 무시 (무적이므로 튕기지 않음)
+    if (!isDashing && isColliding && currentVelocity > 0.1) {
+      currentVelocity = -2.0;
     }
 
     let isAccelerating = moveInput > 0 && !isColliding;
     let isDecelerating = false;
 
-    if (moveInput > 0 && !isColliding) {
+    if (isDashing) {
+      // 대쉬 중에는 현재 속도를 maxSpeed 한도로 유지 (입력 없어도 감속 안 함)
       if (currentVelocity < maxSpeed) {
         currentVelocity += acceleration * delta;
       }
       if (currentVelocity > maxSpeed) currentVelocity = maxSpeed;
+      isAccelerating = true;
+    } else if (moveInput > 0 && !isColliding) {
+      if (currentVelocity < maxSpeed) {
+        currentVelocity += acceleration * delta;
+        if (currentVelocity > maxSpeed) currentVelocity = maxSpeed;
+      }
     } else if (moveInput < 0) {
       if (currentVelocity > 0) {
         currentVelocity -= brakeForce * delta;

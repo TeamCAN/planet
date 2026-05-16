@@ -2,6 +2,7 @@ import type { World } from 'koota';
 import { SnowballHit } from '@/core/events/SnowballHit';
 import { NetworkRef } from '@/core/traits/NetworkRef';
 import { IsPlayer } from '@/core/traits/IsPlayer';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 
 /**
  * 눈덩이 충돌 — 피격자(target) 측 처리 시스템
@@ -30,12 +31,17 @@ export function processDefensiveHit(world: World) {
             );
         } else if (hit.targetEntity?.has(IsPlayer)) {
             // ② 상대방 눈덩이가 로컬 플레이어를 타격
-            // TODO: 피격 이펙트(화면 흔들림 등), 체력 감소
-            console.log(
-                '[DefensiveHit] 로컬 플레이어 피격',
-                `| 크기: ${hit.impactRadius.toFixed(2)}`,
-                `| 위치:`, hit.hitPosition,
-            );
+            const { isInvincible } = usePlayerStatsStore.getState();
+            if (isInvincible) {
+                // 대쉬 중 무적 — 피격 무시
+            } else {
+                // TODO: 피격 이펙트(화면 흔들림 등), 체력 감소
+                console.log(
+                    '[DefensiveHit] 로컬 플레이어 피격',
+                    `| 크기: ${hit.impactRadius.toFixed(2)}`,
+                    `| 위치:`, hit.hitPosition,
+                );
+            }
         }
 
         hit.targetProcessed = true;
