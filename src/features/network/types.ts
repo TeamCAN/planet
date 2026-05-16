@@ -21,6 +21,12 @@ export interface InitialSyncPayload {
     nameTags: Record<string, NameTagSyncPayload>;
 }
 
+// 호스트가 매 틱 브로드캐스트하는 배치 상태 (transform + snowball 통합)
+export interface WorldStateData {
+    transforms: Record<string, NetworkTransform>;
+    snowballs: Record<string, SnowballSyncPayload>;
+}
+
 export type NetworkRole = "host" | "client" | "solo";
 
 export type NetworkMessage =
@@ -31,4 +37,4 @@ export type NetworkMessage =
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
-    | { type: "worldState"; data: Record<string, NetworkTransform>; senderId?: string };
+    | { type: "worldState"; data: WorldStateData; senderId?: string };
