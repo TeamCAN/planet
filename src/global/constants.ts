@@ -86,4 +86,4 @@ export const planetSettings = {
   radius: 500
 }
 
-export { NETWORK_TICK_INTERVAL as NETWORK_SYNC_INTERVAL } from '@/config/networkConfig';
+export { NETWORK_UPDATE_INTERVAL as NETWORK_SYNC_INTERVAL } from '@/features/network/constants';
