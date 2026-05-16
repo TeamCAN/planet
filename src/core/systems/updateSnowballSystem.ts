@@ -5,6 +5,7 @@ import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS, NETWORK_SYNC_INTERVAL } from "@/global/constants";
@@ -19,6 +20,7 @@ const _downDirection = new THREE.Vector3();
 const _searchOrigin = new THREE.Vector3();
 
 let isCollidingWithObstacle = false;
+let _localPlayerRbHandle: number | null = null;
 
 let collisionCooldown = 0;
 let syncElapsed = 0;
@@ -49,6 +51,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         }
         _playerUp.copy(ctrl.up);
         _playerRotation.copy(ctrl.rigidBody.rotation() as unknown as THREE.Quaternion);
+        _localPlayerRbHandle = ctrl.rigidBody.handle;
         hasPlayer = true;
     });
 
@@ -124,9 +127,14 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         rapierWorld.intersectionsWithShape(targetPos, _playerRotation, _intersectBall, (collider) => {
             if (collider.parent()?.handle === rb.handle) return true;
+            if (collider.parent()?.handle === _localPlayerRbHandle) return true;
 
             const membership = (collider.collisionGroups() >> 16) & 0xffff;
             if (membership & 0x0008) {
+                isCollidingWithObstacle = true;
+                return false;
+            }
+            if (membership & 0x0002) {
                 isCollidingWithObstacle = true;
                 return false;
             }
@@ -144,7 +152,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (isCollidingWithObstacle) {
             kineticEnergy = calcKineticEnergy(Math.abs(snowball.currentVelocity), currentRadius);
 
-            if (collisionCooldown <= 0) {
+            const { isInvincible } = usePlayerStatsStore.getState();
+            if (!isInvincible && collisionCooldown <= 0) {
                 const damage = kineticEnergy < snowballSettings.energyThreshold ? 0 :
                     Math.min(snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale, snowballSettings.maxDamage);
 
@@ -214,7 +223,12 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                     radius: updatedRadius,
                 };
                 useSnowballStore.getState().updateSnowball(myPeerId, snowballData);
-                syncSnowball?.(myPeerId, snowballData.position, snowballData.rotation, updatedRadius);
+                syncSnowball?.({
+                    snowballId: myPeerId,
+                    ownerPeerId: myPeerId,
+                    position: snowballData.position,
+                    radius: updatedRadius,
+                });
             }
         }
     });
