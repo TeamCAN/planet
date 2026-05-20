@@ -9,8 +9,12 @@ export const useSceneStore = create<SceneState>()(
       setCurrentScene: (scene) => set({ currentScene: scene }),
     }),
     {
-      name: 'scene-storage', // 로컬 스토리지에 저장될 키 이름
-      storage: createJSONStorage(() => localStorage), 
+      name: 'scene-storage',
+      storage: createJSONStorage(() => localStorage),
+      // 앱 시작 시 항상 ENTRY로 리셋 — 씬 크래시 후 재시작해도 무한 루프 방지
+      onRehydrateStorage: () => (state) => {
+        if (state) state.currentScene = "ENTRY";
+      },
     }
   )
 );
