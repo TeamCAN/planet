@@ -85,5 +85,3 @@ export const COLLISION_GROUPS = {
 export const planetSettings = {
   radius: 500
 }
-
-export { NETWORK_UPDATE_INTERVAL as NETWORK_SYNC_INTERVAL } from '@/features/network/constants';
