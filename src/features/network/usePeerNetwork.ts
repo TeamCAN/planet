@@ -171,7 +171,20 @@ export const usePeerNetwork = () => {
             console.error('[PeerJS] 에러:', err);
         });
 
+        const handleBeforeUnload = () => {
+            const currentRoomId = roomIdRef.current;
+            const myPeerId = peerIdRef.current;
+            if (currentRoomId && myPeerId) {
+                roomService.leaveRoom(currentRoomId, myPeerId);
+            }
+            connectionsRef.current.forEach(conn => conn.close());
+            peer.destroy();
+        };
+
+        window.addEventListener('beforeunload', handleBeforeUnload);
+
         return () => {
+            window.removeEventListener('beforeunload', handleBeforeUnload);
             connectionsRef.current.forEach(conn => conn.close());
             connectionsRef.current.clear();
             peer.destroy();
