@@ -59,7 +59,7 @@ export default class Geometry {
       }
 
       // 면 단위 색칠을 위해 비인덱스화 — 각 페이스가 독립 정점 3개를 가짐
-      const nonIndexed = geo.toNonIndexed();
+      const nonIndexed = geo.index ? geo.toNonIndexed() : geo.clone();
       nonIndexed.computeVertexNormals();
       assignFaceColors(nonIndexed, noise3D, planetSettings.radius);
       Geometry._snowyPlanetGeometry = nonIndexed;

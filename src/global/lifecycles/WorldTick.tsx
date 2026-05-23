@@ -10,18 +10,18 @@ import { processOffensiveHit } from "@/features/snowball/systems/processOffensiv
 import { processDefensiveHit } from "@/features/snowball/systems/processDefensiveHit";
 import { TriplexContext } from "@/TriplexProvider";
 import React from "react";
-import { useRapier } from "@react-three/rapier";
+import { useAfterPhysicsStep, useRapier } from "@react-three/rapier";
 
 export default function WorldTick() {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
   const triplexContext = React.useContext(TriplexContext);
 
-  if (triplexContext.isTriplex) {
-    useFrame(() => {
-      updatePlanetSnapSystem(world, rapierWorld);
-    });
+  useAfterPhysicsStep((steppedWorld) => {
+    updatePlanetSnapSystem(world, steppedWorld);
+  });
 
+  if (triplexContext.isTriplex) {
     return null;
   }
 
