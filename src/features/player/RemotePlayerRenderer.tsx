@@ -8,6 +8,7 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { useWorld } from 'koota/react';
 import { NetworkRef, NetworkObject } from '@/core/traits/NetworkRef';
 import { COLLISION_GROUPS } from '@/global/constants';
+import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
 
 interface RemotePlayerProps {
     peerId: string;
@@ -48,6 +49,8 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
         return () => {
             clearTimeout(timeoutId);
             remoteEntity?.destroy();
+            remoteInterpolatedPositions.delete(peerId);
+            remoteInterpolatedRotations.delete(peerId);
         };
     }, [peerId, kootaWorld]);
 
@@ -104,6 +107,21 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
             { x: currentRotationRef.current.x, y: currentRotationRef.current.y, z: currentRotationRef.current.z, w: currentRotationRef.current.w },
             true
         );
+
+        // 보간된 transform을 레지스트리에 기록 — RemoteSnowballRenderer가 읽어 눈덩이 위치 계산에 사용
+        let regPos = remoteInterpolatedPositions.get(peerId);
+        if (!regPos) {
+            regPos = new THREE.Vector3();
+            remoteInterpolatedPositions.set(peerId, regPos);
+        }
+        regPos.copy(currentPositionRef.current);
+
+        let regRot = remoteInterpolatedRotations.get(peerId);
+        if (!regRot) {
+            regRot = new THREE.Quaternion();
+            remoteInterpolatedRotations.set(peerId, regRot);
+        }
+        regRot.copy(currentRotationRef.current);
     });
 
     return (
