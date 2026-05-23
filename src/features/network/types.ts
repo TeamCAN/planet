@@ -9,8 +9,6 @@ export interface NetworkTransform {
 export interface SnowballSyncPayload {
     snowballId: string;
     ownerPeerId: string;
-    position: { x: number; y: number; z: number };
-    rotation: { x: number; y: number; z: number; w: number };
     radius: number;
 }
 
