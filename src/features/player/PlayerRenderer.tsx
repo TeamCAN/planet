@@ -8,7 +8,6 @@ import { COLLISION_GROUPS } from '@/global/constants';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import type { ReactNode } from "react";
 
-import { Nametag } from '@/features/ui/components/Nametag';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
