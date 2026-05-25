@@ -6,7 +6,7 @@ import { planetSettings } from "@/features/planet/constants";
 import { useHelper } from "@react-three/drei";
 import { PlanetObject } from '@/global/components/canvas/helpers/PlanetObject';
 import * as THREE from "three"
-import SnowyPlanetRenderer from "@/features/planet/SnowyPlanetRenderer";
+import SnowyPlanetRenderer from "@/features/planet/snow/SnowyPlanetRenderer";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { TreeRenderer } from "@/global/components/canvas/models/TreeRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";

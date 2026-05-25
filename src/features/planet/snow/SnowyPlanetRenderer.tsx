@@ -1,12 +1,13 @@
 import { RigidBody } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
 import React from 'react';
-import Geometry from './Geometry';
-import WaterRenderer from './WaterRenderer';
+import Geometry from '../Geometry';
+import WaterRenderer from '../WaterRenderer';
 import * as THREE from 'three';
 import { useRef, useMemo } from 'react';
-import { planetSettings } from './constants';
-import { useChunkOcclusionCulling } from './hooks/useChunkOcclusionCulling';
+import { planetSettings } from '../constants';
+import { useChunkOcclusionCulling } from '../hooks/useChunkOcclusionCulling';
+import { SnowSurfaceProvider, SnowShellRenderer } from '@/features/planet/snow';
 
 const PLANET_MIN_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -29,6 +30,7 @@ const SnowyPlanet = () => {
 
   return (
     <>
+      <SnowSurfaceProvider />
       <group>
         {chunks.map((chunkGeo, index) => (
           <RigidBody
@@ -52,6 +54,7 @@ const SnowyPlanet = () => {
           </RigidBody>
         ))}
       </group>
+      <SnowShellRenderer />
       <WaterRenderer />
     </>
   );
