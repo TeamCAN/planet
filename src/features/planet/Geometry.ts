@@ -253,7 +253,7 @@ function getAdjustedWaterDepth(
 }
 
 const SNOW_COLOR = new THREE.Color('#f1f5f8');
-const ROCK_COLOR = new THREE.Color('#7a7068');
+const ROCK_COLOR = new THREE.Color('#51504f');
 const ICE_COLOR = new THREE.Color('#67b1c6');
 // const SAND_COLOR = new THREE.Color('#c8b485');
 

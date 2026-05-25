@@ -15,6 +15,7 @@ import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { SnowballHit } from "@/core/events/SnowballHit";
 import { COLLISION_GROUPS } from "@/global/constants";
 import type { Entity } from "koota";
+import { SnowDepthField } from "@/features/planet/snow";
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
@@ -30,7 +31,7 @@ export default function SnowballRenderer() {
     // SnowballRef ECS 엔티티 참조
     const snowballEntityRef = useRef<ReturnType<typeof kootaWorld.spawn> | null>(null);
 
-    const myPeerId = useNetworkStore(state => state.myPeerId);
+    const myPeerId = useNetworkStore(state => state.peerId);
 
     // === SnowballRef 엔티티 스폰 ===
     useEffect(() => {
@@ -91,35 +92,42 @@ export default function SnowballRenderer() {
         rbRef.current.setNextKinematicTranslation(targetPos);
         rbRef.current.setNextKinematicRotation(playerRotation);
 
+        SnowDepthField.update(targetPos);
+
         if (lastPosition.current) {
             const distance = targetPos.distanceTo(lastPosition.current);
 
             if (distance > 0.001) {
-                distanceTraveled.current += distance;
+                const onSnow = SnowDepthField.hasSnowAt(targetPos);
 
-                const newRadius = Math.min(
-                    snowballSettings.initialRadius + distanceTraveled.current * snowballSettings.growthFactor,
-                    snowballSettings.maxRadius
-                );
+                if (onSnow) {
+                    SnowDepthField.stampTrail(lastPosition.current, targetPos, radiusRef.current);
+                    distanceTraveled.current += distance;
 
-                if (newRadius !== radiusRef.current) {
-                    radiusRef.current = newRadius;
+                    const newRadius = Math.min(
+                        snowballSettings.initialRadius + distanceTraveled.current * snowballSettings.growthFactor,
+                        snowballSettings.maxRadius
+                    );
 
-                    // mesh scale 직접 업데이트 (리렌더링 없음)
-                    if (meshRef.current) {
-                        const scale = newRadius / snowballSettings.initialRadius;
-                        meshRef.current.scale.setScalar(scale);
-                    }
+                    if (newRadius !== radiusRef.current) {
+                        radiusRef.current = newRadius;
 
-                    // collider radius 직접 업데이트 (리렌더링 없음)
-                    if (rbRef.current.numColliders() > 0) {
-                        rbRef.current.collider(0).setRadius(newRadius);
-                    }
+                        // mesh scale 직접 업데이트 (리렌더링 없음)
+                        if (meshRef.current) {
+                            const scale = newRadius / snowballSettings.initialRadius;
+                            meshRef.current.scale.setScalar(scale);
+                        }
 
-                    useSnowballStore.getState().setRadius(newRadius);
-                    if (snowballEntityRef.current) {
-                        const ref = snowballEntityRef.current.get(SnowballRef);
-                        if (ref) ref.radius = newRadius;
+                        // collider radius 직접 업데이트 (리렌더링 없음)
+                        if (rbRef.current.numColliders() > 0) {
+                            rbRef.current.collider(0).setRadius(newRadius);
+                        }
+
+                        useSnowballStore.getState().setRadius(newRadius);
+                        if (snowballEntityRef.current) {
+                            const ref = snowballEntityRef.current.get(SnowballRef);
+                            if (ref) ref.radius = newRadius;
+                        }
                     }
                 }
             }

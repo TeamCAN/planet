@@ -14,6 +14,7 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaProvider';
+import SnowballRenderer from '../snowball/SnowballRenderer';
 
 const _targetPos = new THREE.Vector3();
 
