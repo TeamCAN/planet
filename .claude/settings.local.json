@@ -6,7 +6,14 @@
       "Read(//tmp/**)",
       "Bash(git log *)",
       "Bash(Get-ChildItem \"c:\\\\Users\\\\KIMDH\\\\Documents\\\\Higashiaka\\\\planet\\\\src\" -Directory)",
-      "Bash(Select-Object Name)"
+      "Bash(Select-Object Name)",
+      "Bash(npx.cmd --yes playwright@latest install chromium)",
+      "Bash(npm.cmd run *)",
+      "Bash(npx.cmd playwright@latest --version)",
+      "Bash(cd \"c:\\\\Users\\\\KIMDH\\\\Documents\\\\Higashiaka\\\\planet\" && rm verify-scene-change.mjs && rm -f verify-step*.png)"
+    ],
+    "additionalDirectories": [
+      "C:\\Users\\KIMDH\\Documents\\Higashiaka\\planet"
     ]
   }
 }
