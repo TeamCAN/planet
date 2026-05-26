@@ -128,10 +128,6 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
                     <meshStandardMaterial color="cyan" />
                 </mesh>
             </RigidBody>
-
-
-            {/* 그림자 캐스터: 행성 표면에 그림자 투영 */}
-            <ShadowCaster targetRef={rbRef} />
         </group>
     );
 }
