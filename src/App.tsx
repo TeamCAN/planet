@@ -18,6 +18,7 @@ import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
+  const currentScene = useSceneStore((state) => state.currentScene);
 
   return (
     <>
@@ -38,7 +39,7 @@ function GameCanvas() {
             {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
             <PhysicsWrapper>
               {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
-              <SceneManager current={leva.currentSceneName} />
+              <SceneManager current={currentScene} />
             </PhysicsWrapper>
           </Suspense>
         </Canvas>
