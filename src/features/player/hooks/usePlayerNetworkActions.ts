@@ -6,11 +6,11 @@ import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerSt
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
-import { NETWORK_UPDATE_INTERVAL } from '@/features/network/constants';
 import type {
     NetworkMessage,
     NetworkTransform,
     SnowballSyncPayload,
+    WorldStateData,
     InitialSyncPayload,
     NetworkRole,
 } from '@/features/network/types';
@@ -58,7 +58,8 @@ const MESSAGE_HANDLERS: Partial<Record<
  * 플레이어 관련 네트워크 액션 훅
  * - usePeerDispatcher를 사용해 브로드캐스트/단방향 전송
  * - 수신 메시지 라우팅은 MESSAGE_HANDLERS 레지스트리에 위임
- * - role === 'host'일 때 수신 메시지를 sender 제외 전체에 릴레이 (Super-Peer)
+ * - role === 'host'일 때 수신 transform을 버퍼에 적재
+ * - flushWorldState()는 NetworkTick의 useFrame(delta) 루프에서 틱마다 호출됨
  */
 export const usePlayerNetworkActions = (
     peerIdRef: RefObject<string>,
@@ -66,41 +67,80 @@ export const usePlayerNetworkActions = (
 ) => {
     const dispatcher = usePeerDispatcher();
     const { connectionsRef, broadcast, sendTo, broadcastExcept } = dispatcher;
-    const lastSendTimeRef = useRef<number>(0);
-    const lastSnowballSendTimeRef = useRef<number>(0);
+    const pendingTransformsRef = useRef<Map<string, NetworkTransform>>(new Map());
+    const pendingSnowballsRef = useRef<Map<string, SnowballSyncPayload>>(new Map());
 
     /**
      * 수신 메시지 디스패치
      * - senderId가 있으면 실제 발신자를 기준으로 핸들러 실행 (릴레이된 메시지 대응)
-     * - role === 'host'이면 sender를 제외한 모든 피어에게 릴레이
+     * - role === 'host'이면 transform은 버퍼에 적재, 나머지는 즉시 릴레이
      */
     const handleMessage = useCallback((data: unknown, connPeerId: string) => {
         const msg = data as NetworkMessage;
         const effectivePeerId = msg.senderId ?? connPeerId;
-        MESSAGE_HANDLERS[msg.type]?.(msg.data, effectivePeerId);
-        if (roleRef.current === 'host' && msg.type !== 'initialSync') {
-            broadcastExcept(connPeerId, { ...msg, senderId: effectivePeerId });
-        }
-    }, [roleRef, broadcastExcept]);
+        const myPeerId = peerIdRef.current;
 
-    /** 로컬 플레이어 Transform을 모든 피어에게 브로드캐스트 (20Hz throttle) */
+        if (msg.type === 'worldState') {
+            // worldState는 transform + snowball을 묶어 배치 처리 + 본인 제외
+            const { transforms, snowballs } = msg.data as WorldStateData;
+            const { updateRemotePlayer } = useRemotePlayerStore.getState();
+            const { updateSnowball } = useRemoteSnowballStore.getState();
+            Object.entries(transforms).forEach(([peerId, transform]) => {
+                if (peerId !== myPeerId) updateRemotePlayer(peerId, transform);
+            });
+            Object.values(snowballs).forEach(snowball => {
+                if (snowball.ownerPeerId !== myPeerId) updateSnowball(snowball);
+            });
+        } else {
+            // 본인이 발신한 메시지가 릴레이되어 돌아온 경우 무시
+            if (effectivePeerId === myPeerId) return;
+            MESSAGE_HANDLERS[msg.type]?.(msg.data, effectivePeerId);
+        }
+
+        if (roleRef.current === 'host' && msg.type !== 'initialSync') {
+            if (msg.type === 'transform') {
+                // transform은 버퍼에 적재 — flushWorldState로 snowball과 함께 일괄 브로드캐스트
+                pendingTransformsRef.current.set(effectivePeerId, msg.data as NetworkTransform);
+            } else if (msg.type === 'snowballSync') {
+                // snowball도 버퍼에 적재 — transform과 같은 worldState 패킷에 묶어 전송
+                pendingSnowballsRef.current.set(effectivePeerId, msg.data as SnowballSyncPayload);
+            } else {
+                // 채팅·이름표 등 즉시성이 필요한 메시지는 즉시 릴레이
+                broadcastExcept(connPeerId, { ...msg, senderId: effectivePeerId });
+            }
+        }
+    }, [roleRef, broadcastExcept, peerIdRef]);
+
+    /** 버퍼에 적재된 transform + snowball을 worldState 패킷으로 일괄 브로드캐스트 (host 전용) */
+    const flushWorldState = useCallback(() => {
+        if (roleRef.current !== 'host') return;
+        const pendingTransforms = pendingTransformsRef.current;
+        const pendingSnowballs = pendingSnowballsRef.current;
+        if (pendingTransforms.size === 0 && pendingSnowballs.size === 0) return;
+
+        const transforms: Record<string, NetworkTransform> = {};
+        pendingTransforms.forEach((t, peerId) => { transforms[peerId] = t; });
+        pendingTransforms.clear();
+
+        const snowballs: Record<string, SnowballSyncPayload> = {};
+        pendingSnowballs.forEach((s, peerId) => { snowballs[peerId] = s; });
+        pendingSnowballs.clear();
+
+        broadcast({ type: 'worldState', data: { transforms, snowballs } });
+    }, [roleRef, broadcast]);
+
+    /** 로컬 플레이어 Transform을 모든 피어에게 브로드캐스트 (쓰로틀 없음 — NetworkTick이 제어) */
     const syncTransform = useCallback((
         position: { x: number; y: number; z: number },
         quaternion: { x: number; y: number; z: number; w: number },
     ) => {
         if (connectionsRef.current.size === 0) return;
-        const now = Date.now();
-        if (now - lastSendTimeRef.current < NETWORK_UPDATE_INTERVAL) return;
-        lastSendTimeRef.current = now;
         broadcast({ type: 'transform', data: { position, rotation: quaternion } });
     }, [connectionsRef, broadcast]);
 
-    /** 눈덩이 상태를 모든 피어에게 브로드캐스트 (20Hz throttle) */
+    /** 눈덩이 상태를 모든 피어에게 브로드캐스트 (쓰로틀 없음 — NetworkTick이 제어) */
     const syncSnowball = useCallback((payload: SnowballSyncPayload) => {
         if (connectionsRef.current.size === 0) return;
-        const now = Date.now();
-        if (now - lastSnowballSendTimeRef.current < NETWORK_UPDATE_INTERVAL) return;
-        lastSnowballSendTimeRef.current = now;
         broadcast({ type: 'snowballSync', data: payload });
     }, [connectionsRef, broadcast]);
 
@@ -154,6 +194,7 @@ export const usePlayerNetworkActions = (
     return {
         connectionsRef,
         handleMessage,
+        flushWorldState,
         syncTransform,
         syncSnowball,
         syncChat,

@@ -11,11 +11,16 @@ import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { TreeRenderer } from "@/global/components/canvas/models/TreeRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
+import RemoteSnowballRenderer from "@/features/snowball/RemoteSnowballRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import { useNetworkStore } from "@/features/network/usePeerNetwork";
 
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
+  const remoteSnowballs = useRemoteSnowballStore(state => state.snowballs);
+  const myPeerId = useNetworkStore(state => state.peerId);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
     <color attach="background" args={["black"]} />
@@ -49,6 +54,11 @@ export default function PlanetTestScene() {
         rotation={transform.rotation}
       />
     ))}
+    {Object.entries(remoteSnowballs)
+      .filter(([peerId]) => peerId !== myPeerId)
+      .map(([, snowball]) => (
+        <RemoteSnowballRenderer key={snowball.snowballId} snowball={snowball} />
+      ))}
     <ambientLight color={"white"} intensity={3} />
   </>
 }
