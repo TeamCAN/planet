@@ -67,7 +67,7 @@ export default function UiTestScene() {
       <Physics gravity={[0, -9.81, 0]} interpolate={true}>
         <WorldTick />
         <BasicCameraRenderer />
-        <PlayerRenderer nametag="Player" />
+        <PlayerRenderer />
         <GroundRenderer />
         <DynamicSphereObstacle id="sphere-1" position={[0, 10, 20]} layer={ObstacleLayer.Default} />
         <DynamicBoxObstacle id="box-1" position={[-15, 10, 20]} layer={ObstacleLayer.Default} />

@@ -46,16 +46,12 @@ export default function NetworkTick() {
             });
         }
 
-        // ── 눈덩이 상태 동기화 ────────────────────────────────────────────
+        // ── 눈덩이 상태 동기화 (radius만 전송 — 위치는 원격에서 플레이어 위치 기반으로 로컬 계산) ──
         if (syncSnowball && myPeerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
-                const pos = snowball.position;
-                const rot = snowball.rotation;
                 syncSnowball({
                     snowballId:  snowball.id,
                     ownerPeerId: myPeerId,
-                    position:    { x: pos.x, y: pos.y, z: pos.z },
-                    rotation:    { x: rot.x, y: rot.y, z: rot.z, w: rot.w },
                     radius:      snowball.radius,
                 });
             });
