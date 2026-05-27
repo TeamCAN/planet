@@ -1,6 +1,5 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
-import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import SphereRenderer from "@/global/components/canvas/models/SphereRenderer";
 import { Physics } from "@react-three/rapier";
 import WorldTick from "@/global/lifecycles/WorldTick";
@@ -38,7 +37,6 @@ export default function IntegratedTestScene() {
         <SphericalGravitySystem gravityStrength={9.81} />
         <WorldTick />
         <NetworkTick />
-        <BasicCameraRenderer />
 
         <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
 
