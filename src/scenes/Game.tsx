@@ -1,5 +1,4 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import GroundRenderer from "@/global/components/canvas/models/GroundRenderer";
 import { RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
@@ -13,7 +12,6 @@ export default function Game() {
   return <>
     <WorldTick />
     <NetworkTick />
-    <BasicCameraRenderer />
     <PlayerRenderer />
     <GroundRenderer />
 
