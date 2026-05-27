@@ -10,6 +10,7 @@ import { usePlayerNetworkActions } from '@/features/player/hooks/usePlayerNetwor
 import { roomService } from './services/RoomService';
 import type { ChatMessage } from '@/features/social/chat/types';
 import type { SnowballSyncPayload, NetworkRole } from './types';
+import { clearRemoteNetworkState } from './clearRemoteNetworkState';
 
 type SyncTransformFn = (
     position: { x: number; y: number; z: number },
@@ -37,6 +38,16 @@ export const useNetworkStore = create<{
     flushWorldState: null,
 }));
 
+const clearNetworkStoreSyncActions = () => {
+    useNetworkStore.setState({
+        syncTransform: null,
+        syncChat: null,
+        syncNameTag: null,
+        syncSnowball: null,
+        flushWorldState: null,
+    });
+};
+
 export const usePeerNetwork = () => {
     const [peerId, setPeerId] = useState<string>('');
     const [connectionState, setConnectionState] = useState<'disconnected' | 'connecting' | 'connected'>('disconnected');
@@ -50,6 +61,7 @@ export const usePeerNetwork = () => {
     const roomIdRef = useRef<string>('');
     const hostPeerIdRef = useRef<string>('');         // ?대씪?댁뼵?멸? ?곌껐???몄뒪?몄쓽 PeerID
     const unsubscribeRoomRef = useRef<(() => void) | null>(null);
+    const silentlyClosingConnectionsRef = useRef<Set<DataConnection>>(new Set());
 
     const {
         connectionsRef,
@@ -62,6 +74,10 @@ export const usePeerNetwork = () => {
         sendNameTagTo,
         sendInitialSyncTo,
     } = usePlayerNetworkActions(peerIdRef, roleRef);
+
+    const registerNetworkStoreSyncActions = useCallback(() => {
+        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState });
+    }, [syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState]);
 
     const updateRole = useCallback((newRole: NetworkRole) => {
         roleRef.current = newRole;
@@ -82,6 +98,7 @@ export const usePeerNetwork = () => {
         setConnectionState('connected');
 
         const onOpen = () => {
+            if (silentlyClosingConnectionsRef.current.has(conn)) return;
             sendNameTagTo(conn);
             // ?몄뒪?몃뒗 ?좉퇋 ?대씪?댁뼵?몄뿉寃??꾩옱 寃뚯엫 ?곹깭 ?꾩넚
             if (roleRef.current === 'host') sendInitialSyncTo(conn);
@@ -93,12 +110,22 @@ export const usePeerNetwork = () => {
             conn.once('open', onOpen);
         }
 
-        conn.on('data', (data) => handleMessage(data, conn.peer));
+        conn.on('data', (data) => {
+            if (silentlyClosingConnectionsRef.current.has(conn)) return;
+            handleMessage(data, conn.peer);
+        });
 
         conn.on('close', () => {
             console.log('[PeerJS] ?곌껐 醫낅즺:', conn.peer);
             connectionsRef.current.delete(conn.peer);
             setConnectedPeers(prev => prev.filter(id => id !== conn.peer));
+
+            if (silentlyClosingConnectionsRef.current.delete(conn)) {
+                if (connectionsRef.current.size === 0) {
+                    setConnectionState('disconnected');
+                }
+                return;
+            }
 
             // Rapier panic 諛⑹?: 吏곸젒 Zustand ?낅뜲?댄듃 ????먯뿉 ?곸옱
             // NetworkEventDrainer.useFrame(priority 1)??physics step ?댄썑 ?뚮퉬
@@ -175,7 +202,10 @@ export const usePeerNetwork = () => {
             if (currentRoomId && myPeerId) {
                 roomService.leaveRoom(currentRoomId, myPeerId);
             }
-            connectionsRef.current.forEach(conn => conn.close());
+            connectionsRef.current.forEach(conn => {
+                silentlyClosingConnectionsRef.current.add(conn);
+                conn.close();
+            });
             peer.destroy();
         };
 
@@ -183,10 +213,18 @@ export const usePeerNetwork = () => {
 
         return () => {
             window.removeEventListener('beforeunload', handleBeforeUnload);
-            connectionsRef.current.forEach(conn => conn.close());
+            connectionsRef.current.forEach(conn => {
+                silentlyClosingConnectionsRef.current.add(conn);
+                conn.close();
+            });
             connectionsRef.current.clear();
             peer.destroy();
             unsubscribeRoomRef.current?.();
+            useNetworkStore.setState({
+                peerId: '',
+            });
+            clearNetworkStoreSyncActions();
+            clearRemoteNetworkState();
         };
     }, []);
 
@@ -194,6 +232,7 @@ export const usePeerNetwork = () => {
     const connectTo = useCallback(async (targetId: string) => {
         const peer = peerRef.current;
         if (!peer) return;
+        registerNetworkStoreSyncActions();
         if (connectionsRef.current.has(targetId)) {
             console.log('[PeerJS] ?대? ?곌껐?섏뼱 ?덉뒿?덈떎:', targetId);
             return;
@@ -267,24 +306,52 @@ export const usePeerNetwork = () => {
             peer.once('error', onError);
         });
         console.log('[PeerJS] 연결 성공:', targetId);
-    }, [connectionsRef, handleConnection]);
+    }, [connectionsRef, handleConnection, registerNetworkStoreSyncActions]);
 
     const disconnectFrom = useCallback((targetId: string) => {
         const conn = connectionsRef.current.get(targetId);
         if (conn) {
+            silentlyClosingConnectionsRef.current.add(conn);
             conn.close();
             connectionsRef.current.delete(targetId);
             setConnectedPeers(prev => prev.filter(id => id !== targetId));
+            pendingPeerRemovals.add(targetId);
             if (connectionsRef.current.size === 0) {
                 setConnectionState('disconnected');
             }
         }
     }, [connectionsRef]);
 
+    const disconnectAll = useCallback(async (): Promise<void> => {
+        const currentRoomId = roomIdRef.current;
+        const myPeerId = peerIdRef.current;
+
+        unsubscribeRoomRef.current?.();
+        unsubscribeRoomRef.current = null;
+        updateRole('solo');
+        updateRoomId('');
+        hostPeerIdRef.current = '';
+
+        clearNetworkStoreSyncActions();
+        connectionsRef.current.forEach(conn => {
+            silentlyClosingConnectionsRef.current.add(conn);
+            conn.close();
+        });
+        connectionsRef.current.clear();
+        setConnectedPeers([]);
+        setConnectionState('disconnected');
+        clearRemoteNetworkState();
+
+        if (currentRoomId && myPeerId) {
+            await roomService.leaveRoom(currentRoomId, myPeerId).catch(console.error);
+        }
+    }, [connectionsRef, updateRole, updateRoomId]);
+
     // === 諛?留뚮뱾湲?(Host媛 ?? ===
     const createRoom = useCallback(async (roomName: string): Promise<string> => {
         const myPeerId = peerIdRef.current;
         if (!myPeerId) throw new Error('Peer가 아직 초기화되지 않았습니다');
+        registerNetworkStoreSyncActions();
 
         const newRoomId = await roomService.createRoom(roomName, myPeerId);
         updateRole('host');
@@ -301,12 +368,13 @@ export const usePeerNetwork = () => {
 
         console.log('[Room] 諛??앹꽦 ?꾨즺:', newRoomId);
         return newRoomId;
-    }, [updateRole, updateRoomId]);
+    }, [updateRole, updateRoomId, registerNetworkStoreSyncActions]);
 
     // === 諛?李멸? (Client媛 ?? ===
     const joinRoom = useCallback(async (targetRoomId: string): Promise<void> => {
         const myPeerId = peerIdRef.current;
         if (!myPeerId) throw new Error('Peer가 아직 초기화되지 않았습니다');
+        registerNetworkStoreSyncActions();
 
         const hostPeerId = await roomService.joinRoom(targetRoomId, myPeerId);
 
@@ -343,7 +411,7 @@ export const usePeerNetwork = () => {
         });
 
         console.log('[Room] 諛?李멸? ?꾨즺:', targetRoomId, '?몄뒪??', hostPeerId);
-    }, [updateRole, updateRoomId, connectTo]);
+    }, [updateRole, updateRoomId, connectTo, registerNetworkStoreSyncActions]);
 
     // === 諛??섍?湲?===
     const leaveRoom = useCallback(async (): Promise<void> => {
@@ -360,18 +428,23 @@ export const usePeerNetwork = () => {
 
         await roomService.leaveRoom(currentRoomId, myPeerId);
 
-        connectionsRef.current.forEach(conn => conn.close());
+        clearNetworkStoreSyncActions();
+        connectionsRef.current.forEach(conn => {
+            silentlyClosingConnectionsRef.current.add(conn);
+            conn.close();
+        });
         connectionsRef.current.clear();
         setConnectedPeers([]);
         setConnectionState('disconnected');
+        clearRemoteNetworkState();
         console.log('[Room] 諛??섍컧:', currentRoomId);
     }, [updateRole, updateRoomId, connectionsRef]);
 
     // === ?꾩뿭 ?ㅽ넗?댁뿉 ?≪뀡 ?깅줉 ===
     useEffect(() => {
-        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState });
+        registerNetworkStoreSyncActions();
         if (peerId) useNetworkStore.setState({ peerId });
-    }, [syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState, peerId]);
+    }, [registerNetworkStoreSyncActions, peerId]);
 
     return {
         peerId,
@@ -379,6 +452,7 @@ export const usePeerNetwork = () => {
         roomId,
         connectTo,
         disconnectFrom,
+        disconnectAll,
         connectionState,
         connectedPeers,
         syncTransform,
