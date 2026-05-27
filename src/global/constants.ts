@@ -16,7 +16,7 @@ export function physicsGroups(membership: number[], filter: number[]): number {
 }
 
 // ─── 그룹 인덱스 ────────────────────────────────────────────────────────────
-const G = {
+export const G = {
     WORLD:           0, // 지형, 행성, 고정 오브젝트
     PLAYER:          1, // 로컬 플레이어
     REMOTE_PLAYER:   2, // 원격 플레이어

@@ -10,16 +10,14 @@ import SnowyPlanetRenderer from "@/features/planet/SnowyPlanetRenderer";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { TreeRenderer } from "@/global/components/canvas/models/TreeRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
+import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
-import RemoteSnowballRenderer from "@/features/snowball/RemoteSnowballRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
-import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
-  const remoteSnowballs = useRemoteSnowballStore(state => state.snowballs);
   const myPeerId = useNetworkStore(state => state.peerId);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
@@ -27,6 +25,7 @@ export default function PlanetTestScene() {
     <SphericalGravitySystem gravityStrength={9.81} />
     <WorldTick />
     <NetworkTick />
+    <NetworkEventDrainer />
     <PlayerRenderer position={[0, planetSettings.radius + 10, 0]}>
       <SnowballRenderer />
     </PlayerRenderer>
@@ -46,7 +45,7 @@ export default function PlanetTestScene() {
       </PlanetObject>
       <TreeRenderer type={"005"} position={[-9.09, 538.85, -1.27]} />
     </group>
-    {Object.entries(remotePlayers).map(([peerId, transform]) => (
+    {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
       <RemotePlayerRenderer
         key={peerId}
         peerId={peerId}
@@ -54,11 +53,6 @@ export default function PlanetTestScene() {
         rotation={transform.rotation}
       />
     ))}
-    {Object.entries(remoteSnowballs)
-      .filter(([peerId]) => peerId !== myPeerId)
-      .map(([, snowball]) => (
-        <RemoteSnowballRenderer key={snowball.snowballId} snowball={snowball} />
-      ))}
     <ambientLight color={"white"} intensity={3} />
   </>
 }

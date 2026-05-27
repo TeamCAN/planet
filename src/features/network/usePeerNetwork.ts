@@ -1,13 +1,11 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+﻿import { useEffect, useRef, useState, useCallback } from 'react';
 import Peer from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import { create } from 'zustand';
-import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
-import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
+import { pendingPeerRemovals } from '@/features/network/networkEventQueue';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import { updatePeerId } from '@/features/accounts/user/services/userService';
 import { useGamePhaseStore } from '@/scenes/stores/useGamePhaseStore';
-import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlayerNetworkActions } from '@/features/player/hooks/usePlayerNetworkActions';
 import { roomService } from './services/RoomService';
 import type { ChatMessage } from '@/features/social/chat/types';
@@ -22,7 +20,7 @@ type SyncNameTagFn = (displayName: string) => void;
 type SyncSnowballFn = (payload: SnowballSyncPayload) => void;
 type FlushWorldStateFn = () => void;
 
-// Canvas 안팎으로 공유하는 전역 스토어
+// Canvas ?덊뙉?쇰줈 怨듭쑀?섎뒗 ?꾩뿭 ?ㅽ넗??
 export const useNetworkStore = create<{
     peerId: string;
     syncTransform: SyncTransformFn | null;
@@ -50,10 +48,9 @@ export const usePeerNetwork = () => {
     const peerIdRef = useRef<string>('');
     const roleRef = useRef<NetworkRole>('solo');
     const roomIdRef = useRef<string>('');
-    const hostPeerIdRef = useRef<string>('');         // 클라이언트가 연결된 호스트의 PeerID
+    const hostPeerIdRef = useRef<string>('');         // ?대씪?댁뼵?멸? ?곌껐???몄뒪?몄쓽 PeerID
     const unsubscribeRoomRef = useRef<(() => void) | null>(null);
 
-    const { removeRemotePlayer } = useRemotePlayerStore();
     const {
         connectionsRef,
         handleMessage,
@@ -78,7 +75,7 @@ export const usePeerNetwork = () => {
         // useNetworkStore.setState({ roomId: newRoomId });
     }, []);
 
-    // === 연결 처리 (생명주기 관리만 담당) ===
+    // === ?곌껐 泥섎━ (?앸챸二쇨린 愿由щ쭔 ?대떦) ===
     const handleConnection = useCallback((conn: DataConnection) => {
         connectionsRef.current.set(conn.peer, conn);
         setConnectedPeers(prev => [...prev, conn.peer]);
@@ -86,7 +83,7 @@ export const usePeerNetwork = () => {
 
         const onOpen = () => {
             sendNameTagTo(conn);
-            // 호스트는 신규 클라이언트에게 현재 게임 상태 전송
+            // ?몄뒪?몃뒗 ?좉퇋 ?대씪?댁뼵?몄뿉寃??꾩옱 寃뚯엫 ?곹깭 ?꾩넚
             if (roleRef.current === 'host') sendInitialSyncTo(conn);
         };
 
@@ -99,22 +96,23 @@ export const usePeerNetwork = () => {
         conn.on('data', (data) => handleMessage(data, conn.peer));
 
         conn.on('close', () => {
-            console.log('[PeerJS] 연결 종료:', conn.peer);
+            console.log('[PeerJS] ?곌껐 醫낅즺:', conn.peer);
             connectionsRef.current.delete(conn.peer);
             setConnectedPeers(prev => prev.filter(id => id !== conn.peer));
-            removeRemotePlayer(conn.peer);
-            useNameTagStore.getState().removeNameTag(conn.peer);
-            useRemoteSnowballStore.getState().removeSnowball(conn.peer);
 
-            // 클라이언트: 호스트가 끊어진 경우 마이그레이션 시도
+            // Rapier panic 諛⑹?: 吏곸젒 Zustand ?낅뜲?댄듃 ????먯뿉 ?곸옱
+            // NetworkEventDrainer.useFrame(priority 1)??physics step ?댄썑 ?뚮퉬
+            pendingPeerRemovals.add(conn.peer);
+
+            // ?대씪?댁뼵?? ?몄뒪?멸? ?딆뼱吏?寃쎌슦 留덉씠洹몃젅?댁뀡 ?쒕룄
             if (roleRef.current === 'client' && conn.peer === hostPeerIdRef.current) {
                 const currentRoomId = roomIdRef.current;
                 const myPeerId = peerIdRef.current;
-                console.log('[Room] 호스트 연결 끊어짐. 마이그레이션 시도...', currentRoomId);
+                console.log('[Room] ?몄뒪???곌껐 ?딆뼱吏? 留덉씠洹몃젅?댁뀡 ?쒕룄...', currentRoomId);
                 roomService.checkAndPromote(currentRoomId, conn.peer, myPeerId)
                     .then(promoted => {
                         if (promoted) {
-                            console.log('[Room] 호스트로 승격됨');
+                            console.log('[Room] 호스트로 승격');
                             updateRole('host');
                             hostPeerIdRef.current = myPeerId;
                         }
@@ -130,45 +128,45 @@ export const usePeerNetwork = () => {
         conn.on('error', (err: unknown) => {
             console.error('[PeerJS] 연결 에러:', conn.peer, err);
         });
-    }, [connectionsRef, handleMessage, sendNameTagTo, sendInitialSyncTo, removeRemotePlayer, updateRole]);
+    }, [connectionsRef, handleMessage, sendNameTagTo, sendInitialSyncTo, updateRole]);
 
-    // === PeerJS 초기화 ===
+    // === PeerJS 珥덇린??===
     useEffect(() => {
         const peer = new Peer();
         peerRef.current = peer;
 
         peer.on('open', (id: string) => {
-            console.log('[PeerJS] 내 Peer ID:', id);
+            console.log('[PeerJS] ??Peer ID:', id);
             setPeerId(id);
             peerIdRef.current = id;
 
-            // 전역 스토어에 peerId 저장 (게스트/로그인 유저 모두)
+            // ?꾩뿭 ?ㅽ넗?댁뿉 peerId ???(寃뚯뒪??濡쒓렇???좎? 紐⑤몢)
             useNetworkStore.setState({ peerId: id });
 
-            // 게스트인 경우 guestId에도 동기화
+            // 寃뚯뒪?몄씤 寃쎌슦 guestId?먮룄 ?숆린??
             const { isGuest, guestInfo } = useGamePhaseStore.getState();
             if (isGuest && guestInfo) {
                 useGamePhaseStore.setState({ guestInfo: { ...guestInfo, guestId: id } });
             }
 
-            // 로그인 유저인 경우 Firebase에도 저장
+            // 濡쒓렇???좎???寃쎌슦 Firebase?먮룄 ???
             const uid = useAuthStore.getState().user?.uid;
             if (uid) updatePeerId(uid, id).catch(console.error);
         });
 
         peer.on('connection', (conn: DataConnection) => {
-            // 클라이언트 모드: 알 수 없는 피어의 incoming 연결 거부
+            // ?대씪?댁뼵??紐⑤뱶: ?????녿뒗 ?쇱뼱??incoming ?곌껐 嫄곕?
             if (roleRef.current === 'client' && conn.peer !== hostPeerIdRef.current) {
-                console.warn('[PeerJS] 클라이언트 모드 - 비호스트 연결 거부:', conn.peer);
+                console.warn('[PeerJS] ?대씪?댁뼵??紐⑤뱶 - 鍮꾪샇?ㅽ듃 ?곌껐 嫄곕?:', conn.peer);
                 conn.once('open', () => conn.close());
                 return;
             }
-            console.log('[PeerJS] 들어오는 연결:', conn.peer);
+            console.log('[PeerJS] ?ㅼ뼱?ㅻ뒗 ?곌껐:', conn.peer);
             handleConnection(conn);
         });
 
         peer.on('error', (err: unknown) => {
-            console.error('[PeerJS] 에러:', err);
+            console.error('[PeerJS] ?먮윭:', err);
         });
 
         const handleBeforeUnload = () => {
@@ -192,24 +190,83 @@ export const usePeerNetwork = () => {
         };
     }, []);
 
-    // === 직접 연결 (기존 방식 / 방 시스템과 독립적으로 동작) ===
-    const connectTo = useCallback((targetId: string) => {
-        if (!peerRef.current) return;
+    // === 吏곸젒 ?곌껐 (湲곗〈 諛⑹떇 / 諛??쒖뒪?쒓낵 ?낅┰?곸쑝濡??숈옉) ===
+    const connectTo = useCallback(async (targetId: string) => {
+        const peer = peerRef.current;
+        if (!peer) return;
         if (connectionsRef.current.has(targetId)) {
-            console.log('[PeerJS] 이미 연결되어 있습니다:', targetId);
+            console.log('[PeerJS] ?대? ?곌껐?섏뼱 ?덉뒿?덈떎:', targetId);
             return;
         }
         setConnectionState('connecting');
-        console.log('[PeerJS] 연결 시도:', targetId);
-        const conn = peerRef.current.connect(targetId);
-        conn.on('open', () => {
-            console.log('[PeerJS] 연결 성공:', targetId);
-            handleConnection(conn);
+        console.log('[PeerJS] ?곌껐 ?쒕룄:', targetId);
+        if (peer.disconnected) {
+            peer.reconnect();
+            await new Promise<void>((resolve, reject) => {
+                const timeout = window.setTimeout(() => reject(new Error('Peer reconnect timeout')), 8000);
+                peer.once('open', () => {
+                    window.clearTimeout(timeout);
+                    resolve();
+                });
+                peer.once('error', (err: unknown) => {
+                    window.clearTimeout(timeout);
+                    reject(err);
+                });
+            });
+        }
+
+        if (!peer.open) {
+            await new Promise<void>((resolve, reject) => {
+                const timeout = window.setTimeout(() => reject(new Error('Peer open timeout')), 8000);
+                peer.once('open', () => {
+                    window.clearTimeout(timeout);
+                    resolve();
+                });
+                peer.once('error', (err: unknown) => {
+                    window.clearTimeout(timeout);
+                    reject(err);
+                });
+            });
+        }
+
+        const conn = peer.connect(targetId);
+        handleConnection(conn);
+
+        await new Promise<void>((resolve, reject) => {
+            const timeout = window.setTimeout(() => {
+                conn.close();
+                setConnectionState(connectionsRef.current.size > 0 ? 'connected' : 'disconnected');
+                reject(new Error(`Peer ?곌껐 ?쒓컙??珥덇낵?섏뿀?듬땲?? ${targetId}`));
+            }, 10000);
+
+            const cleanup = () => {
+                window.clearTimeout(timeout);
+                conn.off('open', onOpen);
+                conn.off('error', onError);
+                conn.off('close', onClose);
+                peer.off('error', onError);
+            };
+            const onOpen = () => {
+                cleanup();
+                resolve();
+            };
+            const onError = (err: unknown) => {
+                cleanup();
+                setConnectionState(connectionsRef.current.size > 0 ? 'connected' : 'disconnected');
+                reject(err instanceof Error ? err : new Error(String(err)));
+            };
+            const onClose = () => {
+                cleanup();
+                setConnectionState(connectionsRef.current.size > 0 ? 'connected' : 'disconnected');
+                reject(new Error(`Peer ?곌껐???대━湲??꾩뿉 醫낅즺?섏뿀?듬땲?? ${targetId}`));
+            };
+
+            conn.once('open', onOpen);
+            conn.once('error', onError);
+            conn.once('close', onClose);
+            peer.once('error', onError);
         });
-        conn.on('error', (err: unknown) => {
-            console.error('[PeerJS] 연결 에러:', err);
-            setConnectionState(connectionsRef.current.size > 0 ? 'connected' : 'disconnected');
-        });
+        console.log('[PeerJS] 연결 성공:', targetId);
     }, [connectionsRef, handleConnection]);
 
     const disconnectFrom = useCallback((targetId: string) => {
@@ -224,7 +281,7 @@ export const usePeerNetwork = () => {
         }
     }, [connectionsRef]);
 
-    // === 방 만들기 (Host가 됨) ===
+    // === 諛?留뚮뱾湲?(Host媛 ?? ===
     const createRoom = useCallback(async (roomName: string): Promise<string> => {
         const myPeerId = peerIdRef.current;
         if (!myPeerId) throw new Error('Peer가 아직 초기화되지 않았습니다');
@@ -234,57 +291,67 @@ export const usePeerNetwork = () => {
         updateRoomId(newRoomId);
         hostPeerIdRef.current = myPeerId;
 
-        // 방 변경 감지 (다른 클라이언트로부터의 비정상적 호스트 변경 대비)
+        // 諛?蹂寃?媛먯? (?ㅻⅨ ?대씪?댁뼵?몃줈遺?곗쓽 鍮꾩젙?곸쟻 ?몄뒪??蹂寃??鍮?
         unsubscribeRoomRef.current?.();
         unsubscribeRoomRef.current = roomService.listenToRoomChanges(newRoomId, (newHostPeerId) => {
             if (newHostPeerId !== peerIdRef.current) {
-                console.warn('[Room] 예상치 못한 호스트 변경:', newHostPeerId);
+                console.warn('[Room] ?덉긽移?紐삵븳 ?몄뒪??蹂寃?', newHostPeerId);
             }
         });
 
-        console.log('[Room] 방 생성 완료:', newRoomId);
+        console.log('[Room] 諛??앹꽦 ?꾨즺:', newRoomId);
         return newRoomId;
     }, [updateRole, updateRoomId]);
 
-    // === 방 참가 (Client가 됨) ===
+    // === 諛?李멸? (Client媛 ?? ===
     const joinRoom = useCallback(async (targetRoomId: string): Promise<void> => {
         const myPeerId = peerIdRef.current;
         if (!myPeerId) throw new Error('Peer가 아직 초기화되지 않았습니다');
 
         const hostPeerId = await roomService.joinRoom(targetRoomId, myPeerId);
+
+        try {
+            await connectTo(hostPeerId);
+        } catch (error) {
+            await roomService.leaveRoom(targetRoomId, myPeerId).catch(console.error);
+            updateRole('solo');
+            updateRoomId('');
+            hostPeerIdRef.current = '';
+            throw error;
+        }
+
         updateRole('client');
         updateRoomId(targetRoomId);
         hostPeerIdRef.current = hostPeerId;
 
-        // 호스트 변경 감지 → 자동 재연결 (호스트 마이그레이션)
+        // ?몄뒪??蹂寃?媛먯? ???먮룞 ?ъ뿰寃?(?몄뒪??留덉씠洹몃젅?댁뀡)
         unsubscribeRoomRef.current?.();
         unsubscribeRoomRef.current = roomService.listenToRoomChanges(targetRoomId, (newHostPeerId) => {
-            console.log('[Room] 호스트 변경 감지:', newHostPeerId);
+            console.log('[Room] ?몄뒪??蹂寃?媛먯?:', newHostPeerId);
             if (newHostPeerId === peerIdRef.current) {
-                // listenToRoomChanges가 checkAndPromote보다 늦게 올 수도 있으므로 이미 host면 무시
+                // listenToRoomChanges媛 checkAndPromote蹂대떎 ??쾶 ???섎룄 ?덉쑝誘濡??대? host硫?臾댁떆
                 if (roleRef.current !== 'host') {
                     updateRole('host');
                     hostPeerIdRef.current = peerIdRef.current;
-                    console.log('[Room] 호스트 승격 확인 (리스너)');
+                    console.log('[Room] ?몄뒪???밴꺽 ?뺤씤 (由ъ뒪??');
                 }
             } else {
-                // 다른 클라이언트가 새 호스트 → 재연결
+                // ?ㅻⅨ ?대씪?댁뼵?멸? ???몄뒪?????ъ뿰寃?
                 hostPeerIdRef.current = newHostPeerId;
-                connectTo(newHostPeerId);
+                void connectTo(newHostPeerId).catch(console.error);
             }
         });
 
-        connectTo(hostPeerId);
-        console.log('[Room] 방 참가 완료:', targetRoomId, '호스트:', hostPeerId);
+        console.log('[Room] 諛?李멸? ?꾨즺:', targetRoomId, '?몄뒪??', hostPeerId);
     }, [updateRole, updateRoomId, connectTo]);
 
-    // === 방 나가기 ===
+    // === 諛??섍?湲?===
     const leaveRoom = useCallback(async (): Promise<void> => {
         const currentRoomId = roomIdRef.current;
         const myPeerId = peerIdRef.current;
         if (!currentRoomId || !myPeerId) return;
 
-        // 상태를 먼저 초기화해서 conn.on('close') 핸들러의 마이그레이션 로직이 동작하지 않도록 방지
+        // ?곹깭瑜?癒쇱? 珥덇린?뷀빐??conn.on('close') ?몃뱾?ъ쓽 留덉씠洹몃젅?댁뀡 濡쒖쭅???숈옉?섏? ?딅룄濡?諛⑹?
         unsubscribeRoomRef.current?.();
         unsubscribeRoomRef.current = null;
         updateRole('solo');
@@ -297,10 +364,10 @@ export const usePeerNetwork = () => {
         connectionsRef.current.clear();
         setConnectedPeers([]);
         setConnectionState('disconnected');
-        console.log('[Room] 방 나감:', currentRoomId);
+        console.log('[Room] 諛??섍컧:', currentRoomId);
     }, [updateRole, updateRoomId, connectionsRef]);
 
-    // === 전역 스토어에 액션 등록 ===
+    // === ?꾩뿭 ?ㅽ넗?댁뿉 ?≪뀡 ?깅줉 ===
     useEffect(() => {
         useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState });
         if (peerId) useNetworkStore.setState({ peerId });
@@ -323,3 +390,4 @@ export const usePeerNetwork = () => {
         leaveRoom,
     };
 };
+

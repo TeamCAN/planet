@@ -1,22 +1,17 @@
-import { updatePlanetSnapSystem } from '@/core/systems/updatePlanetSnapSystem';
 import { useEffect, type RefObject } from 'react';
 import * as THREE from 'three';
 
 export function usePlanetFrameSnap(
   groupRef: RefObject<THREE.Group>,
   position: [number, number, number] | undefined,
-  altitude: number,
-  world: any,
-  rapierWorld: any
+  _altitude: number,
+  _world: any,
+  _rapierWorld: any
 ) {
 
   useEffect(() => {
     if (!groupRef.current || !groupRef.current.children[0]) return;
     const target = groupRef.current.children[0] as any;
     target.sourcePosition = new THREE.Vector3(...(position || [0, 0, 0]));
-    
-    updatePlanetSnapSystem(world, rapierWorld);
-    
-    
-  }, [position, altitude, world, rapierWorld, groupRef]); 
+  }, [position, _altitude, _world, _rapierWorld, groupRef]);
 }

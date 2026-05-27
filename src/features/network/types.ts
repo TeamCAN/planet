@@ -9,9 +9,9 @@ export interface NetworkTransform {
 export interface SnowballSyncPayload {
     snowballId: string;
     ownerPeerId: string;
-    position: { x: number; y: number; z: number };
-    rotation: { x: number; y: number; z: number; w: number };
     radius: number;
+    position?: { x: number; y: number; z: number };
+    rotation?: { x: number; y: number; z: number; w: number };
 }
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷

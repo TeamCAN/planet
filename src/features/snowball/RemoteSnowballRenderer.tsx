@@ -1,188 +1,153 @@
-import { useRef, useEffect, useMemo } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { BallCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
 import { IsPlayer } from '@/core/traits/IsPlayer';
-import { NetworkRef } from '@/core/traits/NetworkRef';
+import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballHit } from '@/core/events/SnowballHit';
-import { COLLISION_GROUPS } from '@/global/constants';
+import { snowballSettings } from './constants';
 import type { SnowballSyncPayload } from '@/features/network/types';
 import type { Entity } from 'koota';
 import { createNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
+import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/features/player/remotePlayerRegistry';
 
-const INTERPOLATION_SPEED = 0.2;
-
-// 굴림 계산용 재사용 객체 (모듈 스코프 — useFrame은 순차 실행이므로 인스턴스 간 충돌 없음)
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
 const _rLocalDir = new THREE.Vector3();
 const _rParentInvQuat = new THREE.Quaternion();
 const _rDeltaQ = new THREE.Quaternion();
+const _offset = new THREE.Vector3();
+const _lift = new THREE.Vector3();
+const _snowballPos = new THREE.Vector3();
+const _snowballRot = new THREE.Quaternion();
+const _rollPos = new THREE.Vector3();
+const _rollBasisRot = new THREE.Quaternion();
 
 interface RemoteSnowballRendererProps {
     snowball: SnowballSyncPayload;
+    parented?: boolean;
 }
 
-/**
- * 원격 플레이어의 눈덩이를 렌더링하는 컴포넌트
- *
- * - 물리 바디(충돌)와 비주얼(메쉬)을 분리 — SnowballRenderer와 동일한 구조
- * - 로컬과 같은 노이즈 지오메트리 사용
- * - 이동 방향·거리에서 굴림 쿼터니언을 로컬에서 계산 (네트워크 전송 불필요)
- */
-export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRendererProps) {
-    const { ownerPeerId, snowballId, position, rotation, radius } = snowball;
-
+function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRendererProps) {
+    const { ownerPeerId, radius } = snowball;
     const kootaWorld = useWorld();
-    const rbRef = useRef<RapierRigidBody>(null);
     const visualRef = useRef<THREE.Group>(null);
     const meshRef = useRef<THREE.Mesh>(null);
-
-    const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
-    const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
-    const targetRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
-    const currentRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
-    const isInitializedRef = useRef(false);
-
     const rollQuat = useRef(new THREE.Quaternion());
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
-
+    const isOverlappingLocalPlayerRef = useRef(false);
     const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
 
-    // 네트워크에서 새 위치/회전 수신 시 목표값 업데이트
-    useEffect(() => {
-        targetPositionRef.current.set(position.x, position.y, position.z);
-        targetRotationRef.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
-
-        if (!isInitializedRef.current && rbRef.current) {
-            currentPositionRef.current.copy(targetPositionRef.current);
-            currentRotationRef.current.copy(targetRotationRef.current);
-            rbRef.current.setTranslation(position, true);
-            rbRef.current.setRotation(rotation, true);
-            isInitializedRef.current = true;
-        }
-    }, [position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w]);
-
-    // 굴림 쿼터니언 계산 — 보간된 위치 델타에서 로컬로 계산 (SnowballRenderer와 동일 로직)
     useFrame(() => {
-        if (!meshRef.current) return;
+        const playerPos = remoteInterpolatedPositions.get(ownerPeerId);
+        const playerRot = remoteInterpolatedRotations.get(ownerPeerId);
+        if (!parented && (!playerPos || !playerRot)) return;
 
-        const currentPos = currentPositionRef.current;
-        if (!lastRollPosRef.current) {
-            lastRollPosRef.current = currentPos.clone();
-            return;
+        const zOffset = snowballSettings.pushOffset + radius;
+        if (parented) {
+            _offset.set(0, 0, zOffset);
+            _lift.set(0, 1, 0).multiplyScalar(Math.max(0, radius - snowballSettings.initialRadius));
+            _snowballPos.copy(_offset).add(_lift);
+            _snowballRot.identity();
+        } else {
+            _offset.set(0, 0, zOffset).applyQuaternion(playerRot!);
+            _lift.set(0, 1, 0).applyQuaternion(playerRot!).multiplyScalar(Math.max(0, radius - snowballSettings.initialRadius));
+            _snowballPos.copy(playerPos!).add(_offset).add(_lift);
+            _snowballRot.copy(playerRot!);
         }
-
-        _rDelta.subVectors(currentPos, lastRollPosRef.current);
-        const dist = _rDelta.length();
-        lastRollPosRef.current.copy(currentPos);
-
-        if (dist < 0.001) return;
-
-        _rDelta.divideScalar(dist);
-        _rParentInvQuat.copy(currentRotationRef.current).conjugate();
-        _rLocalDir.copy(_rDelta).applyQuaternion(_rParentInvQuat);
-
-        _rAxis.set(_rLocalDir.z, 0, -_rLocalDir.x);
-        const axisLen = _rAxis.length();
-        if (axisLen < 0.001) return;
-
-        _rAxis.divideScalar(axisLen);
-        _rDeltaQ.setFromAxisAngle(_rAxis, dist / radius);
-        rollQuat.current.premultiply(_rDeltaQ).normalize();
-        meshRef.current.quaternion.copy(rollQuat.current);
-    });
-
-    // priority 1 — 보간 적용 후 물리 바디·비주얼 위치 동기화
-    useFrame(() => {
-        if (!rbRef.current) return;
-
-        if (!isInitializedRef.current) {
-            currentPositionRef.current.copy(targetPositionRef.current);
-            currentRotationRef.current.copy(targetRotationRef.current);
-            rbRef.current.setTranslation(
-                { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
-                true
-            );
-            rbRef.current.setRotation(
-                { x: currentRotationRef.current.x, y: currentRotationRef.current.y, z: currentRotationRef.current.z, w: currentRotationRef.current.w },
-                true
-            );
-            isInitializedRef.current = true;
-            return;
-        }
-
-        currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
-        currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);
-
-        rbRef.current.setTranslation(
-            { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
-            true
-        );
-        rbRef.current.setRotation(
-            { x: currentRotationRef.current.x, y: currentRotationRef.current.y, z: currentRotationRef.current.z, w: currentRotationRef.current.w },
-            true
-        );
 
         if (visualRef.current) {
-            visualRef.current.position.copy(currentPositionRef.current);
-            visualRef.current.quaternion.copy(currentRotationRef.current);
+            visualRef.current.position.copy(_snowballPos);
+            visualRef.current.quaternion.copy(_snowballRot);
         }
         if (meshRef.current) {
             meshRef.current.scale.setScalar(radius);
+            if (parented && visualRef.current) {
+                visualRef.current.getWorldPosition(_rollPos);
+                if (playerRot) {
+                    _rollBasisRot.copy(playerRot);
+                } else {
+                    _rollBasisRot.identity();
+                }
+            } else {
+                _rollPos.copy(_snowballPos);
+                _rollBasisRot.copy(_snowballRot);
+            }
+
+            if (!lastRollPosRef.current) {
+                lastRollPosRef.current = _rollPos.clone();
+            } else {
+                _rDelta.subVectors(_rollPos, lastRollPosRef.current);
+                const dist = _rDelta.length();
+                lastRollPosRef.current.copy(_rollPos);
+
+                if (dist >= 0.001) {
+                    _rDelta.divideScalar(dist);
+                    _rParentInvQuat.copy(_rollBasisRot).conjugate();
+                    _rLocalDir.copy(_rDelta).applyQuaternion(_rParentInvQuat);
+
+                    _rAxis.set(_rLocalDir.z, 0, -_rLocalDir.x);
+                    const axisLen = _rAxis.length();
+                    if (axisLen >= 0.001) {
+                        _rAxis.divideScalar(axisLen);
+                        _rDeltaQ.setFromAxisAngle(_rAxis, dist / radius);
+                        rollQuat.current.premultiply(_rDeltaQ).normalize();
+                        meshRef.current.quaternion.copy(rollQuat.current);
+                    }
+                }
+            }
         }
+
+        const localPlayerHit: { entity: Entity | null; position: THREE.Vector3 | null } = {
+            entity: null,
+            position: null,
+        };
+        kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl], entity) => {
+            localPlayerHit.entity = entity;
+            localPlayerHit.position = ctrl.targetTranslation
+                ? new THREE.Vector3(ctrl.targetTranslation.x, ctrl.targetTranslation.y, ctrl.targetTranslation.z)
+                : new THREE.Vector3(ctrl.position.x, ctrl.position.y, ctrl.position.z);
+        });
+
+        if (!localPlayerHit.entity || !localPlayerHit.position) return;
+
+        const hitPosition = parented && visualRef.current
+            ? visualRef.current.getWorldPosition(_offset)
+            : _snowballPos;
+        const hitDistance = radius + 0.75;
+        const isOverlapping = localPlayerHit.position.distanceTo(hitPosition) <= hitDistance;
+        if (!isOverlapping) {
+            isOverlappingLocalPlayerRef.current = false;
+            return;
+        }
+
+        if (isOverlappingLocalPlayerRef.current) return;
+        isOverlappingLocalPlayerRef.current = true;
+
+        kootaWorld.spawn(
+            SnowballHit({
+                ownerEntity: null,
+                targetEntity: localPlayerHit.entity,
+                hitPosition: { x: hitPosition.x, y: hitPosition.y, z: hitPosition.z },
+                impactRadius: radius,
+                timestamp: Date.now(),
+                ownerProcessed: true,
+                targetProcessed: false,
+            })
+        );
     }, 1);
 
-    const handleCollisionEnter = ({ other: _other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
-        if (!rbRef.current) return;
-
-        const pos = rbRef.current.translation();
-
-        let localPlayerEntity: Entity | null = null;
-        kootaWorld.query(IsPlayer).updateEach((_, entity) => {
-            localPlayerEntity = entity;
-        });
-
-        let ownerEntity: Entity | null = null;
-        kootaWorld.query(NetworkRef).updateEach(([netRef], entity) => {
-            if (netRef.peerId === ownerPeerId) ownerEntity = entity;
-        });
-
-        if (localPlayerEntity) {
-            kootaWorld.spawn(
-                SnowballHit({
-                    ownerEntity,
-                    targetEntity: localPlayerEntity,
-                    hitPosition: { x: pos.x, y: pos.y, z: pos.z },
-                    impactRadius: radius,
-                    timestamp: Date.now(),
-                    ownerProcessed: true,
-                    targetProcessed: false,
-                })
-            );
-        }
-    };
-
     return (
-        <>
-            {/* 물리 바디 — 충돌 감지 전용 */}
-            <RigidBody
-                ref={rbRef}
-                type="kinematicPosition"
-                colliders={false}
-                onCollisionEnter={handleCollisionEnter}
-                userData={{ snowballId, ownerPeerId }}
-            >
-                <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
-            </RigidBody>
-
-            {/* 비주얼 — 굴림·보간 위치를 priority 1 useFrame에서 직접 세팅 */}
-            <group ref={visualRef}>
-                <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
-                    <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
-                </mesh>
-            </group>
-        </>
+        <group ref={visualRef}>
+            <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
+                <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
+            </mesh>
+        </group>
     );
 }
+
+export default memo(RemoteSnowballRenderer, (prev, next) => (
+    prev.snowball.snowballId === next.snowball.snowballId &&
+    prev.snowball.ownerPeerId === next.snowball.ownerPeerId &&
+    prev.snowball.radius === next.snowball.radius
+));
