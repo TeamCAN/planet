@@ -20,6 +20,7 @@ type SyncTransformFn = (
 type SyncChatFn = (message: ChatMessage) => void;
 type SyncNameTagFn = (displayName: string) => void;
 type SyncSnowballFn = (payload: SnowballSyncPayload) => void;
+type FlushWorldStateFn = () => void;
 
 // Canvas 안팎으로 공유하는 전역 스토어
 export const useNetworkStore = create<{
@@ -28,12 +29,14 @@ export const useNetworkStore = create<{
     syncChat: SyncChatFn | null;
     syncNameTag: SyncNameTagFn | null;
     syncSnowball: SyncSnowballFn | null;
+    flushWorldState: FlushWorldStateFn | null;
 }>(() => ({
     peerId: '',
     syncTransform: null,
     syncChat: null,
     syncNameTag: null,
     syncSnowball: null,
+    flushWorldState: null,
 }));
 
 export const usePeerNetwork = () => {
@@ -54,6 +57,7 @@ export const usePeerNetwork = () => {
     const {
         connectionsRef,
         handleMessage,
+        flushWorldState,
         syncTransform,
         syncSnowball,
         syncChat,
@@ -167,7 +171,20 @@ export const usePeerNetwork = () => {
             console.error('[PeerJS] 에러:', err);
         });
 
+        const handleBeforeUnload = () => {
+            const currentRoomId = roomIdRef.current;
+            const myPeerId = peerIdRef.current;
+            if (currentRoomId && myPeerId) {
+                roomService.leaveRoom(currentRoomId, myPeerId);
+            }
+            connectionsRef.current.forEach(conn => conn.close());
+            peer.destroy();
+        };
+
+        window.addEventListener('beforeunload', handleBeforeUnload);
+
         return () => {
+            window.removeEventListener('beforeunload', handleBeforeUnload);
             connectionsRef.current.forEach(conn => conn.close());
             connectionsRef.current.clear();
             peer.destroy();
@@ -285,9 +302,9 @@ export const usePeerNetwork = () => {
 
     // === 전역 스토어에 액션 등록 ===
     useEffect(() => {
-        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag });
+        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState });
         if (peerId) useNetworkStore.setState({ peerId });
-    }, [syncTransform, syncChat, syncNameTag, peerId]);
+    }, [syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState, peerId]);
 
     return {
         peerId,

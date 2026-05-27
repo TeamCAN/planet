@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BallCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
@@ -9,9 +9,16 @@ import { SnowballHit } from '@/core/events/SnowballHit';
 import { COLLISION_GROUPS } from '@/global/constants';
 import type { SnowballSyncPayload } from '@/features/network/types';
 import type { Entity } from 'koota';
+import { createNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
 
-// 위치 보간 속도 (RemotePlayerRenderer와 동일한 값 사용)
 const INTERPOLATION_SPEED = 0.2;
+
+// 굴림 계산용 재사용 객체 (모듈 스코프 — useFrame은 순차 실행이므로 인스턴스 간 충돌 없음)
+const _rDelta = new THREE.Vector3();
+const _rAxis = new THREE.Vector3();
+const _rLocalDir = new THREE.Vector3();
+const _rParentInvQuat = new THREE.Quaternion();
+const _rDeltaQ = new THREE.Quaternion();
 
 interface RemoteSnowballRendererProps {
     snowball: SnowballSyncPayload;
@@ -20,39 +27,86 @@ interface RemoteSnowballRendererProps {
 /**
  * 원격 플레이어의 눈덩이를 렌더링하는 컴포넌트
  *
- * - useRemoteSnowballStore에서 위치/반지름 수신 → 보간하여 렌더링
- * - REMOTE_SNOWBALL 충돌 그룹: 로컬 플레이어와만 충돌
- * - 로컬 플레이어와 충돌 시 SnowballHit 이벤트를 ECS 월드에 스폰
+ * - 물리 바디(충돌)와 비주얼(메쉬)을 분리 — SnowballRenderer와 동일한 구조
+ * - 로컬과 같은 노이즈 지오메트리 사용
+ * - 이동 방향·거리에서 굴림 쿼터니언을 로컬에서 계산 (네트워크 전송 불필요)
  */
 export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRendererProps) {
-    const { ownerPeerId, snowballId, position, radius } = snowball;
+    const { ownerPeerId, snowballId, position, rotation, radius } = snowball;
 
     const kootaWorld = useWorld();
     const rbRef = useRef<RapierRigidBody>(null);
+    const visualRef = useRef<THREE.Group>(null);
+    const meshRef = useRef<THREE.Mesh>(null);
 
     const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
+    const targetRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
+    const currentRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
     const isInitializedRef = useRef(false);
 
-    // 네트워크에서 새 위치 수신 시 목표 위치 업데이트
+    const rollQuat = useRef(new THREE.Quaternion());
+    const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
+
+    const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
+
+    // 네트워크에서 새 위치/회전 수신 시 목표값 업데이트
     useEffect(() => {
         targetPositionRef.current.set(position.x, position.y, position.z);
+        targetRotationRef.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
 
         if (!isInitializedRef.current && rbRef.current) {
             currentPositionRef.current.copy(targetPositionRef.current);
+            currentRotationRef.current.copy(targetRotationRef.current);
             rbRef.current.setTranslation(position, true);
+            rbRef.current.setRotation(rotation, true);
             isInitializedRef.current = true;
         }
-    }, [position.x, position.y, position.z]);
+    }, [position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w]);
 
-    // 매 프레임 보간 적용
+    // 굴림 쿼터니언 계산 — 보간된 위치 델타에서 로컬로 계산 (SnowballRenderer와 동일 로직)
+    useFrame(() => {
+        if (!meshRef.current) return;
+
+        const currentPos = currentPositionRef.current;
+        if (!lastRollPosRef.current) {
+            lastRollPosRef.current = currentPos.clone();
+            return;
+        }
+
+        _rDelta.subVectors(currentPos, lastRollPosRef.current);
+        const dist = _rDelta.length();
+        lastRollPosRef.current.copy(currentPos);
+
+        if (dist < 0.001) return;
+
+        _rDelta.divideScalar(dist);
+        _rParentInvQuat.copy(currentRotationRef.current).conjugate();
+        _rLocalDir.copy(_rDelta).applyQuaternion(_rParentInvQuat);
+
+        _rAxis.set(_rLocalDir.z, 0, -_rLocalDir.x);
+        const axisLen = _rAxis.length();
+        if (axisLen < 0.001) return;
+
+        _rAxis.divideScalar(axisLen);
+        _rDeltaQ.setFromAxisAngle(_rAxis, dist / radius);
+        rollQuat.current.premultiply(_rDeltaQ).normalize();
+        meshRef.current.quaternion.copy(rollQuat.current);
+    });
+
+    // priority 1 — 보간 적용 후 물리 바디·비주얼 위치 동기화
     useFrame(() => {
         if (!rbRef.current) return;
 
         if (!isInitializedRef.current) {
             currentPositionRef.current.copy(targetPositionRef.current);
+            currentRotationRef.current.copy(targetRotationRef.current);
             rbRef.current.setTranslation(
                 { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
+                true
+            );
+            rbRef.current.setRotation(
+                { x: currentRotationRef.current.x, y: currentRotationRef.current.y, z: currentRotationRef.current.z, w: currentRotationRef.current.w },
                 true
             );
             isInitializedRef.current = true;
@@ -60,16 +114,29 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
         }
 
         currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
+        currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);
+
         rbRef.current.setTranslation(
             { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
             true
         );
-    });
+        rbRef.current.setRotation(
+            { x: currentRotationRef.current.x, y: currentRotationRef.current.y, z: currentRotationRef.current.z, w: currentRotationRef.current.w },
+            true
+        );
 
-    const handleCollisionEnter = ({ other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
+        if (visualRef.current) {
+            visualRef.current.position.copy(currentPositionRef.current);
+            visualRef.current.quaternion.copy(currentRotationRef.current);
+        }
+        if (meshRef.current) {
+            meshRef.current.scale.setScalar(radius);
+        }
+    }, 1);
+
+    const handleCollisionEnter = ({ other: _other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
         if (!rbRef.current) return;
 
-        // REMOTE_SNOWBALL은 PLAYER 그룹과만 충돌하므로 로컬 플레이어가 맞은 것
         const pos = rbRef.current.translation();
 
         let localPlayerEntity: Entity | null = null;
@@ -77,12 +144,9 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
             localPlayerEntity = entity;
         });
 
-        // 눈덩이 소유자(원격 플레이어) 엔티티 조회
         let ownerEntity: Entity | null = null;
         kootaWorld.query(NetworkRef).updateEach(([netRef], entity) => {
-            if (netRef.peerId === ownerPeerId) {
-                ownerEntity = entity;
-            }
+            if (netRef.peerId === ownerPeerId) ownerEntity = entity;
         });
 
         if (localPlayerEntity) {
@@ -93,7 +157,6 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
                     hitPosition: { x: pos.x, y: pos.y, z: pos.z },
                     impactRadius: radius,
                     timestamp: Date.now(),
-                    // 원격 눈덩이: 공격자 처리는 상대방 측에서 수행 → ownerProcessed=true로 초기화
                     ownerProcessed: true,
                     targetProcessed: false,
                 })
@@ -102,20 +165,24 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
     };
 
     return (
-        <RigidBody
-            ref={rbRef}
-            type="kinematicPosition"
-            colliders={false}
-            onCollisionEnter={handleCollisionEnter}
-            userData={{ snowballId, ownerPeerId }}
-        >
-            <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
+        <>
+            {/* 물리 바디 — 충돌 감지 전용 */}
+            <RigidBody
+                ref={rbRef}
+                type="kinematicPosition"
+                colliders={false}
+                onCollisionEnter={handleCollisionEnter}
+                userData={{ snowballId, ownerPeerId }}
+            >
+                <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
+            </RigidBody>
 
-            <mesh castShadow receiveShadow>
-                <sphereGeometry args={[radius, 32, 32]} />
-                {/* 원격 눈덩이는 연한 하늘색으로 표시해 로컬 눈덩이와 구분 */}
-                <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
-            </mesh>
-        </RigidBody>
+            {/* 비주얼 — 굴림·보간 위치를 priority 1 useFrame에서 직접 세팅 */}
+            <group ref={visualRef}>
+                <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
+                    <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
+                </mesh>
+            </group>
+        </>
     );
 }

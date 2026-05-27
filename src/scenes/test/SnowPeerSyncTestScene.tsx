@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { useHelper, Html } from "@react-three/drei";
 import { Physics, RigidBody } from '@react-three/rapier';
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { planetSettings } from "@/global/constants";
 
@@ -20,6 +22,8 @@ export default function SnowPeerSyncTestScene() {
     useHelper(lightRef, THREE.DirectionalLightHelper, 1);
 
     const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
+    const remoteSnowballs = useRemoteSnowballStore(state => state.snowballs);
+    const myPeerId = useNetworkStore(state => state.peerId);
 
     return (
         <>
@@ -50,9 +54,11 @@ export default function SnowPeerSyncTestScene() {
                         rotation={transform.rotation}
                     />
                 ))}
-                {Object.keys(remotePlayers).map((peerId) => (
-                    <RemoteSnowballRenderer key={`snowball-${peerId}`} peerId={peerId} />
-                ))}
+                {Object.entries(remoteSnowballs)
+                    .filter(([peerId]) => peerId !== myPeerId)
+                    .map(([, snowball]) => (
+                        <RemoteSnowballRenderer key={snowball.snowballId} snowball={snowball} />
+                    ))}
 
                 {/* 행성 */}
                 <SphereRenderer radius={planetSettings.radius} />
