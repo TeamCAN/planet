@@ -8,6 +8,7 @@ import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStor
 import { playerSettings } from "@/features/player/constants";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { snowballSettings } from "@/features/snowball/constants";
+import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 
 
 const _moveVec = new THREE.Vector3();
@@ -69,13 +70,21 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     isColliding = snowball.isColliding;
   });
 
+  const { speedBonus, freeTurnActive } = useItemEffectStore.getState();
+
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
   const radiusProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
-  const radiusTurnPenalty = 0.5;
-  let turnMultiplier = 1.0 - (radiusProgress * radiusTurnPenalty);
 
-  const speedTurnPenalty = Math.max(0.2, 1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * 0.7);
-  turnMultiplier *= speedTurnPenalty;
+  // FREE_TURN 아이템: 반지름·속도 패널티 없이 즉각 반응
+  let turnMultiplier: number;
+  if (freeTurnActive) {
+    turnMultiplier = 1.0;
+  } else {
+    const radiusTurnPenalty = 0.5;
+    turnMultiplier = 1.0 - (radiusProgress * radiusTurnPenalty);
+    const speedTurnPenalty = Math.max(0.2, 1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * 0.7);
+    turnMultiplier *= speedTurnPenalty;
+  }
 
   let frameIsAccelerating = false;
   let frameIsDecelerating = false;
@@ -84,30 +93,36 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
 
-    const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
-
-    if (turnInput !== 0) {
-      currentTurnVelocity += turnInput * playerSettings.turnAcceleration * delta;
-      if (Math.abs(currentTurnVelocity) > Math.abs(targetTurnVelocity)) {
-        currentTurnVelocity = targetTurnVelocity;
-      }
+    if (freeTurnActive) {
+      // 가속/감속 없이 즉각 반응 (updateDefaultPlayerMovement 방식)
+      currentTurnVelocity = 0;
+      ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
     } else {
-      const decel = playerSettings.turnDeceleration || 4.0;
-      if (currentTurnVelocity > 0) {
-        currentTurnVelocity -= decel * delta;
-        if (currentTurnVelocity < 0) currentTurnVelocity = 0;
-      } else if (currentTurnVelocity < 0) {
-        currentTurnVelocity += decel * delta;
-        if (currentTurnVelocity > 0) currentTurnVelocity = 0;
-      }
-    }
+      const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
 
-    ctrl.steeringYaw += currentTurnVelocity * delta;
+      if (turnInput !== 0) {
+        currentTurnVelocity += turnInput * playerSettings.turnAcceleration * delta;
+        if (Math.abs(currentTurnVelocity) > Math.abs(targetTurnVelocity)) {
+          currentTurnVelocity = targetTurnVelocity;
+        }
+      } else {
+        const decel = playerSettings.turnDeceleration || 4.0;
+        if (currentTurnVelocity > 0) {
+          currentTurnVelocity -= decel * delta;
+          if (currentTurnVelocity < 0) currentTurnVelocity = 0;
+        } else if (currentTurnVelocity < 0) {
+          currentTurnVelocity += decel * delta;
+          if (currentTurnVelocity > 0) currentTurnVelocity = 0;
+        }
+      }
+
+      ctrl.steeringYaw += currentTurnVelocity * delta;
+    }
     _rotationEuler.set(0, ctrl.steeringYaw, 0, 'YXZ');
 
-    const maxSpeed = isDashing
+    const maxSpeed = (isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
-      : playerSettings.maxMovementSpeed;
+      : playerSettings.maxMovementSpeed) + speedBonus;
     const baseAccel = 5.0;
     const acceleration = baseAccel + (currentVelocity * 0.8);
     const deceleration = 20.0;

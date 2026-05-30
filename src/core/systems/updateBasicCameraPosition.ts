@@ -1,4 +1,4 @@
-import { IsCamera } from "@/core/traits/IsCamera";
+﻿import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
@@ -87,7 +87,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         _rayOrigin,
         _idealTarget,
         ctrl.rigidBody,
-        COLLISION_GROUPS.CAMERA_RAY_FILTER
+        COLLISION_GROUPS.GROUND_RAY_FILTER
       );
 
       if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {

@@ -1,0 +1,99 @@
+import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { ITEM_COLORS, ITEM_DURATION, ITEM_EFFECTS } from '@/features/items/constants';
+import { playerSettings } from '@/features/player/constants';
+import '@/features/ui/styles/snow-hud.css';
+
+const MAX_COOLDOWN = playerSettings.dash.cooldown;
+
+export function SnowHud() {
+  const speedBonus      = useItemEffectStore(s => s.speedBonus);
+  const speedBonusTimer = useItemEffectStore(s => s.speedBonusTimer);
+  const snowballGrowFlash = useItemEffectStore(s => s.snowballGrowFlashTimer);
+  const freeTurnActive  = useItemEffectStore(s => s.freeTurnActive);
+  const freeTurnTimer   = useItemEffectStore(s => s.freeTurnTimer);
+
+  const isDashing      = usePlayerStatsStore(s => s.isDashing);
+  const cooldownLeft   = usePlayerStatsStore(s => s.dashCooldownRemaining);
+
+  const dashReady    = !isDashing && cooldownLeft <= 0;
+  const fillPct      = isDashing ? 100
+    : dashReady      ? 100
+    : ((MAX_COOLDOWN - cooldownLeft) / MAX_COOLDOWN) * 100;
+  const fillColor    = isDashing ? '#ff9800' : dashReady ? '#4caf50' : '#2196f3';
+  const dashStateClass = isDashing ? 'active' : dashReady ? 'ready' : 'cooldown';
+  const dashStateText  = isDashing ? '사용 중!'
+    : dashReady ? '준비됨'
+    : `${cooldownLeft.toFixed(1)}s`;
+
+  const hasEffect = speedBonus > 0 || snowballGrowFlash > 0 || freeTurnActive;
+
+  return (
+    <div className="snow-hud">
+
+      {/* 대시 */}
+      <div>
+        <div className="snow-hud__section-label">대시</div>
+        <div className="snow-hud__dash-row">
+          <span className="snow-hud__dash-name">Shift</span>
+          <span className={`snow-hud__dash-state snow-hud__dash-state--${dashStateClass}`}>
+            {dashStateText}
+          </span>
+        </div>
+        <div className="snow-hud__bar-bg">
+          <div className="snow-hud__bar-fill" style={{ width: `${fillPct}%`, background: fillColor }} />
+        </div>
+      </div>
+
+      {/* 활성 아이템 효과 */}
+      {hasEffect && (
+        <div className="snow-hud__effects">
+          <div className="snow-hud__section-label">활성 효과</div>
+
+          {speedBonus > 0 && (
+            <div className="snow-hud__effect-row">
+              <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.SPEED_BOOST }}>⚡</span>
+              <span className="snow-hud__effect-name">속도 +{speedBonus}</span>
+              <span className="snow-hud__effect-timer">{Math.ceil(speedBonusTimer)}s</span>
+              <div className="snow-hud__mini-bar-bg">
+                <div
+                  className="snow-hud__mini-bar-fill"
+                  style={{
+                    width: `${(speedBonusTimer / ITEM_DURATION.SPEED_BOOST) * 100}%`,
+                    background: ITEM_COLORS.SPEED_BOOST,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {snowballGrowFlash > 0 && (
+            <div className="snow-hud__effect-row">
+              <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.SNOWBALL_GROW }}>❄</span>
+              <span className="snow-hud__effect-name">눈덩이 +{ITEM_EFFECTS.SNOWBALL_GROW}</span>
+              <span className="snow-hud__effect-timer">영구</span>
+            </div>
+          )}
+
+          {freeTurnActive && (
+            <div className="snow-hud__effect-row">
+              <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.FREE_TURN }}>🔄</span>
+              <span className="snow-hud__effect-name">자유 회전</span>
+              <span className="snow-hud__effect-timer">{Math.ceil(freeTurnTimer)}s</span>
+              <div className="snow-hud__mini-bar-bg">
+                <div
+                  className="snow-hud__mini-bar-fill"
+                  style={{
+                    width: `${(freeTurnTimer / ITEM_DURATION.FREE_TURN) * 100}%`,
+                    background: ITEM_COLORS.FREE_TURN,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+    </div>
+  );
+}

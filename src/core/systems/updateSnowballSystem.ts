@@ -84,7 +84,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             _downDirection,
             searchHeight + 5,
             rb,
-            COLLISION_GROUPS.GROUND
+            COLLISION_GROUPS.GROUND_RAY_FILTER
         );
 
         let targetPos: THREE.Vector3;
@@ -174,14 +174,20 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (!snowball.lastPosition) {
             _smoothedTargetPos.copy(targetPos);
         } else {
-            // 수직(지형 요철) / 수평 분리 스무딩
-            // 수직을 느리게 → 폴리곤 경계마다 hitPoint가 튀는 현상 흡수
-            // 수평을 빠르게 → 플레이어 추종 반응성 유지
-            _positionDelta.subVectors(targetPos, _smoothedTargetPos);
-            const vertComponent = _positionDelta.dot(_playerUp);
-            _positionDelta.addScaledVector(_playerUp, -vertComponent); // 수평 성분만 남김
-            _smoothedTargetPos.add(_positionDelta.multiplyScalar(Math.min(delta * 20, 1)));
-            _smoothedTargetPos.addScaledVector(_playerUp, vertComponent * Math.min(delta * 8, 1));
+            const { isDashing } = usePlayerStatsStore.getState();
+            if (isDashing) {
+                // 대시 중: 스무딩 없이 즉시 따라가서 플레이어와 간격 유지
+                _smoothedTargetPos.copy(targetPos);
+            } else {
+                // 수직(지형 요철) / 수평 분리 스무딩
+                // 수직을 느리게 → 폴리곤 경계마다 hitPoint가 튀는 현상 흡수
+                // 수평을 빠르게 → 플레이어 추종 반응성 유지
+                _positionDelta.subVectors(targetPos, _smoothedTargetPos);
+                const vertComponent = _positionDelta.dot(_playerUp);
+                _positionDelta.addScaledVector(_playerUp, -vertComponent); // 수평 성분만 남김
+                _smoothedTargetPos.add(_positionDelta.multiplyScalar(Math.min(delta * 20, 1)));
+                _smoothedTargetPos.addScaledVector(_playerUp, vertComponent * Math.min(delta * 8, 1));
+            }
         }
         rb.setNextKinematicTranslation(_smoothedTargetPos);
         rb.setNextKinematicRotation(_playerRotation);

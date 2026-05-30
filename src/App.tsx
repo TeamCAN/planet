@@ -1,4 +1,4 @@
-import { Canvas } from "@react-three/fiber"
+﻿import { Canvas } from "@react-three/fiber"
 import { Suspense, useContext } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
@@ -9,6 +9,7 @@ import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
+import { SnowHudManager } from "@/features/ui/components/SnowHudManager";
 import EntryScreen from "@/scenes/EntryScreen";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
@@ -41,6 +42,7 @@ function GameCanvas() {
       <LoadingScreen />
       <AuthManager />
       <NetworkManager />
+      <SnowHudManager />
     </>
   );
 }
