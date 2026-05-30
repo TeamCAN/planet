@@ -9,6 +9,7 @@ import { useRef } from "react";
 import * as THREE from "three"
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { ItemSpawner } from "@/features/items/components/ItemSpawner";
 
 export default function SnowTestScene() {
     const lightRef = useRef(null!);
@@ -17,7 +18,7 @@ export default function SnowTestScene() {
         <Physics
             gravity={[0, 0, 0]}
             interpolate={true}
-            debug={true}
+            debug={false}
         >
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
@@ -25,6 +26,7 @@ export default function SnowTestScene() {
                 <SnowballRenderer />
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
+            <ItemSpawner />
             {/* 테스터용 거대 눈덩이 장애물 (파란색) */}
             <RigidBody
                 type="fixed"

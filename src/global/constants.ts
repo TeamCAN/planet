@@ -78,7 +78,8 @@ export const COLLISION_GROUPS = {
   OBSTACLE:          (0x0008 << 16) | 0xffff,  // Group 3, interacts with everything
   WATER:             (0x0010 << 16) | 0xfff6,  // Group 4, excludes GROUND(0x0001) and OBSTACLE(0x0008) detection
   SENSOR:            (0x0020 << 16) | 0xffff,  // Group 5, interacts with everything
-  CAMERA_RAY_FILTER: (0x8000 << 16) | 0x0001,  // Ray-only: detects GROUND group only
+  GROUND_RAY_FILTER: (0x8000 << 16) | 0x0001,  // Ray-only: detects GROUND group only
+  ITEM:              (0x0040 << 16) | 0x0002,  // Group 6, only triggers with PLAYER (0x0002)
 } as const;
 
 export const planetSettings = {
