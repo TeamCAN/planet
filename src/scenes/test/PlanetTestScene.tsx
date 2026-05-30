@@ -22,9 +22,10 @@ export default function PlanetTestScene() {
     <SphericalGravitySystem gravityStrength={9.81} />
     <WorldTick />
     <NetworkTick />
-    <PlayerRenderer position={[0, planetSettings.radius + 10, 0]}>
+    <group>
+      <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
       <SnowballRenderer />
-    </PlayerRenderer>
+    </group>
     <SnowyPlanetRenderer />
     <group>
       <PlanetObject position={[13.19, 542.94, 17.15]} altitude={5 + 10}>

@@ -21,9 +21,10 @@ export default function SnowTestScene() {
         >
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
-            <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]}>
+            <group>
+                <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]} />
                 <SnowballRenderer />
-            </PlayerRenderer>
+            </group>
             <SphereRenderer radius={planetSettings.radius} />
             {/* 테스터용 거대 눈덩이 장애물 (파란색) */}
             <RigidBody

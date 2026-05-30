@@ -37,9 +37,10 @@ export default function SnowPeerSyncTestScene() {
                 <NetworkTick />
 
                 {/* 로컬 플레이어 & 눈덩이 */}
-                <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]}>
+                <group>
+                    <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]} />
                     <SnowballRenderer />
-                </PlayerRenderer>
+                </group>
 
                 {/* 원격 플레이어들 & 눈덩이 */}
                 {Object.entries(remotePlayers).map(([peerId, transform]) => (

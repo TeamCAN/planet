@@ -6,8 +6,6 @@ import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { ShadowCaster } from '@/features/shadow/ShadowCaster';
-import type { ReactNode } from "react";
-
 import { Nametag } from '@/features/ui/components/Nametag';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
@@ -17,7 +15,7 @@ import * as THREE from 'three';
 const _targetPos = new THREE.Vector3();
 
 
-const Player = ({ position = [0, 5, 0], children }: { position?: [number, number, number], children?: ReactNode }) => {
+const Player = ({ position = [0, 5, 0] }: { position?: [number, number, number] }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const rbRef = useRef<RapierRigidBody>(null!);
@@ -99,11 +97,10 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
         </mesh>
       </RigidBody>
       <ShadowCaster targetRef={rbRef} />
-      {children}
     </group>
   );
 };
 
-export default function PlayerRenderer({ position, children }: { position?: [number, number, number], children?: ReactNode }) {
-  return <Player position={position}>{children}</Player>;
+export default function PlayerRenderer({ position }: { position?: [number, number, number] }) {
+  return <Player position={position} />;
 }
