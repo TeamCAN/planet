@@ -12,7 +12,7 @@ import { NetworkManager } from "@/features/network/NetworkManager";
 import EntryScreen from "@/scenes/EntryScreen";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
-import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
+import { LevaContext } from "@/global/components/canvas/helpers/LevaContext";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 

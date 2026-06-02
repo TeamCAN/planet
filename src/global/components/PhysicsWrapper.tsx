@@ -1,5 +1,5 @@
 import { Physics } from "@react-three/rapier";
-import { LevaContext } from "./canvas/helpers/LevaProvider";
+import { LevaContext } from "./canvas/helpers/LevaContext";
 import { useContext } from "react";
 
 export function PhysicsWrapper({ children }: { children: React.ReactNode }) {

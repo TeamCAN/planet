@@ -1,6 +1,6 @@
 import { useContext, useMemo } from 'react';
 import * as THREE from 'three';
-import { LevaContext } from '@/global/components/canvas/helpers/LevaProvider';
+import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 
 export type InsideBehavior = 'hide' | 'show';

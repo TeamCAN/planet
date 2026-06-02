@@ -13,7 +13,7 @@ import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
 import * as THREE from 'three';
-import { LevaContext } from '@/global/components/canvas/helpers/LevaProvider';
+import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 
 const _targetPos = new THREE.Vector3();
 

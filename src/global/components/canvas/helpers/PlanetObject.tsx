@@ -1,4 +1,4 @@
-import { createContext, useRef } from "react";
+import { useRef } from "react";
 import { useWorld } from "koota/react";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
@@ -6,8 +6,7 @@ import { usePlanetFrameSnap } from "@/global/hooks/usePlanetFrameSnap";
 import { usePlanetInitialSnap } from "@/global/hooks/usePlanetInitialSnap";
 import { usePlanetEntity } from "@/global/hooks/usePlanetEntity";
 import { usePlanetLightBounceShader } from "@/global/hooks/usePlanetLightBounceShader";
-
-export const PlanetContext = createContext<{ altitude: number; groupRef?: React.RefObject<THREE.Group> }>({ altitude: 0 });
+import { PlanetContext } from "./PlanetContext";
 
 export interface PlanetProps {
   position?: [number, number, number],
