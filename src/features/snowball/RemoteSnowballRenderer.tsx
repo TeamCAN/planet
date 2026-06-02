@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
 import { IsPlayer } from '@/core/traits/IsPlayer';
@@ -10,16 +11,27 @@ import type { SnowballSyncPayload } from '@/features/network/types';
 import type { Entity } from 'koota';
 import { createNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/features/player/remotePlayerRegistry';
+import { PhysicsService } from '@/global/utils/PhysicsService';
+import { COLLISION_GROUPS } from '@/global/constants';
 
+// 굴림 계산용
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
 const _rLocalDir = new THREE.Vector3();
 const _rParentInvQuat = new THREE.Quaternion();
 const _rDeltaQ = new THREE.Quaternion();
+
+// 위치 계산용
 const _offset = new THREE.Vector3();
-const _lift = new THREE.Vector3();
-const _snowballPos = new THREE.Vector3();
+const _playerUp = new THREE.Vector3();
+const _intendedPos = new THREE.Vector3();
+const _searchOrigin = new THREE.Vector3();
+const _downDir = new THREE.Vector3();
+const _targetOffset = new THREE.Vector3();
+const _worldSnowballPos = new THREE.Vector3();
+const _localSnowballPos = new THREE.Vector3();
 const _snowballRot = new THREE.Quaternion();
+const _invRot = new THREE.Quaternion();
 const _rollPos = new THREE.Vector3();
 const _rollBasisRot = new THREE.Quaternion();
 
@@ -31,6 +43,7 @@ interface RemoteSnowballRendererProps {
 function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRendererProps) {
     const { ownerPeerId, radius } = snowball;
     const kootaWorld = useWorld();
+    const { world: rapierWorld } = useRapier();
     const visualRef = useRef<THREE.Group>(null);
     const meshRef = useRef<THREE.Mesh>(null);
     const rollQuat = useRef(new THREE.Quaternion());
@@ -41,36 +54,73 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     useFrame(() => {
         const playerPos = remoteInterpolatedPositions.get(ownerPeerId);
         const playerRot = remoteInterpolatedRotations.get(ownerPeerId);
-        if (!parented && (!playerPos || !playerRot)) return;
+        if (!playerPos || !playerRot) return;
 
         const zOffset = snowballSettings.pushOffset + radius;
-        if (parented) {
-            _offset.set(0, 0, zOffset);
-            _lift.set(0, 1, 0).multiplyScalar(Math.max(0, radius - snowballSettings.initialRadius));
-            _snowballPos.copy(_offset).add(_lift);
-            _snowballRot.identity();
+
+        // 플레이어 앞 수평 오프셋 (월드 공간)
+        _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
+        // 플레이어의 "위" 방향 (행성 기준 — playerRot에 인코딩)
+        _playerUp.set(0, 1, 0).applyQuaternion(playerRot);
+        // 눈덩이가 놓여야 할 수평 위치 (높이는 아직 미정)
+        _intendedPos.copy(playerPos).add(_offset);
+
+        // 지면 탐색: 충분히 위에서 아래로 레이캐스트
+        _downDir.copy(_playerUp).negate();
+        const searchHeight = radius + 5;
+        _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
+
+        const surfaceInfo = PhysicsService.getSurfaceInfo(
+            rapierWorld,
+            _searchOrigin,
+            _downDir,
+            searchHeight + 5,
+            undefined,
+            COLLISION_GROUPS.CAMERA_RAY_FILTER
+        );
+
+        // 눈덩이 월드 위치 결정
+        if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
+            // 지면 hitPoint 위에 radius만큼 올려서 지면에 딱 붙임
+            _targetOffset.copy(_playerUp).multiplyScalar(radius);
+            _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
         } else {
-            _offset.set(0, 0, zOffset).applyQuaternion(playerRot!);
-            _lift.set(0, 1, 0).applyQuaternion(playerRot!).multiplyScalar(Math.max(0, radius - snowballSettings.initialRadius));
-            _snowballPos.copy(playerPos!).add(_offset).add(_lift);
-            _snowballRot.copy(playerRot!);
+            // 레이캐스트 실패 시 fallback: 마지막 위치 유지 또는 단순 오프셋
+            if (lastRollPosRef.current) {
+                _worldSnowballPos.copy(lastRollPosRef.current);
+            } else {
+                _targetOffset.copy(_playerUp).multiplyScalar(radius - 1.0);
+                _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
+            }
         }
 
-        if (visualRef.current) {
-            visualRef.current.position.copy(_snowballPos);
-            visualRef.current.quaternion.copy(_snowballRot);
+        _snowballRot.copy(playerRot);
+
+        if (parented) {
+            // 월드 → 플레이어 그룹 로컬 공간 변환
+            _invRot.copy(playerRot).conjugate();
+            _localSnowballPos.copy(_worldSnowballPos).sub(playerPos).applyQuaternion(_invRot);
+
+            if (visualRef.current) {
+                visualRef.current.position.copy(_localSnowballPos);
+                visualRef.current.quaternion.identity();
+            }
+        } else {
+            if (visualRef.current) {
+                visualRef.current.position.copy(_worldSnowballPos);
+                visualRef.current.quaternion.copy(_snowballRot);
+            }
         }
+
         if (meshRef.current) {
             meshRef.current.scale.setScalar(radius);
+
+            // 굴림 애니메이션용 월드 위치
             if (parented && visualRef.current) {
                 visualRef.current.getWorldPosition(_rollPos);
-                if (playerRot) {
-                    _rollBasisRot.copy(playerRot);
-                } else {
-                    _rollBasisRot.identity();
-                }
+                _rollBasisRot.copy(playerRot);
             } else {
-                _rollPos.copy(_snowballPos);
+                _rollPos.copy(_worldSnowballPos);
                 _rollBasisRot.copy(_snowballRot);
             }
 
@@ -98,6 +148,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             }
         }
 
+        // ── 로컬 플레이어 충돌 감지 ──────────────────────────────────────────
         const localPlayerHit: { entity: Entity | null; position: THREE.Vector3 | null } = {
             entity: null,
             position: null,
@@ -113,7 +164,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
 
         const hitPosition = parented && visualRef.current
             ? visualRef.current.getWorldPosition(_offset)
-            : _snowballPos;
+            : _worldSnowballPos;
         const hitDistance = radius + 0.75;
         const isOverlapping = localPlayerHit.position.distanceTo(hitPosition) <= hitDistance;
         if (!isOverlapping) {
