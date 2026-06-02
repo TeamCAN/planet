@@ -8,7 +8,7 @@ import { useInputListener } from "@/features/player/hooks/useInputListener";
 import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
 import { processOffensiveHit } from "@/features/snowball/systems/processOffensiveHit";
 import { processDefensiveHit } from "@/features/snowball/systems/processDefensiveHit";
-import { TriplexContext } from "@/TriplexProvider";
+import { TriplexContext } from "@/TriplexContext";
 import React from "react";
 import { useRapier } from "@react-three/rapier";
 

@@ -3,10 +3,8 @@ import { usePostprocessingLeva } from "@/global/hooks/leva/usePostprocessingLeva
 import { useSceneManagerLeva } from "@/global/hooks/leva/useSceneManagerLeva";
 import { useSceneMonitorLeva } from "@/global/hooks/leva/useSceneMonitorLeva";
 import { useControls } from "leva";
-import { createContext } from "react";
 import React from "react";
-
-export const LevaContext = createContext({debugCamera: false, collider: false, sceneMonitor: false, postprocessing: true, showCulling: true});
+import { LevaContext } from "./LevaContext";
 
 export default function LevaProvider({ children }: { children: React.ReactNode; }) {
   const { isDebugCameraActive: isDebugCameraActive, speed: _ , showCulling: showCulling } = useDebugCameraLeva();
