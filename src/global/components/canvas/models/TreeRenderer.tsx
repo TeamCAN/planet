@@ -3,6 +3,7 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { TextureLoader } from 'three';
 import * as THREE from 'three';
 import { PlanetObject, type PlanetProps } from '@/global/components/canvas/helpers/PlanetObject';
+import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 
 interface TreeProps{
   type: string
@@ -17,17 +18,23 @@ const Tree = ({type}: {type: string}) => {
   return(
     <group scale={ 0.04 }>
       {meshes.map((mesh, index) => (
-        <mesh 
-          key={index} 
-          geometry={mesh.geometry}
-          castShadow
-          receiveShadow
-        >
-          <meshStandardMaterial 
-            map={texture} 
-            map-flipY={true}
+        <>
+          <mesh 
+            key={index} 
+            geometry={mesh.geometry}
+            castShadow
+            receiveShadow
+          >
+            <meshStandardMaterial 
+              map={texture} 
+              map-flipY={true}
+            />
+          </mesh>
+          <ShadowCaster
+            type='static'
+            lightPosition={[0, 550, 0]}
           />
-        </mesh>
+        </>
       ))}
     </group>
   )
