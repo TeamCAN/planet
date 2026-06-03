@@ -103,8 +103,11 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <meshStandardMaterial color="orange" />
         </mesh>
+        <ShadowCaster
+          type="dynamic"
+          lightPosition={[1000, 5000, 0]}
+        />
       </RigidBody>
-      <ShadowCaster targetRef={rbRef} />
       {children}
     </group>
   );
