@@ -19,6 +19,11 @@ const _targetQuat = new THREE.Quaternion();
 
 let currentVelocity = 0;
 let currentTurnVelocity = 0;
+let wasCollidingLastFrame = false;
+let collisionResponseCooldown = 0;
+
+const COLLISION_BOUNCE_VELOCITY = -2.0;
+const COLLISION_RESPONSE_COOLDOWN = 0.25;
 
 export const updateSnowPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
@@ -30,6 +35,10 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     currentRadius = snowball.radius;
     isColliding = snowball.isColliding;
   });
+
+  if (collisionResponseCooldown > 0) {
+    collisionResponseCooldown = Math.max(0, collisionResponseCooldown - delta);
+  }
 
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
   const radiusProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
@@ -73,8 +82,15 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const deceleration = 20.0;
     const brakeForce = 40.0;
 
-    if (isColliding && currentVelocity > 0.1) {
-       currentVelocity = -2.0;
+    const shouldBounceFromCollision =
+      isColliding &&
+      !wasCollidingLastFrame &&
+      collisionResponseCooldown <= 0 &&
+      currentVelocity > 0.1;
+
+    if (shouldBounceFromCollision) {
+      currentVelocity = COLLISION_BOUNCE_VELOCITY;
+      collisionResponseCooldown = COLLISION_RESPONSE_COOLDOWN;
     }
 
     let isAccelerating = moveInput > 0 && !isColliding;
@@ -125,4 +141,5 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   });
 
   useSnowballStore.getState().setPhysicsState(frameIsAccelerating, frameIsDecelerating);
+  wasCollidingLastFrame = isColliding;
 };
