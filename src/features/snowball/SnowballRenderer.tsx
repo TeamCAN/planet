@@ -15,7 +15,6 @@ import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { SnowballHit } from "@/core/events/SnowballHit";
 import { COLLISION_GROUPS } from "@/global/constants";
 import type { Entity } from "koota";
-import { ShadowCaster } from "../shadow/ShadowCaster";
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
@@ -177,7 +176,6 @@ export default function SnowballRenderer() {
                 <sphereGeometry args={[snowballSettings.initialRadius, 32, 32]} />
                 <meshStandardMaterial color="#ffffff" roughness={0.8} />
             </mesh>
-            {/* <ShadowCaster type="dynamic" lightPosition={[1000, 5000, 0]} /> */}
         </RigidBody>
     );
 }

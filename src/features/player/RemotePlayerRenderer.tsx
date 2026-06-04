@@ -1,6 +1,5 @@
 import { useRef, useEffect } from 'react';
 import { RigidBody, RapierRigidBody } from '@react-three/rapier';
-import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';

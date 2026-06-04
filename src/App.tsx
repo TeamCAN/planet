@@ -15,6 +15,7 @@ import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { LevaContext } from "@/global/components/canvas/helpers/LevaContext";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
+import { CSMProvider } from "@/features/shadow/CSMProvider";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
@@ -39,6 +40,7 @@ function GameCanvas() {
             {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
             <PhysicsWrapper>
               {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
+              <CSMProvider lightIntensity={1.5} />
               <SceneManager current={currentScene} />
             </PhysicsWrapper>
           </Suspense>
