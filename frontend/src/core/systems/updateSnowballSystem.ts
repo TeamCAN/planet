@@ -48,7 +48,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             _playerPos.copy(ctrl.position as THREE.Vector3);
         }
         _playerUp.copy(ctrl.up);
-        _playerRotation.copy(ctrl.rigidBody.rotation() as unknown as THREE.Quaternion);
+        const playerRotation = ctrl.targetRotation ?? ctrl.rigidBody.rotation();
+        _playerRotation.set(playerRotation.x, playerRotation.y, playerRotation.z, playerRotation.w);
         hasPlayer = true;
     });
 
@@ -214,7 +215,12 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                     radius: updatedRadius,
                 };
                 useSnowballStore.getState().updateSnowball(myPeerId, snowballData);
-                syncSnowball?.(myPeerId, snowballData.position, snowballData.rotation, updatedRadius);
+                syncSnowball?.({
+                    snowballId: snowball.id,
+                    ownerPeerId: myPeerId,
+                    position: snowballData.position,
+                    radius: updatedRadius,
+                });
             }
         }
     });

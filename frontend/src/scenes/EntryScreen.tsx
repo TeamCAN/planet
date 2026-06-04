@@ -18,13 +18,14 @@ function AlreadyLoggedInCard() {
   const user = useAuthStore((state) => state.user);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const lastGameScene = useSceneStore((state) => state.lastGameScene);
   const { logout } = useAuth();
 
   if (!user) return null;
 
   const handleEnter = () => {
     enterAsUser();
-    setCurrentScene("GAME");
+    setCurrentScene(lastGameScene);
   };
 
   return (
@@ -66,13 +67,14 @@ function AuthCard() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const lastGameScene = useSceneStore((state) => state.lastGameScene);
 
   useEffect(() => {
     if (isAuthenticated) {
       enterAsUser();
-      setCurrentScene("GAME");
+      setCurrentScene(lastGameScene);
     }
-  }, [isAuthenticated, enterAsUser, setCurrentScene]);
+  }, [isAuthenticated, enterAsUser, setCurrentScene, lastGameScene]);
 
   if (isLoading) {
     return <div className="es__loading">Loading</div>;
@@ -111,12 +113,13 @@ function AuthCard() {
 export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const lastGameScene = useSceneStore((state) => state.lastGameScene);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
 
   const handleEnterAsGuest = () => {
     enterAsGuest();
-    setCurrentScene("GAME");
+    setCurrentScene(lastGameScene);
   };
   
   return (
