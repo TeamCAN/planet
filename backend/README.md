@@ -8,13 +8,21 @@ Admin SDK access remains on the backend.
 
 1. In Firebase Console, enable the Email/Password sign-in provider.
 2. Generate a service account key from **Project settings > Service accounts**.
-3. For quick local development, save the key as:
+3. For local development, copy `.env.example` to `.env` and fill in:
 
 ```text
-src/main/resources/firebase-service-account.json
+FIREBASE_SERVICE_ACCOUNT_BASE64=<base64-encoded Firebase service account JSON>
+FIREBASE_WEB_API_KEY=<Firebase web API key>
+FRONTEND_ORIGIN=http://localhost:3000
 ```
 
-This file is ignored by Git. Do not commit it.
+On Windows PowerShell, you can base64-encode the downloaded service account JSON with:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\firebase-service-account.json"))
+```
+
+The `.env` file is ignored by Git. Do not commit it.
 
 4. Start the backend:
 
@@ -22,16 +30,16 @@ This file is ignored by Git. Do not commit it.
 .\gradlew.bat bootRun
 ```
 
-Optional environment-variable based setup is still supported:
+Real environment variables are also supported:
 
 ```powershell
-$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\firebase-service-account.json"
+$env:FIREBASE_SERVICE_ACCOUNT_BASE64="<base64-encoded Firebase service account JSON>"
 $env:FIREBASE_WEB_API_KEY="<same Firebase web API key used by the frontend>"
 $env:FRONTEND_ORIGIN="http://localhost:3000"
 .\gradlew.bat bootRun
 ```
 
-Never commit the service account JSON file.
+Never commit the service account JSON file or `.env`.
 
 ## Authentication API
 
