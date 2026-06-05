@@ -15,6 +15,10 @@ dist-ssr
 # Environment variables
 .env
 
+# Firebase Admin service account credentials
+firebase-service-account*.json
+*-firebase-adminsdk-*.json
+
 # Claude Code
 .claude/
 
