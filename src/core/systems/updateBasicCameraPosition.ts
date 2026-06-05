@@ -29,7 +29,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   world.query(IsCamera, ThreeRef).updateEach(([, camera]) => {
     world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
       const cam = camera as Three.PerspectiveCamera;
-      const playerPos = new Three.Vector3().copy(ctrl.position);
+      const playerPos = new Three.Vector3().copy(ctrl.visualPosition);
 
       _oldUp.copy(_localUp);
       _localUp.copy(ctrl.up);
