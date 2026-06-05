@@ -14,6 +14,7 @@ export const usePeerDispatcher = () => {
 
     const broadcast = useCallback((msg: NetworkMessage) => {
         connectionsRef.current.forEach((conn, id) => {
+            if (!conn.open) return;
             try {
                 conn.send(msg);
             } catch (err) {
@@ -24,7 +25,7 @@ export const usePeerDispatcher = () => {
 
     const sendTo = useCallback((peerId: string, msg: NetworkMessage) => {
         const conn = connectionsRef.current.get(peerId);
-        if (!conn) return;
+        if (!conn?.open) return;
         try {
             conn.send(msg);
         } catch (err) {
@@ -35,7 +36,7 @@ export const usePeerDispatcher = () => {
     // 특정 피어를 제외한 모든 피어에게 전송 (호스트 릴레이용)
     const broadcastExcept = useCallback((excludePeerId: string, msg: NetworkMessage) => {
         connectionsRef.current.forEach((conn, id) => {
-            if (id === excludePeerId) return;
+            if (id === excludePeerId || !conn.open) return;
             try {
                 conn.send(msg);
             } catch (err) {

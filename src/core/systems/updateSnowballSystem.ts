@@ -4,11 +4,9 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
-import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
-import { COLLISION_GROUPS, NETWORK_SYNC_INTERVAL } from "@/global/constants";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { COLLISION_GROUPS } from "@/global/constants";
 
 const _playerPos = new THREE.Vector3();
 const _playerUp = new THREE.Vector3();
@@ -21,7 +19,6 @@ const _searchOrigin = new THREE.Vector3();
 let isCollidingWithObstacle = false;
 
 let collisionCooldown = 0;
-let syncElapsed = 0;
 
 const _castDirection = new THREE.Vector3();
 const _castOrigin = new THREE.Vector3();
@@ -199,23 +196,5 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();
         snowball.lastPosition.copy(_smoothedTargetPos);
-
-        syncElapsed += delta;
-        if (syncElapsed * 1000 > NETWORK_SYNC_INTERVAL) {
-            syncElapsed %= (NETWORK_SYNC_INTERVAL / 1000);
-
-            const myPeerId = useNetworkStore.getState().peerId;
-            const syncSnowball = useNetworkStore.getState().syncSnowball;
-
-            if (myPeerId) {
-                const snowballData = {
-                    position: { x: targetPos.x, y: targetPos.y, z: targetPos.z },
-                    rotation: { x: _playerRotation.x, y: _playerRotation.y, z: _playerRotation.z, w: _playerRotation.w },
-                    radius: updatedRadius,
-                };
-                useSnowballStore.getState().updateSnowball(myPeerId, snowballData);
-                syncSnowball?.(myPeerId, snowballData.position, snowballData.rotation, updatedRadius);
-            }
-        }
     });
 };

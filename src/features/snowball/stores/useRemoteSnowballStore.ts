@@ -14,9 +14,20 @@ export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
     snowballs: {},
 
     updateSnowball: (payload) =>
-        set((state) => ({
-            snowballs: { ...state.snowballs, [payload.ownerPeerId]: payload },
-        })),
+        set((state) => {
+            const prev = state.snowballs[payload.ownerPeerId];
+            if (
+                prev?.snowballId === payload.snowballId &&
+                prev.ownerPeerId === payload.ownerPeerId &&
+                prev.radius === payload.radius
+            ) {
+                return state;
+            }
+
+            return {
+                snowballs: { ...state.snowballs, [payload.ownerPeerId]: payload },
+            };
+        }),
 
     removeSnowball: (ownerPeerId) =>
         set((state) => {
