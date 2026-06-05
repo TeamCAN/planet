@@ -34,10 +34,13 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
   // RigidBody rotation sync가 interpolate={true}에서 kinematic 바디에 적용 안 되는 문제 우회:
   // 비주얼 그룹의 position/rotation을 useFrame에서 직접 계산해 적용
   // priority>0 useFrame은 R3F 기본 렌더를 비활성화하므로, 마지막에 직접 렌더해야 함
+  //
+  // 위치는 raw body.translation()이 아닌 ctrl.visualPosition(보간된 RigidBody object의
+  // world position)으로 갱신해야 60Hz 강제 스텝 사이에서도 부드럽게 따라옴.
   useFrame(() => {
     if (visualRef.current) {
       kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
-        const pos = ctrl.position;
+        const pos = ctrl.visualPosition;
         visualRef.current!.position.set(pos.x, pos.y, pos.z);
 
         if (ctrl.planarForward.lengthSq() > 0.001) {
@@ -62,6 +65,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
         if (!rawCollider) return false;
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
+        controller.visualObject = meshRef.current ?? null;
 
         playerEntity = kootaWorld.spawn(
           IsPlayer(),
