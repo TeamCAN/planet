@@ -1,0 +1,145 @@
+import type { World } from "koota";
+import * as THREE from "three";
+import { IsPlayer } from "@/core/traits/IsPlayer";
+import { CharacterRef } from "@/core/traits/CharacterRef";
+import { SnowballRef } from "@/core/traits/SnowballRef";
+import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
+import { playerSettings } from "@/features/player/constants";
+import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { snowballSettings } from "@/features/snowball/constants";
+
+
+const _moveVec = new THREE.Vector3();
+const _camGaze = new THREE.Vector3();
+const _rotationEuler = new THREE.Euler();
+const _forward = new THREE.Vector3();
+const _zero = new THREE.Vector3(0, 0, 0);
+const _rotationMatrix = new THREE.Matrix4();
+const _targetQuat = new THREE.Quaternion();
+
+let currentVelocity = 0;
+let currentTurnVelocity = 0;
+let wasCollidingLastFrame = false;
+let collisionResponseCooldown = 0;
+
+const COLLISION_BOUNCE_VELOCITY = -2.0;
+const COLLISION_RESPONSE_COOLDOWN = 0.25;
+
+export const updateSnowPlayerMovement = (world: World, delta: number) => {
+  const inputs = useCharacterInputStore.getState();
+
+  let currentRadius = snowballSettings.initialRadius;
+  let isColliding = false;
+
+  world.query(SnowballRef).updateEach(([snowball]) => {
+    currentRadius = snowball.radius;
+    isColliding = snowball.isColliding;
+  });
+
+  if (collisionResponseCooldown > 0) {
+    collisionResponseCooldown = Math.max(0, collisionResponseCooldown - delta);
+  }
+
+  const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
+  const radiusProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
+  const radiusTurnPenalty = 0.5;
+  let turnMultiplier = 1.0 - (radiusProgress * radiusTurnPenalty);
+
+  const speedTurnPenalty = Math.max(0.2, 1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * 0.7);
+  turnMultiplier *= speedTurnPenalty;
+
+  let frameIsAccelerating = false;
+  let frameIsDecelerating = false;
+
+  world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+    const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
+    const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
+
+    const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
+
+    if (turnInput !== 0) {
+      currentTurnVelocity += turnInput * playerSettings.turnAcceleration * delta;
+      if (Math.abs(currentTurnVelocity) > Math.abs(targetTurnVelocity)) {
+        currentTurnVelocity = targetTurnVelocity;
+      }
+    } else {
+      const decel = playerSettings.turnDeceleration || 4.0;
+      if (currentTurnVelocity > 0) {
+        currentTurnVelocity -= decel * delta;
+        if (currentTurnVelocity < 0) currentTurnVelocity = 0;
+      } else if (currentTurnVelocity < 0) {
+        currentTurnVelocity += decel * delta;
+        if (currentTurnVelocity > 0) currentTurnVelocity = 0;
+      }
+    }
+
+    ctrl.steeringYaw += currentTurnVelocity * delta;
+    _rotationEuler.set(0, ctrl.steeringYaw, 0, 'YXZ');
+
+    const maxSpeed = playerSettings.maxMovementSpeed;
+    const baseAccel = 5.0;
+    const acceleration = baseAccel + (currentVelocity * 0.8);
+    const deceleration = 20.0;
+    const brakeForce = 40.0;
+
+    const shouldBounceFromCollision =
+      isColliding &&
+      !wasCollidingLastFrame &&
+      collisionResponseCooldown <= 0 &&
+      currentVelocity > 0.1;
+
+    if (shouldBounceFromCollision) {
+      currentVelocity = COLLISION_BOUNCE_VELOCITY;
+      collisionResponseCooldown = COLLISION_RESPONSE_COOLDOWN;
+    }
+
+    let isAccelerating = moveInput > 0 && !isColliding;
+    let isDecelerating = false;
+
+    if (moveInput > 0 && !isColliding) {
+      if (currentVelocity < maxSpeed) {
+        currentVelocity += acceleration * delta;
+      }
+      if (currentVelocity > maxSpeed) currentVelocity = maxSpeed;
+    } else if (moveInput < 0) {
+      if (currentVelocity > 0) {
+        currentVelocity -= brakeForce * delta;
+        isDecelerating = true;
+        if (currentVelocity < 0) currentVelocity = 0;
+      }
+    } else {
+      if (currentVelocity > 0) {
+        currentVelocity -= deceleration * delta;
+        isDecelerating = true;
+        if (currentVelocity < 0) currentVelocity = 0;
+      } else if (currentVelocity < 0) {
+        currentVelocity += deceleration * delta;
+        if (currentVelocity > 0) currentVelocity = 0;
+      }
+    }
+
+    frameIsAccelerating = isAccelerating;
+    frameIsDecelerating = isDecelerating && currentVelocity > 0.5;
+
+    _moveVec.set(0, 0, -1).applyEuler(_rotationEuler);
+    _moveVec.projectOnPlane(ctrl.up).normalize();
+
+    const targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
+
+    _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
+    _forward.copy(_camGaze);
+    _forward.projectOnPlane(ctrl.up).normalize();
+
+    _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
+    _targetQuat.setFromRotationMatrix(_rotationMatrix);
+
+    ctrl.move(targetVelocity, delta, _targetQuat);
+  });
+
+  world.query(SnowballRef).updateEach(([snowball]) => {
+    snowball.currentVelocity = currentVelocity;
+  });
+
+  useSnowballStore.getState().setPhysicsState(frameIsAccelerating, frameIsDecelerating);
+  wasCollidingLastFrame = isColliding;
+};
