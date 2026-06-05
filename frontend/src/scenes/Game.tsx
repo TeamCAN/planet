@@ -4,18 +4,22 @@ import { RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
+import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { useNetworkStore } from "@/features/network/usePeerNetwork";
 
 export default function Game() {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
+  const myPeerId = useNetworkStore(state => state.peerId);
 
   return <>
     <WorldTick />
     <NetworkTick />
+    <NetworkEventDrainer />
     <PlayerRenderer />
     <GroundRenderer />
 
-    {Object.entries(remotePlayers).map(([peerId, transform]) => (
+    {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
       <RemotePlayerRenderer
         key={peerId}
         peerId={peerId}

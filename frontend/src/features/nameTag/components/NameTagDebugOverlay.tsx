@@ -22,7 +22,7 @@ function DebugPanel() {
     const nameTags = useNameTagStore(state => state.nameTags);
     const localName = useNameTagStore(state => state.localName);
     const setLocalName = useNameTagStore(state => state.setLocalName);
-    const sendNameTagSync = useNetworkStore(state => state.sendNameTagSync);
+    const syncNameTag = useNetworkStore(state => state.syncNameTag);
 
     const [syncLog, setSyncLog] = useState<string[]>([]);
     const prevTagsRef = useRef<NameTagState>({});
@@ -50,7 +50,7 @@ function DebugPanel() {
     const applyName = (name: string) => {
         const trimmed = name.trim() || "Player";
         setLocalName(trimmed);
-        sendNameTagSync?.(trimmed);
+        syncNameTag?.(trimmed);
         const t = timestamp();
         setSyncLog(log =>
             [`[${t}] → SND "${trimmed}"  (local)`, ...log].slice(0, 20)
