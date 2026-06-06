@@ -197,5 +197,31 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();
         snowball.lastPosition.copy(_smoothedTargetPos);
+<<<<<<< HEAD:frontend/src/core/systems/updateSnowballSystem.ts
+
+        syncElapsed += delta;
+        if (syncElapsed * 1000 > NETWORK_SYNC_INTERVAL) {
+            syncElapsed %= (NETWORK_SYNC_INTERVAL / 1000);
+
+            const myPeerId = useNetworkStore.getState().peerId;
+            const syncSnowball = useNetworkStore.getState().syncSnowball;
+
+            if (myPeerId) {
+                const snowballData = {
+                    position: { x: targetPos.x, y: targetPos.y, z: targetPos.z },
+                    rotation: { x: _playerRotation.x, y: _playerRotation.y, z: _playerRotation.z, w: _playerRotation.w },
+                    radius: updatedRadius,
+                };
+                useSnowballStore.getState().updateSnowball(myPeerId, snowballData);
+                syncSnowball?.({
+                    snowballId: snowball.id,
+                    ownerPeerId: myPeerId,
+                    position: snowballData.position,
+                    radius: updatedRadius,
+                });
+            }
+        }
+=======
+>>>>>>> dev:src/core/systems/updateSnowballSystem.ts
     });
 };

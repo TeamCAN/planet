@@ -33,10 +33,10 @@ const Tree = ({type}: {type: string}) => {
   )
 };
 
-export function TreeRenderer({position, altitude=-1, physics, type} : TreeProps & PlanetProps){
+export function TreeRenderer({position, altitude=-1, type} : TreeProps & PlanetProps){
 
   return (
-    <PlanetObject position={position} altitude={altitude} physics={physics}>
+    <PlanetObject position={position} altitude={altitude}>
       <Tree type={type}/>
     </PlanetObject>
   );
