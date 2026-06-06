@@ -9,6 +9,7 @@ import { useRef } from "react";
 import * as THREE from "three"
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { COLLISION_GROUPS } from "@/global/constants";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 
 export default function SnowTestScene() {
     const lightRef = useRef(null!);
@@ -17,10 +18,11 @@ export default function SnowTestScene() {
         <Physics
             gravity={[0, 0, 0]}
             interpolate={true}
-            debug={true}
+            debug={false}
         >
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
+            <PhysicsTick />
             <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]}>
                 <SnowballRenderer />
             </PlayerRenderer>

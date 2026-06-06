@@ -85,20 +85,19 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         COLLISION_GROUPS.CAMERA
       );
 
-      // 카메라 Up 벡터 동기화
-      // 만약 이전 카메라의 Up 벡터와 새 위치의 수직축 벡터가 정반대거나(Dot < -0.99), 0이라면
-      // Lerp 도중 (0,0,0)을 거쳐 매트릭스가 붕괴하므로 즉시 스냅시킵니다.
+      const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);
+
       if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {
         cam.up.copy(_localUp);
       } else {
-        cam.up.lerp(_localUp, delta * cameraSettings.lerpFactorMultiplier).normalize();
+        cam.up.lerp(_localUp, smoothAlpha).normalize();
       }
 
-      cam.position.lerp(finalTarget, delta * cameraSettings.lerpFactorMultiplier);
+      cam.position.lerp(finalTarget, smoothAlpha);
       if (_lookAtPos.lengthSq() < 0.001) {
         _lookAtPos.copy(_rayOrigin);
       } else {
-        _lookAtPos.lerp(_rayOrigin, delta * cameraSettings.lerpFactorMultiplier);
+        _lookAtPos.lerp(_rayOrigin, smoothAlpha);
       }
       cam.lookAt(_lookAtPos);
     });

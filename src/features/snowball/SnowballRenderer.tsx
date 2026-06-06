@@ -1,16 +1,13 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Vector3 } from "three";
-import { BallCollider, RapierRigidBody, RigidBody, useRapier } from "@react-three/rapier";
+import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
 import { snowballSettings } from "./constants";
 import * as THREE from "three";
 import { useSnowballStore } from "./stores/useSnowballStore";
 import { useWorld } from "koota/react";
 import { IsPlayer } from "@/core/traits/IsPlayer";
-import { CharacterRef } from "@/core/traits/CharacterRef";
 import { NetworkRef } from "@/core/traits/NetworkRef";
 import { SnowballRef, SnowballObject } from "@/core/traits/SnowballRef";
-import { PhysicsService } from "@/global/utils/PhysicsService";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { SnowballHit } from "@/core/events/SnowballHit";
 import { COLLISION_GROUPS } from "@/global/constants";
@@ -18,12 +15,10 @@ import type { Entity } from "koota";
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
-    const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null!);
     const meshRef = useRef<THREE.Mesh>(null!);
-    const radiusRef = useRef(snowballSettings.initialRadius);
-    const lastPosition = useRef<Vector3 | null>(null);
-    const distanceTraveled = useRef(0);
+    // store.radius와 mesh/collider 사이의 마지막 동기화 값. 변화 감지용.
+    const lastSyncedRadius = useRef(snowballSettings.initialRadius);
 
     // UUID: 이 눈덩이의 고유 ID (컴포넌트 생명주기 동안 고정)
     const snowballId = useRef(crypto.randomUUID());
@@ -47,85 +42,26 @@ export default function SnowballRenderer() {
     }, [kootaWorld]);
 
     useFrame(() => {
-        if (!rbRef.current || !rapierWorld) return;
+        if (!rbRef.current) return;
 
-        let playerPos: THREE.Vector3 | null = null;
-        let playerUp: THREE.Vector3 | null = null;
-        let playerRotation: THREE.Quaternion | null = null;
+        const radius = useSnowballStore.getState().radius;
+        if (radius === lastSyncedRadius.current) return;
 
-        kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
-            if (ctrl.targetTranslation) {
-                playerPos = new THREE.Vector3(ctrl.targetTranslation.x, ctrl.targetTranslation.y, ctrl.targetTranslation.z);
-            } else {
-                playerPos = new THREE.Vector3().copy(ctrl.position);
-            }
-            playerUp = new THREE.Vector3().copy(ctrl.up);
-            playerRotation = ctrl.rigidBody.rotation() as unknown as THREE.Quaternion;
-        });
+        lastSyncedRadius.current = radius;
 
-        if (!playerPos || !playerUp || !playerRotation) return;
-
-        const radius = radiusRef.current;
-        const zOffset = snowballSettings.pushOffset + radius;
-        const horizontalOffset = new THREE.Vector3(0, 0, zOffset).applyQuaternion(playerRotation as THREE.Quaternion);
-        const intendedPos = (playerPos as THREE.Vector3).clone().add(horizontalOffset);
-
-        const downDirection = (playerUp as THREE.Vector3).clone().negate();
-        const searchOrigin = intendedPos.clone().add((playerUp as THREE.Vector3).clone().multiplyScalar(5));
-
-        const surfaceInfo = PhysicsService.getSurfaceInfo(
-            rapierWorld,
-            searchOrigin,
-            downDirection,
-            15,
-            rbRef.current
-        );
-
-        let targetPos: THREE.Vector3;
-        if (surfaceInfo) {
-            targetPos = surfaceInfo.hitPoint.clone().add(surfaceInfo.hitNormal.clone().multiplyScalar(radius));
-        } else {
-            targetPos = intendedPos.clone();
+        if (meshRef.current) {
+            const scale = radius / snowballSettings.initialRadius;
+            meshRef.current.scale.setScalar(scale);
         }
 
-        rbRef.current.setNextKinematicTranslation(targetPos);
-        rbRef.current.setNextKinematicRotation(playerRotation);
-
-        if (lastPosition.current) {
-            const distance = targetPos.distanceTo(lastPosition.current);
-
-            if (distance > 0.001) {
-                distanceTraveled.current += distance;
-
-                const newRadius = Math.min(
-                    snowballSettings.initialRadius + distanceTraveled.current * snowballSettings.growthFactor,
-                    snowballSettings.maxRadius
-                );
-
-                if (newRadius !== radiusRef.current) {
-                    radiusRef.current = newRadius;
-
-                    // mesh scale 직접 업데이트 (리렌더링 없음)
-                    if (meshRef.current) {
-                        const scale = newRadius / snowballSettings.initialRadius;
-                        meshRef.current.scale.setScalar(scale);
-                    }
-
-                    // collider radius 직접 업데이트 (리렌더링 없음)
-                    if (rbRef.current.numColliders() > 0) {
-                        rbRef.current.collider(0).setRadius(newRadius);
-                    }
-
-                    useSnowballStore.getState().setRadius(newRadius);
-                    if (snowballEntityRef.current) {
-                        const ref = snowballEntityRef.current.get(SnowballRef);
-                        if (ref) ref.radius = newRadius;
-                    }
-                }
-            }
+        if (rbRef.current.numColliders() > 0) {
+            rbRef.current.collider(0).setRadius(radius);
         }
 
-        lastPosition.current = targetPos.clone();
+        if (snowballEntityRef.current) {
+            const ref = snowballEntityRef.current.get(SnowballRef);
+            if (ref) ref.radius = radius;
+        }
     });
 
     const handleCollisionEnter = ({ other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
@@ -153,7 +89,7 @@ export default function SnowballRenderer() {
                 ownerEntity,
                 targetEntity,
                 hitPosition: { x: pos.x, y: pos.y, z: pos.z },
-                impactRadius: radiusRef.current,
+                impactRadius: useSnowballStore.getState().radius,
                 timestamp: Date.now(),
                 ownerProcessed: false,
                 targetProcessed: targetEntity === null,
