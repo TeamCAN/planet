@@ -16,14 +16,16 @@ export const updatePlanetSnapSystem = (world: World, rapierWorld: RapierWorld | 
       const sourcePos = (targetObj as any).sourcePosition || new THREE.Vector3();
       (targetObj as any).sourcePosition = sourcePos;
 
-      expectedPos.copy(PhysicsService.findPlanetSurfaceFromPosition(
+      const surfacePos = PhysicsService.findPlanetSurfaceFromPosition(
         rapierWorld,
         sourcePos,
         data.altitude
-      ) || new THREE.Vector3());
+      );
 
-      if (expectedPos)
+      if (surfacePos) {
+        expectedPos.copy(surfacePos);
         targetObj.position.copy(expectedPos);
+      }
     }
     
     const up = targetObj.position.clone().normalize();
