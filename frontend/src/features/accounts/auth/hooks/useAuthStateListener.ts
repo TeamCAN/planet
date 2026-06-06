@@ -19,14 +19,18 @@ export const useAuthStateListener = () => {
           return;
         }
         clearUser();
-        useGamePhaseStore.getState().backToEntry();
-        useSceneStore.getState().setCurrentScene("ENTRY");
+        if (!useGamePhaseStore.getState().isGuest) {
+          useGamePhaseStore.getState().backToEntry();
+          useSceneStore.getState().setCurrentScene("ENTRY");
+        }
       })
       .catch(() => {
         if (!active) return;
         clearUser();
-        useGamePhaseStore.getState().backToEntry();
-        useSceneStore.getState().setCurrentScene("ENTRY");
+        if (!useGamePhaseStore.getState().isGuest) {
+          useGamePhaseStore.getState().backToEntry();
+          useSceneStore.getState().setCurrentScene("ENTRY");
+        }
       });
 
     return () => {
