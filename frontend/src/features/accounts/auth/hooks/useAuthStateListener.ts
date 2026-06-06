@@ -4,6 +4,8 @@ import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { getSession } from "@/features/accounts/auth/services/authService";
 
+const shouldUseEntryFlow = !import.meta.env.DEV;
+
 export const useAuthStateListener = () => {
   const setUser = useAuthStore((state) => state.setUser);
   const clearUser = useAuthStore((state) => state.clearUser);
@@ -20,13 +22,17 @@ export const useAuthStateListener = () => {
         }
         clearUser();
         useGamePhaseStore.getState().backToEntry();
-        useSceneStore.getState().setCurrentScene("ENTRY");
+        if (shouldUseEntryFlow) {
+          useSceneStore.getState().setCurrentScene("ENTRY");
+        }
       })
       .catch(() => {
         if (!active) return;
         clearUser();
         useGamePhaseStore.getState().backToEntry();
-        useSceneStore.getState().setCurrentScene("ENTRY");
+        if (shouldUseEntryFlow) {
+          useSceneStore.getState().setCurrentScene("ENTRY");
+        }
       });
 
     return () => {
