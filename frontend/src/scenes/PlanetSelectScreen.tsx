@@ -25,7 +25,7 @@ const PLANETS: PlanetOption[] = [
     scene: "PLANET",
     name: "Snow Planet",
     subtitle: "Open World",
-    description: "A wide snowy planet with water, terrain, and free exploration.",
+    description: "A wide snowy planet with water, terrain, and free exploration. ",
     theme: "snow",
     locked: false,
   },
