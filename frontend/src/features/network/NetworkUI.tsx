@@ -5,6 +5,7 @@ import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import type { NetworkRole } from "@/features/network/types";
 
@@ -44,7 +45,14 @@ export function NetworkUI({
   const isGuest     = useGamePhaseStore(state => state.isGuest);
   const guestInfo   = useGamePhaseStore(state => state.guestInfo);
   const backToEntry = useGamePhaseStore(state => state.backToEntry);
+  const setCurrentScene = useSceneStore(state => state.setCurrentScene);
   const { logout }  = useAuth();
+
+  // 게스트가 "로그인 / 회원가입"을 누르면 게임 단계를 초기화하고 Entry 씬으로 이동한다.
+  const handleBackToEntry = () => {
+    backToEntry();
+    setCurrentScene("ENTRY");
+  };
 
   const [nameInput, setNameInput]     = useState(localName);
   const [nameError, setNameError]     = useState("");
@@ -454,7 +462,7 @@ export function NetworkUI({
             {guestInfo?.guestId || '연결 대기 중...'}
           </div>
           <button
-            onClick={backToEntry}
+            onClick={handleBackToEntry}
             style={{
               width: '100%',
               padding: '8px',
