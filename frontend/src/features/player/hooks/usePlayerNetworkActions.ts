@@ -37,6 +37,7 @@ export const usePlayerNetworkActions = (
     const { connectionsRef, broadcast, sendTo, broadcastExcept } = usePeerDispatcher();
     const pendingTransformsRef = useRef<Map<string, NetworkTransform>>(new Map());
     const pendingSnowballsRef = useRef<Map<string, SnowballSyncPayload>>(new Map());
+    const lastLocalTransformRef = useRef<NetworkTransform | null>(null);
 
     const handleMessage = useCallback((data: unknown, connPeerId: string) => {
         const msg = data as NetworkMessage;
@@ -117,8 +118,9 @@ export const usePlayerNetworkActions = (
         position: { x: number; y: number; z: number },
         quaternion: { x: number; y: number; z: number; w: number },
     ) => {
+        lastLocalTransformRef.current = toPlainTransform(position, quaternion);
         if (connectionsRef.current.size === 0) return;
-        broadcast({ type: 'transform', data: toPlainTransform(position, quaternion) });
+        broadcast({ type: 'transform', data: lastLocalTransformRef.current });
     }, [connectionsRef, broadcast]);
 
     const syncSnowball = useCallback((payload: SnowballSyncPayload) => {
@@ -162,7 +164,10 @@ export const usePlayerNetworkActions = (
     }, [peerIdRef]);
 
     const sendInitialSyncTo = useCallback((conn: DataConnection) => {
-        const players = useRemotePlayerStore.getState().remotePlayers;
+        const players = { ...useRemotePlayerStore.getState().remotePlayers };
+        if (peerIdRef.current && lastLocalTransformRef.current) {
+            players[peerIdRef.current] = lastLocalTransformRef.current;
+        }
         const snowballs = useRemoteSnowballStore.getState().snowballs;
         const rawNameTags = useNameTagStore.getState().nameTags;
         const nameTags: Record<string, NameTagSyncPayload> = {};
@@ -177,7 +182,7 @@ export const usePlayerNetworkActions = (
         } catch {
             // Ignore transient PeerJS send failures while the connection settles.
         }
-    }, []);
+    }, [peerIdRef]);
 
     return {
         connectionsRef,

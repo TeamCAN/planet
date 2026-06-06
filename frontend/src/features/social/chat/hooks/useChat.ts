@@ -51,8 +51,9 @@ export const useChat = () => {
       const unsub = subscribeToMessages(user.uid, friend.uid, (dmMessages) => {
         const addMessage = useChatStore.getState().addMessage;
         dmMessages.forEach((dm) => {
-          if (processedIdsRef.current.has(dm.id)) return;
-          processedIdsRef.current.add(dm.id);
+          const key = `${friend.uid}:${dm.id}`;
+          if (processedIdsRef.current.has(key)) return;
+          processedIdsRef.current.add(key);
 
           // uid 기반 이름 매핑 — Firestore에 저장된 senderName 미사용
           const senderName =
@@ -78,9 +79,10 @@ export const useChat = () => {
 
   // 언마운트 시에만 전체 구독 해제
   useEffect(() => {
+    const unsubscribes = unsubscribesRef.current;
     return () => {
-      unsubscribesRef.current.forEach((unsub) => unsub());
-      unsubscribesRef.current.clear();
+      unsubscribes.forEach((unsub) => unsub());
+      unsubscribes.clear();
     };
   }, []);
 
