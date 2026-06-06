@@ -11,9 +11,11 @@ import type { ReactNode } from "react";
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
+import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import * as THREE from 'three';
 
 const _targetPos = new THREE.Vector3();
+const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 
 
 const Player = ({ position = [0, 5, 0], children }: { position?: [number, number, number], children?: ReactNode }) => {
@@ -49,9 +51,13 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     if (!rbRef.current || !rapierWorld) return;
 
     let playerEntity: any = null;
+    let disposed = false;
+    let setupFrameId = 0;
+    let setupAttempts = 0;
 
     const setupPlayer = () => {
       try {
+        if (disposed || playerEntity) return true;
         const rawCollider = rbRef.current.collider(0);
         if (!rawCollider) return false;
 
@@ -61,6 +67,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
           IsPlayer(),
           CharacterRef(controller)
         );
+        resetBasicCameraState();
         return true;
       } catch (e) {
         console.error("물리 엔진 초기화 중 오류:", e);
@@ -68,12 +75,23 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
       }
     };
 
-    const timeoutId = setTimeout(() => {
-      setupPlayer();
-    }, 10);
+    const retrySetupPlayer = () => {
+      if (setupPlayer()) return;
+
+      setupAttempts += 1;
+      if (setupAttempts >= PLAYER_SETUP_MAX_ATTEMPTS) {
+        console.error('[PlayerRenderer] Player collider was not ready; camera/player ECS setup was skipped.');
+        return;
+      }
+
+      setupFrameId = requestAnimationFrame(retrySetupPlayer);
+    };
+
+    setupFrameId = requestAnimationFrame(retrySetupPlayer);
 
     return () => {
-      clearTimeout(timeoutId);
+      disposed = true;
+      cancelAnimationFrame(setupFrameId);
       if (playerEntity) playerEntity.destroy();
     };
   }, [kootaWorld, rapierWorld]);

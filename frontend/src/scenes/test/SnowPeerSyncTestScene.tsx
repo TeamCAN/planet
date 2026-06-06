@@ -1,15 +1,14 @@
 import { useRef } from "react";
 import * as THREE from "three";
-import { useHelper, Html } from "@react-three/drei";
-import { Physics, RigidBody } from '@react-three/rapier';
+import { useHelper } from "@react-three/drei";
+import { RigidBody } from '@react-three/rapier';
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
-import { NetworkManager } from "@/features/network/NetworkManager";
+import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { planetSettings } from "@/global/constants";
 
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
-import RemoteSnowballRenderer from "@/features/snowball/RemoteSnowballRenderer";
 import SphereRenderer from "@/global/components/canvas/models/SphereRenderer";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
@@ -20,21 +19,13 @@ export default function SnowPeerSyncTestScene() {
     useHelper(lightRef, THREE.DirectionalLightHelper, 1);
 
     const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
+    const myPeerId = useNetworkStore(state => state.peerId);
 
     return (
         <>
-            <Html>
-                <NetworkManager />
-            </Html>
-
-            <Physics
-                gravity={[0, 0, 0]}
-                interpolate={true}
-                debug={false}
-            >
-                <SphericalGravitySystem gravityStrength={9.81} />
-                <WorldTick />
-                <NetworkTick />
+            <SphericalGravitySystem gravityStrength={9.81} />
+            <WorldTick />
+            <NetworkTick />
 
                 {/* 로컬 플레이어 & 눈덩이 */}
                 <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]}>
@@ -42,7 +33,7 @@ export default function SnowPeerSyncTestScene() {
                 </PlayerRenderer>
 
                 {/* 원격 플레이어들 & 눈덩이 */}
-                {Object.entries(remotePlayers).map(([peerId, transform]) => (
+                {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
                     <RemotePlayerRenderer
                         key={peerId}
                         peerId={peerId}
@@ -50,10 +41,6 @@ export default function SnowPeerSyncTestScene() {
                         rotation={transform.rotation}
                     />
                 ))}
-                {Object.keys(remotePlayers).map((peerId) => (
-                    <RemoteSnowballRenderer key={`snowball-${peerId}`} peerId={peerId} />
-                ))}
-
                 {/* 행성 */}
                 <SphereRenderer radius={planetSettings.radius} />
 
@@ -66,7 +53,6 @@ export default function SnowPeerSyncTestScene() {
 
                 <directionalLight ref={lightRef} position={[50, 100, 50]} intensity={2} castShadow />
                 <ambientLight color={"white"} intensity={3} />
-            </Physics>
         </>
     );
 }
