@@ -85,8 +85,3 @@ export const COLLISION_GROUPS = {
 export const planetSettings = {
   radius: 500
 }
-<<<<<<< HEAD:frontend/src/global/constants.ts
-
-export const NETWORK_SYNC_INTERVAL = 50; // 20Hz (ms)
-=======
->>>>>>> dev:src/global/constants.ts

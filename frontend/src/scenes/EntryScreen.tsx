@@ -1,31 +1,45 @@
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
+import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import { supportedProviders } from "@/features/accounts/auth/constants";
 import HtmlButton from "@/features/ui/components/HtmlButton";
-import PlanetBackground from "@/scenes/PlanetBackground";
 import "@/features/ui/styles/entry-screen.css";
 
-type Tab = "login" | "signup";
+/**
+ * 게임 입장 시: 게임 단계를 갱신하고, 메인 행성 확대 연출을 켠 뒤
+ * 잠시 후 행성 선택 씬으로 전환한다.
+ */
+function useLaunchToPlanetSelect() {
+  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const beginTransition = useEntryUiStore((state) => state.beginTransition);
 
-/* ── 이미 로그인된 상태 ── */
+  return (enter: () => void) => {
+    if (useEntryUiStore.getState().transition !== "idle") return;
+    enter();
+    beginTransition("enterToSelect");
+    window.setTimeout(() => {
+      setCurrentScene("PLANET_SELECT");
+    }, TRANSITION_MS.enterToSelect);
+  };
+}
+
+/* ── Already logged in ── */
 function AlreadyLoggedInCard() {
   const user = useAuthStore((state) => state.user);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
-  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
-  const lastGameScene = useSceneStore((state) => state.lastGameScene);
+  const launch = useLaunchToPlanetSelect();
   const { logout } = useAuth();
 
   if (!user) return null;
 
   const handleEnter = () => {
-    enterAsUser();
-    setCurrentScene(lastGameScene);
+    launch(enterAsUser);
   };
 
   return (
@@ -45,36 +59,36 @@ function AlreadyLoggedInCard() {
             </svg>
           </div>
         )}
-        <p className="es__user-name">{user.displayName ?? "플레이어"}</p>
+        <p className="es__user-name">{user.displayName ?? "Player"}</p>
         <p className="es__user-email">{user.email}</p>
       </div>
 
       <HtmlButton variant="primary" size="md" fullWidth onClick={handleEnter}>
-        게임 입장
+        Enter Game
       </HtmlButton>
 
       <HtmlButton variant="text" size="sm" type="button" onClick={() => logout()}>
-        다른 계정으로 로그인
+        Sign in with another account
       </HtmlButton>
     </div>
   );
 }
 
-/* ── 인증 폼 (탭) ── */
+/* ── Auth form (tabs) ── */
 function AuthCard() {
-  const [tab, setTab] = useState<Tab>("login");
+  const tab = useEntryUiStore((state) => state.authTab);
+  const setTab = useEntryUiStore((state) => state.setAuthTab);
   const isLoading = useAuthStore((state) => state.isLoading);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
-  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
-  const lastGameScene = useSceneStore((state) => state.lastGameScene);
+  const launch = useLaunchToPlanetSelect();
 
   useEffect(() => {
     if (isAuthenticated) {
-      enterAsUser();
-      setCurrentScene(lastGameScene);
+      launch(enterAsUser);
     }
-  }, [isAuthenticated, enterAsUser, setCurrentScene, lastGameScene]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
 
   if (isLoading) {
     return <div className="es__loading">Loading</div>;
@@ -87,13 +101,13 @@ function AuthCard() {
           className={`es__tab${tab === "login" ? " es__tab--active" : ""}`}
           onClick={() => setTab("login")}
         >
-          로그인
+          Login
         </button>
         <button
           className={`es__tab${tab === "signup" ? " es__tab--active" : ""}`}
           onClick={() => setTab("signup")}
         >
-          회원가입
+          Sign Up
         </button>
       </div>
 
@@ -101,7 +115,7 @@ function AuthCard() {
 
       {supportedProviders.length > 0 && (
         <>
-          <div className="es__divider"><span>또는</span></div>
+          <div className="es__divider"><span>OR</span></div>
           <SocialLoginButtons />
         </>
       )}
@@ -109,38 +123,47 @@ function AuthCard() {
   );
 }
 
-/* ── 메인 ── */
+/* ── Main ── */
 export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
-  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
-  const lastGameScene = useSceneStore((state) => state.lastGameScene);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
+  const transition = useEntryUiStore((state) => state.transition);
+  const resetTransition = useEntryUiStore((state) => state.resetTransition);
+  const launch = useLaunchToPlanetSelect();
+
+  const leaving = transition === "enterToSelect";
+  const arriving = transition === "selectToEnter";
+
+  // 도착(Back) 시 행성이 배경으로 안착하면 idle로 복귀. (UI 진입 연출은 CSS es-rise가 담당)
+  useEffect(() => {
+    if (arriving) {
+      const timer = window.setTimeout(() => resetTransition(), TRANSITION_MS.entryArrive);
+      return () => window.clearTimeout(timer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleEnterAsGuest = () => {
-    enterAsGuest();
-    setCurrentScene(lastGameScene);
+    launch(enterAsGuest);
   };
-  
+
   return (
     <div className="es">
-      {/* ── 3D 행성 배경 ── */}
-      <PlanetBackground />
+      {/* ── 3D planet background는 App에 상주(App.tsx)하므로 여기서 렌더하지 않는다 ── */}
 
-      {/* ── 그라디언트 보정 레이어 (가독성) ── */}
+      {/* ── Gradient overlay (readability) ── */}
       <div className="es__vignette" />
 
-      {/* ── UI 오버레이 ── */}
-      <div className="es__overlay">
-        {/* 로고 */}
+      {/* ── UI overlay ── */}
+      <div className={`es__overlay${leaving ? " es__overlay--leaving" : ""}`}>
+        {/* Logo */}
         <div className="es__brand">
-          <span className="es__brand-dot" />
+          <img className="es__logo-img" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
           <h1 className="es__title">PLANET</h1>
-          <span className="es__brand-dot" />
         </div>
-        <p className="es__tagline">Explore the Universe</p>
 
-        {/* 카드 */}
+        {/* Card */}
         <div className="es__card">
           {!isLoading && isAuthenticated ? (
             <AlreadyLoggedInCard />
@@ -149,7 +172,7 @@ export default function EntryScreen() {
           )}
         </div>
 
-        {/* 게스트 */}
+        {/* Guest */}
         <div className="es__guest">
           <HtmlButton
             variant="ghost"
@@ -158,7 +181,7 @@ export default function EntryScreen() {
             onClick={handleEnterAsGuest}
             style={{ marginTop: "10px" }}
           >
-            게스트로 입장
+            Enter as Guest
           </HtmlButton>
         </div>
       </div>
