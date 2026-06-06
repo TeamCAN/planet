@@ -9,6 +9,7 @@ import { SnowballHit } from '@/core/events/SnowballHit';
 import { COLLISION_GROUPS } from '@/global/constants';
 import type { SnowballSyncPayload } from '@/features/network/types';
 import type { Entity } from 'koota';
+import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 
 // 위치 보간 속도 (RemotePlayerRenderer와 동일한 값 사용)
 const INTERPOLATION_SPEED = 0.2;
@@ -33,6 +34,15 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
     const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const isInitializedRef = useRef(false);
+
+    // 눈덩이 등장 시 dissolve 효과
+    const meshRef = useRef<THREE.Group>(null!);
+    useDissolveEntry(meshRef, {
+        duration: 3,
+        freq: 10.0,
+        edgeColor: '#7cf3ff',
+        edgeIntensity: 2.5,
+    });
 
     // 네트워크에서 새 위치 수신 시 목표 위치 업데이트
     useEffect(() => {
@@ -102,20 +112,20 @@ export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRende
     };
 
     return (
-        <RigidBody
-            ref={rbRef}
-            type="kinematicPosition"
-            colliders={false}
-            onCollisionEnter={handleCollisionEnter}
-            userData={{ snowballId, ownerPeerId }}
-        >
-            <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
+      <RigidBody
+          ref={rbRef}
+          type="kinematicPosition"
+          colliders={false}
+          onCollisionEnter={handleCollisionEnter}
+          userData={{ snowballId, ownerPeerId }}
+      >
+          <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
 
-            <mesh castShadow receiveShadow>
-                <sphereGeometry args={[radius, 32, 32]} />
-                {/* 원격 눈덩이는 연한 하늘색으로 표시해 로컬 눈덩이와 구분 */}
-                <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
-            </mesh>
-        </RigidBody>
+          <mesh ref={meshRef} castShadow receiveShadow>
+              <sphereGeometry args={[radius, 32, 32]} />
+              {/* 원격 눈덩이는 연한 하늘색으로 표시해 로컬 눈덩이와 구분 */}
+              <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
+          </mesh>
+      </RigidBody>
     );
 }

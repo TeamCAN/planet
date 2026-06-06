@@ -10,7 +10,8 @@ import type { ReactNode } from "react";
 import { Nametag } from '@/features/ui/components/Nametag';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
-import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
+import { usePlanetLightBounceShader } from '@/features/graphic/hooks/usePlanetLightBounceShader';
+import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 
@@ -30,13 +31,14 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
 
   // Player mesh에 반사광 shader 적용
   usePlanetLightBounceShader(meshRef, 2.0);
+  // 플레이어 입장 시 dissolve 효과로 등장
+  useDissolveEntry(meshRef, {
+    duration: 3,
+    freq: 4.0,
+    edgeColor: '#7cf3ff',
+    edgeIntensity: 2.0,
+  });
 
-  // RigidBody rotation sync가 interpolate={true}에서 kinematic 바디에 적용 안 되는 문제 우회:
-  // 비주얼 그룹의 position/rotation을 useFrame에서 직접 계산해 적용
-  // priority>0 useFrame은 R3F 기본 렌더를 비활성화하므로, 마지막에 직접 렌더해야 함
-  //
-  // 위치는 raw body.translation()이 아닌 ctrl.visualPosition(보간된 RigidBody object의
-  // world position)으로 갱신해야 60Hz 강제 스텝 사이에서도 부드럽게 따라옴.
   useFrame(() => {
     if (visualRef.current) {
       kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {

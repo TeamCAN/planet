@@ -7,6 +7,7 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { useWorld } from 'koota/react';
 import { NetworkRef, NetworkObject } from '@/core/traits/NetworkRef';
 import { COLLISION_GROUPS } from '@/global/constants';
+import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 
 interface RemotePlayerProps {
     peerId: string;
@@ -33,6 +34,17 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
 
     // 초기화 플래그: 첫 위치는 보간 없이 즉시 적용
     const isInitializedRef = useRef(false);
+
+    const meshRef = useRef<THREE.Group>(null!);
+
+    // 플레이어 입장 시 dissolve 효과로 등장
+    useDissolveEntry(meshRef, {
+        duration: 3,
+        freq: 4.0,
+        edgeColor: '#7cf3ff',
+        edgeIntensity: 2.0,
+      });
+    
 
     // === Koota 엔티티 등록: NetworkRef trait으로 ECS 시스템에서 원격 플레이어를 조회할 수 있도록 함 ===
     useEffect(() => {
@@ -122,7 +134,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
                 </group>
                 
                 {/* 원격 플레이어 모델: 청록색 캡슐로 표시 */}
-                <mesh castShadow>
+                <mesh ref={meshRef} castShadow>
                     <capsuleGeometry args={[0.5, 1, 16, 32]} />
                     <meshStandardMaterial color="cyan" />
                 </mesh>

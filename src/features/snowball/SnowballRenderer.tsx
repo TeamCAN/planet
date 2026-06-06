@@ -12,6 +12,7 @@ import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { SnowballHit } from "@/core/events/SnowballHit";
 import { COLLISION_GROUPS } from "@/global/constants";
 import type { Entity } from "koota";
+import { useDissolveEntry } from "@/features/graphic/hooks/useDissolveEntry";
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
@@ -26,6 +27,14 @@ export default function SnowballRenderer() {
     const snowballEntityRef = useRef<ReturnType<typeof kootaWorld.spawn> | null>(null);
 
     const myPeerId = useNetworkStore(state => state.myPeerId);
+
+    // 눈덩이 등장 시 dissolve 효과
+    useDissolveEntry(meshRef, {
+        duration: 3,
+        freq: 10.0,
+        edgeColor: '#7cf3ff',
+        edgeIntensity: 2.5,
+    });
 
     // === SnowballRef 엔티티 스폰 ===
     useEffect(() => {

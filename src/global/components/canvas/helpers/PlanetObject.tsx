@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { usePlanetFrameSnap } from "@/global/hooks/usePlanetFrameSnap";
 import { usePlanetInitialSnap } from "@/global/hooks/usePlanetInitialSnap";
 import { usePlanetEntity } from "@/global/hooks/usePlanetEntity";
-import { usePlanetLightBounceShader } from "@/global/hooks/usePlanetLightBounceShader";
+import { usePlanetLightBounceShader } from "@/features/graphic/hooks/usePlanetLightBounceShader";
 import { PlanetContext } from "./PlanetContext";
 
 export interface PlanetProps {
