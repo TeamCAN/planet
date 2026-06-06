@@ -11,11 +11,14 @@ import { processDefensiveHit } from "@/features/snowball/systems/processDefensiv
 import { TriplexContext } from "@/TriplexContext";
 import React from "react";
 import { useRapier } from "@react-three/rapier";
+import { useSkipUnfocusedFrame } from "@/global/hooks/useSkipUnfocusedFrame";
 
 export default function WorldTick() {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
   const triplexContext = React.useContext(TriplexContext);
+  const skipNextFrameRef = useSkipUnfocusedFrame();
+  
 
   if (triplexContext.isTriplex) {
     useFrame(() => {
@@ -28,8 +31,10 @@ export default function WorldTick() {
   useInputListener();
 
   useFrame((_, delta) => {
-    updatePlayerMovement(world, delta);
-    updateSnowballSystem(world, rapierWorld, delta);
+    if (skipNextFrameRef.current) {
+      skipNextFrameRef.current = false;
+      return;
+    }
     updateBasicCameraPosition(world, delta);
     updateDebugCameraPosition(world, delta);
     processOffensiveHit(world);

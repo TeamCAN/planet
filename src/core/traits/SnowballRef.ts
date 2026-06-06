@@ -18,4 +18,8 @@ export class SnowballObject {
     get position() {
         return this._rigidBody.translation();
     }
+
+    get rigidBody() {
+        return this._rigidBody;
+    }
 }

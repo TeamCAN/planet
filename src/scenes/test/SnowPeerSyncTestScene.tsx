@@ -14,6 +14,7 @@ import SphereRenderer from "@/global/components/canvas/models/SphereRenderer";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 
 export default function SnowPeerSyncTestScene() {
     const lightRef = useRef(null!);
@@ -34,6 +35,7 @@ export default function SnowPeerSyncTestScene() {
             >
                 <SphericalGravitySystem gravityStrength={9.81} />
                 <WorldTick />
+                <PhysicsTick />
                 <NetworkTick />
 
                 {/* 로컬 플레이어 & 눈덩이 */}

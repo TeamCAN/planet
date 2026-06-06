@@ -12,6 +12,7 @@ import { TreeRenderer } from "@/global/components/canvas/models/TreeRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
@@ -21,6 +22,7 @@ export default function PlanetTestScene() {
     <color attach="background" args={["black"]} />
     <SphericalGravitySystem gravityStrength={9.81} />
     <WorldTick />
+    <PhysicsTick />
     <NetworkTick />
     <PlayerRenderer position={[0, planetSettings.radius + 10, 0]}>
       <SnowballRenderer />
