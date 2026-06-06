@@ -87,6 +87,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             COLLISION_GROUPS.GROUND_RAY_FILTER
         );
 
+        const isOnGround = !!(surfaceInfo && surfaceInfo.timeOfImpact > 0.05);
+
         let targetPos: THREE.Vector3;
         if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
             // hitNormal 대신 playerUp 사용 — 울퉁불퉁한 지형의 법선 변동으로 인한 진동 방지
@@ -160,7 +162,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 if (damage > 0) {
                     updatedRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
                     if (updatedRadius !== currentRadius) {
-                        snowball.distanceTraveled = Math.max(0, (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
+                        snowball.rollingTime = Math.max(0, (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
                     }
                     lastDamage = damage;
                     collisionCooldown = snowballSettings.collisionCooldown;
@@ -196,10 +198,10 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         if (!isCollidingWithObstacle && snowball.lastPosition) {
             const dist = targetPos.distanceTo(snowball.lastPosition);
-            if (dist > 0.001) {
-                snowball.distanceTraveled += dist;
+            if (isOnGround && dist > 0.001) {
+                snowball.rollingTime += delta;
                 updatedRadius = Math.min(
-                    snowballSettings.initialRadius + snowball.distanceTraveled * snowballSettings.growthFactor,
+                    snowballSettings.initialRadius + snowball.rollingTime * snowballSettings.growthFactor,
                     snowballSettings.maxRadius
                 );
             }
