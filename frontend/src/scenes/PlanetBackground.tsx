@@ -3,6 +3,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import Geometry from "@/features/planet/Geometry";
 import { planetSettings } from "@/features/planet/constants";
+import SnowyPlanetWorldRenderer from "@/features/planet/SnowyPlanetWorldRenderer";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 
 /**
@@ -32,6 +33,7 @@ type PlanetBodyConfig = {
   reactToTab?: boolean;
   /** 탭 전환 시 반대편으로 미끄러지듯 좌우 스와이프할지 여부 (뒤쪽 행성용) */
   swipeOnTab?: boolean;
+  useSnowyRenderer?: boolean;
 };
 
 function Stars() {
@@ -363,37 +365,43 @@ function PlanetBody({ config }: { config: PlanetBodyConfig }) {
 
   return (
     <group ref={groupRef} position={config.position} scale={config.scale}>
-      <mesh geometry={geometry.snowyPlanetGeometry}>
-        <meshStandardMaterial
-          vertexColors
-          color={config.terrainTint}
-          roughness={0.96}
-          metalness={0.04}
-          flatShading
-        />
-      </mesh>
+      {config.useSnowyRenderer ? (
+        <SnowyPlanetWorldRenderer physics={false} />
+      ) : (
+        <>
+          <mesh geometry={geometry.snowyPlanetGeometry}>
+            <meshStandardMaterial
+              vertexColors
+              color={config.terrainTint}
+              roughness={0.96}
+              metalness={0.04}
+              flatShading
+            />
+          </mesh>
 
-      <mesh>
-        <sphereGeometry args={[planetSettings.radius - 15, 96, 96]} />
-        <meshStandardMaterial
-          color={config.waterColor}
-          transparent
-          opacity={0.48}
-          roughness={0.42}
-          metalness={0.02}
-        />
-      </mesh>
+          <mesh>
+            <sphereGeometry args={[planetSettings.radius - 15, 96, 96]} />
+            <meshStandardMaterial
+              color={config.waterColor}
+              transparent
+              opacity={0.48}
+              roughness={0.42}
+              metalness={0.02}
+            />
+          </mesh>
 
-      <mesh ref={cloudRef} scale={1.018}>
-        <sphereGeometry args={[planetSettings.radius, 96, 96]} />
-        <meshStandardMaterial
-          color={config.cloudColor}
-          transparent
-          opacity={0.12}
-          roughness={0.78}
-          depthWrite={false}
-        />
-      </mesh>
+          <mesh ref={cloudRef} scale={1.018}>
+            <sphereGeometry args={[planetSettings.radius, 96, 96]} />
+            <meshStandardMaterial
+              color={config.cloudColor}
+              transparent
+              opacity={0.12}
+              roughness={0.78}
+              depthWrite={false}
+            />
+          </mesh>
+        </>
+      )}
 
       <mesh scale={1.075}>
         <sphereGeometry args={[planetSettings.radius, 96, 96]} />
@@ -429,6 +437,7 @@ function PlanetSystem() {
         rotationSpeed: 0.035,
         reactToTab: true,
         swipeOnTab: true,
+        useSnowyRenderer: true,
       },
       {
         position: [-980, 330, -1700],

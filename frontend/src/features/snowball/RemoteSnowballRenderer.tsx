@@ -35,6 +35,25 @@ const _invRot = new THREE.Quaternion();
 const _rollPos = new THREE.Vector3();
 const _rollBasisRot = new THREE.Quaternion();
 
+const sameVec3 = (
+    a?: { x: number; y: number; z: number },
+    b?: { x: number; y: number; z: number },
+) => (
+    a?.x === b?.x &&
+    a?.y === b?.y &&
+    a?.z === b?.z
+);
+
+const sameQuat = (
+    a?: { x: number; y: number; z: number; w: number },
+    b?: { x: number; y: number; z: number; w: number },
+) => (
+    a?.x === b?.x &&
+    a?.y === b?.y &&
+    a?.z === b?.z &&
+    a?.w === b?.w
+);
+
 interface RemoteSnowballRendererProps {
     snowball: SnowballSyncPayload;
     parented?: boolean;
@@ -200,5 +219,8 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
 export default memo(RemoteSnowballRenderer, (prev, next) => (
     prev.snowball.snowballId === next.snowball.snowballId &&
     prev.snowball.ownerPeerId === next.snowball.ownerPeerId &&
-    prev.snowball.radius === next.snowball.radius
+    prev.snowball.radius === next.snowball.radius &&
+    prev.parented === next.parented &&
+    sameVec3(prev.snowball.position, next.snowball.position) &&
+    sameQuat(prev.snowball.rotation, next.snowball.rotation)
 ));
