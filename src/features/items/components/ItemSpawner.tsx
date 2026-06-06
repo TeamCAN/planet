@@ -130,10 +130,10 @@ export function ItemSpawner() {
         useItemEffectStore.getState().applyEffect(item.type);
 
         if (item.type === 'SNOWBALL_GROW') {
-          const bonusDist = ITEM_EFFECTS.SNOWBALL_GROW / snowballSettings.growthFactor;
-          const maxDist = (snowballSettings.maxRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor;
+          const bonusTime = ITEM_EFFECTS.SNOWBALL_GROW / snowballSettings.growthFactor;
+          const maxTime = (snowballSettings.maxRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor;
           kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
-            snowball.distanceTraveled = Math.min(snowball.distanceTraveled + bonusDist, maxDist);
+            snowball.rollingTime = Math.min(snowball.rollingTime + bonusTime, maxTime);
           });
         }
 
