@@ -12,7 +12,12 @@ import { COLLISION_GROUPS } from '@/global/constants';
 const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
 const _waterSensorBias = 0.6;
 
-const Water = () => {
+interface WaterRendererProps {
+  physics?: boolean;
+  fog?: boolean;
+}
+
+const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
   const waterRef = React.useRef<THREE.ShaderMaterial>(null);
   const meshRef = React.useRef<THREE.Mesh>(null);
   const cameraStore = useCameraStore();
@@ -53,43 +58,50 @@ const Water = () => {
     uniforms.uFoamThickness.value = 1.0;
   });
 
+  const waterMesh = (
+    <mesh
+      ref={meshRef}
+      receiveShadow
+      onAfterRender={() => {
+        if (waterRef.current) waterRef.current.uniforms.tDepth.value = null;
+      }}
+    >
+      <sphereGeometry args={[_waterRadius, 64, 64]} />
+      <WaterMaterial
+        ref={waterRef}
+        transparent
+        depthWrite={false}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  );
+
+  if (!physics) {
+    return waterMesh;
+  }
+
   return (
     <>
-      <UnderwaterFog isUnderwater={cameraStore.isUnderWater} />
+      {fog && <UnderwaterFog isUnderwater={cameraStore.isUnderWater} />}
       <RigidBody
         type="dynamic"
         gravityScale={0}
         name="waterCollider"
         colliders={false}
-        onIntersectionEnter={(e) => { 
-          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(true); 
+        onIntersectionEnter={(e) => {
+          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(true);
         }}
-        onIntersectionExit={(e) => { 
-          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(false); 
+        onIntersectionExit={(e) => {
+          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(false);
         }}
       >
         <BallCollider args={[_waterRadius - _waterSensorBias]} sensor={true} collisionGroups={COLLISION_GROUPS.WATER} />
-        
-        <mesh 
-          ref={meshRef}
-          receiveShadow 
-          onAfterRender={() => {
-            if (waterRef.current) waterRef.current.uniforms.tDepth.value = null;
-          }}
-        >
-          <sphereGeometry args={[_waterRadius, 64, 64]} />
-          <WaterMaterial 
-            ref={waterRef} 
-            transparent 
-            depthWrite={false} 
-            side={THREE.DoubleSide} 
-          />
-        </mesh>
+        {waterMesh}
       </RigidBody>
     </>
   );
 };
 
-export default function WaterRenderer() {
-  return <Water />;
+export default function WaterRenderer(props: WaterRendererProps) {
+  return <Water {...props} />;
 }

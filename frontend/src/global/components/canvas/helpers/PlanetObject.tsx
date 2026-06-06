@@ -1,4 +1,4 @@
-import { createContext, useRef } from "react";
+import { createContext, useMemo, useRef, type ReactNode } from "react";
 import { useWorld } from "koota/react";
 import { useRapier } from "@react-three/rapier";
 import * as THREE from "three";
@@ -11,10 +11,14 @@ export const PlanetContext = createContext<{ altitude: number; groupRef?: React.
 
 export interface PlanetProps {
   position?: [number, number, number],
-  altitude?: number
+  altitude?: number,
+  physics?: boolean,
 }
 
-export function PlanetObject({ position, altitude = 0, children }: { children: any } & PlanetProps) {
+const DEFAULT_POSITION: [number, number, number] = [0, 0, 0];
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
+function PhysicsPlanetObject({ position, altitude = 0, children }: { children: ReactNode } & PlanetProps) {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
   const groupRef = useRef<THREE.Group>(null!);
@@ -33,4 +37,34 @@ export function PlanetObject({ position, altitude = 0, children }: { children: a
       </PlanetContext.Provider>
     </group>
   );
+}
+
+function PreviewPlanetObject({ position, altitude = 0, children }: { children: ReactNode } & PlanetProps) {
+  const groupRef = useRef<THREE.Group>(null!);
+  const transform = useMemo(() => {
+    const source = new THREE.Vector3(...(position ?? DEFAULT_POSITION));
+    const up = source.lengthSq() > 0 ? source.clone().normalize() : WORLD_UP.clone();
+    const snapped = source.clone().addScaledVector(up, altitude);
+    const quaternion = new THREE.Quaternion().setFromUnitVectors(WORLD_UP, up);
+
+    return { position: snapped, quaternion };
+  }, [position, altitude]);
+
+  usePlanetLightBounceShader(groupRef, altitude);
+
+  return (
+    <group ref={groupRef} position={transform.position} quaternion={transform.quaternion}>
+      <PlanetContext.Provider value={{ altitude, groupRef }}>
+        {children}
+      </PlanetContext.Provider>
+    </group>
+  );
+}
+
+export function PlanetObject({ physics = true, ...props }: { children: ReactNode } & PlanetProps) {
+  if (!physics) {
+    return <PreviewPlanetObject {...props} />;
+  }
+
+  return <PhysicsPlanetObject {...props} />;
 }

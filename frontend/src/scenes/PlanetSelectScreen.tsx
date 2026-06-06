@@ -2,8 +2,8 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
-import Geometry from "@/features/planet/Geometry";
 import { planetSettings } from "@/features/planet/constants";
+import SnowyPlanetWorldRenderer from "@/features/planet/SnowyPlanetWorldRenderer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import "@/features/ui/styles/planet-select-screen.css";
@@ -146,7 +146,6 @@ function SelectablePlanet({
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const cloudRef = useRef<THREE.Mesh>(null);
-  const geometry = useMemo(() => new Geometry(), []);
   const planetTexture = useMemo(() => createPlanetTexture(planet.theme), [planet.theme]);
   const isLocked = planet.locked;
   const initedRef = useRef(false);
@@ -225,19 +224,7 @@ function SelectablePlanet({
           )}
         </>
       ) : (
-        <>
-          <mesh geometry={geometry.snowyPlanetGeometry}>
-            <meshStandardMaterial vertexColors roughness={1} metalness={0.05} flatShading />
-          </mesh>
-          <mesh>
-            <sphereGeometry args={[planetSettings.radius - 15, 64, 64]} />
-            <meshStandardMaterial color="#05c3dd" transparent opacity={0.58} roughness={0.55} />
-          </mesh>
-          <mesh scale={1.07}>
-            <sphereGeometry args={[planetSettings.radius, 96, 96]} />
-            <meshBasicMaterial color="#4de8ff" transparent opacity={0.075} side={THREE.BackSide} depthWrite={false} />
-          </mesh>
-        </>
+        <SnowyPlanetWorldRenderer physics={false} />
       )}
     </group>
   );
