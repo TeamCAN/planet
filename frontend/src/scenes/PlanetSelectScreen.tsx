@@ -3,7 +3,7 @@ import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 import { planetSettings } from "@/features/planet/constants";
-import SnowyPlanetWorldRenderer from "@/features/planet/SnowyPlanetWorldRenderer";
+import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import "@/features/ui/styles/planet-select-screen.css";
@@ -25,7 +25,7 @@ const PLANETS: PlanetOption[] = [
     scene: "PLANET",
     name: "Snow Planet",
     subtitle: "Open World",
-    description: "A wide snowy planet with water, terrain, and free exploration. ",
+    description: "A wide snowy planet with water, terrain, and free exploration.",
     theme: "snow",
     locked: false,
   },

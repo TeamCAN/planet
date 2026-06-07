@@ -19,8 +19,8 @@ const providerIcons: Record<string, ReactElement> = {
 };
 
 const providerLabels: Record<string, string> = {
-  google: "Google로 계속하기",
-  github: "GitHub로 계속하기",
+  google: "Continue with Google",
+  github: "Continue with GitHub",
 };
 
 export default function SocialLoginButtons() {

@@ -1,4 +1,5 @@
 import EntryScreen from "@/scenes/EntryScreen";
+import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import Game from "@/scenes/Game";
 import PlanetTestScene from "@/scenes/test/PlanetTestScene";
 import SnowTestScene from "@/scenes/test/SnowTestScene";
@@ -12,6 +13,7 @@ import type { SceneType } from "./types";
 
 export const SCENES = {
   ENTRY: EntryScreen,
+  PLANET_SELECT: PlanetSelectScreen,
   GAME: Game,
   PLANET: PlanetTestScene,
   SNOW: SnowTestScene,
@@ -22,6 +24,8 @@ export const SCENES = {
   NAMETAG_TEST: NameTagTestScene,
   SNOW_PEER_SYNC: SnowPeerSyncTestScene,
 } as const;
+
+export type SceneKey = keyof typeof SCENES;
 
 export function SceneManager({ current }: { current: string }) {
   const SceneComponent = SCENES[current as SceneType] ?? SCENES.GAME;

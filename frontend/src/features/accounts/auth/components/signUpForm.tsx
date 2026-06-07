@@ -20,7 +20,7 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
     setLocalError(null);
 
     if (password !== confirmPassword) {
-      setLocalError("비밀번호가 일치하지 않습니다.");
+      setLocalError("Passwords do not match.");
       return;
     }
 
@@ -53,7 +53,7 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
         type="password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        placeholder="6자 이상의 비밀번호"
+        placeholder="At least 6 characters"
         required
         minLength={6}
       />
@@ -63,7 +63,7 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
         type="password"
         value={confirmPassword}
         onChange={(e) => setConfirmPassword(e.target.value)}
-        placeholder="비밀번호 확인"
+        placeholder="Confirm password"
         required
         minLength={6}
       />
@@ -71,7 +71,7 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
       {displayError && <p className="auth-form__error">{displayError}</p>}
 
       <HtmlButton variant="primary" size="md" fullWidth type="submit" disabled={loading} style={{ marginTop: "12px" }}>
-        {loading ? "Loading..." : "회원가입"}
+        {loading ? "Loading..." : "Sign Up"}
       </HtmlButton>
 
       {!hideSwitch && (
