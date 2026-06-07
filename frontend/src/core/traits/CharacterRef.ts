@@ -22,6 +22,9 @@ export class Character {
   targetTranslation: { x: number, y: number, z: number } | null = null;
   targetRotation: THREE.Quaternion | null = null;
 
+  visualObject: THREE.Object3D | null = null;
+  private _visualPos = new THREE.Vector3();
+
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
     this.world = world;
     this.characterCollider = characterCollider;
@@ -44,6 +47,14 @@ export class Character {
 
   get position() {
     return this.characterRigidBody.translation();
+  }
+
+  get visualPosition(): THREE.Vector3 {
+    if (this.visualObject) {
+      return this.visualObject.getWorldPosition(this._visualPos);
+    }
+    const t = this.characterRigidBody.translation();
+    return this._visualPos.set(t.x, t.y, t.z);
   }
 
   get rigidBody() {

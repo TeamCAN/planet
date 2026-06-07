@@ -1,21 +1,21 @@
 import { useDebugCameraLeva } from "@/global/hooks/leva/useDebugCameraLeva";
+import { usePostprocessingLeva } from "@/global/hooks/leva/usePostprocessingLeva";
 import { useSceneManagerLeva } from "@/global/hooks/leva/useSceneManagerLeva";
-import { useSnowballLeva } from "@/global/hooks/leva/useSnowballLeva";
+import { useSceneMonitorLeva } from "@/global/hooks/leva/useSceneMonitorLeva";
 import { useControls } from "leva";
-import { createContext } from "react";
 import React from "react";
-
-export const LevaContext = createContext({debugCamera: false, collider: false, currentSceneName: "GAME"});
+import { LevaContext } from "./LevaContext";
 
 export default function LevaProvider({ children }: { children: React.ReactNode; }) {
-  const { isActive: isDebugCameraActive, speed: _ } = useDebugCameraLeva();
-  const { currentScene: scene } = useSceneManagerLeva();
-  useSnowballLeva();
+  const { isDebugCameraActive: isDebugCameraActive, speed: _ , showCulling: showCulling } = useDebugCameraLeva();
+  const { isSceneMonitorActive: isSceneMonitorActive } = useSceneMonitorLeva();
+  const { isPostprocessingActive: isPostprocessingActive } = usePostprocessingLeva();
+  useSceneManagerLeva();
 
   const { collider } = useControls({ collider: false });
 
   return(
-    <LevaContext.Provider value={{debugCamera: isDebugCameraActive, collider, currentSceneName: scene}}>
+    <LevaContext.Provider value={{debugCamera: isDebugCameraActive, collider, sceneMonitor: isSceneMonitorActive, postprocessing: isPostprocessingActive, showCulling: showCulling}}>
       {children}
     </LevaContext.Provider>
   );

@@ -6,13 +6,14 @@ import { planetSettings } from "@/features/planet/constants";
 import { useHelper } from "@react-three/drei";
 import { PlanetObject } from '@/global/components/canvas/helpers/PlanetObject';
 import * as THREE from "three"
-import SnowyPlanetRenderer from "@/features/planet/SnowyPlanetRenderer";
+import SnowyPlanetRenderer from "@/features/planet/snow/SnowyPlanetRenderer";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { TreeRenderer } from "@/global/components/canvas/models/TreeRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 
 export default function PlanetTestScene() {
@@ -24,9 +25,10 @@ export default function PlanetTestScene() {
     <color attach="background" args={["black"]} />
     <SphericalGravitySystem gravityStrength={9.81} />
     <WorldTick />
+    <PhysicsTick />
     <NetworkTick />
     <NetworkEventDrainer />
-    <PlayerRenderer position={[0, planetSettings.radius + 10, 0]}>
+    <PlayerRenderer position={[0, planetSettings.radius + 5, 0]}>
       <SnowballRenderer />
     </PlayerRenderer>
     <SnowyPlanetRenderer />
@@ -53,6 +55,7 @@ export default function PlanetTestScene() {
         rotation={transform.rotation}
       />
     ))}
-    <ambientLight color={"white"} intensity={3} />
+    {/* <ambientLight color={"white"} intensity={0.6} /> */}
+    <hemisphereLight groundColor={"#c0c0c0"} intensity={0.6} />
   </>
 }

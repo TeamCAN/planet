@@ -1,6 +1,6 @@
 export const snowballSettings = {
     initialRadius: 0.5,
-    growthFactor: 0.01, // Growth per unit distance
+    growthFactor: 0.03, // Growth per second (radius/s)
     maxRadius: 3.0,
     pushOffset: 1.5, // Distance from player center
     energyThreshold: 2.0,

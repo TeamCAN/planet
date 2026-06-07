@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useProgress } from "@react-three/drei";
 import "@/features/ui/styles/loading-screen.css";
+import { useLoadingStore } from "../stores/useLoadingStore";
 
 interface LoadingScreenProps {
   /** active=false 인 상태가 이 시간(ms) 이상 유지되어야 화면을 닫음 (LoadingManager 깜빡임 방지) */
@@ -36,6 +37,8 @@ export default function LoadingScreen({
   const removeTimer = useRef<number | null>(null);
   const wasShown = useRef(true);
 
+  const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
+
   useEffect(() => {
     if (active || (progress > 0 && progress < 100)) {
       wasShown.current = true;
@@ -50,6 +53,7 @@ export default function LoadingScreen({
       }
       setVisible(true);
       setFading(false);
+      setTransitionComplete(false);
       return;
     }
 
@@ -61,7 +65,9 @@ export default function LoadingScreen({
       const wait = Math.max(0, minVisibleMs - elapsed);
       window.setTimeout(() => {
         setFading(true);
+        
         removeTimer.current = window.setTimeout(() => {
+          setTransitionComplete(true); 
           setVisible(false);
           wasShown.current = false;
         }, fadeMs);

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { PerspectiveCamera } from "@react-three/drei";
 import { useWorld } from "koota/react";
 import { ThreeRef } from "@/core/traits/ThreeRef";
@@ -22,7 +22,14 @@ const DebugCamera = ({
 }: DebugCameraProps) => {
   const world = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
-  const cameraStore = useCameraStore.getState();
+
+  useLayoutEffect(() => {
+    return () => {
+      if(cameraRef.current) {
+        useCameraStore.getState().setDebugCameraRef(cameraRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (cameraRef.current) {
@@ -31,6 +38,7 @@ const DebugCamera = ({
         ThreeRef(cameraRef.current)
       );
 
+
       return () => {
         cameraEntity.destroy();
       };
@@ -38,7 +46,7 @@ const DebugCamera = ({
   }, [world]);
 
   useEffect(() => {
-    const initPos = cameraStore.debugCameraInitialPosition;
+    const initPos = useCameraStore.getState().debugCameraInitialPosition;
     if (initPos.lengthSq() > 0) {
       cameraRef.current.position.set(
         initPos.x,
@@ -48,7 +56,7 @@ const DebugCamera = ({
     } else {
       cameraRef.current.position.set(initialPosition[0], initialPosition[1], initialPosition[2]);
     }
-    
+
     // 강제로 matrix 업데이트를 트리거
     cameraRef.current.updateMatrixWorld(true);
   }, []);
@@ -62,6 +70,7 @@ const DebugCamera = ({
       fov={fov}
       near={near}
       far={far}
+      name="DebugCamera"
     />
   );
 }
