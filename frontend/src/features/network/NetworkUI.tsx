@@ -5,7 +5,6 @@ import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
-import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import type { NetworkRole } from "@/features/network/types";
 
@@ -36,6 +35,7 @@ export function NetworkUI({
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const [targetInput, setTargetInput] = useState("");
   const [connectError, setConnectError] = useState("");
+  const [isMinimized, setIsMinimized] = useState(false);
 
   const nameTags    = useNameTagStore(state => state.nameTags);
   const localName   = useNameTagStore(state => state.localName);
@@ -45,14 +45,7 @@ export function NetworkUI({
   const isGuest     = useGamePhaseStore(state => state.isGuest);
   const guestInfo   = useGamePhaseStore(state => state.guestInfo);
   const backToEntry = useGamePhaseStore(state => state.backToEntry);
-  const setCurrentScene = useSceneStore(state => state.setCurrentScene);
   const { logout }  = useAuth();
-
-  // 게스트가 "로그인 / 회원가입"을 누르면 게임 단계를 초기화하고 Entry 씬으로 이동한다.
-  const handleBackToEntry = () => {
-    backToEntry();
-    setCurrentScene("ENTRY");
-  };
 
   const [nameInput, setNameInput]     = useState(localName);
   const [nameError, setNameError]     = useState("");
@@ -198,15 +191,37 @@ export function NetworkUI({
       position: 'absolute', top: 20, left: 20,
       background: 'rgba(0,0,0,0.85)', color: 'white',
       padding: '15px', borderRadius: '8px',
-      fontFamily: 'monospace', minWidth: '300px', zIndex: 1000,
+      fontFamily: 'monospace', minWidth: isMinimized ? 'unset' : '300px', zIndex: 1000,
       pointerEvents: 'auto',
     }}>
-      <h3 style={{ margin: '0 0 10px 0', borderBottom: '1px solid #555', paddingBottom: '5px' }}>
-        멀티플레이어
-        <span style={{ marginLeft: '8px', fontSize: '11px', color: roleColor, fontWeight: 'normal' }}>
-          [{roleLabel}]
-        </span>
-      </h3>
+      {/* ── 헤더 (항상 표시) ── */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: isMinimized ? 0 : '10px', borderBottom: isMinimized ? 'none' : '1px solid #555', paddingBottom: isMinimized ? 0 : '5px' }}>
+        <h3 style={{ margin: 0, fontSize: '14px', whiteSpace: 'nowrap' }}>
+          멀티플레이어
+          <span style={{ marginLeft: '8px', fontSize: '11px', color: roleColor, fontWeight: 'normal' }}>
+            [{roleLabel}]
+          </span>
+        </h3>
+        <button
+          onClick={() => setIsMinimized(v => !v)}
+          title={isMinimized ? '펼치기' : '최소화'}
+          style={{
+            background: 'rgba(255,255,255,0.08)',
+            border: '1px solid rgba(255,255,255,0.15)',
+            borderRadius: '4px',
+            color: '#aaa',
+            cursor: 'pointer',
+            fontSize: '11px',
+            padding: '2px 7px',
+            lineHeight: '1.4',
+            flexShrink: 0,
+          }}
+        >
+          {isMinimized ? '▼' : '▲'}
+        </button>
+      </div>
+
+      {!isMinimized && (<>
 
       {/* ── 내 코드 ── */}
       <div style={{ margin: '8px 0' }}>
@@ -462,7 +477,7 @@ export function NetworkUI({
             {guestInfo?.guestId || '연결 대기 중...'}
           </div>
           <button
-            onClick={handleBackToEntry}
+            onClick={backToEntry}
             style={{
               width: '100%',
               padding: '8px',
@@ -501,6 +516,7 @@ export function NetworkUI({
           </button>
         </div>
       )}
+      </>)}
     </div>
   );
 }

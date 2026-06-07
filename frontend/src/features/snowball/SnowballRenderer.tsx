@@ -7,13 +7,19 @@ import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
+import { useDissolveEntry } from "@/features/graphic/hooks/useDissolveEntry";
+import { SnowDepthField } from "@/features/planet/snow";
 import * as THREE from "three";
 
+// 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
 const _rLocalDir = new THREE.Vector3();
 const _rParentInvQuat = new THREE.Quaternion();
 const _rDeltaQ = new THREE.Quaternion();
+
+// snow trail scratch
+const _snowPrev = new THREE.Vector3();
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
@@ -24,6 +30,9 @@ export default function SnowballRenderer() {
     const meshRef = useRef<THREE.Mesh>(null);
     const lastPosRef = useRef<THREE.Vector3 | null>(null);
     const rollQuat = useRef(new THREE.Quaternion());
+
+    // snow carving용 직전 프레임 위치
+    const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
 
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
@@ -56,6 +65,25 @@ export default function SnowballRenderer() {
         _rDeltaQ.setFromAxisAngle(_rAxis, dist / snowball.radius);
         rollQuat.current.premultiply(_rDeltaQ).normalize();
         meshRef.current.quaternion.copy(rollQuat.current);
+    });
+
+    // snow trail (RT 갱신 + carve)
+    useFrame(() => {
+        const snowball = snowballRef.current;
+        if (!snowball) return;
+        const currentPos = snowball.targetPosition;
+
+        SnowDepthField.update(currentPos);
+
+        if (snowLastPosRef.current) {
+            _snowPrev.copy(snowLastPosRef.current);
+            if (currentPos.distanceToSquared(_snowPrev) > 1e-6 && SnowDepthField.hasSnowAt(currentPos)) {
+                SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
+            }
+            snowLastPosRef.current.copy(currentPos);
+        } else {
+            snowLastPosRef.current = currentPos.clone();
+        }
     });
 
     // priority 1 — 시스템 업데이트 후 실행, interpolate={true}의 kinematic 바디 위치 동기화 버그 우회

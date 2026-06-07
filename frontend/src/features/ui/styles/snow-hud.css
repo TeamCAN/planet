@@ -1,0 +1,117 @@
+.snow-hud {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  min-width: 210px;
+  background: rgba(5, 5, 15, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: #fff;
+  font-family: 'Space Grotesk', monospace, sans-serif;
+  font-size: 12px;
+  pointer-events: none;
+  z-index: 1000;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ── 대시 영역 ── */
+.snow-hud__section-label {
+  font-size: 10px;
+  color: #555;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 5px;
+}
+
+.snow-hud__dash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+.snow-hud__dash-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ccc;
+}
+
+.snow-hud__dash-state {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.snow-hud__dash-state--ready    { color: #4caf50; }
+.snow-hud__dash-state--active   { color: #ff9800; }
+.snow-hud__dash-state--cooldown { color: #888; }
+
+/* 공용 바 */
+.snow-hud__bar-bg {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.snow-hud__bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.12s linear, background 0.3s;
+}
+
+/* ── 활성 효과 영역 ── */
+.snow-hud__effects {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.snow-hud__effect-row {
+  display: grid;
+  /* icon | name (flex) | timer */
+  grid-template-columns: 18px 1fr auto;
+  grid-template-rows: auto 4px;
+  column-gap: 5px;
+  row-gap: 4px;
+  align-items: center;
+}
+
+.snow-hud__effect-icon {
+  font-size: 13px;
+  grid-column: 1;
+  grid-row: 1;
+  text-align: center;
+}
+.snow-hud__effect-name {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: 12px;
+  color: #ddd;
+}
+.snow-hud__effect-timer {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: 11px;
+  color: #888;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.snow-hud__mini-bar-bg {
+  grid-column: 2 / 4;
+  grid-row: 2;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.snow-hud__mini-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.25s linear;
+}

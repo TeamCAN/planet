@@ -53,6 +53,17 @@ export default function NetworkTick() {
                     snowballId:  snowball.id,
                     ownerPeerId: myPeerId,
                     radius:      snowball.radius,
+                    position: {
+                        x: snowball.targetPosition.x,
+                        y: snowball.targetPosition.y,
+                        z: snowball.targetPosition.z,
+                    },
+                    rotation: {
+                        x: snowball.targetRotation.x,
+                        y: snowball.targetRotation.y,
+                        z: snowball.targetRotation.z,
+                        w: snowball.targetRotation.w,
+                    },
                 });
             });
         }
