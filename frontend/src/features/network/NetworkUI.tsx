@@ -12,7 +12,7 @@ interface NetworkUIProps {
   peerId: string;
   role: NetworkRole;
   roomId: string;
-  connectTo: (targetId: string) => void;
+  connectTo: (targetId: string) => Promise<void> | void;
   disconnectFrom: (targetId: string) => void;
   connectionState: 'disconnected' | 'connecting' | 'connected';
   connectedPeers: string[];
@@ -160,16 +160,16 @@ export function NetworkUI({
         if (!found) { setConnectError("유저를 찾을 수 없습니다"); return; }
         const pId = await userService.getPeerId(found.uid);
         if (!pId) { setConnectError("상대방이 오프라인입니다"); return; }
-        connectTo(pId);
+        await connectTo(pId);
       } else if (input.length > 20) {
-        connectTo(input);
+        await connectTo(input);
       } else {
         const results = await userService.searchByDisplayName(input);
         if (results.length === 0) { setConnectError("유저를 찾을 수 없습니다"); return; }
         if (results.length > 1) { setConnectError("동일한 닉네임이 여럿 있습니다. 이메일로 검색해 주세요"); return; }
         const pId = await userService.getPeerId(results[0].uid);
         if (!pId) { setConnectError("상대방이 오프라인입니다"); return; }
-        connectTo(pId);
+        await connectTo(pId);
       }
       setTargetInput("");
     } catch {

@@ -16,7 +16,7 @@ export function physicsGroups(membership: number[], filter: number[]): number {
 }
 
 // ─── 그룹 인덱스 ────────────────────────────────────────────────────────────
-const G = {
+export const G = {
     WORLD:           0, // 지형, 행성, 고정 오브젝트
     PLAYER:          1, // 로컬 플레이어
     REMOTE_PLAYER:   2, // 원격 플레이어
@@ -80,10 +80,9 @@ export const COLLISION_GROUPS = {
   SENSOR:            (0x0020 << 16) | 0xffff,  // Group 5, interacts with everything
   GROUND_RAY_FILTER: (0x8000 << 16) | 0x0001,  // Ray-only: detects GROUND group only
   ITEM:              (0x0040 << 16) | 0x0002,  // Group 6, only triggers with PLAYER (0x0002)
+  REMOTE_SNOWBALL:   (0x0040 << 16) | 0x0003,  // Group 6, 로컬 플레이어(PLAYER)와만 충돌
 } as const;
 
 export const planetSettings = {
   radius: 500
 }
-
-export const NETWORK_SYNC_INTERVAL = 50; // 20Hz (ms)

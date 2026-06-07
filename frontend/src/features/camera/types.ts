@@ -1,6 +1,10 @@
 import * as THREE from 'three'
 
 export interface CameraState {
+  debugCameraRef: THREE.PerspectiveCamera | null;
+  setDebugCameraRef: (ref: THREE.PerspectiveCamera | null) => void;
+  basicCameraRef: THREE.PerspectiveCamera | null;
+  setBasicCameraRef: (ref: THREE.PerspectiveCamera | null) => void;
   isUnderWater: boolean;
   setIsUnderWater: (isUnderWater: boolean) => void;
   isDebugCamera: boolean;
