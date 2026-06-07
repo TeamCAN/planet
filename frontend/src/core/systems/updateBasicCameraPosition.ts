@@ -108,7 +108,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         _rayOrigin,
         _idealTarget,
         activePlayer.rigidBody,
-        COLLISION_GROUPS.CAMERA_RAY_FILTER
+        COLLISION_GROUPS.GROUND_RAY_FILTER
       );
 
       const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);

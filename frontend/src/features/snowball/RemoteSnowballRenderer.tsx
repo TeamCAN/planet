@@ -77,7 +77,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             _downDir,
             searchHeight + 5,
             undefined,
-            COLLISION_GROUPS.CAMERA_RAY_FILTER
+            COLLISION_GROUPS.GROUND_RAY_FILTER
         );
 
         // 눈덩이 월드 위치 결정

@@ -6,6 +6,12 @@ export const playerSettings = {
   turnDeceleration: 8.0,
   gravity: -30,
 
+  dash: {
+    duration: 1.5,
+    speedMultiplier: 1.8,
+    cooldown: 3.0,
+  },
+
   controller: {
     offset: 0.01,
     maxSlopeClimbAngle: Math.PI / 4,

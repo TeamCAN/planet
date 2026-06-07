@@ -3,6 +3,8 @@ import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { TextureLoader } from 'three';
 import * as THREE from 'three';
 import { PlanetObject, type PlanetProps } from '@/global/components/canvas/helpers/PlanetObject';
+import { RigidBody } from '@react-three/rapier';
+
 
 interface TreeProps{
   type: string
