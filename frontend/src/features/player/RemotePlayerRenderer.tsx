@@ -3,10 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
-import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import RemoteSnowballRenderer from '@/features/snowball/RemoteSnowballRenderer';
+import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 
 interface RemotePlayerProps {
     peerId?: string;
@@ -28,6 +28,18 @@ export default function RemotePlayerRenderer({ peerId = 'remote-player', positio
     const currentRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
     const isInitializedRef = useRef(false);
 
+    const meshRef = useRef<THREE.Group>(null!);
+
+    // 플레이어 입장 시 dissolve 효과로 등장
+    useDissolveEntry(meshRef, {
+        duration: 3,
+        freq: 4.0,
+        edgeColor: '#7cf3ff',
+        edgeIntensity: 2.0,
+      });
+    
+
+    // === Koota 엔티티 등록: NetworkRef trait으로 ECS 시스템에서 원격 플레이어를 조회할 수 있도록 함 ===
     useEffect(() => {
         targetPositionRef.current.set(position.x, position.y, position.z);
         targetRotationRef.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
@@ -80,7 +92,6 @@ export default function RemotePlayerRenderer({ peerId = 'remote-player', positio
                 <meshStandardMaterial color="cyan" />
             </mesh>
             {snowball && <RemoteSnowballRenderer snowball={snowball} parented />}
-            <ShadowCaster targetRef={groupRef} />
         </group>
     );
 }

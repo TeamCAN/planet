@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { PerspectiveCamera } from "@react-three/drei";
 import { useWorld } from "koota/react";
 import { ThreeRef } from "@/core/traits/ThreeRef";
@@ -24,12 +24,21 @@ const DebugCamera = ({
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
   const cameraStore = useCameraStore.getState();
 
+  useLayoutEffect(() => {
+    return () => {
+      if(cameraRef.current) {
+        cameraStore.setDebugCameraRef(cameraRef.current);
+      }
+    };
+  }, [cameraStore.setDebugCameraRef]);
+
   useEffect(() => {
     if (cameraRef.current) {
       const cameraEntity = world.spawn(
         IsDebugCamera(),
         ThreeRef(cameraRef.current)
       );
+
 
       return () => {
         cameraEntity.destroy();
@@ -62,6 +71,7 @@ const DebugCamera = ({
       fov={fov}
       near={near}
       far={far}
+      name="DebugCamera"
     />
   );
 }
