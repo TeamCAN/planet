@@ -29,15 +29,14 @@ const BasicCamera = ({
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
   const rbRef = useRef<any>(null);
-  const cameraStore = useCameraStore.getState();
 
   useLayoutEffect(() => {
     return () => {
       if(cameraRef.current) {
-        cameraStore.setBasicCameraRef(cameraRef.current);
+        useCameraStore.getState().setBasicCameraRef(cameraRef.current);
       }
     };
-  }, [cameraStore.setBasicCameraRef]);
+  }, []);
 
   useEffect(() => {
     if (cameraRef.current) {
@@ -76,7 +75,7 @@ const BasicCamera = ({
         name="BasicCamera"
         />
       <RigidBody ref={rbRef} type="kinematicPosition" name="playerCamera" colliders={false} sensor >
-        <BallCollider args={[0.5]} sensor collisionGroups={COLLISION_GROUPS.CAMERA_SENSOR}/>
+        <BallCollider args={[0.5]} sensor collisionGroups={COLLISION_GROUPS.SENSOR}/>
       </RigidBody>
     </>
   );

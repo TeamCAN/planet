@@ -12,7 +12,7 @@ export const authErrorMessages: Record<string, string> = {
   "auth/account-exists-with-different-credential": "다른 로그인 방식으로 가입된 이메일입니다.",
 };
 
-export const supportedProviders: AuthProviderType[] = ["google"];
+export const supportedProviders: AuthProviderType[] = [];
 
 export const providerLabels: Record<AuthProviderType, string> = {
   google: "Google",

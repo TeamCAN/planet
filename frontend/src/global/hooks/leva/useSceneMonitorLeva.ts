@@ -1,5 +1,5 @@
 import { useControls } from "leva";
-import { useSceneMonitorStore } from "@/global/stores/useSceneMonitorStore";
+import { useSceneMonitorStore } from "@/scenes/stores/useSceneMonitorStore";
 
 export const useSceneMonitorLeva = () => {
   const { isActive, setIsActive } = useSceneMonitorStore();

@@ -1,7 +1,6 @@
 // planet/src/scenes/PeerTestScene.tsx
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
-import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import SphereRenderer from "@/global/components/canvas/models/SphereRenderer";
 import { Physics } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
@@ -12,6 +11,7 @@ import { useHelper } from "@react-three/drei";
 import { useRef } from "react";
 import * as THREE from "three";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 
 /**
  * PeerTestScene - PeerJS를 이용한 멀티플레이어 테스트 씬
@@ -37,10 +37,7 @@ export default function PeerTestScene() {
 
             {/* 네트워크 틱: 네트워크 동기화 */}
             <NetworkTick />
-
-            {/* 카메라 렌더러 */}
-            <BasicCameraRenderer />
-
+            <PhysicsTick />
             {/* 로컬 플레이어 (주황색) */}
             <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
 
