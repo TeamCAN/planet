@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { SceneState } from '../types';
 
+const NON_GAME_SCENES = new Set(["ENTRY", "PLANET_SELECT"]);
+
 export const useSceneStore = create<SceneState>()(
   persist(
     (set) => ({
@@ -9,7 +11,7 @@ export const useSceneStore = create<SceneState>()(
       lastGameScene: "PLANET", // 마지막으로 접속했던 게임 씬 (ENTRY 제외)
       setCurrentScene: (scene) => set((state) => ({
         currentScene: scene,
-        lastGameScene: scene !== "ENTRY" ? scene : state.lastGameScene,
+        lastGameScene: NON_GAME_SCENES.has(scene) ? state.lastGameScene : scene,
       })),
     }),
     {

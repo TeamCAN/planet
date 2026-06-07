@@ -14,7 +14,12 @@ import { useChunkOcclusionCulling } from './hooks/useChunkOcclusionCulling';
 const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
 const _waterSensorBias = 0.6;
 
-const Water = () => {
+interface WaterRendererProps {
+  physics?: boolean;
+  fog?: boolean;
+}
+
+const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
   const cameraStore = useCameraStore();
   const { size, camera, gl, scene } = useThree();
 
@@ -24,9 +29,14 @@ const Water = () => {
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const materialRefs = useRef<(THREE.ShaderMaterial | null)[]>([]);
 
+  const depthTexture = useMemo(
+    () => new THREE.DepthTexture(size.width, size.height),
+    [size.width, size.height],
+  );
+
   const renderTarget = useFBO(size.width, size.height, {
     depthBuffer: true,
-    depthTexture: useMemo(() => new THREE.DepthTexture(size.width, size.height), [size.width, size.height]),
+    depthTexture,
   });
 
   const terrainLayer = useMemo(() => {
@@ -43,27 +53,29 @@ const Water = () => {
   });
 
   useFrame((state) => {
-    // 깊이 패스 동안 렌더 타깃의 depthTexture를 샘플링하지 않도록 언바인드
-    for (let i = 0; i < materialRefs.current.length; i++) {
-      const m = materialRefs.current[i];
-      if (m) m.uniforms.tDepth.value = null;
+    if (physics) {
+      // 깊이 패스 동안 렌더 타깃의 depthTexture를 샘플링하지 않도록 언바인드
+      for (let i = 0; i < materialRefs.current.length; i++) {
+        const m = materialRefs.current[i];
+        if (m) m.uniforms.tDepth.value = null;
+      }
+
+      // 모든 워터 청크 숨기고 지형 레이어만 깊이 패스로 렌더
+      for (let i = 0; i < chunkRefs.current.length; i++) {
+        const mesh = chunkRefs.current[i];
+        if (mesh) mesh.visible = false;
+      }
+
+      const originalLayers = camera.layers.mask;
+      camera.layers.mask = terrainLayer.mask;
+
+      const oldTarget = gl.getRenderTarget();
+      gl.setRenderTarget(renderTarget);
+      gl.render(scene, camera);
+
+      gl.setRenderTarget(oldTarget);
+      camera.layers.mask = originalLayers;
     }
-
-    // 모든 워터 청크 숨기고 지형 레이어만 깊이 패스로 렌더
-    for (let i = 0; i < chunkRefs.current.length; i++) {
-      const mesh = chunkRefs.current[i];
-      if (mesh) mesh.visible = false;
-    }
-
-    const originalLayers = camera.layers.mask;
-    camera.layers.mask = terrainLayer.mask;
-
-    const oldTarget = gl.getRenderTarget();
-    gl.setRenderTarget(renderTarget);
-    gl.render(scene, camera);
-
-    gl.setRenderTarget(oldTarget);
-    camera.layers.mask = originalLayers;
 
     updateOcclusion(state.camera);
 
@@ -76,14 +88,38 @@ const Water = () => {
       m.uniforms.uResolution.value.set(size.width, size.height);
       m.uniforms.cameraNear.value = camera.near;
       m.uniforms.cameraFar.value = camera.far;
-      m.uniforms.tDepth.value = renderTarget.depthTexture;
+      m.uniforms.tDepth.value = physics ? renderTarget.depthTexture : null;
       m.uniforms.uFoamThickness.value = 1.0;
     }
   });
 
+  const waterChunks = (
+    <group>
+      {chunks.map((chunkGeo, index) => (
+        <mesh
+          key={index}
+          ref={(el) => { chunkRefs.current[index] = el; }}
+          geometry={chunkGeo}
+          receiveShadow
+        >
+          <WaterMaterial
+            ref={(m) => { materialRefs.current[index] = m as THREE.ShaderMaterial | null; }}
+            transparent
+            depthWrite={false}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+
+  if (!physics) {
+    return waterChunks;
+  }
+
   return (
     <>
-      <UnderwaterFog isUnderwater={cameraStore.isUnderWater} />
+      {fog && <UnderwaterFog isUnderwater={cameraStore.isUnderWater} />}
       <RigidBody
         type="dynamic"
         gravityScale={0}
@@ -98,28 +134,11 @@ const Water = () => {
       >
         <BallCollider args={[_waterRadius - _waterSensorBias]} sensor={true} collisionGroups={COLLISION_GROUPS.WATER} />
       </RigidBody>
-
-      <group>
-        {chunks.map((chunkGeo, index) => (
-          <mesh
-            key={index}
-            ref={(el) => { chunkRefs.current[index] = el; }}
-            geometry={chunkGeo}
-            receiveShadow
-          >
-            <WaterMaterial
-              ref={(m) => { materialRefs.current[index] = m as THREE.ShaderMaterial | null; }}
-              transparent
-              depthWrite={false}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        ))}
-      </group>
+      {waterChunks}
     </>
   );
 };
 
-export default function WaterRenderer() {
-  return <Water />;
+export default function WaterRenderer(props: WaterRendererProps) {
+  return <Water {...props} />;
 }

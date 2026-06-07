@@ -45,14 +45,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             _playerPos.copy(ctrl.position as THREE.Vector3);
         }
         _playerUp.copy(ctrl.up);
-        // rigidBody.rotation()은 rapier가 보간한 값이라 같은 프레임의 targetRotation보다 한 스텝 늦음
-        // → 회전 중 오프셋 방향이 지연되어 눈덩이가 옛 방향에 머물러 보이는 원인
-        if (ctrl.targetRotation) {
-            _playerRotation.copy(ctrl.targetRotation);
-        } else {
-            _playerRotation.copy(ctrl.rigidBody.rotation() as unknown as THREE.Quaternion);
-        }
-        _localPlayerRbHandle = ctrl.rigidBody.handle;
+        const playerRotation = ctrl.targetRotation ?? ctrl.rigidBody.rotation();
+        _playerRotation.set(playerRotation.x, playerRotation.y, playerRotation.z, playerRotation.w);
         hasPlayer = true;
     });
 

@@ -62,8 +62,23 @@ function SnowShellMeshes() {
         insideBehavior: 'hide',
     });
 
+    const debugLoggedRef = useRef(0);
     useFrame(({ camera }) => {
         updateOcclusion(camera);
+        if (debugLoggedRef.current < 3) {
+            debugLoggedRef.current++;
+            const visibles = chunkRefs.current.map((m) => m?.visible);
+            const camMag = Math.sqrt(camera.position.dot(camera.position));
+            console.log('[SnowShell debug]', {
+                frame: debugLoggedRef.current,
+                chunkCount: chunks.length,
+                visibles,
+                visibleCount: visibles.filter(Boolean).length,
+                camPos: camera.position.toArray(),
+                camMag,
+                occluderR: PLANET_OCCLUDER_RADIUS,
+            });
+        }
     });
 
     return (
