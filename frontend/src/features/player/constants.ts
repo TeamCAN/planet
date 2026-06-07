@@ -1,5 +1,5 @@
 export const playerSettings = {
-  movementSpeed: 100,
+  movementSpeed: 20,
   maxMovementSpeed: 100,
   turnSpeed: 2.0,
   turnAcceleration: 3.5,

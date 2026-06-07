@@ -11,6 +11,7 @@ import { useHelper } from "@react-three/drei";
 import { useRef } from "react";
 import * as THREE from "three";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 
 /**
  * PeerTestScene - PeerJS를 이용한 멀티플레이어 테스트 씬
@@ -36,7 +37,7 @@ export default function PeerTestScene() {
 
             {/* 네트워크 틱: 네트워크 동기화 */}
             <NetworkTick />
-
+            <PhysicsTick />
             {/* 로컬 플레이어 (주황색) */}
             <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
 

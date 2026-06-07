@@ -163,13 +163,10 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (!snowball.lastPosition) {
             _smoothedTargetPos.copy(targetPos);
         } else {
-            // 수직(지형 요철) / 수평 분리 스무딩
-            // 수직을 느리게 → 폴리곤 경계마다 hitPoint가 튀는 현상 흡수
-            // 수평을 빠르게 → 플레이어 추종 반응성 유지
             _positionDelta.subVectors(targetPos, _smoothedTargetPos);
             const vertComponent = _positionDelta.dot(_playerUp);
             _positionDelta.addScaledVector(_playerUp, -vertComponent); // 수평 성분만 남김
-            _smoothedTargetPos.add(_positionDelta.multiplyScalar(Math.min(delta * 20, 1)));
+            _smoothedTargetPos.add(_positionDelta);
             _smoothedTargetPos.addScaledVector(_playerUp, vertComponent * Math.min(delta * 8, 1));
         }
         rb.setNextKinematicTranslation(_smoothedTargetPos);
@@ -197,31 +194,5 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();
         snowball.lastPosition.copy(_smoothedTargetPos);
-<<<<<<< HEAD:frontend/src/core/systems/updateSnowballSystem.ts
-
-        syncElapsed += delta;
-        if (syncElapsed * 1000 > NETWORK_SYNC_INTERVAL) {
-            syncElapsed %= (NETWORK_SYNC_INTERVAL / 1000);
-
-            const myPeerId = useNetworkStore.getState().peerId;
-            const syncSnowball = useNetworkStore.getState().syncSnowball;
-
-            if (myPeerId) {
-                const snowballData = {
-                    position: { x: targetPos.x, y: targetPos.y, z: targetPos.z },
-                    rotation: { x: _playerRotation.x, y: _playerRotation.y, z: _playerRotation.z, w: _playerRotation.w },
-                    radius: updatedRadius,
-                };
-                useSnowballStore.getState().updateSnowball(myPeerId, snowballData);
-                syncSnowball?.({
-                    snowballId: snowball.id,
-                    ownerPeerId: myPeerId,
-                    position: snowballData.position,
-                    radius: updatedRadius,
-                });
-            }
-        }
-=======
->>>>>>> dev:src/core/systems/updateSnowballSystem.ts
     });
 };

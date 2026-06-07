@@ -17,14 +17,14 @@ const Tree = ({type}: {type: string}) => {
   return(
     <group scale={ 0.04 }>
       {meshes.map((mesh, index) => (
-        <mesh 
-          key={index} 
+        <mesh
+          key={index}
           geometry={mesh.geometry}
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial 
-            map={texture} 
+          <meshStandardMaterial
+            map={texture}
             map-flipY={true}
           />
         </mesh>

@@ -7,6 +7,7 @@ import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
+import { useDissolveEntry } from "@/features/graphic/hooks/useDissolveEntry";
 import * as THREE from "three";
 
 const _rDelta = new THREE.Vector3();
@@ -24,6 +25,15 @@ export default function SnowballRenderer() {
     const meshRef = useRef<THREE.Mesh>(null);
     const lastPosRef = useRef<THREE.Vector3 | null>(null);
     const rollQuat = useRef(new THREE.Quaternion());
+
+    // 눈덩이 등장 시 dissolve 효과
+    
+    useDissolveEntry(meshRef, {
+        duration: 3,
+        freq: 10.0,
+        edgeColor: '#7cf3ff',
+        edgeIntensity: 2.5,
+    });
 
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
