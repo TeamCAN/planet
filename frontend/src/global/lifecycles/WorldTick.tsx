@@ -10,8 +10,9 @@ import { processOffensiveHit } from "@/features/snowball/systems/processOffensiv
 import { processDefensiveHit } from "@/features/snowball/systems/processDefensiveHit";
 import { TriplexContext } from "@/TriplexContext";
 import React from "react";
-import { useRapier } from "@react-three/rapier";
 import { useSkipUnfocusedFrame } from "@/global/hooks/useSkipUnfocusedFrame";
+import { useAfterPhysicsStep, useRapier } from "@react-three/rapier";
+import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 
 export default function WorldTick() {
   const world = useWorld();
@@ -20,11 +21,11 @@ export default function WorldTick() {
   const skipNextFrameRef = useSkipUnfocusedFrame();
   
 
-  if (triplexContext.isTriplex) {
-    useFrame(() => {
-      updatePlanetSnapSystem(world, rapierWorld);
-    });
+  useAfterPhysicsStep((steppedWorld) => {
+    updatePlanetSnapSystem(world, steppedWorld);
+  });
 
+  if (triplexContext.isTriplex) {
     return null;
   }
 
@@ -35,8 +36,12 @@ export default function WorldTick() {
       skipNextFrameRef.current = false;
       return;
     }
-    updateBasicCameraPosition(world, delta);
-    updateDebugCameraPosition(world, delta);
+    
+    if (useCameraStore.getState().isDebugCamera) {
+      updateDebugCameraPosition(world, delta);
+    } else {
+      updateBasicCameraPosition(world, delta);
+    }
     processOffensiveHit(world);
     processDefensiveHit(world);
   });

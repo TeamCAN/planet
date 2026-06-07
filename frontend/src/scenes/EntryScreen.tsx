@@ -6,6 +6,7 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
+import { supportedProviders } from "@/features/accounts/auth/constants";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import PlanetBackground from "@/scenes/PlanetBackground";
 import "@/features/ui/styles/entry-screen.css";
@@ -17,13 +18,14 @@ function AlreadyLoggedInCard() {
   const user = useAuthStore((state) => state.user);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const lastGameScene = useSceneStore((state) => state.lastGameScene);
   const { logout } = useAuth();
 
   if (!user) return null;
 
   const handleEnter = () => {
     enterAsUser();
-    setCurrentScene("GAME");
+    setCurrentScene(lastGameScene);
   };
 
   return (
@@ -65,13 +67,14 @@ function AuthCard() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const lastGameScene = useSceneStore((state) => state.lastGameScene);
 
   useEffect(() => {
     if (isAuthenticated) {
       enterAsUser();
-      setCurrentScene("GAME");
+      setCurrentScene(lastGameScene);
     }
-  }, [isAuthenticated, enterAsUser, setCurrentScene]);
+  }, [isAuthenticated, enterAsUser, setCurrentScene, lastGameScene]);
 
   if (isLoading) {
     return <div className="es__loading">Loading</div>;
@@ -96,9 +99,12 @@ function AuthCard() {
 
       {tab === "login" ? <LoginForm hideSwitch /> : <SignUpForm hideSwitch />}
 
-      <div className="es__divider"><span>또는</span></div>
-
-      <SocialLoginButtons />
+      {supportedProviders.length > 0 && (
+        <>
+          <div className="es__divider"><span>또는</span></div>
+          <SocialLoginButtons />
+        </>
+      )}
     </>
   );
 }
@@ -107,12 +113,13 @@ function AuthCard() {
 export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const lastGameScene = useSceneStore((state) => state.lastGameScene);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
 
   const handleEnterAsGuest = () => {
     enterAsGuest();
-    setCurrentScene("GAME");
+    setCurrentScene(lastGameScene);
   };
   
   return (

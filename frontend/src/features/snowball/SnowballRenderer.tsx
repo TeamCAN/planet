@@ -1,34 +1,33 @@
-import { useEffect, useRef } from "react";
+import { useRef, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
-import { snowballSettings } from "./constants";
-import * as THREE from "three";
+import { COLLISION_GROUPS } from "@/global/constants";
 import { useSnowballStore } from "./stores/useSnowballStore";
 import { useWorld } from "koota/react";
-import { IsPlayer } from "@/core/traits/IsPlayer";
-import { NetworkRef } from "@/core/traits/NetworkRef";
-import { SnowballRef, SnowballObject } from "@/core/traits/SnowballRef";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
-import { SnowballHit } from "@/core/events/SnowballHit";
-import { COLLISION_GROUPS } from "@/global/constants";
-import type { Entity } from "koota";
+import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
+import { snowballSettings } from "./constants";
+import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { useDissolveEntry } from "@/features/graphic/hooks/useDissolveEntry";
+import * as THREE from "three";
+
+const _rDelta = new THREE.Vector3();
+const _rAxis = new THREE.Vector3();
+const _rLocalDir = new THREE.Vector3();
+const _rParentInvQuat = new THREE.Quaternion();
+const _rDeltaQ = new THREE.Quaternion();
 
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
     const rbRef = useRef<RapierRigidBody>(null!);
-    const meshRef = useRef<THREE.Mesh>(null!);
-    // store.radius와 mesh/collider 사이의 마지막 동기화 값. 변화 감지용.
-    const lastSyncedRadius = useRef(snowballSettings.initialRadius);
+    const snowballRef = useRef<Snowball | null>(null);
 
-    // UUID: 이 눈덩이의 고유 ID (컴포넌트 생명주기 동안 고정)
-    const snowballId = useRef(crypto.randomUUID());
-    // SnowballRef ECS 엔티티 참조
-    const snowballEntityRef = useRef<ReturnType<typeof kootaWorld.spawn> | null>(null);
-
-    const myPeerId = useNetworkStore(state => state.myPeerId);
+    const visualRef = useRef<THREE.Group>(null);
+    const meshRef = useRef<THREE.Mesh>(null);
+    const lastPosRef = useRef<THREE.Vector3 | null>(null);
+    const rollQuat = useRef(new THREE.Quaternion());
 
     // 눈덩이 등장 시 dissolve 효과
+    
     useDissolveEntry(meshRef, {
         duration: 3,
         freq: 10.0,
@@ -36,91 +35,111 @@ export default function SnowballRenderer() {
         edgeIntensity: 2.5,
     });
 
-    // === SnowballRef 엔티티 스폰 ===
+    // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
+    useFrame(() => {
+        const snowball = snowballRef.current;
+        if (!snowball || !meshRef.current) return;
+
+        const currentPos = snowball.targetPosition;
+
+        if (!lastPosRef.current) {
+            lastPosRef.current = currentPos.clone();
+            return;
+        }
+
+        _rDelta.subVectors(currentPos, lastPosRef.current);
+        const dist = _rDelta.length();
+        lastPosRef.current.copy(currentPos);
+
+        if (dist < 0.001) return;
+
+        _rDelta.divideScalar(dist);
+
+        _rParentInvQuat.copy(snowball.targetRotation).conjugate();
+        _rLocalDir.copy(_rDelta).applyQuaternion(_rParentInvQuat);
+
+        _rAxis.set(_rLocalDir.z, 0, -_rLocalDir.x);
+        const axisLen = _rAxis.length();
+        if (axisLen < 0.001) return;
+
+        _rAxis.divideScalar(axisLen);
+        _rDeltaQ.setFromAxisAngle(_rAxis, dist / snowball.radius);
+        rollQuat.current.premultiply(_rDeltaQ).normalize();
+        meshRef.current.quaternion.copy(rollQuat.current);
+    });
+
+    // priority 1 — 시스템 업데이트 후 실행, interpolate={true}의 kinematic 바디 위치 동기화 버그 우회
+    useFrame(() => {
+        const snowball = snowballRef.current;
+        if (!snowball || !visualRef.current || !meshRef.current) return;
+
+        visualRef.current.position.copy(snowball.targetPosition);
+        visualRef.current.quaternion.copy(snowball.targetRotation);
+        meshRef.current.scale.setScalar(snowball.radius);
+    }, 1);
+
+    const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
+
     useEffect(() => {
         if (!rbRef.current) return;
-        const timeoutId = setTimeout(() => {
-            snowballEntityRef.current = kootaWorld.spawn(
-                SnowballRef(new SnowballObject(snowballId.current, rbRef.current))
-            );
-        }, 10);
+
+        const snowball = new Snowball(rbRef.current);
+        snowballRef.current = snowball;
+        const entity = kootaWorld.spawn(SnowballRef(snowball));
+
         return () => {
-            clearTimeout(timeoutId);
-            snowballEntityRef.current?.destroy();
+            entity.destroy();
+            snowballRef.current = null;
         };
     }, [kootaWorld]);
 
+    return (
+        <>
+            {/* 물리 바디 — 충돌 감지 전용 */}
+            <RigidBody ref={rbRef} type="kinematicPosition" colliders={false}>
+                <BallCollider args={[snowballSettings.initialRadius]} sensor collisionGroups={COLLISION_GROUPS.SNOWBALL} />
+            </RigidBody>
+
+            {/* 비주얼 그룹 — priority 1 useFrame에서 직접 위치 세팅 (kinematic interpolation 버그 우회) */}
+            <group ref={visualRef}>
+                <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
+                    <meshStandardMaterial color="#ffffff" roughness={0.8} />
+                </mesh>
+                <SnowballEffects snowballRef={snowballRef} />
+            </group>
+        </>
+    );
+}
+
+function SnowballEffects({ snowballRef }: { snowballRef: React.MutableRefObject<Snowball | null> }) {
+    const isAccelerating = useSnowballStore(state => state.isAccelerating);
+    const isDecelerating = useSnowballStore(state => state.isDecelerating);
+    const accelRef = useRef<THREE.Mesh>(null);
+    const decelRef = useRef<THREE.Mesh>(null);
+
     useFrame(() => {
-        if (!rbRef.current) return;
-
-        const radius = useSnowballStore.getState().radius;
-        if (radius === lastSyncedRadius.current) return;
-
-        lastSyncedRadius.current = radius;
-
-        if (meshRef.current) {
-            const scale = radius / snowballSettings.initialRadius;
-            meshRef.current.scale.setScalar(scale);
-        }
-
-        if (rbRef.current.numColliders() > 0) {
-            rbRef.current.collider(0).setRadius(radius);
-        }
-
-        if (snowballEntityRef.current) {
-            const ref = snowballEntityRef.current.get(SnowballRef);
-            if (ref) ref.radius = radius;
+        const r = snowballRef.current?.radius ?? snowballSettings.initialRadius;
+        if (accelRef.current) accelRef.current.scale.setScalar(r * 1.2);
+        if (decelRef.current) {
+            decelRef.current.scale.set(r * 1.1, r * 0.3, r * 1.1);
+            decelRef.current.position.setY(-r * 0.8);
         }
     });
 
-    const handleCollisionEnter = ({ other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
-        const targetPeerId = (other.rigidBodyObject?.userData as { peerId?: string } | undefined)?.peerId ?? '';
-        const pos = rbRef.current.translation();
-
-        // 공격자(로컬 플레이어) 엔티티 조회
-        let ownerEntity: Entity | null = null;
-        kootaWorld.query(IsPlayer).updateEach((_, entity) => {
-            ownerEntity = entity;
-        });
-
-        // 피격자(원격 플레이어) 엔티티 조회 — peerId 일치 여부로 찾기
-        let targetEntity: Entity | null = null;
-        if (targetPeerId) {
-            kootaWorld.query(NetworkRef).updateEach(([netRef], entity) => {
-                if (netRef.peerId === targetPeerId) {
-                    targetEntity = entity;
-                }
-            });
-        }
-
-        kootaWorld.spawn(
-            SnowballHit({
-                ownerEntity,
-                targetEntity,
-                hitPosition: { x: pos.x, y: pos.y, z: pos.z },
-                impactRadius: useSnowballStore.getState().radius,
-                timestamp: Date.now(),
-                ownerProcessed: false,
-                targetProcessed: targetEntity === null,
-            })
-        );
-    };
-
     return (
-        <RigidBody
-            ref={rbRef}
-            type="kinematicPosition"
-            colliders={false}
-            onCollisionEnter={handleCollisionEnter}
-            // userData: 상대방의 눈덩이가 이쪽을 식별할 때 사용
-            userData={{ snowballId: snowballId.current, ownerPeerId: myPeerId }}
-        >
-            <BallCollider args={[snowballSettings.initialRadius]} collisionGroups={COLLISION_GROUPS.SNOWBALL} />
-
-            <mesh ref={meshRef} castShadow receiveShadow>
-                <sphereGeometry args={[snowballSettings.initialRadius, 32, 32]} />
-                <meshStandardMaterial color="#ffffff" roughness={0.8} />
-            </mesh>
-        </RigidBody>
+        <group>
+            {isAccelerating && (
+                <mesh ref={accelRef}>
+                    <sphereGeometry args={[1, 16, 16]} />
+                    <meshBasicMaterial color="#aaddff" transparent opacity={0.3} wireframe />
+                </mesh>
+            )}
+            {isDecelerating && (
+                <mesh ref={decelRef}>
+                    <cylinderGeometry args={[1, 1, 1, 16]} />
+                    <meshBasicMaterial color="#ffaa55" transparent opacity={0.6} wireframe={true} />
+                </mesh>
+            )}
+        </group>
     );
 }

@@ -10,16 +10,13 @@ import * as THREE from "three"
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { COLLISION_GROUPS } from "@/global/constants";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
+import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 
 export default function SnowTestScene() {
     const lightRef = useRef(null!);
     useHelper(lightRef, THREE.DirectionalLightHelper, 1);
     return <>
-        <Physics
-            gravity={[0, 0, 0]}
-            interpolate={true}
-            debug={false}
-        >
+        <PhysicsWrapper>
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
             <PhysicsTick />
@@ -59,7 +56,7 @@ export default function SnowTestScene() {
                     <meshStandardMaterial color={"#44ff88"} />
                 </mesh>
             </RigidBody>
-        </Physics>
+        </PhysicsWrapper>
         <ambientLight color={"white"} intensity={3} />
     </>
 }
