@@ -19,7 +19,5 @@ export const useSceneManagerLeva = () => {
     },
   }));
 
-  useEffect(() => {
-    set({ scene: currentScene });
-  }, [currentScene, set]);
+  return { currentScene };
 }
