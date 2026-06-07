@@ -9,8 +9,9 @@ export interface NetworkTransform {
 export interface SnowballSyncPayload {
     snowballId: string;
     ownerPeerId: string;
-    position: { x: number; y: number; z: number };
     radius: number;
+    position?: { x: number; y: number; z: number };
+    rotation?: { x: number; y: number; z: number; w: number };
 }
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
@@ -18,6 +19,12 @@ export interface InitialSyncPayload {
     players: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
     nameTags: Record<string, NameTagSyncPayload>;
+}
+
+// 호스트가 매 틱 브로드캐스트하는 배치 상태 (transform + snowball 통합)
+export interface WorldStateData {
+    transforms: Record<string, NetworkTransform>;
+    snowballs: Record<string, SnowballSyncPayload>;
 }
 
 export type NetworkRole = "host" | "client" | "solo";
@@ -29,4 +36,5 @@ export type NetworkMessage =
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
-    | { type: "initialSync"; data: InitialSyncPayload; senderId?: string };
+    | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
+    | { type: "worldState"; data: WorldStateData; senderId?: string };

@@ -2,11 +2,12 @@ import * as THREE from "three";
 import { createNoise3D } from "simplex-noise";
 import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 
 export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
   private static _waterChunks: THREE.BufferGeometry[] = [];
-  private _chunkSize = 20;
+  private _chunkSize = 60;
 
   get waterGeometry(): THREE.BufferGeometry[] {
     if (Geometry._waterChunks.length === 0) {
@@ -27,7 +28,7 @@ export default class Geometry {
       for (let i = 0; i < this._chunkSize; i++) {
         const start = i * verticesPerChunk;
         const end = Math.min(start + verticesPerChunk, totalVertices);
-        if (start >= end) break;
+        if (start >= end) continue;
 
         const chunkGeo = new THREE.BufferGeometry();
         const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
@@ -42,6 +43,7 @@ export default class Geometry {
         }
 
         chunkGeo.computeBoundingSphere();
+        BufferGeometryUtils.mergeVertices(chunkGeo);
 
         Geometry._waterChunks.push(chunkGeo);
       }
@@ -81,7 +83,7 @@ export default class Geometry {
       for (let i = 0; i < this._chunkSize; i++) {
         const start = i * verticesPerChunk;
         const end = Math.min(start + verticesPerChunk, totalVertices);
-        if (start >= end) break;
+        if (start >= end) continue;
 
         const chunkGeo = new THREE.BufferGeometry();
         const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
@@ -93,9 +95,11 @@ export default class Geometry {
         chunkGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
         chunkGeo.computeBoundingSphere();
+        BufferGeometryUtils.mergeVertices(chunkGeo);
 
         Geometry._planetChunks.push(chunkGeo);
       }
+
     }
     return Geometry._planetChunks;
   }

@@ -1,30 +1,36 @@
 import { useEffect } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "@/db/firebase/config";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
-import type { AuthUser } from "@/features/accounts/auth/types";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
+import { getSession } from "@/features/accounts/auth/services/authService";
 
 export const useAuthStateListener = () => {
   const setUser = useAuthStore((state) => state.setUser);
   const clearUser = useAuthStore((state) => state.clearUser);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser) {
-        const user: AuthUser = {
-          uid: firebaseUser.uid,
-          email: firebaseUser.email,
-          displayName: firebaseUser.displayName,
-          photoURL: firebaseUser.photoURL,
-        };
-        setUser(user);
-      } else {
+    let active = true;
+
+    getSession()
+      .then((user) => {
+        if (!active) return;
+        if (user) {
+          setUser(user);
+          return;
+        }
         clearUser();
         useGamePhaseStore.getState().backToEntry();
-      }
-    });
+        useSceneStore.getState().setCurrentScene("ENTRY");
+      })
+      .catch(() => {
+        if (!active) return;
+        clearUser();
+        useGamePhaseStore.getState().backToEntry();
+        useSceneStore.getState().setCurrentScene("ENTRY");
+      });
 
-    return unsubscribe;
+    return () => {
+      active = false;
+    };
   }, [setUser, clearUser]);
 };

@@ -1,14 +1,12 @@
 import { create } from "zustand";
-import { SCENES } from "@/scenes/SceneManager";
-
-type SceneComponent = (typeof SCENES)[keyof typeof SCENES];
+import type { SceneType } from "@/scenes/types";
 
 interface SceneState {
-  currentScene: SceneComponent;
-  setScene: (scene: SceneComponent) => void;
+  currentScene: SceneType;
+  setScene: (scene: SceneType) => void;
 }
 
 export const useSceneStore = create<SceneState>((set) => ({
-  currentScene: SCENES.GAME,
+  currentScene: "GAME",
   setScene: (scene) => set({ currentScene: scene }),
 }));

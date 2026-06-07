@@ -17,13 +17,6 @@ export default function AuthManager() {
     if (!user) return;
 
     const initProfile = async () => {
-      await userService.createProfile(
-        user.uid,
-        user.email ?? "",
-        user.displayName ?? "",
-        user.photoURL ?? "",
-      );
-
       const profile = await userService.getProfile(user.uid);
       const savedName = profile?.displayName?.trim()
         || user.displayName?.trim()

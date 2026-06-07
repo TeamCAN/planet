@@ -36,11 +36,11 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
     const guestInfo = generateGuestInfo();
     useNameTagStore.getState().setLocalName(guestInfo.guestName);
 
-    // 기존 Firebase 세션 해제
+    // 로그인 상태에서 게스트로 전환하면 백엔드 세션을 함께 해제한다.
     const { isAuthenticated, clearUser } = useAuthStore.getState();
     if (isAuthenticated) {
-      clearUser();                      // Zustand 즉시 초기화
-      signOut().catch(console.error);   // Firebase 세션 비동기 해제
+      clearUser();
+      signOut().catch(console.error);
     }
 
     set({ phase: "playing", isGuest: true, guestInfo });

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { getSnowShellChunks } from './SnowGeometry';
 import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMaterial';
@@ -16,6 +16,18 @@ const DETAIL = 768;
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
 export default function SnowShellRenderer() {
+    const [ready, setReady] = useState(false);
+    useEffect(() => {
+        const id = requestAnimationFrame(() => setReady(true));
+        return () => cancelAnimationFrame(id);
+    }, []);
+
+    if (!ready) return null;
+
+    return <SnowShellMeshes />;
+}
+
+function SnowShellMeshes() {
     // 20개 chunk geometry
     const chunks = useMemo(
         () => getSnowShellChunks({ detail: DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT }),
