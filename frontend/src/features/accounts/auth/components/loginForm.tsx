@@ -48,7 +48,7 @@ export default function LoginForm({ onSwitchToSignUp, hideSwitch }: LoginFormPro
       {error && <p className="auth-form__error">{error}</p>}
 
       <HtmlButton variant="primary" size="md" fullWidth type="submit" disabled={loading} style={{ marginTop: "12px" }}>
-        {loading ? "Loading..." : "Login"}
+        {loading ? "Loading..." : "로그인"}
       </HtmlButton>
 
       {!hideSwitch && (

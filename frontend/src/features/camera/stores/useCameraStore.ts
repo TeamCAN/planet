@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { type CameraState } from "@/features/camera/types";
 import { Vector3 } from "three";
+import * as THREE from "three";
 
 const defaultDebugKeys = {
   forward: false,
@@ -13,6 +14,12 @@ const defaultDebugKeys = {
 };
 
 export const useCameraStore = create<CameraState>((set) => ({
+  debugCameraRef: null,
+  setDebugCameraRef: (ref: THREE.PerspectiveCamera | null) => set(() => ({ debugCameraRef: ref })),
+  
+  basicCameraRef: null,
+  setBasicCameraRef: (ref: THREE.PerspectiveCamera | null) => set(() => ({ basicCameraRef: ref })),
+
   isUnderWater: false,
   setIsUnderWater: (isUnderWater: boolean) => set(() => ({ isUnderWater })),
 

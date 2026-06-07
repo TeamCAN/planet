@@ -1,4 +1,4 @@
-import { doc, onSnapshot } from 'firebase/firestore';
+import { arrayUnion, doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { db } from '@/db/firebase/config';
 import { firestoreService } from '@/global/services/firestoreService';
 
@@ -37,31 +37,42 @@ export class FirebaseRoomService implements IRoomService {
     }
 
     async joinRoom(roomId: string, myPeerId: string): Promise<string> {
-        const room = await roomDb.get(roomId);
-        if (!room) throw new Error(`방을 찾을 수 없습니다: ${roomId}`);
-        if (!room.members.includes(myPeerId)) {
-            await roomDb.update(roomId, {
-                members: [...room.members, myPeerId],
+        const roomRef = doc(db, 'rooms', roomId);
+        return runTransaction(db, async (transaction) => {
+            const snapshot = await transaction.get(roomRef);
+            if (!snapshot.exists()) throw new Error(`방을 찾을 수 없습니다: ${roomId}`);
+
+            const room = snapshot.data() as RoomDocument;
+            transaction.update(roomRef, {
+                members: arrayUnion(myPeerId),
                 updatedAt: Date.now(),
             });
-        }
-        return room.hostPeerId;
+
+            return room.hostPeerId;
+        });
     }
 
     async leaveRoom(roomId: string, myPeerId: string): Promise<void> {
-        const room = await roomDb.get(roomId);
-        if (!room) return;
-        const members = room.members.filter(id => id !== myPeerId);
-        if (members.length === 0) {
-            await roomDb.remove(roomId);
-            return;
-        }
-        const updatePayload: Partial<RoomDocument> = { members, updatedAt: Date.now() };
-        // 호스트가 나가면 가장 오래된 멤버가 새 호스트
-        if (room.hostPeerId === myPeerId) {
-            updatePayload.hostPeerId = members[0];
-        }
-        await roomDb.update(roomId, updatePayload);
+        const roomRef = doc(db, 'rooms', roomId);
+        await runTransaction(db, async (transaction) => {
+            const snapshot = await transaction.get(roomRef);
+            if (!snapshot.exists()) return;
+
+            const room = snapshot.data() as RoomDocument;
+            const members = room.members.filter((id) => id !== myPeerId);
+            if (members.length === 0) {
+                transaction.delete(roomRef);
+                return;
+            }
+
+            const updatePayload: Partial<RoomDocument> = { members, updatedAt: Date.now() };
+            // 호스트가 나가면 가장 오래된 멤버가 새 호스트
+            if (room.hostPeerId === myPeerId) {
+                updatePayload.hostPeerId = members[0];
+            }
+
+            transaction.update(roomRef, updatePayload);
+        });
     }
 
     listenToRoomChanges(roomId: string, onHostChange: (newHostPeerId: string) => void): () => void {
@@ -90,21 +101,29 @@ export class FirebaseRoomService implements IRoomService {
     // 구 호스트 이탈 시 가장 오래된 클라이언트를 새 호스트로 승격
     // 동시 호출 시 members[0]인 클라이언트만 실제로 업데이트
     async checkAndPromote(roomId: string, oldHostPeerId: string, myPeerId: string): Promise<boolean> {
-        const room = await roomDb.get(roomId);
-        if (!room) return false;
-        if (room.hostPeerId !== oldHostPeerId) return false; // 이미 다른 클라이언트가 처리
-        const members = room.members.filter(id => id !== oldHostPeerId);
-        if (members.length === 0) {
-            await roomDb.remove(roomId);
-            return false;
-        }
-        if (members[0] !== myPeerId) return false; // 내 차례 아님
-        await roomDb.update(roomId, {
-            members,
-            hostPeerId: myPeerId,
-            updatedAt: Date.now(),
+        const roomRef = doc(db, 'rooms', roomId);
+        return runTransaction(db, async (transaction) => {
+            const snapshot = await transaction.get(roomRef);
+            if (!snapshot.exists()) return false;
+
+            const room = snapshot.data() as RoomDocument;
+            if (room.hostPeerId !== oldHostPeerId) return false;
+
+            const members = room.members.filter((id) => id !== oldHostPeerId);
+            if (members.length === 0) {
+                transaction.delete(roomRef);
+                return false;
+            }
+            if (members[0] !== myPeerId) return false;
+
+            transaction.update(roomRef, {
+                members,
+                hostPeerId: myPeerId,
+                updatedAt: Date.now(),
+            });
+
+            return true;
         });
-        return true;
     }
 }
 

@@ -9,22 +9,23 @@ import { useRef } from "react";
 import * as THREE from "three"
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { ItemSpawner } from "@/features/items/components/ItemSpawner";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
+import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 
 export default function SnowTestScene() {
     const lightRef = useRef(null!);
     useHelper(lightRef, THREE.DirectionalLightHelper, 1);
     return <>
-        <Physics
-            gravity={[0, 0, 0]}
-            interpolate={true}
-            debug={true}
-        >
+        <PhysicsWrapper>
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
+            <PhysicsTick />
             <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]}>
                 <SnowballRenderer />
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
+            <ItemSpawner />
             {/* 테스터용 거대 눈덩이 장애물 (파란색) */}
             <RigidBody
                 type="fixed"
@@ -57,7 +58,7 @@ export default function SnowTestScene() {
                     <meshStandardMaterial color={"#44ff88"} />
                 </mesh>
             </RigidBody>
-        </Physics>
+        </PhysicsWrapper>
         <ambientLight color={"white"} intensity={3} />
     </>
 }

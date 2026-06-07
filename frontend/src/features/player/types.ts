@@ -3,6 +3,7 @@ export interface CharacterInputState {
   backward: boolean;
   left: boolean;
   right: boolean;
+  shift: boolean;
 
   setInputs: (inputs: Partial<Omit<CharacterInputState, 'setInputs'>>) => void;
 }
