@@ -13,6 +13,7 @@ import { createNoisySnowballGeometry } from './utils/createNoisySnowballGeometry
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/features/player/remotePlayerRegistry';
 import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
+import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();

@@ -13,7 +13,7 @@ export class Snowball {
     isColliding = false;
     kineticEnergy = 0;
     lastDamage = 0;
-    distanceTraveled = 0;
+    rollingTime = 0;
     lastPosition: THREE.Vector3 | null = null;
     // 시스템이 매 프레임 기록 → 렌더러가 직접 읽어 interpolation 우회
     targetPosition = new THREE.Vector3();

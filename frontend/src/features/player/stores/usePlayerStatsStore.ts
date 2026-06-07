@@ -13,6 +13,10 @@ export interface PlayerStatsState {
   nickname: string;
   gold: number;
 
+  isDashing: boolean;
+  isInvincible: boolean;
+  dashCooldownRemaining: number;
+
   setHealth: (health: number) => void;
   setMana: (mana: number) => void;
   setStamina: (stamina: number) => void;
@@ -21,6 +25,7 @@ export interface PlayerStatsState {
   setPosition: (position: [number, number, number]) => void;
   setNickname: (nickname: string) => void;
   setGold: (gold: number) => void;
+  setDashState: (isDashing: boolean, isInvincible: boolean, cooldownRemaining: number) => void;
 
   takeDamage: (amount: number) => void;
   heal: (amount: number) => void;
@@ -45,6 +50,10 @@ export const usePlayerStatsStore = create<PlayerStatsState>((set) => ({
   nickname: 'Player',
   gold: 0,
 
+  isDashing: false,
+  isInvincible: false,
+  dashCooldownRemaining: 0,
+
   setHealth: (health) => set({ health }),
   setMana: (mana) => set({ mana }),
   setStamina: (stamina) => set({ stamina }),
@@ -53,6 +62,12 @@ export const usePlayerStatsStore = create<PlayerStatsState>((set) => ({
   setPosition: (position) => set({ position }),
   setNickname: (nickname) => set({ nickname }),
   setGold: (gold) => set({ gold }),
+  setDashState: (isDashing, isInvincible, cooldownRemaining) =>
+    set((s) =>
+      s.isDashing === isDashing && s.isInvincible === isInvincible && s.dashCooldownRemaining === cooldownRemaining
+        ? s
+        : { isDashing, isInvincible, dashCooldownRemaining: cooldownRemaining }
+    ),
 
   takeDamage: (amount) =>
     set((state) => ({ health: Math.max(0, state.health - amount) })),
