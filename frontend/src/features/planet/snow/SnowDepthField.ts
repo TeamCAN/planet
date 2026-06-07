@@ -115,11 +115,15 @@ class SnowDepthFieldImpl {
         return this._config.threshold;
     }
 
-    // 최초 1회 초기화
+    // gl이 같으면 1회 초기화. 새 Canvas/컨텍스트면 RT를 새 컨텍스트로 재생성
     init(gl: THREE.WebGLRenderer, config?: Partial<SnowDepthFieldConfig>): void {
-        if (this._initialized) return;
+        if (this._initialized && this._gl === gl) return;
+        // gl이 바뀌었거나 첫 호출 → 리소스 재생성 (이전 RT는 이전 컨텍스트와 함께 GC됨)
         this._gl = gl;
         if (config) Object.assign(this._config, config);
+        this._rt?.dispose();
+        this._rt = null;
+        this._snowCamCentered = false;
         this._setupResources();
         this._initialized = true;
     }
