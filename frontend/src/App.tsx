@@ -9,14 +9,17 @@ import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
+import { SnowHudManager } from "@/features/ui/components/SnowHudManager";
 import EntryScreen from "@/scenes/EntryScreen";
 import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
-import { LevaContext } from "@/global/components/canvas/helpers/LevaProvider";
+import { LevaContext } from "@/global/components/canvas/helpers/LevaContext";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
+import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
+import { CSMProvider } from "@/features/shadow/CSMProvider";
 
 /**
  * Entry ↔ PlanetSelect 씬 전환 시 Canvas가 교체되는 공백(로딩 멈칫)을 가려
@@ -77,30 +80,37 @@ function TransitionVeil() {
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
+  const currentScene = useSceneStore((state) => state.currentScene);
 
   return (
     <>
       <KeyboardControls map={keyboardControlMap}>
         <Canvas
-          gl={{ antialias: renderSettings.antialiasing, powerPreference: renderSettings.powerPreference }}
+          gl={{
+            antialias: renderSettings.antialiasing,
+            powerPreference: renderSettings.powerPreference,
+          }}
           shadows={renderSettings.shadowMapType}
-          linear={true}
-          flat={true}
+          linear={leva.postprocessing ? false : true}
+          flat={leva.postprocessing ? false : true}
           style={{ width: "100vw", height: "100vh", display: "block" }}
           resize={{ scroll: false }}
         >
+          {leva.sceneMonitor && <SceneMonitor />}
           <Suspense>
-            <PostProcessingManager mode={"snowy"} />
+            {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
             <PhysicsWrapper>
               {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
-              <SceneManager current={leva.currentSceneName} />
+              <CSMProvider lightIntensity={1.5} />
+              <SceneManager current={currentScene} />
             </PhysicsWrapper>
           </Suspense>
         </Canvas>
       </KeyboardControls>
       <LoadingScreen />
       <AuthManager />
-      <NetworkManager sceneName={leva.currentSceneName} />
+      <NetworkManager />
+      <SnowHudManager />
     </>
   );
 }

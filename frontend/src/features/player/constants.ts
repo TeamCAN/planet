@@ -1,10 +1,16 @@
 export const playerSettings = {
-  movementSpeed: 100,
+  movementSpeed: 20,
   maxMovementSpeed: 100,
   turnSpeed: 2.0,
   turnAcceleration: 3.5,
   turnDeceleration: 8.0,
   gravity: -30,
+
+  dash: {
+    duration: 1.5,
+    speedMultiplier: 1.8,
+    cooldown: 3.0,
+  },
 
   controller: {
     offset: 0.01,

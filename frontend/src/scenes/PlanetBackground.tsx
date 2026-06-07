@@ -3,7 +3,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import Geometry from "@/features/planet/Geometry";
 import { planetSettings } from "@/features/planet/constants";
-import SnowyPlanetWorldRenderer from "@/features/planet/SnowyPlanetWorldRenderer";
+import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 
 /**
@@ -369,15 +369,17 @@ function PlanetBody({ config }: { config: PlanetBodyConfig }) {
         <SnowyPlanetWorldRenderer physics={false} />
       ) : (
         <>
-          <mesh geometry={geometry.snowyPlanetGeometry}>
-            <meshStandardMaterial
-              vertexColors
-              color={config.terrainTint}
-              roughness={0.96}
-              metalness={0.04}
-              flatShading
-            />
-          </mesh>
+          {geometry.snowyPlanetGeometry.map((chunkGeo, idx) => (
+            <mesh key={idx} geometry={chunkGeo}>
+              <meshStandardMaterial
+                vertexColors
+                color={config.terrainTint}
+                roughness={0.96}
+                metalness={0.04}
+                flatShading
+              />
+            </mesh>
+          ))}
 
           <mesh>
             <sphereGeometry args={[planetSettings.radius - 15, 96, 96]} />
