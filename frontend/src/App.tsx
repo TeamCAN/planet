@@ -20,6 +20,7 @@ import { LevaContext } from "@/global/components/canvas/helpers/LevaContext";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
+import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
 
 /**
  * Entry ↔ PlanetSelect 씬 전환 시 Canvas가 교체되는 공백(로딩 멈칫)을 가려
@@ -107,6 +108,7 @@ function GameCanvas() {
           </Suspense>
         </Canvas>
       </KeyboardControls>
+      {currentScene === "PLANET" && <SnowballScoreboard />}
       <LoadingScreen />
       <AuthManager />
       <NetworkManager />
