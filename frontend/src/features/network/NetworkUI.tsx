@@ -36,6 +36,7 @@ export function NetworkUI({
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const [targetInput, setTargetInput] = useState("");
   const [connectError, setConnectError] = useState("");
+  const [isMinimized, setIsMinimized] = useState(false);
 
   const nameTags    = useNameTagStore(state => state.nameTags);
   const localName   = useNameTagStore(state => state.localName);
@@ -198,15 +199,37 @@ export function NetworkUI({
       position: 'absolute', top: 20, left: 20,
       background: 'rgba(0,0,0,0.85)', color: 'white',
       padding: '15px', borderRadius: '8px',
-      fontFamily: 'monospace', minWidth: '300px', zIndex: 1000,
+      fontFamily: 'monospace', minWidth: isMinimized ? 'unset' : '300px', zIndex: 1000,
       pointerEvents: 'auto',
     }}>
-      <h3 style={{ margin: '0 0 10px 0', borderBottom: '1px solid #555', paddingBottom: '5px' }}>
-        멀티플레이어
-        <span style={{ marginLeft: '8px', fontSize: '11px', color: roleColor, fontWeight: 'normal' }}>
-          [{roleLabel}]
-        </span>
-      </h3>
+      {/* ── 헤더 (항상 표시) ── */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: isMinimized ? 0 : '10px', borderBottom: isMinimized ? 'none' : '1px solid #555', paddingBottom: isMinimized ? 0 : '5px' }}>
+        <h3 style={{ margin: 0, fontSize: '14px', whiteSpace: 'nowrap' }}>
+          멀티플레이어
+          <span style={{ marginLeft: '8px', fontSize: '11px', color: roleColor, fontWeight: 'normal' }}>
+            [{roleLabel}]
+          </span>
+        </h3>
+        <button
+          onClick={() => setIsMinimized(v => !v)}
+          title={isMinimized ? '펼치기' : '최소화'}
+          style={{
+            background: 'rgba(255,255,255,0.08)',
+            border: '1px solid rgba(255,255,255,0.15)',
+            borderRadius: '4px',
+            color: '#aaa',
+            cursor: 'pointer',
+            fontSize: '11px',
+            padding: '2px 7px',
+            lineHeight: '1.4',
+            flexShrink: 0,
+          }}
+        >
+          {isMinimized ? '▼' : '▲'}
+        </button>
+      </div>
+
+      {!isMinimized && (<>
 
       {/* ── 내 코드 ── */}
       <div style={{ margin: '8px 0' }}>
@@ -501,6 +524,7 @@ export function NetworkUI({
           </button>
         </div>
       )}
+      </>)}
     </div>
   );
 }

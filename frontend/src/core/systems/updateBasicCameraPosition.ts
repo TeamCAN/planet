@@ -1,4 +1,4 @@
-import { IsCamera } from "@/core/traits/IsCamera";
+﻿import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import { CharacterRef, type Character } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
@@ -108,21 +108,19 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         _rayOrigin,
         _idealTarget,
         activePlayer.rigidBody,
-        COLLISION_GROUPS.CAMERA_RAY_FILTER
+        COLLISION_GROUPS.GROUND_RAY_FILTER
       );
+
+      const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);
 
       if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {
         cam.up.copy(_localUp);
       } else {
-        cam.up.lerp(_localUp, delta * cameraSettings.lerpFactorMultiplier).normalize();
+        cam.up.lerp(_localUp, smoothAlpha).normalize();
       }
 
-      cam.position.lerp(finalTarget, delta * cameraSettings.lerpFactorMultiplier);
-      if (_lookAtPos.lengthSq() < 0.001) {
-        _lookAtPos.copy(_rayOrigin);
-      } else {
-        _lookAtPos.lerp(_rayOrigin, delta * cameraSettings.lerpFactorMultiplier);
-      }
+      cam.position.copy(finalTarget);
+      _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
   });
 };

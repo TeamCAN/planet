@@ -18,13 +18,16 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
+      parserOptions: {
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
     rules: {
       "no-unused-vars": "off",
       "@typescript-eslint/no-unused-vars": [
         "error",
         { 
-          "args": "warn", 
+          "args": "after-used", 
           "argsIgnorePattern": "^_", 
           "varsIgnorePattern": "^_", 
           "ignoreRestSiblings": true 

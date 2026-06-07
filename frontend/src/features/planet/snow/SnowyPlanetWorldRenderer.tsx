@@ -1,5 +1,5 @@
-import SnowyPlanetObjects from "@/features/planet/SnowyPlanetObjects";
-import SnowyPlanetRenderer from "@/features/planet/SnowyPlanetRenderer";
+import SnowyPlanetObjects from "./SnowyPlanetObjects";
+import SnowyPlanetRenderer from "./SnowyPlanetRenderer";
 
 interface SnowyPlanetWorldRendererProps {
   physics?: boolean;
