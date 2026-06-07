@@ -22,12 +22,10 @@ function PhysicsPlanetObject({ position, altitude = 0, children }: { children: R
   const { world: rapierWorld } = useRapier();
   const groupRef = useRef<THREE.Group>(null!);
 
-  const entityRef = usePlanetEntity(groupRef, { world, position, altitude });
-  const initialized = usePlanetInitialSnap(groupRef, world, rapierWorld);
+  usePlanetEntity(groupRef, { world, position, altitude });
+  usePlanetInitialSnap(groupRef, world, rapierWorld);
   usePlanetFrameSnap(groupRef, position, altitude, world, rapierWorld);
   usePlanetLightBounceShader(groupRef, altitude);
-
-  entityRef && initialized
 
   return (
     <group ref={groupRef}>
