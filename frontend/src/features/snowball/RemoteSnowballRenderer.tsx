@@ -15,14 +15,12 @@ import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 
-// 굴림 계산용
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
 const _rLocalDir = new THREE.Vector3();
 const _rParentInvQuat = new THREE.Quaternion();
 const _rDeltaQ = new THREE.Quaternion();
 
-// 위치 계산용
 const _offset = new THREE.Vector3();
 const _playerUp = new THREE.Vector3();
 const _intendedPos = new THREE.Vector3();
@@ -55,50 +53,52 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     useFrame(() => {
         const playerPos = remoteInterpolatedPositions.get(ownerPeerId);
         const playerRot = remoteInterpolatedRotations.get(ownerPeerId);
-        if (!playerPos || !playerRot) return;
 
-        const zOffset = snowballSettings.pushOffset + radius;
-
-        // 플레이어 앞 수평 오프셋 (월드 공간)
-        _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
-        // 플레이어의 "위" 방향 (행성 기준 — playerRot에 인코딩)
-        _playerUp.set(0, 1, 0).applyQuaternion(playerRot);
-        // 눈덩이가 놓여야 할 수평 위치 (높이는 아직 미정)
-        _intendedPos.copy(playerPos).add(_offset);
-
-        // 지면 탐색: 충분히 위에서 아래로 레이캐스트
-        _downDir.copy(_playerUp).negate();
-        const searchHeight = radius + 5;
-        _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
-
-        const surfaceInfo = PhysicsService.getSurfaceInfo(
-            rapierWorld,
-            _searchOrigin,
-            _downDir,
-            searchHeight + 5,
-            undefined,
-            COLLISION_GROUPS.GROUND_RAY_FILTER
-        );
-
-        // 눈덩이 월드 위치 결정
-        if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
-            // 지면 hitPoint 위에 radius만큼 올려서 지면에 딱 붙임
-            _targetOffset.copy(_playerUp).multiplyScalar(radius);
-            _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
+        if (snowball.position) {
+            _worldSnowballPos.set(snowball.position.x, snowball.position.y, snowball.position.z);
+            if (snowball.rotation) {
+                _snowballRot.set(snowball.rotation.x, snowball.rotation.y, snowball.rotation.z, snowball.rotation.w);
+            } else if (playerRot) {
+                _snowballRot.copy(playerRot);
+            } else {
+                _snowballRot.identity();
+            }
         } else {
-            // 레이캐스트 실패 시 fallback: 마지막 위치 유지 또는 단순 오프셋
-            if (lastRollPosRef.current) {
+            if (!playerPos || !playerRot) return;
+
+            const zOffset = snowballSettings.pushOffset + radius;
+            _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
+            _playerUp.set(0, 1, 0).applyQuaternion(playerRot);
+            _intendedPos.copy(playerPos).add(_offset);
+
+            _downDir.copy(_playerUp).negate();
+            const searchHeight = radius + 5;
+            _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
+
+            const surfaceInfo = PhysicsService.getSurfaceInfo(
+                rapierWorld,
+                _searchOrigin,
+                _downDir,
+                searchHeight + 5,
+                undefined,
+                COLLISION_GROUPS.CAMERA_RAY_FILTER,
+            );
+
+            if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
+                _targetOffset.copy(_playerUp).multiplyScalar(radius);
+                _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
+            } else if (lastRollPosRef.current) {
                 _worldSnowballPos.copy(lastRollPosRef.current);
             } else {
                 _targetOffset.copy(_playerUp).multiplyScalar(radius - 1.0);
                 _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
             }
+
+            _snowballRot.copy(playerRot);
         }
 
-        _snowballRot.copy(playerRot);
-
         if (parented) {
-            // 월드 → 플레이어 그룹 로컬 공간 변환
+            if (!playerPos || !playerRot) return;
             _invRot.copy(playerRot).conjugate();
             _localSnowballPos.copy(_worldSnowballPos).sub(playerPos).applyQuaternion(_invRot);
 
@@ -106,20 +106,17 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
                 visualRef.current.position.copy(_localSnowballPos);
                 visualRef.current.quaternion.identity();
             }
-        } else {
-            if (visualRef.current) {
-                visualRef.current.position.copy(_worldSnowballPos);
-                visualRef.current.quaternion.copy(_snowballRot);
-            }
+        } else if (visualRef.current) {
+            visualRef.current.position.copy(_worldSnowballPos);
+            visualRef.current.quaternion.copy(_snowballRot);
         }
 
         if (meshRef.current) {
             meshRef.current.scale.setScalar(radius);
 
-            // 굴림 애니메이션용 월드 위치
             if (parented && visualRef.current) {
                 visualRef.current.getWorldPosition(_rollPos);
-                _rollBasisRot.copy(playerRot);
+                _rollBasisRot.copy(playerRot ?? _snowballRot);
             } else {
                 _rollPos.copy(_worldSnowballPos);
                 _rollBasisRot.copy(_snowballRot);
@@ -149,7 +146,6 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             }
         }
 
-        // ── 로컬 플레이어 충돌 감지 ──────────────────────────────────────────
         const localPlayerHit: { entity: Entity | null; position: THREE.Vector3 | null } = {
             entity: null,
             position: null,
@@ -185,7 +181,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
                 timestamp: Date.now(),
                 ownerProcessed: true,
                 targetProcessed: false,
-            })
+            }),
         );
     }, 1);
 
@@ -198,8 +194,20 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     );
 }
 
+const sameVector = (
+    a?: { x: number; y: number; z: number },
+    b?: { x: number; y: number; z: number },
+) => a?.x === b?.x && a?.y === b?.y && a?.z === b?.z;
+
+const sameQuaternion = (
+    a?: { x: number; y: number; z: number; w: number },
+    b?: { x: number; y: number; z: number; w: number },
+) => a?.x === b?.x && a?.y === b?.y && a?.z === b?.z && a?.w === b?.w;
+
 export default memo(RemoteSnowballRenderer, (prev, next) => (
     prev.snowball.snowballId === next.snowball.snowballId &&
     prev.snowball.ownerPeerId === next.snowball.ownerPeerId &&
-    prev.snowball.radius === next.snowball.radius
+    prev.snowball.radius === next.snowball.radius &&
+    sameVector(prev.snowball.position, next.snowball.position) &&
+    sameQuaternion(prev.snowball.rotation, next.snowball.rotation)
 ));
