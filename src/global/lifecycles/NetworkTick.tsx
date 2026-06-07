@@ -21,7 +21,7 @@ export default function NetworkTick() {
     const world = useWorld();
     const syncTransform = useNetworkStore(state => state.syncTransform);
     const syncSnowball  = useNetworkStore(state => state.syncSnowball);
-    const myPeerId      = useNetworkStore(state => state.myPeerId);
+    const peerId        = useNetworkStore(state => state.peerId);
 
     useFrame(() => {
         // ── 플레이어 Transform 동기화 ──────────────────────────────────────
@@ -38,12 +38,12 @@ export default function NetworkTick() {
         }
 
         // ── 눈덩이 상태 동기화 ────────────────────────────────────────────
-        if (syncSnowball && myPeerId) {
+        if (syncSnowball && peerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
                 const pos = snowball.position;
                 syncSnowball({
                     snowballId:  snowball.snowballId,
-                    ownerPeerId: myPeerId,
+                    ownerPeerId: peerId,
                     position:    { x: pos.x, y: pos.y, z: pos.z },
                     radius:      snowball.radius,
                 });

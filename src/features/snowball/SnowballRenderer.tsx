@@ -25,7 +25,7 @@ export default function SnowballRenderer() {
     // SnowballRef ECS 엔티티 참조
     const snowballEntityRef = useRef<ReturnType<typeof kootaWorld.spawn> | null>(null);
 
-    const myPeerId = useNetworkStore(state => state.myPeerId);
+    const peerId = useNetworkStore(state => state.peerId);
 
     // === SnowballRef 엔티티 스폰 ===
     useEffect(() => {
@@ -104,7 +104,7 @@ export default function SnowballRenderer() {
             colliders={false}
             onCollisionEnter={handleCollisionEnter}
             // userData: 상대방의 눈덩이가 이쪽을 식별할 때 사용
-            userData={{ snowballId: snowballId.current, ownerPeerId: myPeerId }}
+            userData={{ snowballId: snowballId.current, ownerPeerId: peerId }}
         >
             <BallCollider args={[snowballSettings.initialRadius]} collisionGroups={COLLISION_GROUPS.SNOWBALL} />
 

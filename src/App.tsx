@@ -16,6 +16,7 @@ import { LevaContext } from "@/global/components/canvas/helpers/LevaContext";
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
+import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
 
 function GameCanvas() {
   const leva = useContext(LevaContext);
@@ -46,6 +47,7 @@ function GameCanvas() {
           </Suspense>
         </Canvas>
       </KeyboardControls>
+      {currentScene === "PLANET" && <SnowballScoreboard />}
       <LoadingScreen />
       <AuthManager />
       <NetworkManager />

@@ -24,12 +24,16 @@ type SyncSnowballFn = (payload: SnowballSyncPayload) => void;
 // Canvas 안팎으로 공유하는 전역 스토어
 export const useNetworkStore = create<{
     peerId: string;
+    role: NetworkRole;
+    roomId: string;
     syncTransform: SyncTransformFn | null;
     syncChat: SyncChatFn | null;
     syncNameTag: SyncNameTagFn | null;
     syncSnowball: SyncSnowballFn | null;
 }>(() => ({
     peerId: '',
+    role: 'solo',
+    roomId: '',
     syncTransform: null,
     syncChat: null,
     syncNameTag: null,
@@ -285,9 +289,9 @@ export const usePeerNetwork = () => {
 
     // === 전역 스토어에 액션 등록 ===
     useEffect(() => {
-        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag });
+        useNetworkStore.setState({ syncTransform, syncSnowball, syncChat, syncNameTag });
         if (peerId) useNetworkStore.setState({ peerId });
-    }, [syncTransform, syncChat, syncNameTag, peerId]);
+    }, [syncTransform, syncSnowball, syncChat, syncNameTag, peerId]);
 
     return {
         peerId,
