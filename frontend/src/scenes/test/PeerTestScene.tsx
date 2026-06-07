@@ -45,6 +45,7 @@ export default function PeerTestScene() {
             {Object.entries(remotePlayers).map(([peerId, transform]) => (
                 <RemotePlayerRenderer
                     key={peerId}
+                    peerId={peerId}
                     position={transform.position}
                     rotation={transform.rotation}
                 />

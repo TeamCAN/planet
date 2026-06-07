@@ -4,6 +4,7 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
+import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
@@ -17,14 +18,13 @@ const _downDirection = new THREE.Vector3();
 const _searchOrigin = new THREE.Vector3();
 
 let isCollidingWithObstacle = false;
+let _localPlayerRbHandle: number | null = null;
 
 let collisionCooldown = 0;
 
 const _castDirection = new THREE.Vector3();
 const _castOrigin = new THREE.Vector3();
 const _targetOffset = new THREE.Vector3();
-const _smoothedTargetPos = new THREE.Vector3();
-const _positionDelta = new THREE.Vector3();
 
 let _cachedRadius = -1;
 let _castBall = new Ball(0.45);
@@ -45,8 +45,14 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             _playerPos.copy(ctrl.position as THREE.Vector3);
         }
         _playerUp.copy(ctrl.up);
-        const playerRotation = ctrl.targetRotation ?? ctrl.rigidBody.rotation();
-        _playerRotation.set(playerRotation.x, playerRotation.y, playerRotation.z, playerRotation.w);
+        // rigidBody.rotation()은 rapier가 보간한 값이라 같은 프레임의 targetRotation보다 한 스텝 늦음
+        // → 회전 중 오프셋 방향이 지연되어 눈덩이가 옛 방향에 머물러 보이는 원인
+        if (ctrl.targetRotation) {
+            _playerRotation.copy(ctrl.targetRotation);
+        } else {
+            _playerRotation.copy(ctrl.rigidBody.rotation() as unknown as THREE.Quaternion);
+        }
+        _localPlayerRbHandle = ctrl.rigidBody.handle;
         hasPlayer = true;
     });
 
@@ -79,8 +85,10 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             _downDirection,
             searchHeight + 5,
             rb,
-            COLLISION_GROUPS.GROUND
+            COLLISION_GROUPS.GROUND_RAY_FILTER
         );
+
+        const isOnGround = !!(surfaceInfo && surfaceInfo.timeOfImpact > 0.05);
 
         let targetPos: THREE.Vector3;
         if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
@@ -88,8 +96,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             _targetOffset.copy(_playerUp).multiplyScalar(currentRadius);
             targetPos = surfaceInfo.hitPoint.clone().add(_targetOffset);
         } else {
-            // 레이캐스트 실패 시 직전 스무딩 위치 유지 (공중으로 튀는 현상 방지)
-            targetPos = snowball.lastPosition ? _smoothedTargetPos.clone() : _intendedPos.clone();
+            // 레이캐스트 실패 시 직전 위치 유지 (공중으로 튀는 현상 방지)
+            targetPos = snowball.lastPosition ? snowball.lastPosition.clone() : _intendedPos.clone();
         }
 
         if (snowball.lastPosition) {
@@ -122,9 +130,14 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         rapierWorld.intersectionsWithShape(targetPos, _playerRotation, _intersectBall, (collider) => {
             if (collider.parent()?.handle === rb.handle) return true;
+            if (collider.parent()?.handle === _localPlayerRbHandle) return true;
 
             const membership = (collider.collisionGroups() >> 16) & 0xffff;
             if (membership & 0x0008) {
+                isCollidingWithObstacle = true;
+                return false;
+            }
+            if (membership & 0x0002) {
                 isCollidingWithObstacle = true;
                 return false;
             }
@@ -142,14 +155,15 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (isCollidingWithObstacle) {
             kineticEnergy = calcKineticEnergy(Math.abs(snowball.currentVelocity), currentRadius);
 
-            if (collisionCooldown <= 0) {
+            const { isInvincible } = usePlayerStatsStore.getState();
+            if (!isInvincible && collisionCooldown <= 0) {
                 const damage = kineticEnergy < snowballSettings.energyThreshold ? 0 :
                     Math.min(snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale, snowballSettings.maxDamage);
 
                 if (damage > 0) {
                     updatedRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
                     if (updatedRadius !== currentRadius) {
-                        snowball.distanceTraveled = Math.max(0, (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
+                        snowball.rollingTime = Math.max(0, (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
                     }
                     lastDamage = damage;
                     collisionCooldown = snowballSettings.collisionCooldown;
@@ -160,26 +174,17 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             kineticEnergy = 0.5 * (currentRadius ** 3) * velocity * velocity;
         }
 
-        if (!snowball.lastPosition) {
-            _smoothedTargetPos.copy(targetPos);
-        } else {
-            _positionDelta.subVectors(targetPos, _smoothedTargetPos);
-            const vertComponent = _positionDelta.dot(_playerUp);
-            _positionDelta.addScaledVector(_playerUp, -vertComponent); // 수평 성분만 남김
-            _smoothedTargetPos.add(_positionDelta);
-            _smoothedTargetPos.addScaledVector(_playerUp, vertComponent * Math.min(delta * 8, 1));
-        }
-        rb.setNextKinematicTranslation(_smoothedTargetPos);
+        rb.setNextKinematicTranslation(targetPos);
         rb.setNextKinematicRotation(_playerRotation);
-        snowball.targetPosition.copy(_smoothedTargetPos);
+        snowball.targetPosition.copy(targetPos);
         snowball.targetRotation.copy(_playerRotation);
 
         if (!isCollidingWithObstacle && snowball.lastPosition) {
             const dist = targetPos.distanceTo(snowball.lastPosition);
-            if (dist > 0.001) {
-                snowball.distanceTraveled += dist;
+            if (isOnGround && dist > 0.001) {
+                snowball.rollingTime += delta;
                 updatedRadius = Math.min(
-                    snowballSettings.initialRadius + snowball.distanceTraveled * snowballSettings.growthFactor,
+                    snowballSettings.initialRadius + snowball.rollingTime * snowballSettings.growthFactor,
                     snowballSettings.maxRadius
                 );
             }
@@ -193,6 +198,6 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         }
 
         if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();
-        snowball.lastPosition.copy(_smoothedTargetPos);
+        snowball.lastPosition.copy(targetPos);
     });
 };

@@ -1,6 +1,6 @@
+import { CuboidCollider, CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useContext, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
@@ -121,6 +121,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
       >
         {/* userData: RemoteSnowballRenderer 충돌 핸들러에서 로컬 플레이어를 식별할 때 사용 */}
         <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.PLAYER} />
+        <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
         {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
         <group ref={visualRef} position={[0, 2.2, 0]}>
           <NameTagLabel displayName={localName} isLocal />

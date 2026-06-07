@@ -2,6 +2,9 @@
 <<<<<<< HEAD
 =======
 <<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> origin/dev
 >>>>>>> origin/dev
 - 
 
@@ -9,6 +12,8 @@
 - [ ] 
 - [ ] 
 - [ ] 
+<<<<<<< HEAD
+=======
 <<<<<<< HEAD
 =======
 =======
@@ -22,6 +27,7 @@
 - [x] 씬 전환과 디버그 카메라 전환 시 공통 카메라만 활성 카메라를 관리하도록 정리
 >>>>>>> origin/dev
 >>>>>>> origin/dev
+>>>>>>> origin/dev
 
 ## 🖼️ 스크린샷 / 영상 (Screenshots / Video)
 | 변경 전 (Before) | 변경 후 (After) |
@@ -29,11 +35,16 @@
 <<<<<<< HEAD
 =======
 <<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> origin/dev
 >>>>>>> origin/dev
 | ![Before]() | ![After]() |
 
 ## 테스트 방법
 -
+<<<<<<< HEAD
+=======
 <<<<<<< HEAD
 =======
 =======
@@ -48,6 +59,7 @@
 - 디버그 카메라 활성화/비활성화 후에도 활성 카메라가 정상적으로 유지되는지 확인합니다.
 >>>>>>> origin/dev
 >>>>>>> origin/dev
+>>>>>>> origin/dev
 
 ## 🔗 관련 이슈 (Related Issues)
 - Close #
@@ -59,8 +71,12 @@
 <<<<<<< HEAD
 >
 =======
+<<<<<<< HEAD
+>
+=======
 > `useProgress()`는 로드할 에셋이 없는 씬에서 `total=0`, `progress=0` 상태를 유지할 수 있습니다. 기존 로직은 이를 진행 중인 로딩으로 판단해 오버레이가 닫히지 않았으며, 이번 변경에서 에셋이 없는 상태를 완료로 처리했습니다.
 >
 > `App.tsx`가 공통 `BasicCameraRenderer`/`DebugCameraRenderer`를 렌더링하고 있음에도 일부 씬이 `BasicCameraRenderer`를 추가로 렌더링하고 있었습니다. 두 카메라가 모두 `makeDefault`를 사용하면서 씬 전환 시 활성 카메라가 불안정해질 수 있어, 씬 내부의 중복 카메라를 제거했습니다.
+>>>>>>> origin/dev
 >>>>>>> origin/dev
 >>>>>>> origin/dev

@@ -6,5 +6,6 @@ export const useCharacterInputStore = create<CharacterInputState>((set) => ({
   backward: false,
   left: false,
   right: false,
+  shift: false,
   setInputs: (inputs) => set((state) => ({ ...state, ...inputs })),
 }));
