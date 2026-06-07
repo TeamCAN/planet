@@ -4,7 +4,6 @@ import { useUiManager } from '@/features/ui/stores/useUiManager';
 import { Panel } from '@/features/ui/components/Panel';
 import { Button } from '@/features/ui/components/Button';
 import PlayerRenderer from '@/features/player/PlayerRenderer';
-import BasicCameraRenderer from '@/features/camera/BasicCameraRenderer';
 import WorldTick from '@/global/lifecycles/WorldTick';
 import GroundRenderer from '@/global/components/canvas/models/GroundRenderer';
 import { DynamicSphereObstacle } from '@/global/components/canvas/models/DynamicSphereObstacle';
@@ -66,7 +65,6 @@ export default function UiTestScene() {
       </Html>
       <Physics gravity={[0, -9.81, 0]} interpolate={true}>
         <WorldTick />
-        <BasicCameraRenderer />
         <PlayerRenderer nametag="Player" />
         <GroundRenderer />
         <DynamicSphereObstacle id="sphere-1" position={[0, 10, 20]} layer={ObstacleLayer.Default} />

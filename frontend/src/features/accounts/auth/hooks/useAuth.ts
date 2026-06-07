@@ -2,23 +2,44 @@ import { useCallback } from "react";
 import { useAsyncAction } from "@/global/hooks/useAsyncAction";
 import * as authService from "@/features/accounts/auth/services/authService";
 import type { AuthUser, AuthProviderType } from "@/features/accounts/auth/types";
+import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
+import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 
 export const useAuth = () => {
   const { loading, error, execute, reset } = useAsyncAction<AuthUser | void>();
+  const setUser = useAuthStore((state) => state.setUser);
+  const clearUser = useAuthStore((state) => state.clearUser);
 
   const login = useCallback(
-    (email: string, password: string) => execute(() => authService.signIn(email, password)),
-    [execute],
+    (email: string, password: string) =>
+      execute(async () => {
+        const user = await authService.signIn(email, password);
+        setUser(user);
+        return user;
+      }),
+    [execute, setUser],
   );
 
   const signUp = useCallback(
-    (email: string, password: string) => execute(() => authService.signUp(email, password)),
-    [execute],
+    (email: string, password: string) =>
+      execute(async () => {
+        const user = await authService.signUp(email, password);
+        setUser(user);
+        return user;
+      }),
+    [execute, setUser],
   );
 
   const logout = useCallback(
-    () => execute(() => authService.signOut()),
-    [execute],
+    () =>
+      execute(async () => {
+        clearUser();
+        useGamePhaseStore.getState().backToEntry();
+        useSceneStore.getState().setCurrentScene("ENTRY");
+        await authService.signOut();
+      }),
+    [clearUser, execute],
   );
 
   const loginWithProvider = useCallback(

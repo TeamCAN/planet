@@ -6,7 +6,11 @@ export const useSceneStore = create<SceneState>()(
   persist(
     (set) => ({
       currentScene: "ENTRY", // 기본값
-      setCurrentScene: (scene) => set({ currentScene: scene }),
+      lastGameScene: "PLANET", // 마지막으로 접속했던 게임 씬 (ENTRY 제외)
+      setCurrentScene: (scene) => set((state) => ({
+        currentScene: scene,
+        lastGameScene: scene !== "ENTRY" ? scene : state.lastGameScene,
+      })),
     }),
     {
       name: 'scene-storage', // 로컬 스토리지에 저장될 키 이름

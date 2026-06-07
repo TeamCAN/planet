@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useProgress } from "@react-three/drei";
 import "@/features/ui/styles/loading-screen.css";
+import { useLoadingStore } from "../stores/useLoadingStore";
 
 interface LoadingScreenProps {
   /** active=false 인 상태가 이 시간(ms) 이상 유지되어야 화면을 닫음 (LoadingManager 깜빡임 방지) */
@@ -17,8 +18,9 @@ interface LoadingScreenProps {
  *
  * 표시 조건:
  *   - 최초 렌더 시 노출
- *   - active 또는 progress < 100 일 때 유지
- *   - active=false && progress >= 100 이 settleMs ms 이상 유지되면 페이드아웃
+ *   - active 또는 0 < progress < 100 일 때 유지
+ *   - 표시된 로딩이 끝난 뒤 settleMs ms 이상 유지되면 페이드아웃
+ *   - 에셋이 없는 씬은 total=0을 완료 상태로 취급해 무한 대기하지 않음
  *
  * 자산 추가 로딩(중간 합류)도 지원: 이미 닫혔다가 새 로딩이 시작되면 다시 표시.
  */
@@ -33,10 +35,14 @@ export default function LoadingScreen({
   const mountedAt = useRef<number>(performance.now());
   const settleTimer = useRef<number | null>(null);
   const removeTimer = useRef<number | null>(null);
+  const wasShown = useRef(true);
+
+  const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
 
   useEffect(() => {
-    // 새 로딩이 시작되면(또는 진행 중이면) 화면을 다시 보여줌
-    if (active || progress < 100) {
+    if (active || (progress > 0 && progress < 100)) {
+      wasShown.current = true;
+      mountedAt.current = performance.now();
       if (settleTimer.current) {
         window.clearTimeout(settleTimer.current);
         settleTimer.current = null;
@@ -47,17 +53,23 @@ export default function LoadingScreen({
       }
       setVisible(true);
       setFading(false);
+      setTransitionComplete(false);
       return;
     }
 
-    // 모두 로드된 상태가 settleMs 이상 안정적으로 유지되어야 페이드아웃 시작
+    // The initial splash also closes when a scene has no tracked assets.
+    if (!wasShown.current) return;
+
     settleTimer.current = window.setTimeout(() => {
       const elapsed = performance.now() - mountedAt.current;
       const wait = Math.max(0, minVisibleMs - elapsed);
       window.setTimeout(() => {
         setFading(true);
+        
         removeTimer.current = window.setTimeout(() => {
+          setTransitionComplete(true); 
           setVisible(false);
+          wasShown.current = false;
         }, fadeMs);
       }, wait);
     }, settleMs);
@@ -69,7 +81,8 @@ export default function LoadingScreen({
 
   if (!visible) return null;
 
-  const pct = Math.min(100, Math.max(0, Math.round(progress)));
+  const hasNoAssets = !active && total === 0;
+  const pct = hasNoAssets ? 100 : Math.min(100, Math.max(0, Math.round(progress)));
   const lastSegment = item ? item.split(/[\\/]/).pop() : "";
 
   return (
@@ -96,7 +109,7 @@ export default function LoadingScreen({
         <div className="loading-screen__meta">
           <span className="loading-screen__pct">{pct}%</span>
           <span className="loading-screen__count">
-            {loaded} / {total || "?"}
+            {loaded} / {total}
           </span>
         </div>
 

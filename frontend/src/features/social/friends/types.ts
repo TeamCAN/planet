@@ -41,12 +41,17 @@ export type FriendErrorCode =
   | "TRANSACTION_FAILED";
 
 export class FriendServiceError extends Error {
+  public readonly code: FriendErrorCode;
+  public readonly cause?: unknown;
+
   constructor(
-    public readonly code: FriendErrorCode,
+    code: FriendErrorCode,
     message: string,
-    public readonly cause?: unknown,
+    cause?: unknown,
   ) {
     super(message);
+    this.code = code;
+    this.cause = cause;
     this.name = "FriendServiceError";
   }
 }

@@ -1,67 +1,88 @@
-import { useEffect, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
+import { useContext, useEffect, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { COLLISION_GROUPS } from '@/global/constants';
-import { ShadowCaster } from '@/features/shadow/ShadowCaster';
 import type { ReactNode } from "react";
-
-import { Nametag } from '@/features/ui/components/Nametag';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
+import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
+import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import * as THREE from 'three';
+import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 
 const _targetPos = new THREE.Vector3();
+const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 
 
 const Player = ({ position = [0, 5, 0], children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
+  const { gl, scene, camera } = useThree();
   const rbRef = useRef<RapierRigidBody>(null!);
   const meshRef = useRef<THREE.Group>(null!);
+  const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
 
   const localName = useNameTagStore(state => state.localName);
+  const leva = useContext(LevaContext);
 
   // Player mesh에 반사광 shader 적용
   usePlanetLightBounceShader(meshRef, 2.0);
 
-  // RigidBody rotation sync가 interpolate={true}에서 kinematic 바디에 적용 안 되는 문제 우회:
-  // 비주얼 그룹의 position/rotation을 useFrame에서 직접 계산해 적용
+  const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
+  // 플레이어 입장 시 dissolve 효과로 등장
+  useDissolveEntry(groupRef, {
+    duration: 3.0,
+    freq: 4.0,
+    edgeColor: '#7cf3ff',
+    edgeIntensity: 2.0,
+    enabled: isTransitionComplete,
+  });
+
   useFrame(() => {
-    if (!visualRef.current) return;
+    if (visualRef.current) {
+      kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+        const pos = ctrl.visualPosition;
+        visualRef.current!.position.set(pos.x, pos.y, pos.z);
 
-    kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
-      const pos = ctrl.position;
-      visualRef.current!.position.set(pos.x, pos.y, pos.z);
+        if (ctrl.planarForward.lengthSq() > 0.001) {
+          _targetPos.copy(pos).add(ctrl.planarForward);
+          visualRef.current!.up.copy(ctrl.up);
+          visualRef.current!.lookAt(_targetPos);
+        }
+      });
+    }
 
-      if (ctrl.planarForward.lengthSq() > 0.001) {
-        _targetPos.copy(pos).add(ctrl.planarForward);
-        visualRef.current!.up.copy(ctrl.up);
-        visualRef.current!.lookAt(_targetPos);
-      }
-    });
+    !leva.postprocessing && gl.render(scene, camera);
   }, 1);
 
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
 
     let playerEntity: any = null;
+    let disposed = false;
+    let setupFrameId = 0;
+    let setupAttempts = 0;
 
     const setupPlayer = () => {
       try {
+        if (disposed || playerEntity) return true;
         const rawCollider = rbRef.current.collider(0);
         if (!rawCollider) return false;
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
+        controller.visualObject = meshRef.current ?? null;
 
         playerEntity = kootaWorld.spawn(
           IsPlayer(),
           CharacterRef(controller)
         );
+        resetBasicCameraState();
         return true;
       } catch (e) {
         console.error("물리 엔진 초기화 중 오류:", e);
@@ -69,18 +90,29 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
       }
     };
 
-    const timeoutId = setTimeout(() => {
-      setupPlayer();
-    }, 10);
+    const retrySetupPlayer = () => {
+      if (setupPlayer()) return;
+
+      setupAttempts += 1;
+      if (setupAttempts >= PLAYER_SETUP_MAX_ATTEMPTS) {
+        console.error('[PlayerRenderer] Player collider was not ready; camera/player ECS setup was skipped.');
+        return;
+      }
+
+      setupFrameId = requestAnimationFrame(retrySetupPlayer);
+    };
+
+    setupFrameId = requestAnimationFrame(retrySetupPlayer);
 
     return () => {
-      clearTimeout(timeoutId);
+      disposed = true;
+      cancelAnimationFrame(setupFrameId);
       if (playerEntity) playerEntity.destroy();
     };
   }, [kootaWorld, rapierWorld]);
 
   return (
-    <group>
+    <group ref={groupRef}>
       <RigidBody
         ref={rbRef}
         type="kinematicPosition"
@@ -99,7 +131,6 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
           <meshStandardMaterial color="orange" />
         </mesh>
       </RigidBody>
-      <ShadowCaster targetRef={rbRef} />
       {children}
     </group>
   );

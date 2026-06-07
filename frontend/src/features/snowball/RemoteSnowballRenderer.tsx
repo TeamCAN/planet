@@ -1,121 +1,205 @@
-import { useRef, useEffect } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { BallCollider, RapierRigidBody, RigidBody } from '@react-three/rapier';
+import { useRapier } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
 import { IsPlayer } from '@/core/traits/IsPlayer';
-import { NetworkRef } from '@/core/traits/NetworkRef';
+import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballHit } from '@/core/events/SnowballHit';
-import { COLLISION_GROUPS } from '@/global/constants';
+import { snowballSettings } from './constants';
 import type { SnowballSyncPayload } from '@/features/network/types';
 import type { Entity } from 'koota';
+import { createNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
+import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/features/player/remotePlayerRegistry';
+import { PhysicsService } from '@/global/utils/PhysicsService';
+import { COLLISION_GROUPS } from '@/global/constants';
+import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 
-// 위치 보간 속도 (RemotePlayerRenderer와 동일한 값 사용)
-const INTERPOLATION_SPEED = 0.2;
+// 굴림 계산용
+const _rDelta = new THREE.Vector3();
+const _rAxis = new THREE.Vector3();
+const _rLocalDir = new THREE.Vector3();
+const _rParentInvQuat = new THREE.Quaternion();
+const _rDeltaQ = new THREE.Quaternion();
+
+// 위치 계산용
+const _offset = new THREE.Vector3();
+const _playerUp = new THREE.Vector3();
+const _intendedPos = new THREE.Vector3();
+const _searchOrigin = new THREE.Vector3();
+const _downDir = new THREE.Vector3();
+const _targetOffset = new THREE.Vector3();
+const _worldSnowballPos = new THREE.Vector3();
+const _localSnowballPos = new THREE.Vector3();
+const _snowballRot = new THREE.Quaternion();
+const _invRot = new THREE.Quaternion();
+const _rollPos = new THREE.Vector3();
+const _rollBasisRot = new THREE.Quaternion();
 
 interface RemoteSnowballRendererProps {
     snowball: SnowballSyncPayload;
+    parented?: boolean;
 }
 
-/**
- * 원격 플레이어의 눈덩이를 렌더링하는 컴포넌트
- *
- * - useRemoteSnowballStore에서 위치/반지름 수신 → 보간하여 렌더링
- * - REMOTE_SNOWBALL 충돌 그룹: 로컬 플레이어와만 충돌
- * - 로컬 플레이어와 충돌 시 SnowballHit 이벤트를 ECS 월드에 스폰
- */
-export default function RemoteSnowballRenderer({ snowball }: RemoteSnowballRendererProps) {
-    const { ownerPeerId, snowballId, position, radius } = snowball;
-
+function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRendererProps) {
+    const { ownerPeerId, radius } = snowball;
     const kootaWorld = useWorld();
-    const rbRef = useRef<RapierRigidBody>(null);
+    const { world: rapierWorld } = useRapier();
+    const visualRef = useRef<THREE.Group>(null);
+    const meshRef = useRef<THREE.Mesh>(null);
+    const rollQuat = useRef(new THREE.Quaternion());
+    const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
+    const isOverlappingLocalPlayerRef = useRef(false);
+    const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
 
-    const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
-    const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
-    const isInitializedRef = useRef(false);
-
-    // 네트워크에서 새 위치 수신 시 목표 위치 업데이트
-    useEffect(() => {
-        targetPositionRef.current.set(position.x, position.y, position.z);
-
-        if (!isInitializedRef.current && rbRef.current) {
-            currentPositionRef.current.copy(targetPositionRef.current);
-            rbRef.current.setTranslation(position, true);
-            isInitializedRef.current = true;
-        }
-    }, [position.x, position.y, position.z]);
-
-    // 매 프레임 보간 적용
     useFrame(() => {
-        if (!rbRef.current) return;
+        const playerPos = remoteInterpolatedPositions.get(ownerPeerId);
+        const playerRot = remoteInterpolatedRotations.get(ownerPeerId);
+        if (!playerPos || !playerRot) return;
 
-        if (!isInitializedRef.current) {
-            currentPositionRef.current.copy(targetPositionRef.current);
-            rbRef.current.setTranslation(
-                { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
-                true
-            );
-            isInitializedRef.current = true;
+        const zOffset = snowballSettings.pushOffset + radius;
+
+        // 플레이어 앞 수평 오프셋 (월드 공간)
+        _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
+        // 플레이어의 "위" 방향 (행성 기준 — playerRot에 인코딩)
+        _playerUp.set(0, 1, 0).applyQuaternion(playerRot);
+        // 눈덩이가 놓여야 할 수평 위치 (높이는 아직 미정)
+        _intendedPos.copy(playerPos).add(_offset);
+
+        // 지면 탐색: 충분히 위에서 아래로 레이캐스트
+        _downDir.copy(_playerUp).negate();
+        const searchHeight = radius + 5;
+        _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
+
+        const surfaceInfo = PhysicsService.getSurfaceInfo(
+            rapierWorld,
+            _searchOrigin,
+            _downDir,
+            searchHeight + 5,
+            undefined,
+            COLLISION_GROUPS.GROUND_RAY_FILTER
+        );
+
+        // 눈덩이 월드 위치 결정
+        if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
+            // 지면 hitPoint 위에 radius만큼 올려서 지면에 딱 붙임
+            _targetOffset.copy(_playerUp).multiplyScalar(radius);
+            _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
+        } else {
+            // 레이캐스트 실패 시 fallback: 마지막 위치 유지 또는 단순 오프셋
+            if (lastRollPosRef.current) {
+                _worldSnowballPos.copy(lastRollPosRef.current);
+            } else {
+                _targetOffset.copy(_playerUp).multiplyScalar(radius - 1.0);
+                _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
+            }
+        }
+
+        _snowballRot.copy(playerRot);
+
+        if (parented) {
+            // 월드 → 플레이어 그룹 로컬 공간 변환
+            _invRot.copy(playerRot).conjugate();
+            _localSnowballPos.copy(_worldSnowballPos).sub(playerPos).applyQuaternion(_invRot);
+
+            if (visualRef.current) {
+                visualRef.current.position.copy(_localSnowballPos);
+                visualRef.current.quaternion.identity();
+            }
+        } else {
+            if (visualRef.current) {
+                visualRef.current.position.copy(_worldSnowballPos);
+                visualRef.current.quaternion.copy(_snowballRot);
+            }
+        }
+
+        if (meshRef.current) {
+            meshRef.current.scale.setScalar(radius);
+
+            // 굴림 애니메이션용 월드 위치
+            if (parented && visualRef.current) {
+                visualRef.current.getWorldPosition(_rollPos);
+                _rollBasisRot.copy(playerRot);
+            } else {
+                _rollPos.copy(_worldSnowballPos);
+                _rollBasisRot.copy(_snowballRot);
+            }
+
+            if (!lastRollPosRef.current) {
+                lastRollPosRef.current = _rollPos.clone();
+            } else {
+                _rDelta.subVectors(_rollPos, lastRollPosRef.current);
+                const dist = _rDelta.length();
+                lastRollPosRef.current.copy(_rollPos);
+
+                if (dist >= 0.001) {
+                    _rDelta.divideScalar(dist);
+                    _rParentInvQuat.copy(_rollBasisRot).conjugate();
+                    _rLocalDir.copy(_rDelta).applyQuaternion(_rParentInvQuat);
+
+                    _rAxis.set(_rLocalDir.z, 0, -_rLocalDir.x);
+                    const axisLen = _rAxis.length();
+                    if (axisLen >= 0.001) {
+                        _rAxis.divideScalar(axisLen);
+                        _rDeltaQ.setFromAxisAngle(_rAxis, dist / radius);
+                        rollQuat.current.premultiply(_rDeltaQ).normalize();
+                        meshRef.current.quaternion.copy(rollQuat.current);
+                    }
+                }
+            }
+        }
+
+        // ── 로컬 플레이어 충돌 감지 ──────────────────────────────────────────
+        const localPlayerHit: { entity: Entity | null; position: THREE.Vector3 | null } = {
+            entity: null,
+            position: null,
+        };
+        kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl], entity) => {
+            localPlayerHit.entity = entity;
+            localPlayerHit.position = ctrl.targetTranslation
+                ? new THREE.Vector3(ctrl.targetTranslation.x, ctrl.targetTranslation.y, ctrl.targetTranslation.z)
+                : new THREE.Vector3(ctrl.position.x, ctrl.position.y, ctrl.position.z);
+        });
+
+        if (!localPlayerHit.entity || !localPlayerHit.position) return;
+
+        const hitPosition = parented && visualRef.current
+            ? visualRef.current.getWorldPosition(_offset)
+            : _worldSnowballPos;
+        const hitDistance = radius + 0.75;
+        const isOverlapping = localPlayerHit.position.distanceTo(hitPosition) <= hitDistance;
+        if (!isOverlapping) {
+            isOverlappingLocalPlayerRef.current = false;
             return;
         }
 
-        currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
-        rbRef.current.setTranslation(
-            { x: currentPositionRef.current.x, y: currentPositionRef.current.y, z: currentPositionRef.current.z },
-            true
+        if (isOverlappingLocalPlayerRef.current) return;
+        isOverlappingLocalPlayerRef.current = true;
+
+        kootaWorld.spawn(
+            SnowballHit({
+                ownerEntity: null,
+                targetEntity: localPlayerHit.entity,
+                hitPosition: { x: hitPosition.x, y: hitPosition.y, z: hitPosition.z },
+                impactRadius: radius,
+                timestamp: Date.now(),
+                ownerProcessed: true,
+                targetProcessed: false,
+            })
         );
-    });
-
-    const handleCollisionEnter = ({ other }: { other: { rigidBodyObject?: { userData?: unknown } | null } }) => {
-        if (!rbRef.current) return;
-
-        // REMOTE_SNOWBALL은 PLAYER 그룹과만 충돌하므로 로컬 플레이어가 맞은 것
-        const pos = rbRef.current.translation();
-
-        let localPlayerEntity: Entity | null = null;
-        kootaWorld.query(IsPlayer).updateEach((_, entity) => {
-            localPlayerEntity = entity;
-        });
-
-        // 눈덩이 소유자(원격 플레이어) 엔티티 조회
-        let ownerEntity: Entity | null = null;
-        kootaWorld.query(NetworkRef).updateEach(([netRef], entity) => {
-            if (netRef.peerId === ownerPeerId) {
-                ownerEntity = entity;
-            }
-        });
-
-        if (localPlayerEntity) {
-            kootaWorld.spawn(
-                SnowballHit({
-                    ownerEntity,
-                    targetEntity: localPlayerEntity,
-                    hitPosition: { x: pos.x, y: pos.y, z: pos.z },
-                    impactRadius: radius,
-                    timestamp: Date.now(),
-                    // 원격 눈덩이: 공격자 처리는 상대방 측에서 수행 → ownerProcessed=true로 초기화
-                    ownerProcessed: true,
-                    targetProcessed: false,
-                })
-            );
-        }
-    };
+    }, 1);
 
     return (
-        <RigidBody
-            ref={rbRef}
-            type="kinematicPosition"
-            colliders={false}
-            onCollisionEnter={handleCollisionEnter}
-            userData={{ snowballId, ownerPeerId }}
-        >
-            <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
-
-            <mesh castShadow receiveShadow>
-                <sphereGeometry args={[radius, 32, 32]} />
-                {/* 원격 눈덩이는 연한 하늘색으로 표시해 로컬 눈덩이와 구분 */}
+        <group ref={visualRef}>
+            <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
                 <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
             </mesh>
-        </RigidBody>
+        </group>
     );
 }
+
+export default memo(RemoteSnowballRenderer, (prev, next) => (
+    prev.snowball.snowballId === next.snowball.snowballId &&
+    prev.snowball.ownerPeerId === next.snowball.ownerPeerId &&
+    prev.snowball.radius === next.snowball.radius
+));

@@ -20,6 +20,10 @@ export class Character {
   verticalVelocity: number = 0;
   steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
+  targetRotation: THREE.Quaternion | null = null;
+
+  visualObject: THREE.Object3D | null = null;
+  private _visualPos = new THREE.Vector3();
 
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
     this.world = world;
@@ -43,6 +47,14 @@ export class Character {
 
   get position() {
     return this.characterRigidBody.translation();
+  }
+
+  get visualPosition(): THREE.Vector3 {
+    if (this.visualObject) {
+      return this.visualObject.getWorldPosition(this._visualPos);
+    }
+    const t = this.characterRigidBody.translation();
+    return this._visualPos.set(t.x, t.y, t.z);
   }
 
   get rigidBody() {
@@ -100,12 +112,14 @@ export class Character {
     this.characterRigidBody.setNextKinematicTranslation(this.targetTranslation);
 
     if (targetRotation) {
+      this.targetRotation = targetRotation.clone();
       this.characterRigidBody.setNextKinematicRotation(targetRotation);
     } else {
       const targetQuat = new THREE.Quaternion().setFromUnitVectors(
         new THREE.Vector3(0, 1, 0),
         this.currentUp
       );
+      this.targetRotation = targetQuat;
       this.characterRigidBody.setNextKinematicRotation(targetQuat);
     }
   }
