@@ -5,15 +5,15 @@ import { useSceneStore } from "@/scenes/stores/useSceneStore";
 
 export const useSceneManagerLeva = () => {
   const currentScene = useSceneStore((state) => state.currentScene);
-  const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
 
   const [, set] = useControls(() => ({
     scene: {
       options: Object.keys(SCENES),
       value: currentScene,
       onChange: (s: string) => {
-        if (currentScene !== s) {
-          setCurrentScene(s);
+        const store = useSceneStore.getState();
+        if (store.currentScene !== s) {
+          store.setCurrentScene(s);
         }
       },
     },

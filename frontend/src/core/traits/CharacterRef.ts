@@ -20,6 +20,7 @@ export class Character {
   verticalVelocity: number = 0;
   steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
+  targetRotation: THREE.Quaternion | null = null;
 
   visualObject: THREE.Object3D | null = null;
   private _visualPos = new THREE.Vector3();
@@ -111,12 +112,14 @@ export class Character {
     this.characterRigidBody.setNextKinematicTranslation(this.targetTranslation);
 
     if (targetRotation) {
+      this.targetRotation = targetRotation.clone();
       this.characterRigidBody.setNextKinematicRotation(targetRotation);
     } else {
       const targetQuat = new THREE.Quaternion().setFromUnitVectors(
         new THREE.Vector3(0, 1, 0),
         this.currentUp
       );
+      this.targetRotation = targetQuat;
       this.characterRigidBody.setNextKinematicRotation(targetQuat);
     }
   }

@@ -4,7 +4,6 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
-import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
@@ -17,39 +16,27 @@ const _intendedPos = new THREE.Vector3();
 const _downDirection = new THREE.Vector3();
 const _searchOrigin = new THREE.Vector3();
 
-// 눈덩이 시스템 상태 (거리 계산용)
-let lastPosition: THREE.Vector3 | null = null;
-let distanceTraveled = 0;
-
-// 충돌 감지 여부 플래그
 let isCollidingWithObstacle = false;
 
-// 충돌 쿨다운 (매 프레임 감소 방지)
 let collisionCooldown = 0;
 
-/**
- * 운동에너지 기반 충돌 데미지 계산
- * - 빠를수록, 클수록 더 많이 깎임
- * - 에너지 임계값 미만일 경우 0 반환 (정지/저속 완전 무시)
- */
-function calcCollisionDamage(currentRadius: number): number {
-    const velocity = Math.abs(useSnowballStore.getState().currentVelocity);
-    const mass = currentRadius ** 3; // 구 부피에 비례
+const _castDirection = new THREE.Vector3();
+const _castOrigin = new THREE.Vector3();
+const _targetOffset = new THREE.Vector3();
+const _smoothedTargetPos = new THREE.Vector3();
+const _positionDelta = new THREE.Vector3();
+
+let _cachedRadius = -1;
+let _castBall = new Ball(0.45);
+let _intersectBall = new Ball(0.475);
+
+function calcKineticEnergy(velocity: number, currentRadius: number): number {
+    const mass = currentRadius ** 3;
     const kineticEnergy = 0.5 * mass * velocity * velocity;
-
-    // 디버그용 에너지 값 저장
-    useSnowballStore.getState().setKineticEnergy(kineticEnergy);
-
-    if (kineticEnergy < snowballSettings.energyThreshold) {
-        return 0; // 정지/저속은 완전 무시
-    }
-
-    const damage = snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale;
-    return Math.min(damage, snowballSettings.maxDamage);
+    return kineticEnergy;
 }
 
 export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, delta: number) => {
-    // 1. 플레이어 정보 획득
     let hasPlayer = false;
     world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
         if (ctrl.targetTranslation) {
@@ -58,105 +45,154 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             _playerPos.copy(ctrl.position as THREE.Vector3);
         }
         _playerUp.copy(ctrl.up);
-        _playerRotation.copy(ctrl.rigidBody.rotation() as unknown as THREE.Quaternion);
+        const playerRotation = ctrl.targetRotation ?? ctrl.rigidBody.rotation();
+        _playerRotation.set(playerRotation.x, playerRotation.y, playerRotation.z, playerRotation.w);
         hasPlayer = true;
     });
 
     if (!hasPlayer) return;
 
-    // 2. 눈덩이 상태 업데이트
     world.query(SnowballRef).updateEach(([snowball]) => {
         const rb = snowball.rigidBody;
         if (!rb) return;
 
-        const currentRadius = useSnowballStore.getState().radius;
+        const currentRadius = snowball.radius;
 
-        // 플레이어 정면 오프셋 계산
+        if (Math.abs(currentRadius - _cachedRadius) > 0.001) {
+            _castBall = new Ball(currentRadius * 0.9);
+            _intersectBall = new Ball(currentRadius * 0.95);
+            _cachedRadius = currentRadius;
+        }
+
         const zOffset = snowballSettings.pushOffset + currentRadius;
         _horizontalOffset.set(0, 0, zOffset).applyQuaternion(_playerRotation);
         _intendedPos.copy(_playerPos).add(_horizontalOffset);
 
-        // 지면 찾기 (충돌 그룹 필터링 적용: GROUND만 감지)
         _downDirection.copy(_playerUp).negate();
-        _searchOrigin.copy(_intendedPos).add(_playerUp.clone().multiplyScalar(2)); // 너무 높지 않게 설정하여 점핑 방지
+        // 탐색 시작점을 충분히 높여 울퉁불퉁한 지형 내부 진입 방지 (소형 눈덩이 기준 여유 확보)
+        const searchHeight = currentRadius + 5;
+        _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
 
         const surfaceInfo = PhysicsService.getSurfaceInfo(
             rapierWorld,
             _searchOrigin,
             _downDirection,
-            10,
+            searchHeight + 5,
             rb,
             COLLISION_GROUPS.GROUND
         );
 
         let targetPos: THREE.Vector3;
-        if (surfaceInfo) {
-            // 지면 위 수직 오프셋 적용
-            targetPos = surfaceInfo.hitPoint.clone().add(surfaceInfo.hitNormal.clone().multiplyScalar(currentRadius));
+        if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
+            // hitNormal 대신 playerUp 사용 — 울퉁불퉁한 지형의 법선 변동으로 인한 진동 방지
+            _targetOffset.copy(_playerUp).multiplyScalar(currentRadius);
+            targetPos = surfaceInfo.hitPoint.clone().add(_targetOffset);
         } else {
-            targetPos = _intendedPos.clone();
+            // 레이캐스트 실패 시 직전 스무딩 위치 유지 (공중으로 튀는 현상 방지)
+            targetPos = snowball.lastPosition ? _smoothedTargetPos.clone() : _intendedPos.clone();
         }
 
-        // --- 충돌 감지 로직 추가 (OBSTACLE) ---
-        const snowballShape = new Ball(currentRadius * 0.95); // 약간 작게 설정하여 지면과의 미세한 충돌 무시
+        if (snowball.lastPosition) {
+            _castOrigin.copy(snowball.lastPosition);
+            _castDirection.copy(targetPos).sub(snowball.lastPosition);
+            const distance = _castDirection.length();
+
+            if (distance > 0.001) {
+                _castDirection.normalize();
+
+                const SNOWBALL_VS_OBSTACLE = (0x0004 << 16) | 0x0008;
+                const hit = rapierWorld.castShape(
+                    _castOrigin,
+                    _playerRotation,
+                    _castDirection,
+                    _castBall,
+                    distance,
+                    0,
+                    true,
+                    SNOWBALL_VS_OBSTACLE
+                );
+
+                if (hit) {
+                    targetPos.copy(_castOrigin).add(_castDirection.multiplyScalar(hit.time_of_impact));
+                }
+            }
+        }
+
         isCollidingWithObstacle = false;
 
-        rapierWorld.intersectionsWithShape(targetPos, _playerRotation, snowballShape, (collider) => {
-            // 본인(눈덩이)의 콜라이더는 제외
+        rapierWorld.intersectionsWithShape(targetPos, _playerRotation, _intersectBall, (collider) => {
             if (collider.parent()?.handle === rb.handle) return true;
 
             const membership = (collider.collisionGroups() >> 16) & 0xffff;
-            if (membership & 0x0008) { // OBSTACLE 그룹 (0x0008)
+            if (membership & 0x0008) {
                 isCollidingWithObstacle = true;
-                return false; // 중지
+                return false;
             }
-            return true; // 계속
+            return true;
         });
 
-        useSnowballStore.getState().setIsColliding(isCollidingWithObstacle);
+        let kineticEnergy = 0;
+        let lastDamage = snowball.lastDamage;
+        let updatedRadius = currentRadius;
 
-        // 쿨다운 차감 (충돌 여부와 상관없이 계속 감소)
         if (collisionCooldown > 0) {
             collisionCooldown -= delta;
         }
 
         if (isCollidingWithObstacle) {
+            kineticEnergy = calcKineticEnergy(Math.abs(snowball.currentVelocity), currentRadius);
+
             if (collisionCooldown <= 0) {
-                const damage = calcCollisionDamage(currentRadius);
+                const damage = kineticEnergy < snowballSettings.energyThreshold ? 0 :
+                    Math.min(snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale, snowballSettings.maxDamage);
+
                 if (damage > 0) {
-                    const newRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
-                    if (newRadius !== currentRadius) {
-                        useSnowballStore.getState().setRadius(newRadius);
-                        // 거리를 0으로 초기화하는 대신, 줄어든 반지름에 맞춰 거리를 역산 (스냅 방지)
-                        distanceTraveled = Math.max(0, (newRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
+                    updatedRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
+                    if (updatedRadius !== currentRadius) {
+                        snowball.distanceTraveled = Math.max(0, (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
                     }
-                    useSnowballStore.getState().setLastDamage(damage);
-                    collisionCooldown = snowballSettings.collisionCooldown; // 쿨다운 리셋 (constants.ts 값 적용)
+                    lastDamage = damage;
+                    collisionCooldown = snowballSettings.collisionCooldown;
                 }
             }
+        } else {
+            const velocity = Math.abs(snowball.currentVelocity);
+            kineticEnergy = 0.5 * (currentRadius ** 3) * velocity * velocity;
         }
 
-        // 물리 객체 이동
-        rb.setNextKinematicTranslation(targetPos);
+        if (!snowball.lastPosition) {
+            _smoothedTargetPos.copy(targetPos);
+        } else {
+            _positionDelta.subVectors(targetPos, _smoothedTargetPos);
+            const vertComponent = _positionDelta.dot(_playerUp);
+            _positionDelta.addScaledVector(_playerUp, -vertComponent); // 수평 성분만 남김
+            _smoothedTargetPos.add(_positionDelta);
+            _smoothedTargetPos.addScaledVector(_playerUp, vertComponent * Math.min(delta * 8, 1));
+        }
+        rb.setNextKinematicTranslation(_smoothedTargetPos);
         rb.setNextKinematicRotation(_playerRotation);
+        snowball.targetPosition.copy(_smoothedTargetPos);
+        snowball.targetRotation.copy(_playerRotation);
 
-        // 성장 로직 (장애물과 충돌 중이 아닐 때만 성장)
-        if (!isCollidingWithObstacle && lastPosition) {
-            const dist = targetPos.distanceTo(lastPosition);
+        if (!isCollidingWithObstacle && snowball.lastPosition) {
+            const dist = targetPos.distanceTo(snowball.lastPosition);
             if (dist > 0.001) {
-                distanceTraveled += dist;
-                const newRadius = Math.min(
-                    snowballSettings.initialRadius + distanceTraveled * snowballSettings.growthFactor,
+                snowball.distanceTraveled += dist;
+                updatedRadius = Math.min(
+                    snowballSettings.initialRadius + snowball.distanceTraveled * snowballSettings.growthFactor,
                     snowballSettings.maxRadius
                 );
-
-                if (newRadius !== currentRadius) {
-                    useSnowballStore.getState().setRadius(newRadius);
-                }
             }
         }
 
-        if (!lastPosition) lastPosition = new THREE.Vector3();
-        lastPosition.copy(targetPos);
+        snowball.isColliding = isCollidingWithObstacle;
+        snowball.kineticEnergy = kineticEnergy;
+        snowball.lastDamage = lastDamage;
+        if (updatedRadius !== currentRadius) {
+            snowball.radius = updatedRadius;
+        }
+
+        if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();
+        snowball.lastPosition.copy(_smoothedTargetPos);
     });
 };

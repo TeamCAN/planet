@@ -1,25 +1,33 @@
-import { trait } from 'koota';
-import type { RapierRigidBody } from '@react-three/rapier';
-import { snowballSettings } from '@/features/snowball/constants';
+import { trait } from "koota";
+import type { RapierRigidBody } from "@react-three/rapier";
+import { snowballSettings } from "@/features/snowball/constants";
+import * as THREE from "three";
 
-export const SnowballRef = trait(() => ({}) as unknown as SnowballObject);
+export const SnowballRef = trait(() => ({}) as unknown as Snowball);
 
-export class SnowballObject {
-    snowballId: string;
-    private _rigidBody: RapierRigidBody;
-    radius: number;
+export class Snowball {
+    id = crypto.randomUUID();
+    rigidBody: RapierRigidBody;
+    radius = snowballSettings.initialRadius;
+    currentVelocity = 0;
+    isColliding = false;
+    kineticEnergy = 0;
+    lastDamage = 0;
+    distanceTraveled = 0;
+    lastPosition: THREE.Vector3 | null = null;
+    // 시스템이 매 프레임 기록 → 렌더러가 직접 읽어 interpolation 우회
+    targetPosition = new THREE.Vector3();
+    targetRotation = new THREE.Quaternion();
 
-    constructor(snowballId: string, rigidBody: RapierRigidBody) {
-        this.snowballId = snowballId;
-        this._rigidBody = rigidBody;
-        this.radius = snowballSettings.initialRadius;
+    constructor(rigidBody: RapierRigidBody) {
+        this.rigidBody = rigidBody;
     }
 
     get position() {
-        return this._rigidBody.translation();
+      return this.targetPosition;
     }
 
-    get rigidBody() {
-        return this._rigidBody;
+    get rotation() {
+      return this.targetRotation;
     }
 }

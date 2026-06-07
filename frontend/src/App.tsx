@@ -48,7 +48,7 @@ function GameCanvas() {
       </KeyboardControls>
       <LoadingScreen />
       <AuthManager />
-      <NetworkManager />
+      <NetworkManager sceneName={leva.currentSceneName} />
     </>
   );
 }

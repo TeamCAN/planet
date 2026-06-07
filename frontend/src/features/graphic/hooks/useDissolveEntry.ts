@@ -29,7 +29,7 @@ type Options = {
 };
 
 export const useDissolveEntry = (
-  groupRef: React.RefObject<THREE.Object3D>,
+  groupRef: React.RefObject<THREE.Object3D | null>,
   options: Options = {},
 ) => {
   const {
