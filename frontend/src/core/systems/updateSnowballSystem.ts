@@ -5,6 +5,7 @@ import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
+import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
@@ -189,6 +190,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         snowball.lastDamage = lastDamage;
         if (updatedRadius !== currentRadius) {
             snowball.radius = updatedRadius;
+            useSnowballStore.getState().setRadius(updatedRadius);
         }
 
         if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();
