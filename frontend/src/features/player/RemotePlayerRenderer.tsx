@@ -80,7 +80,7 @@ export default function RemotePlayerRenderer({ peerId = 'remote-player', positio
     });
 
     return (
-        <group ref={groupRef} position={[position.x, position.y, position.z]} quaternion={currentRotationRef.current}>
+        <group ref={groupRef} position={[position.x, position.y, position.z]}>
             <group position={[0, 2.2, 0]}>
                 <NameTagLabel displayName={displayName} />
             </group>
