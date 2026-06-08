@@ -13,6 +13,7 @@ import { createNoisySnowballGeometry } from './utils/createNoisySnowballGeometry
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/features/player/remotePlayerRegistry';
 import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
+import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
@@ -67,6 +68,13 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
     const isOverlappingLocalPlayerRef = useRef(false);
     const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
+
+    useDissolveEntry(visualRef, {
+      duration: 3.0,
+      freq: 4.0,
+      edgeColor: '#7cf3ff',
+      edgeIntensity: 2.0,
+    });
 
     useFrame(() => {
         const playerPos = remoteInterpolatedPositions.get(ownerPeerId);
