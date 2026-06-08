@@ -8,7 +8,7 @@ import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
 import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
 import { BallCollider, RigidBody } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { COLLISION_GROUPS, planetSettings } from "@/global/constants";
+import { COLLISION_GROUPS } from "@/global/constants";
 import { useCameraStore } from "./stores/useCameraStore";
 
 export interface CameraProps {
@@ -24,11 +24,11 @@ const BasicCamera = ({
   initialPosition = [0, 0, 10],
   fov = 75,
   near = 0.1,
-  far = planetSettings.radius * 0.5,
+  far = 1000,
 }: CameraProps) => {
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
-  const rbRef = useRef<any>(null);
+  const rbRef = useRef<typeof RigidBody>(null);
 
   useLayoutEffect(() => {
     return () => {
