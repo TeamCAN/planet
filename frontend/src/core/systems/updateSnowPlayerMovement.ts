@@ -141,7 +141,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
       if (currentVelocity < maxSpeed) {
         currentVelocity += acceleration * delta;
       }
-      if (currentVelocity > maxSpeed) currentVelocity = maxSpeed;
+      else currentVelocity = maxSpeed;
       isAccelerating = true;
     } else if (moveInput > 0 && !isColliding) {
       if (currentVelocity < maxSpeed) {

@@ -10,7 +10,7 @@ export const updatePlayerMovement = (world: World, delta: number) => {
 
   const { currentScene } = useSceneStore.getState();
 
-  if (currentScene === "SNOW") {
+  if (currentScene === "SNOW" || currentScene === "PLANET") {
     updateSnowPlayerMovement(world, delta);
   } else {
     updateDefaultPlayerMovement(world, delta);
