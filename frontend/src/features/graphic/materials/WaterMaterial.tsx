@@ -24,7 +24,7 @@ extend({ WaterMaterialImpl });
 
 export const WaterMaterial = forwardRef<THREE.ShaderMaterial, ThreeElement<typeof WaterMaterialImpl>>(
   (props, ref) => {
-    // @ts-ignore
+    // @ts-expect-error: JSX intrinsic for extended material
     return <waterMaterialImpl ref={ref} {...props} />;
   }
 );
