@@ -7,7 +7,6 @@ import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
-import { useDissolveEntry } from "@/features/graphic/hooks/useDissolveEntry";
 import { SnowDepthField } from "@/features/planet/snow";
 import * as THREE from "three";
 
@@ -86,7 +85,6 @@ export default function SnowballRenderer() {
         }
     });
 
-    // priority 1 — 시스템 업데이트 후 실행, interpolate={true}의 kinematic 바디 위치 동기화 버그 우회
     useFrame(() => {
         const snowball = snowballRef.current;
         if (!snowball || !visualRef.current || !meshRef.current) return;
@@ -94,7 +92,7 @@ export default function SnowballRenderer() {
         visualRef.current.position.copy(snowball.targetPosition);
         visualRef.current.quaternion.copy(snowball.targetRotation);
         meshRef.current.scale.setScalar(snowball.radius);
-    }, 1);
+    }, -100);
 
     const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
 

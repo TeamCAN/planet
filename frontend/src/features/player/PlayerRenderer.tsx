@@ -58,13 +58,13 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
       });
     }
 
-    !leva.postprocessing && gl.render(scene, camera);
+    if(!leva.postprocessing) gl.render(scene, camera);
   }, 1);
 
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
 
-    let playerEntity: any = null;
+    let playerEntity: ReturnType<typeof kootaWorld.spawn> | null = null;
     let disposed = false;
     let setupFrameId = 0;
     let setupAttempts = 0;

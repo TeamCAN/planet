@@ -18,7 +18,7 @@ const _downDirection = new THREE.Vector3();
 const _searchOrigin = new THREE.Vector3();
 
 let isCollidingWithObstacle = false;
-let _localPlayerRbHandle: number | null = null;
+const _localPlayerRbHandle: number | null = null;
 
 let collisionCooldown = 0;
 
