@@ -39,12 +39,6 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
     depthTexture,
   });
 
-  const terrainLayer = useMemo(() => {
-    const layers = new THREE.Layers();
-    layers.set(0);
-    return layers;
-  }, []);
-
   const updateOcclusion = useChunkOcclusionCulling({
     chunks,
     chunkRefs,
@@ -66,15 +60,30 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
         if (mesh) mesh.visible = false;
       }
 
-      const originalLayers = camera.layers.mask;
-      camera.layers.mask = terrainLayer.mask;
+      const originalLayer = Number.isInteger(Math.log2(camera.layers.mask))
+        ? Math.log2(camera.layers.mask)
+        : 0;
+      camera.layers.set(0);
 
       const oldTarget = gl.getRenderTarget();
       gl.setRenderTarget(renderTarget);
+      gl.clear(true, true, true);
+
+      scene.traverse((obj) => {
+      if (obj) {
+        obj.updateMatrixWorld();
+      }
+    });
+
       gl.render(scene, camera);
 
       gl.setRenderTarget(oldTarget);
-      camera.layers.mask = originalLayers;
+      camera.layers.set(originalLayer);
+
+      for (let i = 0; i < chunkRefs.current.length; i++) {
+        const mesh = chunkRefs.current[i];
+        if (mesh) mesh.visible = true;
+      }
     }
 
     updateOcclusion(state.camera);
