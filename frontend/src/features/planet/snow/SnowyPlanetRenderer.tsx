@@ -32,7 +32,8 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
   });
 
   useFrame(({ camera }) => {
-    updateOcclusion(camera);
+    if(physics)
+      updateOcclusion(camera);
   });
 
   const chunkMesh = (chunkGeo: THREE.BufferGeometry, index: number) => (
