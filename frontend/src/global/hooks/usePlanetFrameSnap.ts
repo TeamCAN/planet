@@ -6,12 +6,11 @@ export function usePlanetFrameSnap(
   position: [number, number, number] | undefined,
   _altitude: number,
   _world: any,
-  _rapierWorld: any
 ) {
 
   useEffect(() => {
     if (!groupRef.current || !groupRef.current.children[0]) return;
     const target = groupRef.current.children[0] as any;
     target.sourcePosition = new THREE.Vector3(...(position || [0, 0, 0]));
-  }, [position, _altitude, _world, _rapierWorld, groupRef]);
+  }, [position, _altitude, _world, groupRef]);
 }

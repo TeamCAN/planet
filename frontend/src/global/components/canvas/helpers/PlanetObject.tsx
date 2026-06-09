@@ -24,7 +24,7 @@ function PhysicsPlanetObject({ position, altitude = 0, children }: { children: R
 
   usePlanetEntity(groupRef, { world, position, altitude });
   usePlanetInitialSnap(groupRef, world, rapierWorld);
-  usePlanetFrameSnap(groupRef, position, altitude, world, rapierWorld);
+  usePlanetFrameSnap(groupRef, position, altitude, world);
   usePlanetLightBounceShader(groupRef, altitude);
 
   return (
@@ -37,6 +37,7 @@ function PhysicsPlanetObject({ position, altitude = 0, children }: { children: R
 }
 
 function PreviewPlanetObject({ position, altitude = 0, children }: { children: ReactNode } & PlanetProps) {
+  const world = useWorld();
   const groupRef = useRef<THREE.Group>(null!);
   const transform = useMemo(() => {
     const source = new THREE.Vector3(...(position ?? DEFAULT_POSITION));
@@ -47,6 +48,7 @@ function PreviewPlanetObject({ position, altitude = 0, children }: { children: R
     return { position: snapped, quaternion };
   }, [position, altitude]);
 
+  usePlanetFrameSnap(groupRef, position, altitude, world);
   usePlanetLightBounceShader(groupRef, altitude);
 
   return (
