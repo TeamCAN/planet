@@ -81,6 +81,7 @@ export const COLLISION_GROUPS = {
   GROUND_RAY_FILTER: (0x8000 << 16) | 0x0001,  // Ray-only: detects GROUND group only
   ITEM:              (0x0040 << 16) | 0x0002,  // Group 6, only triggers with PLAYER (0x0002)
   REMOTE_SNOWBALL:   (0x0040 << 16) | 0x0003,  // Group 6, 로컬 플레이어(PLAYER)와만 충돌
+  REMOTE_PLAYER:     (0x0080 << 16) | 0xffff,  // Group 7, interacts with everything
 } as const;
 
 export const planetSettings = {
