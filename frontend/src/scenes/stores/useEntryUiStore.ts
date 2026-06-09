@@ -19,7 +19,7 @@ export const TRANSITION_MS = {
   /** Back: PlanetSelect 행성이 멀어지며 Entry로 넘어가기까지 */
   selectLeave: 1600,
   /** Entry 도착 후 행성이 배경 위치로 안착하기까지 */
-  entryArrive: 1600,
+  entryArrive: 0,
 } as const;
 
 interface EntryUiState {
