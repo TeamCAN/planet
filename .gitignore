@@ -22,6 +22,10 @@ firebase-service-account*.json
 # Claude Code
 .claude/
 
+# Gradle build cache
+backend/.gradle/
+backend/build/tmp/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
