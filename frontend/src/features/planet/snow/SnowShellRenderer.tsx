@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { getSnowShellChunks } from './SnowGeometry';
+import { getSnowShellChunks } from './snowGeometry';
 import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMaterial';
 import { planetSettings } from '@/features/planet/constants';
 import { useChunkOcclusionCulling } from '@/features/planet/hooks/useChunkOcclusionCulling';

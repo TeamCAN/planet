@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import brushGlsl from '@/features/graphic/shader/glsl/snowBrush.glsl?raw';
 import { planetSettings } from '@/features/planet/constants';
-import { SnowChunkStore } from './SnowChunkStore';
+import { SnowChunkStore } from './snowChunkStore';
 
 // snow cam window RT + brush stamp (GPU) + chunk store mirror
 
