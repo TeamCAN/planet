@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import snowSurfaceGlsl from '@/features/graphic/shader/glsl/snowSurface.glsl?raw';
-import { SnowDepthField } from '@/features/planet/snow/SnowDepthField';
+import { SnowDepthField } from '@/features/planet/snow/snowDepthField';
 
 // GLSL #pragma 섹션 추출
 function extractPragma(src: string, name: string): string {
