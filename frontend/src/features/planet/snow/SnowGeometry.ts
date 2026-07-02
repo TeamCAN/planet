@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createNoise3D } from 'simplex-noise';
 import alea from 'alea';
 import { planetSettings } from '@/features/planet/constants';
-import { buildIndexedIcosphereChunk, ICOSAHEDRON_FACE_COUNT } from './IndexedIcosahedron';
+import { buildIndexedIcosphereChunk, ICOSAHEDRON_FACE_COUNT } from './indexedIcosahedron';
 
 // Snow shell chunk geometry 빌더
 
