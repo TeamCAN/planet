@@ -1,23 +1,30 @@
-import { useEffect, useRef } from 'react';
+import { useRef, useEffect } from 'react';
+import { RigidBody, RapierRigidBody, CapsuleCollider } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import { useWorld } from 'koota/react';
+import { NetworkRef, NetworkObject } from '@/core/traits/NetworkRef';
+import { COLLISION_GROUPS } from '@/global/constants';
+import { useDissolveEntry } from '../graphic/hooks/useDissolveEntry';
+import { useRemoteSnowballStore } from '../snowball/stores/useRemoteSnowballStore';
+import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
-import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
-import RemoteSnowballRenderer from '@/features/snowball/RemoteSnowballRenderer';
-import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 
 interface RemotePlayerProps {
-    peerId?: string;
+    peerId: string;
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
 }
 
+// 보간(interpolation) 속도 조절 상수
+// 값이 클수록 빠르게 목표 위치에 도달 (0~1 사이 권장)
 const INTERPOLATION_SPEED = 0.2;
 
-export default function RemotePlayerRenderer({ peerId = 'remote-player', position, rotation }: RemotePlayerProps) {
-    const groupRef = useRef<THREE.Group>(null);
+export default function RemotePlayerRenderer({ peerId, position, rotation }: RemotePlayerProps) {
+    // groupRef 대신 rbRef를 중심으로 제어합니다.
+    const rbRef = useRef<RapierRigidBody>(null);
     const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
     const snowball = useRemoteSnowballStore(state => state.snowballs[peerId]);
     const displayName = nameMeta?.displayName ?? peerId.slice(0, 8);
@@ -28,15 +35,15 @@ export default function RemotePlayerRenderer({ peerId = 'remote-player', positio
     const currentRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
     const isInitializedRef = useRef(false);
 
-    // 플레이어 입장 시 dissolve 효과로 등장
-    useDissolveEntry(groupRef, {
+    const meshRef = useRef<THREE.Group>(null);
+     // 플레이어 입장 시 dissolve 효과로 등장
+    useDissolveEntry(meshRef, {
       duration: 3.0,
       freq: 4.0,
       edgeColor: '#7cf3ff',
       edgeIntensity: 2.0,
     });
-    
-    // === Koota 엔티티 등록: NetworkRef trait으로 ECS 시스템에서 원격 플레이어를 조회할 수 있도록 함 ===
+
     useEffect(() => {
         targetPositionRef.current.set(position.x, position.y, position.z);
         targetRotationRef.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
@@ -44,6 +51,12 @@ export default function RemotePlayerRenderer({ peerId = 'remote-player', positio
         if (!isInitializedRef.current) {
             currentPositionRef.current.copy(targetPositionRef.current);
             currentRotationRef.current.copy(targetRotationRef.current);
+            
+            // 초기화 시점에 물리 바디 위치도 즉시 맞춰줍니다.
+            if (rbRef.current) {
+                rbRef.current.setTranslation(currentPositionRef.current, true);
+                rbRef.current.setRotation(currentRotationRef.current, true);
+            }
             isInitializedRef.current = true;
         }
     }, [position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w]);
@@ -59,11 +72,12 @@ export default function RemotePlayerRenderer({ peerId = 'remote-player', positio
         currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
         currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);
 
-        if (groupRef.current) {
-            groupRef.current.position.copy(currentPositionRef.current);
-            groupRef.current.quaternion.copy(currentRotationRef.current);
+        if (rbRef.current) {
+            rbRef.current.setNextKinematicTranslation(currentPositionRef.current);
+            rbRef.current.setNextKinematicRotation(currentRotationRef.current);
         }
 
+        // 레지스트리 업데이트 (다른 ECS 시스템 등에서 참조용)
         let regPos = remoteInterpolatedPositions.get(peerId);
         if (!regPos) {
             regPos = new THREE.Vector3();
@@ -80,15 +94,25 @@ export default function RemotePlayerRenderer({ peerId = 'remote-player', positio
     });
 
     return (
-        <group ref={groupRef} position={[position.x, position.y, position.z]}>
+        <RigidBody
+            ref={rbRef}
+            type="kinematicPosition"
+            colliders={false}
+            enabledRotations={[true, true, true]}
+            collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
+            userData={{ peerId }}
+        >
+            <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER} />
+
             <group position={[0, 2.2, 0]}>
                 <NameTagLabel displayName={displayName} />
             </group>
-            <mesh castShadow>
+
+            <mesh ref={meshRef} castShadow>
                 <capsuleGeometry args={[0.5, 1, 16, 32]} />
                 <meshStandardMaterial color="cyan" />
             </mesh>
             {snowball && <RemoteSnowballRenderer snowball={snowball} parented />}
-        </group>
+        </RigidBody>
     );
 }
