@@ -37,7 +37,7 @@ export default function SnowballScoreboard() {
         <div
             style={{
                 position: "fixed",
-                top: 20,
+                bottom: 20,
                 left: 20,
                 zIndex: 1000,
                 minWidth: 240,
