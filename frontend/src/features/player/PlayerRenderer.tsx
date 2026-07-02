@@ -14,6 +14,7 @@ import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition'
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
+import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 
 const _targetPos = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
@@ -113,6 +114,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
 
   return (
     <group ref={groupRef}>
+      <PlayerBiomeTracker />
       <RigidBody
         ref={rbRef}
         type="kinematicPosition"

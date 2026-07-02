@@ -9,7 +9,7 @@ import {
     findChunkForSphereUp,
     getChunkCorners,
     ICOSAHEDRON_FACE_COUNT,
-} from '../features/planet/snow/IndexedIcosahedron';
+} from '../features/planet/snow/indexedIcosahedron';
 
 let pass = 0;
 let fail = 0;

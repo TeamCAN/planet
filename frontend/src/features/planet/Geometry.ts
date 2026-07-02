@@ -3,6 +3,12 @@ import { createNoise3D } from "simplex-noise";
 import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  BIOME_ATTRIBUTE,
+  biomeCatalog,
+  classifyBiome,
+  type BiomeId,
+} from '@/features/biome';
 
 export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
@@ -76,6 +82,7 @@ export default class Geometry {
       const posAttr = geo.attributes.position;
       const normalAttr = geo.attributes.normal;
       const colorAttr = geo.attributes.color;
+      const biomeAttr = geo.attributes[BIOME_ATTRIBUTE];
       const totalVertices = posAttr.count;
 
       const verticesPerChunk = Math.ceil(totalVertices / this._chunkSize);
@@ -89,10 +96,12 @@ export default class Geometry {
         const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
         const normals = (normalAttr.array as Float32Array).slice(start * 3, end * 3);
         const colors = (colorAttr.array as Float32Array).slice(start * 3, end * 3);
+        const biomeIds = (biomeAttr.array as Uint8Array).slice(start, end);
 
         chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         chunkGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
         chunkGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        chunkGeo.setAttribute(BIOME_ATTRIBUTE, new THREE.BufferAttribute(biomeIds, 1));
 
         chunkGeo.computeBoundingSphere();
         BufferGeometryUtils.mergeVertices(chunkGeo);
@@ -256,16 +265,6 @@ function getAdjustedWaterDepth(
   return seaLevel - Math.pow(depth, steepness) * 2.0;
 }
 
-const SNOW_COLOR = new THREE.Color('#f1f5f8');
-const ROCK_COLOR = new THREE.Color('#51504f');
-const ICE_COLOR = new THREE.Color('#67b1c6');
-// const SAND_COLOR = new THREE.Color('#c8b485');
-
-const SNOW = 0;
-const ROCK = 1;
-const ICE = 2;
-const PALETTE = [SNOW_COLOR, ROCK_COLOR, ICE_COLOR];
-
 function assignFaceColors(
   geo: THREE.BufferGeometry,
   noise3D: (x: number, y: number, z: number) => number,
@@ -276,6 +275,7 @@ function assignFaceColors(
   const normalAttr = geo.attributes.normal;
   const numFaces = pos.count / 3;
   const colors = new Float32Array(pos.count * 3);
+  const biomeIds = new Uint8Array(pos.count);
 
   const va = new THREE.Vector3();
   const vb = new THREE.Vector3();
@@ -302,15 +302,7 @@ function assignFaceColors(
     const slope = 1 - Math.max(0, normal.dot(upUnit)); // 0: 평지, 1: 수직 절벽
     const patch = noise3D(upUnit.x * 2.5, upUnit.y * 2.5, upUnit.z * 2.5);
 
-    if (patch > 0.6 && elevation < 20) {
-      faceType[f] = ICE;
-    } else if (elevation < planetSettings.seaLevel + 3) {
-      faceType[f] = SNOW;
-    } else if (slope > 0.2) {
-      faceType[f] = ROCK;
-    } else {
-      faceType[f] = SNOW;
-    }
+    faceType[f] = classifyBiome({ elevation, slope, patch });
 
     faceJitter[f] = patch * 0.04;
   }
@@ -348,12 +340,10 @@ function assignFaceColors(
 
   // 인접 face color 보정
   const smoothedType = new Uint8Array(faceType);
-  const counts = [0, 0, 0];
+  const counts = new Uint8Array(biomeCatalog.all.length);
 
   for (let f = 0; f < numFaces; f++) {
-    counts[0] = 0;
-    counts[1] = 0;
-    counts[2] = 0;
+    counts.fill(0);
     let neighbors = 0;
     let matchesSelf = false;
     const myType = faceType[f];
@@ -376,7 +366,7 @@ function assignFaceColors(
 
     let dominant = 0;
     let maxCount = counts[0];
-    for (let c = 1; c < 3; c++) {
+    for (let c = 1; c < counts.length; c++) {
       if (counts[c] > maxCount) {
         maxCount = counts[c];
         dominant = c;
@@ -388,7 +378,8 @@ function assignFaceColors(
   // 최종 color 할당
   for (let f = 0; f < numFaces; f++) {
     const i = f * 3;
-    const c = PALETTE[smoothedType[f]];
+    const biomeId = smoothedType[f] as BiomeId;
+    const c = biomeCatalog.get(biomeId).color;
     const jitter = faceJitter[f];
     const r = c.r + jitter;
     const g = c.g + jitter;
@@ -397,8 +388,10 @@ function assignFaceColors(
       colors[(i + j) * 3 + 0] = r;
       colors[(i + j) * 3 + 1] = g;
       colors[(i + j) * 3 + 2] = b;
+      biomeIds[i + j] = biomeId;
     }
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute(BIOME_ATTRIBUTE, new THREE.BufferAttribute(biomeIds, 1));
 }
