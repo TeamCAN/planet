@@ -79,74 +79,57 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     useFrame(() => {
         const playerPos = remoteInterpolatedPositions.get(ownerPeerId);
         const playerRot = remoteInterpolatedRotations.get(ownerPeerId);
+        if (!playerPos || !playerRot) return;
 
-        if (snowball.position) {
-            _worldSnowballPos.set(snowball.position.x, snowball.position.y, snowball.position.z);
-            if (snowball.rotation) {
-                _snowballRot.set(snowball.rotation.x, snowball.rotation.y, snowball.rotation.z, snowball.rotation.w);
-            } else if (playerRot) {
-                _snowballRot.copy(playerRot);
-            } else {
-                _snowballRot.identity();
-            }
+        // 월드 좌표에서 의도 위치 계산 → raycast로 지면 스냅 (로컬 SnowballRenderer와 동일)
+        const zOffset = snowballSettings.pushOffset + radius;
+        _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
+        _playerUp.set(0, 1, 0).applyQuaternion(playerRot);
+        _intendedPos.copy(playerPos).add(_offset);
+
+        _downDir.copy(_playerUp).negate();
+        const searchHeight = radius + 5;
+        _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
+
+        const surfaceInfo = PhysicsService.getSurfaceInfo(
+            rapierWorld,
+            _searchOrigin,
+            _downDir,
+            searchHeight + 5,
+            undefined,
+            COLLISION_GROUPS.GROUND_RAY_FILTER,
+        );
+
+        if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
+            _targetOffset.copy(_playerUp).multiplyScalar(radius);
+            _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
+        } else if (lastRollPosRef.current) {
+            _worldSnowballPos.copy(lastRollPosRef.current);
         } else {
-            if (!playerPos || !playerRot) return;
-
-            const zOffset = snowballSettings.pushOffset + radius;
-            _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
-            _playerUp.set(0, 1, 0).applyQuaternion(playerRot);
-            _intendedPos.copy(playerPos).add(_offset);
-
-            _downDir.copy(_playerUp).negate();
-            const searchHeight = radius + 5;
-            _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
-
-            const surfaceInfo = PhysicsService.getSurfaceInfo(
-                rapierWorld,
-                _searchOrigin,
-                _downDir,
-                searchHeight + 5,
-                undefined,
-                COLLISION_GROUPS.GROUND_RAY_FILTER,
-            );
-
-            if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
-                _targetOffset.copy(_playerUp).multiplyScalar(radius);
-                _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
-            } else if (lastRollPosRef.current) {
-                _worldSnowballPos.copy(lastRollPosRef.current);
-            } else {
-                _targetOffset.copy(_playerUp).multiplyScalar(radius - 1.0);
-                _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
-            }
-
-            _snowballRot.copy(playerRot);
+            _targetOffset.copy(_playerUp).multiplyScalar(radius);
+            _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
         }
+        _snowballRot.copy(playerRot);
 
-        if (parented) {
-            if (!playerPos || !playerRot) return;
-            _invRot.copy(playerRot).conjugate();
-            _localSnowballPos.copy(_worldSnowballPos).sub(playerPos).applyQuaternion(_invRot);
-
-            if (visualRef.current) {
+        // visualRef 적용 — parented면 부모(player RigidBody) 로컬 좌표로 변환
+        if (visualRef.current) {
+            if (parented) {
+                _invRot.copy(playerRot).conjugate();
+                _localSnowballPos.copy(_worldSnowballPos).sub(playerPos).applyQuaternion(_invRot);
                 visualRef.current.position.copy(_localSnowballPos);
                 visualRef.current.quaternion.identity();
+            } else {
+                visualRef.current.position.copy(_worldSnowballPos);
+                visualRef.current.quaternion.copy(_snowballRot);
             }
-        } else if (visualRef.current) {
-            visualRef.current.position.copy(_worldSnowballPos);
-            visualRef.current.quaternion.copy(_snowballRot);
         }
 
+        // 굴림 회전: 월드 이동량 기반
         if (meshRef.current) {
             meshRef.current.scale.setScalar(radius);
 
-            if (parented && visualRef.current) {
-                visualRef.current.getWorldPosition(_rollPos);
-                _rollBasisRot.copy(playerRot ?? _snowballRot);
-            } else {
-                _rollPos.copy(_worldSnowballPos);
-                _rollBasisRot.copy(_snowballRot);
-            }
+            _rollPos.copy(_worldSnowballPos);
+            _rollBasisRot.copy(_snowballRot);
 
             if (!lastRollPosRef.current) {
                 lastRollPosRef.current = _rollPos.clone();
@@ -157,6 +140,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
 
                 if (dist >= 0.001) {
                     _rDelta.divideScalar(dist);
+
                     _rParentInvQuat.copy(_rollBasisRot).conjugate();
                     _rLocalDir.copy(_rDelta).applyQuaternion(_rParentInvQuat);
 
@@ -185,11 +169,8 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
 
         if (!localPlayerHit.entity || !localPlayerHit.position) return;
 
-        const hitPosition = parented && visualRef.current
-            ? visualRef.current.getWorldPosition(_offset)
-            : _worldSnowballPos;
         const hitDistance = radius + 0.75;
-        const isOverlapping = localPlayerHit.position.distanceTo(hitPosition) <= hitDistance;
+        const isOverlapping = localPlayerHit.position.distanceTo(_worldSnowballPos) <= hitDistance;
         if (!isOverlapping) {
             isOverlappingLocalPlayerRef.current = false;
             return;
@@ -202,14 +183,14 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             SnowballHit({
                 ownerEntity: null,
                 targetEntity: localPlayerHit.entity,
-                hitPosition: { x: hitPosition.x, y: hitPosition.y, z: hitPosition.z },
+                hitPosition: { x: _worldSnowballPos.x, y: _worldSnowballPos.y, z: _worldSnowballPos.z },
                 impactRadius: radius,
                 timestamp: Date.now(),
                 ownerProcessed: true,
                 targetProcessed: false,
             }),
         );
-    }, 1);
+    }, -100);
 
     return (
         <group ref={visualRef}>
