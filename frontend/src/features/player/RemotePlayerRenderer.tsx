@@ -4,8 +4,6 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
-import { useWorld } from 'koota/react';
-import { NetworkRef, NetworkObject } from '@/core/traits/NetworkRef';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '../graphic/hooks/useDissolveEntry';
 import { useRemoteSnowballStore } from '../snowball/stores/useRemoteSnowballStore';
