@@ -24,6 +24,7 @@ type FlushWorldStateFn = () => void;
 // Canvas ?덊뙉?쇰줈 怨듭쑀?섎뒗 ?꾩뿭 ?ㅽ넗??
 export const useNetworkStore = create<{
     peerId: string;
+    role: NetworkRole;
     syncTransform: SyncTransformFn | null;
     syncChat: SyncChatFn | null;
     syncNameTag: SyncNameTagFn | null;
@@ -31,6 +32,7 @@ export const useNetworkStore = create<{
     flushWorldState: FlushWorldStateFn | null;
 }>(() => ({
     peerId: '',
+    role: 'solo',
     syncTransform: null,
     syncChat: null,
     syncNameTag: null,
@@ -82,7 +84,7 @@ export const usePeerNetwork = () => {
     const updateRole = useCallback((newRole: NetworkRole) => {
         roleRef.current = newRole;
         setRole(newRole);
-        // useNetworkStore.setState({ role: newRole });
+        useNetworkStore.setState({ role: newRole });
     }, []);
 
     const updateRoomId = useCallback((newRoomId: string) => {
@@ -222,6 +224,7 @@ export const usePeerNetwork = () => {
             unsubscribeRoomRef.current?.();
             useNetworkStore.setState({
                 peerId: '',
+                role: 'solo',
             });
             clearNetworkStoreSyncActions();
             clearRemoteNetworkState();
