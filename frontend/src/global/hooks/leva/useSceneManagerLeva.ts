@@ -1,12 +1,11 @@
 import { useControls } from "leva";
-import { useEffect } from "react";
 import { SCENES } from "@/scenes/SceneManager";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 
 export const useSceneManagerLeva = () => {
   const currentScene = useSceneStore((state) => state.currentScene);
 
-  const [, set] = useControls(() => ({
+  useControls(() => ({
     scene: {
       options: Object.keys(SCENES),
       value: currentScene,
