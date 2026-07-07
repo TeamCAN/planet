@@ -166,7 +166,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 if (damage > 0) {
                     updatedRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
                     if (updatedRadius !== currentRadius) {
-                        snowball.rollingTime = Math.max(0, (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
+                        snowball.rollingTime = Math.max(0, Math.expm1((updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor));
                     }
                     lastDamage = damage;
                     collisionCooldown = snowballSettings.collisionCooldown;
@@ -187,7 +187,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             if (isOnGround && dist > 0.001) {
                 snowball.rollingTime += delta;
                 updatedRadius = Math.min(
-                    snowballSettings.initialRadius + snowball.rollingTime * snowballSettings.growthFactor,
+                    snowballSettings.initialRadius + Math.log1p(snowball.rollingTime) * snowballSettings.growthFactor,
                     snowballSettings.maxRadius
                 );
             }
