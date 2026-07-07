@@ -6,4 +6,5 @@ export const LevaContext = createContext({
   sceneMonitor: false,
   postprocessing: true,
   showCulling: true,
+  currentSceneName: "",
 });

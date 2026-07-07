@@ -1,5 +1,5 @@
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
-import { Bloom, ChromaticAberration, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { Bloom, ChromaticAberration, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { useMemo } from 'react';
 
 export default function PostProcessingManager({mode = 'default', intensity = 1}) {
