@@ -36,3 +36,6 @@ backend/build/tmp/
 *.njsproj
 *.sln
 *.sw?
+
+# 개인적으로 만들어놓은 파일 (나민혁)
+frontend/.agents
