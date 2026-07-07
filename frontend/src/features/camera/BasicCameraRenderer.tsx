@@ -6,7 +6,7 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import * as THREE from "three";
 import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
 import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
-import { BallCollider, RigidBody } from "@react-three/rapier";
+import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useCameraStore } from "./stores/useCameraStore";
@@ -28,7 +28,7 @@ const BasicCamera = ({
 }: CameraProps) => {
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
-  const rbRef = useRef<typeof RigidBody>(null);
+  const rbRef = useRef<RapierRigidBody>(null);
 
   useLayoutEffect(() => {
     return () => {
@@ -56,7 +56,7 @@ const BasicCamera = ({
   useFrame(() => {
     if (rbRef.current && cameraRef.current) {
       cameraRef.current.getWorldPosition(_vec);
-      rbRef.current.setTranslation(_vec);
+      rbRef.current.setTranslation(_vec, true);
     }
   });
 
