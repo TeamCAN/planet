@@ -3,6 +3,7 @@ import type { LogEntry, LogLevel, LogCategory } from "@/features/accounts/logs/t
 
 const logDb = firestoreService<LogEntry>("logs");
 
+// Writes a new log entry keyed by a uid + timestamp id so entries are naturally ordered and unique per user.
 export const writeLog = async (
   uid: string,
   level: LogLevel,
@@ -22,10 +23,12 @@ export const writeLog = async (
   await logDb.create(id, entry);
 };
 
+// Fetches all log entries belonging to a user.
 export const getLogsByUser = async (uid: string): Promise<LogEntry[]> => {
   return logDb.queryByFilters([{ field: "uid", operator: "==", value: uid }]);
 };
 
+// Fetches a user's log entries filtered by severity level.
 export const getLogsByLevel = async (uid: string, level: LogLevel): Promise<LogEntry[]> => {
   return logDb.queryByFilters([
     { field: "uid", operator: "==", value: uid },
@@ -33,6 +36,7 @@ export const getLogsByLevel = async (uid: string, level: LogLevel): Promise<LogE
   ]);
 };
 
+// Fetches a user's log entries filtered by category.
 export const getLogsByCategory = async (uid: string, category: LogCategory): Promise<LogEntry[]> => {
   return logDb.queryByFilters([
     { field: "uid", operator: "==", value: uid },

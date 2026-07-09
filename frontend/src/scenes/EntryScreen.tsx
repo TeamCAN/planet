@@ -38,6 +38,7 @@ function AlreadyLoggedInCard() {
 
   if (!user) return null;
 
+  // Trigger the enter-to-select transition for an already authenticated user.
   const handleEnter = () => {
     launch(enterAsUser);
   };
@@ -83,6 +84,7 @@ function AuthCard() {
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
   const launch = useLaunchToPlanetSelect();
 
+  // Automatically proceed to the planet select screen once auth completes (e.g. social login redirect).
   useEffect(() => {
     if (isAuthenticated) {
       launch(enterAsUser);
@@ -144,6 +146,7 @@ export default function EntryScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Trigger the enter-to-select transition for a guest (no auth) session.
   const handleEnterAsGuest = () => {
     launch(enterAsGuest);
   };

@@ -6,6 +6,7 @@ interface SceneMonitorState {
   setIsActive: (isActive: boolean) => void;
 }
 
+// Zustand store tracking whether the scene monitor is active, persisted to localStorage.
 export const useSceneMonitorStore = create<SceneMonitorState>()(
   persist(
     (set) => ({

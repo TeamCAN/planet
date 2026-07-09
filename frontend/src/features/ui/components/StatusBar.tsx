@@ -11,6 +11,7 @@ export interface StatusBarProps {
   showValue?: boolean;
 }
 
+// A generic labeled progress bar (used for HP/MP/Stamina) that fills proportionally to current/max.
 export function StatusBar({
   current,
   max,
@@ -21,6 +22,7 @@ export function StatusBar({
   label,
   showValue = true,
 }: StatusBarProps) {
+  // Clamp the fill percentage to [0, 100] to guard against out-of-range current values.
   const percentage = Math.min(100, Math.max(0, (current / max) * 100));
 
   return (

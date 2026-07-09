@@ -18,9 +18,12 @@ import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 
 const _targetPos = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
+const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 
 
-const Player = ({ position = [0, 5, 0], children }: { position?: [number, number, number], children?: ReactNode }) => {
+// Local player component: owns the physics rigid body, wires it into the koota ECS
+// character controller, renders the player mesh/name tag, and syncs camera rendering.
+const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const { gl, scene, camera } = useThree();
@@ -28,6 +31,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
   const meshRef = useRef<THREE.Group>(null!);
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
+  const lastAppliedPositionRef = useRef<string | null>(null);
 
   const localName = useNameTagStore(state => state.localName);
   const leva = useContext(LevaContext);
@@ -45,6 +49,19 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     enabled: isTransitionComplete,
   });
 
+  // Re-teleport the rigid body whenever the `position` prop actually changes value
+  // (e.g. respawn), guarding against redundant applies via a cached position key.
+  useEffect(() => {
+    if (!rbRef.current) return;
+    const positionKey = position.join(":");
+    if (lastAppliedPositionRef.current === positionKey) return;
+    lastAppliedPositionRef.current = positionKey;
+
+    rbRef.current.setTranslation({ x: position[0], y: position[1], z: position[2] }, true);
+  }, [position]);
+
+  // Each frame, sync the visual mesh to the character controller's smoothed position/heading,
+  // then manually render the scene (postprocessing is skipped here when disabled via leva).
   useFrame(() => {
     if (visualRef.current) {
       kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
@@ -62,6 +79,8 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     if(!leva.postprocessing) gl.render(scene, camera);
   }, 1);
 
+  // Once the rigid body's collider is ready, create the koota Character controller and spawn
+  // the ECS player entity; retries across frames since the collider may not exist immediately.
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
 
@@ -70,6 +89,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     let setupFrameId = 0;
     let setupAttempts = 0;
 
+    // Attempts to create the controller + ECS entity once; returns true on success or when already done.
     const setupPlayer = () => {
       try {
         if (disposed || playerEntity) return true;
@@ -91,6 +111,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
       }
     };
 
+    // Keeps retrying setupPlayer on successive animation frames until it succeeds or the attempt cap is hit.
     const retrySetupPlayer = () => {
       if (setupPlayer()) return;
 
@@ -138,6 +159,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
   );
 };
 
+// Thin public wrapper around the local Player component.
 export default function PlayerRenderer({ position, children }: { position?: [number, number, number], children?: ReactNode }) {
   return <Player position={position}>{children}</Player>;
 }

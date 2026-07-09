@@ -6,6 +6,8 @@ import '@/features/ui/styles/snow-hud.css';
 
 const MAX_COOLDOWN = playerSettings.dash.cooldown;
 
+// HUD widget showing dash cooldown/readiness and any currently active item effects (speed boost,
+// snowball growth flash, free turn) with their remaining durations.
 export function SnowHud() {
   const speedBonus      = useItemEffectStore(s => s.speedBonus);
   const speedBonusTimer = useItemEffectStore(s => s.speedBonusTimer);
@@ -16,6 +18,7 @@ export function SnowHud() {
   const isDashing      = usePlayerStatsStore(s => s.isDashing);
   const cooldownLeft   = usePlayerStatsStore(s => s.dashCooldownRemaining);
 
+  // Compute derived dash bar fill/color/label based on whether the dash is active, ready, or cooling down.
   const dashReady    = !isDashing && cooldownLeft <= 0;
   const fillPct      = isDashing ? 100
     : dashReady      ? 100

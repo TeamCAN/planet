@@ -3,6 +3,7 @@ import { useAsyncAction } from "@/global/hooks/useAsyncAction";
 import * as saveService from "@/features/accounts/saves/services/saveService";
 import type { GameSaveData } from "@/features/accounts/saves/types";
 
+// Provides CRUD operations for a user's game save data, keeping local state in sync after each mutation.
 export const useSaveData = () => {
   const { data, loading, error, execute } = useAsyncAction<GameSaveData | null>();
 

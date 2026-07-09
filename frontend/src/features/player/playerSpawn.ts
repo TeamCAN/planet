@@ -11,10 +11,14 @@ export type PlayerSpawnPosition = [number, number, number];
 const DEFAULT_SPAWN_DIRECTION = new THREE.Vector3(0, 1, 0);
 const _vertex = new THREE.Vector3();
 
+// Returns the planet surface point closest to the default spawn direction (straight up).
 export function getDefaultPlayerSpawnPosition(): PlayerSpawnPosition {
   return getSurfaceSpawnPosition(DEFAULT_SPAWN_DIRECTION);
 }
 
+// Picks a random surface spawn point near existing players (within spawnRadius of any of them),
+// so new players land close to others instead of scattered across the whole planet.
+// Falls back to the default spawn position if there are no existing players or no candidates found.
 export function getRandomPlayerSpawnPosition(
   existingPlayers: Record<string, NetworkTransform>,
   spawnRadius = PLAYER_SPAWN_RADIUS,
@@ -28,6 +32,7 @@ export function getRandomPlayerSpawnPosition(
   const radiusSq = spawnRadius * spawnRadius;
   const candidates: THREE.Vector3[] = [];
 
+  // Scan the planet's surface geometry and collect vertices within range of any existing player.
   for (const chunk of new Geometry().snowyPlanetGeometry) {
     const position = chunk.attributes.position;
 
@@ -49,6 +54,8 @@ export function getRandomPlayerSpawnPosition(
   return candidates[index].toArray() as PlayerSpawnPosition;
 }
 
+// Finds the surface vertex whose normal points most closely in the given direction
+// (i.e. the "highest" point on the planet along that direction) and raises it to spawn height.
 function getSurfaceSpawnPosition(direction: THREE.Vector3): PlayerSpawnPosition {
   const targetDirection = direction.clone().normalize();
   let bestDot = -Infinity;
@@ -72,6 +79,7 @@ function getSurfaceSpawnPosition(direction: THREE.Vector3): PlayerSpawnPosition 
     .toArray() as PlayerSpawnPosition;
 }
 
+// Lifts a surface point slightly above the ground along its own normal so the player doesn't spawn embedded in terrain.
 function toSpawnHeight(surfacePoint: THREE.Vector3) {
   return surfacePoint.clone().addScaledVector(surfacePoint.clone().normalize(), PLAYER_SPAWN_SURFACE_OFFSET);
 }

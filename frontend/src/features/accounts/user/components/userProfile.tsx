@@ -5,6 +5,7 @@ import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 
+// Shows the logged-in user's avatar/name/email, their peer code (copyable), and a logout button.
 export default function UserProfile() {
   const user = useAuthStore((state) => state.user);
   const { profile, loading, fetchProfile } = useUserProfile();
@@ -18,6 +19,7 @@ export default function UserProfile() {
     }
   }, [user?.uid, fetchProfile]);
 
+  // Copies the peer id to the clipboard and briefly shows a "copied" confirmation.
   const handleCopy = () => {
     if (!peerId) return;
     navigator.clipboard.writeText(peerId).then(() => {
