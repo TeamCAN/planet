@@ -47,6 +47,7 @@ function FixedPanel() {
   );
 }
 
+// Test scene for exercising the panel/button/HUD UI system alongside basic physics obstacles.
 export default function UiTestScene() {
   // Determine map mode based on scene
   // Use 'spherical' for planet-based scenes, 'flat' for test/flat scenes

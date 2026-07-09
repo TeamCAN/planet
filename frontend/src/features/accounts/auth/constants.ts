@@ -1,5 +1,6 @@
 import type { AuthProviderType } from "@/features/accounts/auth/types";
 
+// Maps Firebase Auth error codes to localized (Korean) user-facing messages.
 export const authErrorMessages: Record<string, string> = {
   "auth/email-already-in-use": "이미 사용 중인 이메일입니다.",
   "auth/invalid-email": "잘못된 이메일 형식입니다.",
@@ -12,6 +13,7 @@ export const authErrorMessages: Record<string, string> = {
   "auth/account-exists-with-different-credential": "다른 로그인 방식으로 가입된 이메일입니다.",
 };
 
+// No social providers are enabled yet; add entries here to surface their buttons in the UI.
 export const supportedProviders: AuthProviderType[] = [];
 
 export const providerLabels: Record<AuthProviderType, string> = {

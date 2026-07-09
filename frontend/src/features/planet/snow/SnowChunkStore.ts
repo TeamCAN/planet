@@ -41,6 +41,7 @@ class SnowChunkStoreImpl {
         };
     }
 
+    // 지정 chunk의 raw snow buffer 반환
     getChunk(chunkId: number): Uint8Array {
         return this._chunks[chunkId];
     }

@@ -8,6 +8,7 @@ interface SignUpFormProps {
   hideSwitch?: boolean;
 }
 
+// Email/password sign-up form; validates password confirmation locally before calling signUp.
 export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,6 +28,7 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
     signUp(email, password);
   };
 
+  // Reset error state before handing control back to the login form.
   const handleSwitchToLogin = () => {
     reset();
     setLocalError(null);

@@ -15,6 +15,7 @@ const enrichFriendList = async (list: { uid: string; addedAt: number }[]): Promi
     }),
   );
 
+// uid list -> look up current sender displayName from the users collection
 const enrichRequestList = async (list: { fromUid: string; sentAt: number }[]): Promise<FriendRequest[]> =>
   Promise.all(
     list.map(async (req) => {
@@ -23,6 +24,8 @@ const enrichRequestList = async (list: { fromUid: string; sentAt: number }[]): P
     }),
   );
 
+// Hook exposing friend list/request state plus actions to load, send,
+// accept, reject, and remove friends, each refreshing the store afterward
 export const useFriends = () => {
   const { loading, error, execute, reset } = useAsyncAction<FriendInfo[] | FriendRequest[] | void>();
 
@@ -33,6 +36,7 @@ export const useFriends = () => {
 
   const user = useAuthStore((state) => state.user);
 
+  // Fetches the current user's friend list, enriches it with names, and stores it
   const loadFriends = useCallback(
     () =>
       execute(async () => {
@@ -45,6 +49,7 @@ export const useFriends = () => {
     [user, execute, setFriends],
   );
 
+  // Fetches incoming friend requests, enriches them with sender names, and stores them
   const loadRequests = useCallback(
     () =>
       execute(async () => {
@@ -57,6 +62,7 @@ export const useFriends = () => {
     [user, execute, setIncomingRequests],
   );
 
+  // Sends a friend request from the current user to the given uid
   const sendRequest = useCallback(
     (toUid: string) =>
       execute(async () => {
@@ -66,6 +72,7 @@ export const useFriends = () => {
     [user, execute],
   );
 
+  // Accepts a friend request and refreshes both the friend list and requests
   const acceptRequest = useCallback(
     (fromUid: string) =>
       execute(async () => {
@@ -85,6 +92,7 @@ export const useFriends = () => {
     [user, execute, setFriends, setIncomingRequests],
   );
 
+  // Rejects a friend request and refreshes the incoming request list
   const rejectRequest = useCallback(
     (fromUid: string) =>
       execute(async () => {
@@ -97,6 +105,7 @@ export const useFriends = () => {
     [user, execute, setIncomingRequests],
   );
 
+  // Removes a friend and refreshes the friend list
   const removeFriend = useCallback(
     (friendUid: string) =>
       execute(async () => {

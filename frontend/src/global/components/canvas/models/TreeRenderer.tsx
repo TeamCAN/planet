@@ -9,10 +9,12 @@ interface TreeProps{
   type: string
 }
 
+// Loads a winter tree FBX model of the given type along with its texture, and renders its meshes.
 const Tree = ({type}: {type: string}) => {
   const fbx = useLoader(FBXLoader, `/assets/models/tree/Tree_Winter_${type}.fbx`);
   const texture = useLoader(TextureLoader, '/assets/textures/tree/T_Tree_winter.png');
 
+  // Extract only mesh children from the loaded FBX scene graph.
   const meshes = fbx.children.filter((child) => child instanceof THREE.Mesh) as THREE.Mesh[];
 
   return(
@@ -34,6 +36,7 @@ const Tree = ({type}: {type: string}) => {
   )
 };
 
+// Places a Tree on a planet at the given position/altitude using PlanetObject for surface alignment.
 export function TreeRenderer({position, altitude=-1, physics, type} : TreeProps & PlanetProps){
 
   return (

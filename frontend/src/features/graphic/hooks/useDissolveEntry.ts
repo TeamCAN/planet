@@ -30,6 +30,8 @@ type Options = {
   onComplete?: () => void;
 };
 
+// Plays a "dissolve in" entry animation on a group's meshes by injecting a
+// dissolve shader and animating its progress uniform over time.
 export const useDissolveEntry = (
   groupRef: React.RefObject<THREE.Object3D | null>,
   options: Options = {},
@@ -47,14 +49,18 @@ export const useDissolveEntry = (
     onComplete,
   } = options;
 
+  // Refs used instead of state so the animation loop (useFrame) can read/update
+  // values every frame without triggering re-renders.
   const uniformsRef = useRef<DissolveUniforms | null>(null);
   const hasAppliedRef = useRef(false);
   const elapsedRef = useRef(0);
   const delayElapsedRef = useRef(0);
   const completedRef = useRef(false);
-  
+
   const isStartedRef = useRef(false);
 
+  // Keep latest callback/prop values in refs so useFrame always sees current
+  // values without needing to be re-subscribed.
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
@@ -67,6 +73,8 @@ export const useDissolveEntry = (
     if (root) root.visible = false;
   }, [groupRef]);
 
+  // Creates the dissolve uniforms and repeatedly polls (via rAF) until the
+  // group's meshes exist, then injects the dissolve shader into each of them.
   useEffect(() => {
     const uniforms = createDissolveUniforms({
       progress: startProgress,
@@ -110,12 +118,15 @@ export const useDissolveEntry = (
     rafId = requestAnimationFrame(applyToMeshes);
     return () => cancelAnimationFrame(rafId);
   }, [startProgress, freq, edge, edgeColor, edgeIntensity, groupRef]);
+  // Once the shader has been applied, allow `enabled` to (re)start the animation.
   useEffect(() => {
     if (enabled && hasAppliedRef.current) {
       isStartedRef.current = true;
     }
   }, [enabled]);
 
+  // Per-frame animation: waits for delay, then eases uProgress from
+  // startProgress to endProgress over `duration`, firing onComplete at the end.
   useFrame((_, delta) => {
     const uniforms = uniformsRef.current;
     if (!uniforms || !hasAppliedRef.current || !isStartedRef.current || completedRef.current) {

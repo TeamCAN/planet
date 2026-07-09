@@ -10,6 +10,7 @@ const SPIN_SPEED = 1.4;
 
 const _floatOffset = new THREE.Vector3();
 
+// Renders a single spawned item as a floating, spinning glowing cube above the planet surface.
 export function ItemRenderer({ item }: { item: SpawnedItem }) {
   const groupRef = useRef<THREE.Group>(null!);
   const phaseRef = useRef(Math.random() * Math.PI * 2);
@@ -18,6 +19,7 @@ export function ItemRenderer({ item }: { item: SpawnedItem }) {
   const [px, py, pz] = item.position;
   const [ux, uy, uz] = item.up;
 
+  // Per-frame animation: float up/down along the surface normal and spin around it.
   useFrame((_, delta) => {
     if (!groupRef.current) return;
     timeRef.current += delta;
@@ -39,6 +41,7 @@ export function ItemRenderer({ item }: { item: SpawnedItem }) {
     );
   });
 
+  // Look up the display color for this item's type.
   const color = ITEM_COLORS[item.type];
 
   return (

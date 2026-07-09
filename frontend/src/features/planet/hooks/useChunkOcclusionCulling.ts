@@ -64,6 +64,7 @@ function isPointHorizonCulled(
   return diff * diff > (cMagSq - RR) * (eMagSq - RR);
 }
 
+// Hook that hides mesh chunks occluded behind a spherical occluder (e.g. the planet), using horizon culling
 export function useChunkOcclusionCulling({
   chunks,
   chunkRefs,
@@ -83,6 +84,7 @@ export function useChunkOcclusionCulling({
 
   const { debugCamera, showCulling } = useContext(LevaContext);
 
+  // Returns an update function to call each frame: toggles chunk mesh visibility based on camera position
   return (sceneCamera: THREE.Camera) => {
     const basicCamera = useCameraStore.getState().basicCameraRef;
     const referenceCamera = showCulling && debugCamera && basicCamera ? basicCamera : sceneCamera;
