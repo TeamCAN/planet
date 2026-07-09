@@ -13,11 +13,19 @@ import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useLocalPlayerSpawn } from "@/features/player/hooks/useLocalPlayerSpawn";
+
+// Set to true to spawn via the shared spawn system (random planet/near-player position)
+// instead of the fixed debug position below.
+const USE_SPAWN_SYSTEM = true;
+const FIXED_DEBUG_POSITION: [number, number, number] = [0, planetSettings.radius + 5, 0];
 
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const myPeerId = useNetworkStore(state => state.peerId);
+  const { position: spawnedPosition, key: spawnKey } = useLocalPlayerSpawn(USE_SPAWN_SYSTEM);
+  const playerPosition = USE_SPAWN_SYSTEM ? spawnedPosition : FIXED_DEBUG_POSITION;
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
     <color attach="background" args={["black"]} />
@@ -26,9 +34,11 @@ export default function PlanetTestScene() {
     <PhysicsTick />
     <NetworkTick />
     <NetworkEventDrainer />
-    <PlayerRenderer position={[0, planetSettings.radius + 5, 0]}>
-      <SnowballRenderer />
-    </PlayerRenderer>
+    {playerPosition && (
+      <PlayerRenderer key={USE_SPAWN_SYSTEM ? spawnKey : undefined} position={playerPosition}>
+        <SnowballRenderer />
+      </PlayerRenderer>
+    )}
     <SnowyPlanetWorldRenderer />
     {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
       <RemotePlayerRenderer

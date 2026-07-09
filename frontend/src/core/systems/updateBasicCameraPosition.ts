@@ -60,8 +60,19 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
   if (_localUp.lengthSq() < 0.000001) _localUp.set(0, 1, 0);
 
-  _transportQuat.setFromUnitVectors(_oldUp, _localUp);
-  _planarForward.applyQuaternion(_transportQuat).normalize();
+  if (_oldUp.dot(_localUp) < -0.999) {
+    // `_oldUp` and `_localUp` are (nearly) antipodal — the rotation axis `setFromUnitVectors`
+    // picks here is numerically ill-defined, and can transport `_planarForward` into an
+    // arbitrarily mirrored direction (perceived as left/right controls suddenly reversing).
+    // Falling back to a direct projection onto the new tangent plane is always well-defined.
+    _planarForward.projectOnPlane(_localUp).normalize();
+    if (_planarForward.lengthSq() < 1e-6) {
+      _planarForward.set(1, 0, 0).projectOnPlane(_localUp).normalize();
+    }
+  } else {
+    _transportQuat.setFromUnitVectors(_oldUp, _localUp);
+    _planarForward.applyQuaternion(_transportQuat).normalize();
+  }
 
   const { consumeMouseDelta, absolutePitch, setAbsolutePitch } = useCameraStore.getState();
   const { dx, dy } = consumeMouseDelta();

@@ -12,9 +12,6 @@ import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 
 
 const _moveVec = new THREE.Vector3();
-const _camGaze = new THREE.Vector3();
-const _rotationEuler = new THREE.Euler();
-const _forward = new THREE.Vector3();
 const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
@@ -96,7 +93,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     if (freeTurnActive) {
       // 가속/감속 없이 즉각 반응 (updateDefaultPlayerMovement 방식)
       currentTurnVelocity = 0;
-      ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
+      ctrl.planarForward.applyAxisAngle(ctrl.up, turnInput * playerSettings.turnSpeed * delta).normalize();
     } else {
       const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
 
@@ -116,9 +113,8 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
         }
       }
 
-      ctrl.steeringYaw += currentTurnVelocity * delta;
+      ctrl.planarForward.applyAxisAngle(ctrl.up, currentTurnVelocity * delta).normalize();
     }
-    _rotationEuler.set(0, ctrl.steeringYaw, 0, 'YXZ');
 
     const maxSpeed = (isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
@@ -168,16 +164,11 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     frameIsAccelerating = isAccelerating;
     frameIsDecelerating = isDecelerating && currentVelocity > 0.5;
 
-    _moveVec.set(0, 0, -1).applyEuler(_rotationEuler);
-    _moveVec.projectOnPlane(ctrl.up).normalize();
+    _moveVec.copy(ctrl.planarForward);
 
     const targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
 
-    _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
-    _forward.copy(_camGaze);
-    _forward.projectOnPlane(ctrl.up).normalize();
-
-    _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
+    _rotationMatrix.lookAt(ctrl.planarForward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
     ctrl.move(targetVelocity, delta, _targetQuat);

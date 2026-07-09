@@ -9,6 +9,7 @@ import {
   classifyBiome,
   type BiomeId,
 } from '@/features/biome';
+import { applyTangentialJitter, computeTerrainElevation, TERRAIN_JITTER_MAGNITUDE } from '@/features/planet/terrainElevation';
 
 export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
@@ -119,26 +120,11 @@ export default class Geometry {
     uniqueCount: number,
   ){
     const pos = geo.attributes.position;
-    const noise3D = createNoise3D(alea("seed"));
 
     const v = new THREE.Vector3();
     const unitV = new THREE.Vector3();
-    const warpedV = new THREE.Vector3();
 
-    const edgeLenOnUnit = 1.0515 / planetSettings.detail; // icosahedron 기준 4 / sqrt(10 + 2sqrt(5)) = 1.0515..., 정이십면체의 한 변 길이
-    const jitterMagnitude = edgeLenOnUnit * planetSettings.vertexJitter;
-
-    const mountainCenters = [
-      new THREE.Vector3(0, -1, 0).normalize(),
-      new THREE.Vector3(1, 0.1, 0).normalize(),
-      new THREE.Vector3(-1, -0.2, 0.1).normalize(),
-      new THREE.Vector3(0.2, 0.3, 1).normalize(),
-      new THREE.Vector3(-0.3, 0.2, -1).normalize(),
-      new THREE.Vector3(0.6, -0.6, 0.6).normalize(),
-      new THREE.Vector3(-0.5, 0.5, -0.7).normalize(),
-    ];
-
-    // 메모이제이션
+    // memoization: identical mesh positions (shared vertices) only need to be computed once
     const memo = new Int32Array(uniqueCount).fill(-1);
     for (let i = 0; i < pos.count; i++) {
       const id = vertexIds[i];
@@ -153,36 +139,11 @@ export default class Geometry {
       v.fromBufferAttribute(pos, i);
       unitV.copy(v).normalize();
 
-      if (jitterMagnitude > 0) {
-        applyTangentialJitter(unitV, jitterMagnitude, noise3D);
-        v.copy(unitV).multiplyScalar(planetSettings.radius);
+      if (TERRAIN_JITTER_MAGNITUDE > 0) {
+        applyTangentialJitter(unitV, TERRAIN_JITTER_MAGNITUDE);
       }
 
-      const wx = getFBM(v.x, v.y, v.z, 3, 0.5, 2.0, noise3D) * 0.5;
-      const wy = getFBM(v.y, v.z, v.x + 10, 3, 0.8, 2.0, noise3D) * 0.5;
-      const wz = getFBM(v.z, v.x, v.y + 20, 3, 0.1, 2.0, noise3D) * 0.5;
-      warpedV.set(v.x + wx, v.y + wy, v.z + wz);
-
-      const baseNoise = getFBM(
-        warpedV.x * planetSettings.baseNoiseScale,
-        warpedV.y * planetSettings.baseNoiseScale,
-        warpedV.z * planetSettings.baseNoiseScale,
-        5, 0.5, 2.0, noise3D
-      ) * planetSettings.baseNoiseAmplitude;
-
-      // 산맥 및 최종 높이 계산
-      let finalElevation = baseNoise + getMountainHeight(mountainCenters, unitV);
-
-      // 수심 증가 효과
-      if (finalElevation < planetSettings.seaLevel) {
-        finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, warpedV, noise3D);
-      }
-
-      // ICE 영역
-      const icePatch = noise3D(unitV.x * 2.5, unitV.y * 2.5, unitV.z * 2.5);
-      const iceMask = THREE.MathUtils.smoothstep(icePatch, 0.4, 0.6);
-      finalElevation = THREE.MathUtils.lerp(finalElevation, planetSettings.seaLevel + 0.5, iceMask);
-
+      const finalElevation = computeTerrainElevation(unitV);
       v.copy(unitV).multiplyScalar(planetSettings.radius + finalElevation);
 
       pos.setXYZ(i, v.x, v.y, v.z);
@@ -193,76 +154,6 @@ export default class Geometry {
     const noise3D = createNoise3D(alea("seed"));
     assignFaceColors(geo, noise3D, planetSettings.radius, vertexIds);
   }
-}
-
-function getFBM(
-  x: number, y: number, z: number,
-  octaves: number,
-  persistence: number,
-  lacunarity: number,
-  noise3D: (x: number, y: number, z: number) => number
-): number {
-  let total = 0;
-  let frequency = 1;
-  let amplitude = 1;
-  let maxValue = 0;
-
-  for (let i = 0; i < octaves; i++) {
-    total += noise3D(x * frequency, y * frequency, z * frequency) * amplitude;
-    
-    maxValue += amplitude;
-    amplitude *= persistence;
-    frequency *= lacunarity;
-  }
-
-  return total / maxValue; // -1 ~ 1 사이 값 반환
-}
-
-const _jitterBasisVecYZ = new THREE.Vector3();
-const _jitterTangentA = new THREE.Vector3();
-const _jitterTangentB = new THREE.Vector3();
-
-function applyTangentialJitter(
-  unitV: THREE.Vector3,
-  magnitude: number,
-  noise3D: (x: number, y: number, z: number) => number,
-) {
-  // 극점 근처에서 cross product가 0이 되는 걸 피하기 위한 보조축 선택
-  const useY = Math.abs(unitV.y) < 0.99;
-  _jitterBasisVecYZ.set(0, useY ? 1 : 0, useY ? 0 : 1);
-  _jitterTangentA.crossVectors(_jitterBasisVecYZ, unitV).normalize();
-  _jitterTangentB.crossVectors(unitV, _jitterTangentA);
-
-  const jA = noise3D(unitV.x * 137.0, unitV.y * 137.0, unitV.z * 137.0);
-  const jB = noise3D(unitV.x * 137.0 + 53.1, unitV.y * 137.0 - 17.7, unitV.z * 137.0 + 91.3);
-
-  unitV
-    .addScaledVector(_jitterTangentA, jA * magnitude)
-    .addScaledVector(_jitterTangentB, jB * magnitude)
-    .normalize();
-}
-
-function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.Vector3) {
-  let totalMountainHeight = 0;
-  mountainCenters.forEach(peakCenter => {
-    const dot = unitVertex.dot(peakCenter);
-    const weight = Math.max(0, (dot - planetSettings.mountainScaleFactor) / 0.15);
-    const peakShape = Math.pow(weight, 12) * planetSettings.mountainHeight;
-    totalMountainHeight += peakShape;
-  });
-  return totalMountainHeight;
-}
-
-function getAdjustedWaterDepth(
-  baseElevation: number,
-  seaLevel: number,
-  vertex: THREE.Vector3,
-  noise3D: (x: number, y: number, z: number) => number
-) {
-  const depth = seaLevel - baseElevation;
-  const steepnessNoise = noise3D(vertex.x * 0.5, vertex.y * 0.5, vertex.z * 0.5);
-  const steepness = 1.0 + steepnessNoise * 0.5;
-  return seaLevel - Math.pow(depth, steepness) * 2.0;
 }
 
 function assignFaceColors(

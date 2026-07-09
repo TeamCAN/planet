@@ -7,6 +7,8 @@ import { playerSettings } from "@/features/player/constants";
 
 export const CharacterRef = trait(() => ({}) as unknown as Character);
 
+const _transportQuat = new THREE.Quaternion();
+
 export class Character {
   world: World;
   characterCollider: Collider;
@@ -18,7 +20,6 @@ export class Character {
 
   readonly gravity: number = playerSettings.gravity;
   verticalVelocity: number = 0;
-  steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
   targetRotation: THREE.Quaternion | null = null;
 
@@ -39,6 +40,18 @@ export class Character {
     );
     this.characterController.enableSnapToGround(playerSettings.controller.snapToGround);
     this.characterController.setApplyImpulsesToDynamicBodies(true);
+
+    // Seed up/forward from the actual spawn position instead of the world Y axis, so the first
+    // parallel-transport step in move() starts from an already-correct frame (no one-shot jump).
+    const t = characterRigidBody.translation();
+    this.currentUp.set(t.x, t.y, t.z).normalize();
+    if (this.currentUp.lengthSq() < 0.000001) this.currentUp.set(0, 1, 0);
+    this.oldUp.copy(this.currentUp);
+
+    this.planarForward.set(0, 0, -1).projectOnPlane(this.currentUp).normalize();
+    if (this.planarForward.lengthSq() < 0.000001) {
+      this.planarForward.set(1, 0, 0).projectOnPlane(this.currentUp).normalize();
+    }
   }
 
   get collider() {
@@ -79,8 +92,27 @@ export class Character {
   move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
     const currentPos = this.characterRigidBody.translation();
 
-    // 현재 위치를 기반으로 up 벡터를 계산 (동기화 지연을 막기 위해 playerUpVector를 사용하지 않음) 
+    // 현재 위치를 기반으로 up 벡터를 계산 (동기화 지연을 막기 위해 playerUpVector를 사용하지 않음)
+    this.oldUp.copy(this.currentUp);
     this.currentUp.set(currentPos.x, currentPos.y, currentPos.z).normalize();
+
+    // Parallel-transport planarForward from the old up to the new one every frame, so the
+    // player's facing direction stays a genuinely local tangent vector instead of being derived
+    // by projecting a world-fixed axis onto the current surface — that projection has no
+    // consistent handedness across the sphere and could make steering feel reversed depending on
+    // where the player is standing.
+    const upDot = this.oldUp.dot(this.currentUp);
+    if (upDot < -0.999) {
+      // (Nearly) antipodal — the shortest-rotation axis is ill-defined; fall back to a direct
+      // projection onto the new tangent plane, which is always well-defined.
+      this.planarForward.projectOnPlane(this.currentUp).normalize();
+      if (this.planarForward.lengthSq() < 1e-6) {
+        this.planarForward.set(1, 0, 0).projectOnPlane(this.currentUp).normalize();
+      }
+    } else if (upDot < 0.999999) {
+      _transportQuat.setFromUnitVectors(this.oldUp, this.currentUp);
+      this.planarForward.applyQuaternion(_transportQuat).normalize();
+    }
 
     this.characterController.setUp(this.currentUp);
 
