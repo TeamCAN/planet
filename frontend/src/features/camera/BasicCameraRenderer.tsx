@@ -16,6 +16,8 @@ export interface CameraProps {
   fov?: number;
   near?: number;
   far?: number;
+  makeDefault?: boolean;
+  inputEnabled?: boolean;
 }
 
 const _vec = new THREE.Vector3();
@@ -25,6 +27,8 @@ const BasicCamera = ({
   fov = 75,
   near = 0.1,
   far = 1000,
+  makeDefault = true,
+  inputEnabled = true,
 }: CameraProps) => {
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
@@ -60,13 +64,13 @@ const BasicCamera = ({
   });
 
   usePersistCameraPosition(cameraRef);
-  useCameraInput();
+  useCameraInput(inputEnabled);
 
   return (
     <>
       <PerspectiveCamera
         ref={cameraRef}
-        makeDefault 
+        makeDefault={makeDefault}
         position={initialPosition}
         fov={fov}
         near={near}
@@ -80,6 +84,6 @@ const BasicCamera = ({
   );
 }
 
-export default function BasicCameraRenderer(){
-  return <BasicCamera />;
+export default function BasicCameraRenderer(props: CameraProps){
+  return <BasicCamera {...props} />;
 };

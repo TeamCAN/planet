@@ -21,6 +21,7 @@ import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
+import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 
 /**
  * Entry ↔ PlanetSelect 씬 전환 시 Canvas가 교체되는 공백(로딩 멈칫)을 가려
@@ -82,6 +83,10 @@ function TransitionVeil() {
 function GameCanvas() {
   const leva = useContext(LevaContext);
   const currentScene = useSceneStore((state) => state.currentScene);
+  const basicCamera = useCameraStore((state) => state.basicCameraRef);
+  const debugInitialPosition = basicCamera
+    ? basicCamera.position.toArray() as [number, number, number]
+    : undefined;
 
   return (
     <>
@@ -101,7 +106,8 @@ function GameCanvas() {
           <Suspense>
             {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
             <PhysicsWrapper>
-              {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
+              <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
+              {leva.debugCamera && <DebugCameraRenderer initialPosition={debugInitialPosition} />}
               <CSMProvider lightIntensity={1.5} />
               <SceneManager current={currentScene} />
             </PhysicsWrapper>
