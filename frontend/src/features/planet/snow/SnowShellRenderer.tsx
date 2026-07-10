@@ -14,6 +14,7 @@ import { planetSettings } from '@/features/planet/constants';
 import { useChunkOcclusionCulling } from '@/features/planet/hooks/useChunkOcclusionCulling';
 
 const MAX_SNOW_HEIGHT = 0.25;
+const SNOW_PATCH_EDGE_FADE = 0.12;
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
 const MAIN_SUBDIVISIONS = 3;
@@ -72,7 +73,7 @@ function SnowShellMeshes() {
             ...lod,
             geometries: mainDescriptors.map((descriptor) => (
                 getSnowShellSubchunk(
-                    { detail: lod.detail, maxSnowHeight: MAX_SNOW_HEIGHT },
+                    { detail: lod.detail, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
                     descriptor.chunkId,
                     descriptor.subdivisions,
                     descriptor.subJ,
@@ -327,7 +328,7 @@ function createSubchunkDescriptors(subdivisions: number): SnowShellSubchunkDescr
 
 function getNearDetailGeometry(descriptor: SnowShellSubchunkDescriptor): THREE.BufferGeometry {
     return getSnowShellSubchunk(
-        { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT },
+        { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
         descriptor.chunkId,
         descriptor.subdivisions,
         descriptor.subJ,
@@ -341,7 +342,7 @@ function isNearDetailReady(
 ): boolean {
     if (readyKeys.has(descriptor.id)) return true;
     const cached = isSnowShellSubchunkCached(
-        { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT },
+        { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
         descriptor.chunkId,
         descriptor.subdivisions,
         descriptor.subJ,
@@ -400,7 +401,7 @@ function scheduleNearDetailBuild(
     pendingDescriptors.delete(descriptorId);
     if (!descriptor) return;
 
-    const config = { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT };
+    const config = { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE };
     const request: SnowSubchunkWorkerRequest = {
         id: ++requestSeqRef.current,
         key: getSnowShellSubchunkCacheKey(
