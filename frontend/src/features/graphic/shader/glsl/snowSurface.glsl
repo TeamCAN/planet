@@ -22,11 +22,14 @@ uniform float uCarveDepth;
                   * step(0.0, sSnowUv.y) * step(sSnowUv.y, 1.0);
     float sDepth = mix(1.0, texture2D(uSnowDepth, sSnowUv).r, sInside);
 
-    vSnowable = aSnowable;
-    vSnowAmount = clamp(sDepth, 0.0, 1.0) * aSnowable;
+    float snowCoverage = aSnowable;
+    float trailAmount = clamp(sDepth, 0.0, 1.0);
+    vSnowable = snowCoverage;
+    vSnowAmount = trailAmount * snowCoverage;
 
-    // 완전 carve 시 = maxHeight(시각 두께) + carveDepth(행성 아래로)
-    transformed -= sphereUp * (1.0 - vSnowAmount) * (uMaxSnowHeight + uCarveDepth);
+    // 눈 군집 가장자리 높이와 trail carve 깊이를 분리한다.
+    float targetSnowHeight = snowCoverage * (trailAmount * uMaxSnowHeight - (1.0 - trailAmount) * uCarveDepth);
+    transformed -= sphereUp * (uMaxSnowHeight - targetSnowHeight);
 }
 
 // #pragma SNOW_FRAGMENT_PARS

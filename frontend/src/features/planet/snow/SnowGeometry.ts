@@ -5,6 +5,7 @@ import { planetSettings } from '@/features/planet/constants';
 import {
     buildIndexedIcosphereChunk,
     buildIndexedIcosphereSubchunk,
+    getChunkCorners,
     ICOSAHEDRON_FACE_COUNT,
 } from './indexedIcosahedron';
 
@@ -92,7 +93,7 @@ export function getSnowShellSubchunk(
         subJ,
         subK,
     );
-    _applyLookupToChunk(geo, cfg, _getTerrainLookup(cfg));
+    _applyLookupToChunk(geo, cfg, _getTerrainLookup(cfg), chunkId);
     _subchunkCache.set(key, geo);
     return geo;
 }
@@ -113,7 +114,7 @@ export function buildSnowShellSubchunkPayload(
         subJ,
         subK,
     );
-    _applyLookupToChunk(geo, cfg, _getTerrainLookup(cfg));
+    _applyLookupToChunk(geo, cfg, _getTerrainLookup(cfg), chunkId);
 
     const position = (geo.attributes.position as THREE.BufferAttribute).array as Float32Array;
     const normal = (geo.attributes.normal as THREE.BufferAttribute).array as Float32Array;
@@ -187,7 +188,7 @@ function _buildAll(cfg: SnowGeometryConfig): SnowShellChunk[] {
     const baseR = planetSettings.radius;
     for (let chunkId = 0; chunkId < ICOSAHEDRON_FACE_COUNT; chunkId++) {
         const geo = buildIndexedIcosphereChunk(baseR, cfg.detail, chunkId);
-        _applyLookupToChunk(geo, cfg, lookup);
+        _applyLookupToChunk(geo, cfg, lookup, chunkId);
         chunks.push({ chunkId, geometry: geo });
     }
     console.timeEnd('[Snow]   build + populate chunks');
@@ -329,7 +330,14 @@ function _applyLookupToChunk(
     geo: THREE.BufferGeometry,
     cfg: SnowGeometryConfig,
     lookup: TerrainLookup,
+    chunkId: number,
 ): void {
+    if (geo.index) {
+        const nonIndexed = geo.toNonIndexed();
+        geo.copy(nonIndexed);
+        nonIndexed.dispose();
+    }
+
     const baseR = planetSettings.radius;
     const posAttr = geo.attributes.position as THREE.BufferAttribute;
     const pos = posAttr.array as Float32Array;
@@ -342,65 +350,71 @@ function _applyLookupToChunk(
     const maxSnowH = cfg.maxSnowHeight;
     const seaLevel = planetSettings.seaLevel;
 
-    const W = lookup.w, H = lookup.h;
-    const data = lookup.data;
-    const TWO_PI = Math.PI * 2;
-    const INV_PI = 1 / Math.PI;
-    const INV_2PI = 1 / TWO_PI;
+    const unit = [
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+    ] as const;
+    const terrainSample = new THREE.Vector2();
+    const centroid = new THREE.Vector3();
+    const centroidBary = new THREE.Vector3();
+    const vertexBary = new THREE.Vector3();
+    const terrainPoint = new THREE.Vector3();
+    const corners = getChunkCorners(chunkId).map(
+        ([x, y, z]) => new THREE.Vector3(x, y, z),
+    ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const chunkFrame = createChunkBaryFrame(corners);
+    const terrainFaces = new Map<string, TerrainFace>();
+    const terrainNoise3D = createNoise3D(alea('seed'));
 
-    for (let i = 0; i < N; i++) {
-        const i3 = i * 3;
-        const x = pos[i3], y = pos[i3 + 1], z = pos[i3 + 2];
-        const invLen = 1 / Math.hypot(x, y, z);
-        const ux = x * invLen, uy = y * invLen, uz = z * invLen;
+    for (let i = 0; i < N; i += 3) {
+        centroid.set(0, 0, 0);
 
-        // sphereUp → 등장방형 UV
-        const lon = Math.atan2(uz, ux);
-        const lat = Math.asin(uy < -1 ? -1 : uy > 1 ? 1 : uy);
-        const u = lon * INV_2PI + 0.5;
-        const v = lat * INV_PI + 0.5;
+        for (let local = 0; local < 3; local++) {
+            const vertexIndex = i + local;
+            const i3 = vertexIndex * 3;
+            const invLen = 1 / Math.hypot(pos[i3], pos[i3 + 1], pos[i3 + 2]);
+            unit[local].set(pos[i3] * invLen, pos[i3 + 1] * invLen, pos[i3 + 2] * invLen);
+            centroid.add(unit[local]);
 
-        // lookup texture bilinear sample
-        const fx = u * W - 0.5;
-        const fy = v * H - 0.5;
-        const x0 = Math.floor(fx);
-        const y0 = Math.max(0, Math.min(H - 2, Math.floor(fy)));
-        const tx = fx - x0;
-        const ty = fy - y0;
-        // 경도 wrap, 위도 clamp
-        const x0w = ((x0 % W) + W) % W;
-        const x1w = (x0w + 1) % W;
-        const y1 = y0 + 1;
-        const i00 = (y0 * W + x0w) * 2;
-        const i10 = (y0 * W + x1w) * 2;
-        const i01 = (y1 * W + x0w) * 2;
-        const i11 = (y1 * W + x1w) * 2;
-        const w00 = (1 - tx) * (1 - ty);
-        const w10 = tx * (1 - ty);
-        const w01 = (1 - tx) * ty;
-        const w11 = tx * ty;
-        const elev = w00 * data[i00] + w10 * data[i10] + w01 * data[i01] + w11 * data[i11];
-        const patchVal = w00 * data[i00 + 1] + w10 * data[i10 + 1] + w01 * data[i01 + 1] + w11 * data[i11 + 1];
+            sampleTerrainLookup(lookup, unit[local].x, unit[local].y, unit[local].z, terrainSample);
+            const elev = terrainSample.x;
+            const patchVal = terrainSample.y;
 
-        // snow vertex 위치 = 행성 표면 + maxSnowHeight
-        const r = baseR + elev + maxSnowH;
-        pos[i3] = ux * r;
-        pos[i3 + 1] = uy * r;
-        pos[i3 + 2] = uz * r;
+            if (elev > seaLevel + 1) {
+                const t = patchVal <= edgeLo ? 0
+                    : patchVal >= edgeLo + edgeSpan ? 1
+                    : (patchVal - edgeLo) / edgeSpan;
+                aSnowable[vertexIndex] = t * t * (3 - 2 * t);
+            } else {
+                aSnowable[vertexIndex] = 0;
+            }
+        }
 
-        // flatShading용 normal (sphereUp으로 대체)
-        normals[i3] = ux;
-        normals[i3 + 1] = uy;
-        normals[i3 + 2] = uz;
+        centroid.normalize();
+        getChunkBarycentric(chunkFrame, centroid, centroidBary);
+        const terrainFace = getTerrainFace(
+            corners,
+            centroidBary,
+            planetSettings.detail,
+            baseR,
+            terrainNoise3D,
+            terrainFaces,
+        );
 
-        // snowable mask
-        if (elev > seaLevel + 1) {
-            const t = patchVal <= edgeLo ? 0
-                : patchVal >= edgeLo + edgeSpan ? 1
-                : (patchVal - edgeLo) / edgeSpan;
-            aSnowable[i] = t * t * (3 - 2 * t);
-        } else {
-            aSnowable[i] = 0;
+        for (let local = 0; local < 3; local++) {
+            const vertexIndex = i + local;
+            const i3 = vertexIndex * 3;
+            getChunkBarycentric(chunkFrame, unit[local], vertexBary);
+            interpolateTerrainFacePoint(terrainFace, vertexBary, planetSettings.detail, terrainPoint);
+
+            pos[i3] = terrainPoint.x + terrainFace.normal.x * maxSnowH;
+            pos[i3 + 1] = terrainPoint.y + terrainFace.normal.y * maxSnowH;
+            pos[i3 + 2] = terrainPoint.z + terrainFace.normal.z * maxSnowH;
+
+            normals[i3] = terrainFace.normal.x;
+            normals[i3 + 1] = terrainFace.normal.y;
+            normals[i3 + 2] = terrainFace.normal.z;
         }
     }
 
@@ -408,6 +422,288 @@ function _applyLookupToChunk(
     geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geo.setAttribute('aSnowable', new THREE.BufferAttribute(aSnowable, 1));
     geo.computeBoundingSphere();
+}
+
+function sampleTerrainLookup(
+    lookup: TerrainLookup,
+    ux: number,
+    uy: number,
+    uz: number,
+    out: THREE.Vector2,
+): THREE.Vector2 {
+    const lon = Math.atan2(uz, ux);
+    const lat = Math.asin(THREE.MathUtils.clamp(uy, -1, 1));
+    const u = lon / (Math.PI * 2) + 0.5;
+    const v = lat / Math.PI + 0.5;
+    const W = lookup.w;
+    const H = lookup.h;
+    const fx = u * W - 0.5;
+    const fy = v * H - 0.5;
+    const x0 = Math.floor(fx);
+    const y0 = Math.max(0, Math.min(H - 2, Math.floor(fy)));
+    const tx = fx - x0;
+    const ty = fy - y0;
+    const x0w = ((x0 % W) + W) % W;
+    const x1w = (x0w + 1) % W;
+    const y1 = y0 + 1;
+    const i00 = (y0 * W + x0w) * 2;
+    const i10 = (y0 * W + x1w) * 2;
+    const i01 = (y1 * W + x0w) * 2;
+    const i11 = (y1 * W + x1w) * 2;
+    const w00 = (1 - tx) * (1 - ty);
+    const w10 = tx * (1 - ty);
+    const w01 = (1 - tx) * ty;
+    const w11 = tx * ty;
+    const data = lookup.data;
+    out.x = w00 * data[i00] + w10 * data[i10] + w01 * data[i01] + w11 * data[i11];
+    out.y = w00 * data[i00 + 1] + w10 * data[i10 + 1] + w01 * data[i01 + 1] + w11 * data[i11 + 1];
+    return out;
+}
+
+interface ChunkBaryFrame {
+    rowA: THREE.Vector3;
+    rowB: THREE.Vector3;
+    rowC: THREE.Vector3;
+}
+
+interface TerrainFaceCorner {
+    a: number;
+    b: number;
+    c: number;
+}
+
+interface TerrainFace {
+    corners: [TerrainFaceCorner, TerrainFaceCorner, TerrainFaceCorner];
+    points: [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    normal: THREE.Vector3;
+}
+
+function createChunkBaryFrame(
+    corners: [THREE.Vector3, THREE.Vector3, THREE.Vector3],
+): ChunkBaryFrame {
+    const [a, b, c] = corners;
+    const rowA = new THREE.Vector3().crossVectors(b, c);
+    const rowB = new THREE.Vector3().crossVectors(c, a);
+    const rowC = new THREE.Vector3().crossVectors(a, b);
+    const invDet = 1 / a.dot(rowA);
+    rowA.multiplyScalar(invDet);
+    rowB.multiplyScalar(invDet);
+    rowC.multiplyScalar(invDet);
+    return { rowA, rowB, rowC };
+}
+
+function getChunkBarycentric(
+    frame: ChunkBaryFrame,
+    unit: THREE.Vector3,
+    out: THREE.Vector3,
+): THREE.Vector3 {
+    const a = frame.rowA.dot(unit);
+    const b = frame.rowB.dot(unit);
+    const c = frame.rowC.dot(unit);
+    const invSum = 1 / Math.max(1e-8, a + b + c);
+    return out.set(a * invSum, b * invSum, c * invSum);
+}
+
+function getTerrainFace(
+    corners: [THREE.Vector3, THREE.Vector3, THREE.Vector3],
+    bary: THREE.Vector3,
+    detail: number,
+    baseR: number,
+    terrainNoise3D: (x: number, y: number, z: number) => number,
+    cache: Map<string, TerrainFace>,
+): TerrainFace {
+    const faceCorners = getTerrainFaceCorners(bary.y, bary.z, detail);
+    const key = [
+        faceCorners[0].a, faceCorners[0].b, faceCorners[0].c,
+        faceCorners[1].a, faceCorners[1].b, faceCorners[1].c,
+        faceCorners[2].a, faceCorners[2].b, faceCorners[2].c,
+    ].join(':');
+    const cached = cache.get(key);
+    if (cached) return cached;
+
+    const p0 = getTerrainFacePoint(corners, faceCorners[0], detail, baseR, terrainNoise3D);
+    const p1 = getTerrainFacePoint(corners, faceCorners[1], detail, baseR, terrainNoise3D);
+    const p2 = getTerrainFacePoint(corners, faceCorners[2], detail, baseR, terrainNoise3D);
+    const normal = new THREE.Vector3()
+        .subVectors(p1, p0)
+        .cross(new THREE.Vector3().subVectors(p2, p0))
+        .normalize();
+    const outward = new THREE.Vector3().addVectors(p0, p1).add(p2).normalize();
+    if (normal.dot(outward) < 0) normal.multiplyScalar(-1);
+    const terrainFace: TerrainFace = {
+        corners: faceCorners,
+        points: [p0, p1, p2],
+        normal,
+    };
+    cache.set(key, terrainFace);
+    return terrainFace;
+}
+
+function interpolateTerrainFacePoint(
+    face: TerrainFace,
+    bary: THREE.Vector3,
+    detail: number,
+    out: THREE.Vector3,
+): THREE.Vector3 {
+    const scaledB = THREE.MathUtils.clamp(bary.y, 0, 1) * detail;
+    const scaledC = THREE.MathUtils.clamp(bary.z, 0, 1) * detail;
+    const [c0, c1, c2] = face.corners;
+    const b10 = c1.b - c0.b;
+    const c10 = c1.c - c0.c;
+    const b20 = c2.b - c0.b;
+    const c20 = c2.c - c0.c;
+    const pb = scaledB - c0.b;
+    const pc = scaledC - c0.c;
+    const det = b10 * c20 - c10 * b20;
+
+    if (Math.abs(det) < 1e-8) {
+        return out.copy(face.points[0]);
+    }
+
+    const w1 = (pb * c20 - pc * b20) / det;
+    const w2 = (b10 * pc - c10 * pb) / det;
+    const w0 = 1 - w1 - w2;
+    return out
+        .set(0, 0, 0)
+        .addScaledVector(face.points[0], w0)
+        .addScaledVector(face.points[1], w1)
+        .addScaledVector(face.points[2], w2);
+}
+
+function getTerrainFaceCorners(
+    baryB: number,
+    baryC: number,
+    detail: number,
+): [TerrainFaceCorner, TerrainFaceCorner, TerrainFaceCorner] {
+    const scaledB = THREE.MathUtils.clamp(baryB, 0, 1) * detail;
+    const scaledC = THREE.MathUtils.clamp(baryC, 0, 1) * detail;
+    let j = Math.min(detail - 1, Math.max(0, Math.floor(scaledB)));
+    let k = Math.min(detail - 1, Math.max(0, Math.floor(scaledC)));
+
+    while (j + k >= detail) {
+        const fracB = scaledB - j;
+        const fracC = scaledC - k;
+        if (j > 0 && (k === 0 || fracB < fracC)) j--;
+        else k--;
+    }
+
+    const a = detail - j - k;
+    if (a >= 2 && (scaledB - j) + (scaledC - k) > 1) {
+        return [
+            { a: a - 2, b: j + 1, c: k + 1 },
+            { a: a - 1, b: j, c: k + 1 },
+            { a: a - 1, b: j + 1, c: k },
+        ];
+    }
+
+    return [
+        { a, b: j, c: k },
+        { a: a - 1, b: j + 1, c: k },
+        { a: a - 1, b: j, c: k + 1 },
+    ];
+}
+
+function getTerrainFacePoint(
+    corners: [THREE.Vector3, THREE.Vector3, THREE.Vector3],
+    bary: TerrainFaceCorner,
+    detail: number,
+    baseR: number,
+    terrainNoise3D: (x: number, y: number, z: number) => number,
+): THREE.Vector3 {
+    const invDetail = 1 / detail;
+    const dir = new THREE.Vector3()
+        .addScaledVector(corners[0], bary.a * invDetail)
+        .addScaledVector(corners[1], bary.b * invDetail)
+        .addScaledVector(corners[2], bary.c * invDetail)
+        .normalize();
+    applyTerrainTangentialJitter(dir, 1.0515 / detail * planetSettings.vertexJitter, terrainNoise3D);
+    return dir.multiplyScalar(baseR + getTerrainElevation(dir, baseR, terrainNoise3D));
+}
+
+const _terrainJitterBasis = new THREE.Vector3();
+const _terrainJitterTangentA = new THREE.Vector3();
+const _terrainJitterTangentB = new THREE.Vector3();
+const _terrainWarped = new THREE.Vector3();
+
+function applyTerrainTangentialJitter(
+    unitV: THREE.Vector3,
+    magnitude: number,
+    noise3D: (x: number, y: number, z: number) => number,
+): void {
+    if (magnitude <= 0) return;
+
+    const useY = Math.abs(unitV.y) < 0.99;
+    _terrainJitterBasis.set(0, useY ? 1 : 0, useY ? 0 : 1);
+    _terrainJitterTangentA.crossVectors(_terrainJitterBasis, unitV).normalize();
+    _terrainJitterTangentB.crossVectors(unitV, _terrainJitterTangentA);
+
+    const jA = noise3D(unitV.x * 137.0, unitV.y * 137.0, unitV.z * 137.0);
+    const jB = noise3D(unitV.x * 137.0 + 53.1, unitV.y * 137.0 - 17.7, unitV.z * 137.0 + 91.3);
+
+    unitV
+        .addScaledVector(_terrainJitterTangentA, jA * magnitude)
+        .addScaledVector(_terrainJitterTangentB, jB * magnitude)
+        .normalize();
+}
+
+function getTerrainElevation(
+    unitV: THREE.Vector3,
+    baseR: number,
+    noise3D: (x: number, y: number, z: number) => number,
+): number {
+    const vx = unitV.x * baseR;
+    const vy = unitV.y * baseR;
+    const vz = unitV.z * baseR;
+
+    const wx = _fbmInline(vx, vy, vz, 3, 0.5, 2.0, noise3D) * 0.5;
+    const wy = _fbmInline(vy, vz, vx + 10, 3, 0.8, 2.0, noise3D) * 0.5;
+    const wz = _fbmInline(vz, vx, vy + 20, 3, 0.1, 2.0, noise3D) * 0.5;
+    _terrainWarped.set(vx + wx, vy + wy, vz + wz);
+
+    const baseNoise = _fbmInline(
+        _terrainWarped.x * planetSettings.baseNoiseScale,
+        _terrainWarped.y * planetSettings.baseNoiseScale,
+        _terrainWarped.z * planetSettings.baseNoiseScale,
+        5, 0.5, 2.0, noise3D,
+    ) * planetSettings.baseNoiseAmplitude;
+
+    let finalElevation = baseNoise + getTerrainMountainHeight(unitV);
+
+    if (finalElevation < planetSettings.seaLevel) {
+        finalElevation = getAdjustedTerrainWaterDepth(
+            finalElevation,
+            planetSettings.seaLevel,
+            _terrainWarped,
+            noise3D,
+        );
+    }
+
+    const icePatch = noise3D(unitV.x * 2.5, unitV.y * 2.5, unitV.z * 2.5);
+    const iceMask = THREE.MathUtils.smoothstep(icePatch, 0.4, 0.6);
+    return THREE.MathUtils.lerp(finalElevation, planetSettings.seaLevel + 0.5, iceMask);
+}
+
+function getTerrainMountainHeight(unitV: THREE.Vector3): number {
+    let totalMountainHeight = 0;
+    for (let i = 0; i < MOUNTAIN_CENTERS.length; i++) {
+        const peak = MOUNTAIN_CENTERS[i];
+        const dot = unitV.x * peak[0] + unitV.y * peak[1] + unitV.z * peak[2];
+        const weight = Math.max(0, (dot - planetSettings.mountainScaleFactor) / 0.15);
+        totalMountainHeight += Math.pow(weight, 12) * planetSettings.mountainHeight;
+    }
+    return totalMountainHeight;
+}
+
+function getAdjustedTerrainWaterDepth(
+    baseElevation: number,
+    seaLevel: number,
+    vertex: THREE.Vector3,
+    noise3D: (x: number, y: number, z: number) => number,
+): number {
+    const depth = seaLevel - baseElevation;
+    const steepnessNoise = noise3D(vertex.x * 0.5, vertex.y * 0.5, vertex.z * 0.5);
+    const steepness = 1.0 + steepnessNoise * 0.5;
+    return seaLevel - Math.pow(depth, steepness) * 2.0;
 }
 
 // inline FBM (수백만 회 호출 → 함수 호출 오버헤드 제거)
