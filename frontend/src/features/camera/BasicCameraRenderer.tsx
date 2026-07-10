@@ -31,10 +31,9 @@ const BasicCamera = ({
   const rbRef = useRef<typeof RigidBody>(null);
 
   useLayoutEffect(() => {
+    useCameraStore.getState().setBasicCameraRef(cameraRef.current);
     return () => {
-      if(cameraRef.current) {
-        useCameraStore.getState().setBasicCameraRef(cameraRef.current);
-      }
+      useCameraStore.getState().setBasicCameraRef(null);
     };
   }, []);
 

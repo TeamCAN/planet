@@ -22,12 +22,12 @@ const DebugCamera = ({
 }: DebugCameraProps) => {
   const world = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
+  const [initialX, initialY, initialZ] = initialPosition;
 
   useLayoutEffect(() => {
+    useCameraStore.getState().setDebugCameraRef(cameraRef.current);
     return () => {
-      if(cameraRef.current) {
-        useCameraStore.getState().setDebugCameraRef(cameraRef.current);
-      }
+      useCameraStore.getState().setDebugCameraRef(null);
     };
   }, []);
 
@@ -54,12 +54,12 @@ const DebugCamera = ({
         initPos.z
       );
     } else {
-      cameraRef.current.position.set(initialPosition[0], initialPosition[1], initialPosition[2]);
+      cameraRef.current.position.set(initialX, initialY, initialZ);
     }
 
     // 강제로 matrix 업데이트를 트리거
     cameraRef.current.updateMatrixWorld(true);
-  }, []);
+  }, [initialX, initialY, initialZ]);
 
   useDebugCameraInput();
 
