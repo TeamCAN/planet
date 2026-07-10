@@ -37,4 +37,4 @@ backend/build/tmp/
 *.sln
 *.sw?
 
-.gradle
+.gradlebackend/build/ 
