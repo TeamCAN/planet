@@ -2,18 +2,18 @@ import * as THREE from "three";
 import { createNoise3D } from "simplex-noise";
 import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
-import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BIOME_ATTRIBUTE,
   biomeCatalog,
   classifyBiome,
   type BiomeId,
 } from '@/features/biome';
+import { splitGeometryIntoSphericalSubchunks } from './sphericalSubchunkGeometry';
 
 export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
   private static _waterChunks: THREE.BufferGeometry[] = [];
-  private _chunkSize = 60;
+  private _subchunkDivisions = 2;
 
   get waterGeometry(): THREE.BufferGeometry[] {
     if (Geometry._waterChunks.length === 0) {
@@ -21,38 +21,7 @@ export default class Geometry {
       const detail = planetSettings.detail;
       const sphere = new THREE.IcosahedronGeometry(radius, detail);
 
-      const nonIndexed = sphere.index ? sphere.toNonIndexed() : sphere;
-      const posAttr = nonIndexed.attributes.position;
-      const normalAttr = nonIndexed.attributes.normal;
-      const uvAttr = nonIndexed.attributes.uv as THREE.BufferAttribute | undefined;
-      const totalVertices = posAttr.count;
-
-      const totalTriangles = totalVertices / 3;
-      const trianglesPerChunk = Math.ceil(totalTriangles / this._chunkSize);
-      const verticesPerChunk = trianglesPerChunk * 3;
-
-      for (let i = 0; i < this._chunkSize; i++) {
-        const start = i * verticesPerChunk;
-        const end = Math.min(start + verticesPerChunk, totalVertices);
-        if (start >= end) continue;
-
-        const chunkGeo = new THREE.BufferGeometry();
-        const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
-        const normals = (normalAttr.array as Float32Array).slice(start * 3, end * 3);
-
-        chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        chunkGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-
-        if (uvAttr) {
-          const uvs = (uvAttr.array as Float32Array).slice(start * 2, end * 2);
-          chunkGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-        }
-
-        chunkGeo.computeBoundingSphere();
-        BufferGeometryUtils.mergeVertices(chunkGeo);
-
-        Geometry._waterChunks.push(chunkGeo);
-      }
+      Geometry._waterChunks.push(...splitGeometryIntoSphericalSubchunks(sphere, this._subchunkDivisions));
     }
     return Geometry._waterChunks;
   }
@@ -79,35 +48,7 @@ export default class Geometry {
       geo.computeVertexNormals();
       this.applyColors(geo, vertexIds);
 
-      const posAttr = geo.attributes.position;
-      const normalAttr = geo.attributes.normal;
-      const colorAttr = geo.attributes.color;
-      const biomeAttr = geo.attributes[BIOME_ATTRIBUTE];
-      const totalVertices = posAttr.count;
-
-      const verticesPerChunk = Math.ceil(totalVertices / this._chunkSize);
-
-      for (let i = 0; i < this._chunkSize; i++) {
-        const start = i * verticesPerChunk;
-        const end = Math.min(start + verticesPerChunk, totalVertices);
-        if (start >= end) continue;
-
-        const chunkGeo = new THREE.BufferGeometry();
-        const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
-        const normals = (normalAttr.array as Float32Array).slice(start * 3, end * 3);
-        const colors = (colorAttr.array as Float32Array).slice(start * 3, end * 3);
-        const biomeIds = (biomeAttr.array as Uint8Array).slice(start, end);
-
-        chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        chunkGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-        chunkGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        chunkGeo.setAttribute(BIOME_ATTRIBUTE, new THREE.BufferAttribute(biomeIds, 1));
-
-        chunkGeo.computeBoundingSphere();
-        BufferGeometryUtils.mergeVertices(chunkGeo);
-
-        Geometry._planetChunks.push(chunkGeo);
-      }
+      Geometry._planetChunks.push(...splitGeometryIntoSphericalSubchunks(geo, this._subchunkDivisions));
 
     }
     return Geometry._planetChunks;

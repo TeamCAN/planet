@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { createNoise3D } from 'simplex-noise';
 import alea from 'alea';
 import { planetSettings } from '@/features/planet/constants';
-import { buildIndexedIcosphereChunk, ICOSAHEDRON_FACE_COUNT } from './indexedIcosahedron';
+import {
+    buildIndexedIcosphereChunk,
+    buildIndexedIcosphereSubchunk,
+    ICOSAHEDRON_FACE_COUNT,
+} from './indexedIcosahedron';
 
 // Snow shell chunk geometry 빌더
 
@@ -33,24 +37,139 @@ export interface SnowShellChunk {
     geometry: THREE.BufferGeometry;
 }
 
-// chunk cache
-let _cachedChunks: SnowShellChunk[] | null = null;
-let _cachedConfig: SnowGeometryConfig | null = null;
+export interface SnowShellSubchunkPayload {
+    position: Float32Array;
+    normal: Float32Array;
+    aSnowable: Float32Array;
+    boundingSphere: {
+        center: [number, number, number];
+        radius: number;
+    };
+}
+
+// 여러 LOD detail을 동시에 유지하기 위한 chunk cache
+const _chunkCache = new Map<string, SnowShellChunk[]>();
+const _subchunkCache = new Map<string, THREE.BufferGeometry>();
+const _lookupCache = new Map<string, TerrainLookup>();
 
 // 캐시된 20개 chunk 반환 (config 변경 시 재빌드)
 export function getSnowShellChunks(config: Partial<SnowGeometryConfig> = {}): SnowShellChunk[] {
     const cfg: SnowGeometryConfig = { ...DEFAULTS, ...config };
-    if (_cachedChunks && _cachedConfig
-        && _cachedConfig.detail === cfg.detail
-        && _cachedConfig.maxSnowHeight === cfg.maxSnowHeight
-        && _cachedConfig.patchNoiseScale === cfg.patchNoiseScale
-        && _cachedConfig.patchThreshold === cfg.patchThreshold
-        && _cachedConfig.patchEdgeFade === cfg.patchEdgeFade) {
-        return _cachedChunks;
-    }
-    _cachedChunks = _buildAll(cfg);
-    _cachedConfig = cfg;
-    return _cachedChunks;
+    const key = [
+        cfg.detail,
+        cfg.maxSnowHeight,
+        cfg.patchNoiseScale,
+        cfg.patchThreshold,
+        cfg.patchEdgeFade,
+    ].join('|');
+
+    const cached = _chunkCache.get(key);
+    if (cached) return cached;
+
+    const chunks = _buildAll(cfg);
+    _chunkCache.set(key, chunks);
+    return chunks;
+}
+
+export function getSnowShellSubchunk(
+    config: Partial<SnowGeometryConfig>,
+    chunkId: number,
+    subdivisions: number,
+    subJ: number,
+    subK: number,
+): THREE.BufferGeometry {
+    const cfg: SnowGeometryConfig = { ...DEFAULTS, ...config };
+    const key = _getSubchunkCacheKey(cfg, chunkId, subdivisions, subJ, subK);
+
+    const cached = _subchunkCache.get(key);
+    if (cached) return cached;
+
+    const geo = buildIndexedIcosphereSubchunk(
+        planetSettings.radius,
+        cfg.detail,
+        chunkId,
+        subdivisions,
+        subJ,
+        subK,
+    );
+    _applyLookupToChunk(geo, cfg, _getTerrainLookup(cfg));
+    _subchunkCache.set(key, geo);
+    return geo;
+}
+
+export function buildSnowShellSubchunkPayload(
+    config: Partial<SnowGeometryConfig>,
+    chunkId: number,
+    subdivisions: number,
+    subJ: number,
+    subK: number,
+): SnowShellSubchunkPayload {
+    const cfg: SnowGeometryConfig = { ...DEFAULTS, ...config };
+    const geo = buildIndexedIcosphereSubchunk(
+        planetSettings.radius,
+        cfg.detail,
+        chunkId,
+        subdivisions,
+        subJ,
+        subK,
+    );
+    _applyLookupToChunk(geo, cfg, _getTerrainLookup(cfg));
+
+    const position = (geo.attributes.position as THREE.BufferAttribute).array as Float32Array;
+    const normal = (geo.attributes.normal as THREE.BufferAttribute).array as Float32Array;
+    const aSnowable = (geo.attributes.aSnowable as THREE.BufferAttribute).array as Float32Array;
+    const sphere = geo.boundingSphere ?? new THREE.Sphere();
+
+    return {
+        position,
+        normal,
+        aSnowable,
+        boundingSphere: {
+            center: [sphere.center.x, sphere.center.y, sphere.center.z],
+            radius: sphere.radius,
+        },
+    };
+}
+
+export function putSnowShellSubchunkPayload(
+    key: string,
+    payload: SnowShellSubchunkPayload,
+): THREE.BufferGeometry {
+    const cached = _subchunkCache.get(key);
+    if (cached) return cached;
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(payload.position, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(payload.normal, 3));
+    geo.setAttribute('aSnowable', new THREE.BufferAttribute(payload.aSnowable, 1));
+    geo.boundingSphere = new THREE.Sphere(
+        new THREE.Vector3(...payload.boundingSphere.center),
+        payload.boundingSphere.radius,
+    );
+    _subchunkCache.set(key, geo);
+    return geo;
+}
+
+export function isSnowShellSubchunkCached(
+    config: Partial<SnowGeometryConfig>,
+    chunkId: number,
+    subdivisions: number,
+    subJ: number,
+    subK: number,
+): boolean {
+    const cfg: SnowGeometryConfig = { ...DEFAULTS, ...config };
+    return _subchunkCache.has(_getSubchunkCacheKey(cfg, chunkId, subdivisions, subJ, subK));
+}
+
+export function getSnowShellSubchunkCacheKey(
+    config: Partial<SnowGeometryConfig>,
+    chunkId: number,
+    subdivisions: number,
+    subJ: number,
+    subK: number,
+): string {
+    const cfg: SnowGeometryConfig = { ...DEFAULTS, ...config };
+    return _getSubchunkCacheKey(cfg, chunkId, subdivisions, subJ, subK);
 }
 
 // 20개 chunk 전체 빌드
@@ -59,7 +178,7 @@ function _buildAll(cfg: SnowGeometryConfig): SnowShellChunk[] {
 
     // 지형 lookup 1회 베이크
     console.time('[Snow]   bake terrain lookup');
-    const lookup = _bakeTerrainLookup(cfg);
+    const lookup = _getTerrainLookup(cfg);
     console.timeEnd('[Snow]   bake terrain lookup');
 
     // chunk별 빌드 + 지형 적용
@@ -75,6 +194,36 @@ function _buildAll(cfg: SnowGeometryConfig): SnowShellChunk[] {
 
     console.timeEnd(`[Snow] total build (detail=${cfg.detail})`);
     return chunks;
+}
+
+function _getTerrainLookup(cfg: SnowGeometryConfig): TerrainLookup {
+    const key = [cfg.patchNoiseScale].join('|');
+    const cached = _lookupCache.get(key);
+    if (cached) return cached;
+
+    const lookup = _bakeTerrainLookup(cfg);
+    _lookupCache.set(key, lookup);
+    return lookup;
+}
+
+function _getSubchunkCacheKey(
+    cfg: SnowGeometryConfig,
+    chunkId: number,
+    subdivisions: number,
+    subJ: number,
+    subK: number,
+): string {
+    return [
+        cfg.detail,
+        cfg.maxSnowHeight,
+        cfg.patchNoiseScale,
+        cfg.patchThreshold,
+        cfg.patchEdgeFade,
+        chunkId,
+        subdivisions,
+        subJ,
+        subK,
+    ].join('|');
 }
 
 // 등장방형도법 지형 lookup

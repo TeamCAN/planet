@@ -230,6 +230,21 @@ export function getChunkCorners(chunkId: number): [
     return [BASE_CORNERS[c0], BASE_CORNERS[c1], BASE_CORNERS[c2]];
 }
 
+export interface IcosphereSubchunkCoord {
+    subJ: number;
+    subK: number;
+}
+
+export function getIcosphereSubchunkCoords(subdivisions: number): IcosphereSubchunkCoord[] {
+    const out: IcosphereSubchunkCoord[] = [];
+    for (let subK = 0; subK < subdivisions; subK++) {
+        for (let subJ = 0; subJ < subdivisions - subK; subJ++) {
+            out.push({ subJ, subK });
+        }
+    }
+    return out;
+}
+
 // 각 face의 M⁻¹ 행렬 사전 계산 (sphereUp → barycentric 변환용)
 const _faceInverseM: Float64Array = (() => {
     const out = new Float64Array(20 * 9);
@@ -398,4 +413,117 @@ export function buildIndexedIcosphereChunk(
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     geo.computeBoundingSphere();
     return geo;
+}
+
+export function buildIndexedIcosphereSubchunk(
+    radius: number,
+    detail: number,
+    chunkId: number,
+    subdivisions: number,
+    subJ: number,
+    subK: number,
+): THREE.BufferGeometry {
+    const N = detail;
+    if (N < 1) throw new Error('IndexedIcosahedron: detail must be ≥ 1');
+    if (subdivisions < 1) throw new Error('IndexedIcosahedron: subdivisions must be ≥ 1');
+    if (chunkId < 0 || chunkId >= 20) {
+        throw new Error(`IndexedIcosahedron: chunkId out of range [0, 19]: ${chunkId}`);
+    }
+    if (subJ < 0 || subK < 0 || subJ + subK >= subdivisions) {
+        throw new Error(`IndexedIcosahedron: invalid subchunk (${subJ}, ${subK})/${subdivisions}`);
+    }
+
+    const face = BASE_FACES[chunkId];
+    const cornerVecs: ReadonlyArray<readonly [number, number, number]> = [
+        BASE_CORNERS[face[0]], BASE_CORNERS[face[1]], BASE_CORNERS[face[2]],
+    ];
+
+    const positions: number[] = [];
+
+    const pushVertex = (i: number, j: number) => {
+        const k = N - i - j;
+        const wA = i / N;
+        const wB = j / N;
+        const wC = k / N;
+        const [ax, ay, az] = cornerVecs[0];
+        const [bx, by, bz] = cornerVecs[1];
+        const [cx, cy, cz] = cornerVecs[2];
+        const x = ax * wA + bx * wB + cx * wC;
+        const y = ay * wA + by * wB + cy * wC;
+        const z = az * wA + bz * wB + cz * wC;
+        const inv = radius / Math.hypot(x, y, z);
+        positions.push(x * inv, y * inv, z * inv);
+    };
+
+    const shouldInclude = (vertices: ReadonlyArray<readonly [number, number]>) => {
+        let jSum = 0;
+        let kSum = 0;
+        for (const [i, j] of vertices) {
+            jSum += j / N;
+            kSum += (N - i - j) / N;
+        }
+
+        const cell = getSubchunkCell(jSum / vertices.length, kSum / vertices.length, subdivisions);
+        return cell.subJ === subJ && cell.subK === subK;
+    };
+
+    const pushTriangle = (
+        a: readonly [number, number],
+        b: readonly [number, number],
+        c: readonly [number, number],
+    ) => {
+        pushVertex(a[0], a[1]);
+        pushVertex(b[0], b[1]);
+        pushVertex(c[0], c[1]);
+    };
+
+    const padding = 2;
+    const jMin = Math.max(0, Math.floor((subJ / subdivisions) * N) - padding);
+    const jMax = Math.min(N, Math.ceil((Math.min(subdivisions, subJ + 2) / subdivisions) * N) + padding);
+    const kMin = Math.max(0, Math.floor((subK / subdivisions) * N) - padding);
+    const kMax = Math.min(N, Math.ceil((Math.min(subdivisions, subK + 2) / subdivisions) * N) + padding);
+
+    for (let j = jMin; j <= jMax; j++) {
+        for (let k = kMin; k <= kMax; k++) {
+            const i = N - j - k;
+            if (i < 0) continue;
+
+            const t0: readonly [number, number] = [i, j];
+            const t1: readonly [number, number] = [i + 1, j];
+            const t2: readonly [number, number] = [i, j + 1];
+            if (k >= 1 && shouldInclude([t0, t1, t2])) {
+                pushTriangle(t0, t1, t2);
+            }
+
+            if (k >= 2) {
+                const t3: readonly [number, number] = [i + 1, j + 1];
+                if (shouldInclude([t3, t2, t1])) {
+                    pushTriangle(t3, t2, t1);
+                }
+            }
+        }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(positions), 3));
+    geo.computeBoundingSphere();
+    return geo;
+}
+
+function getSubchunkCell(
+    baryJ: number,
+    baryK: number,
+    subdivisions: number,
+): IcosphereSubchunkCoord {
+    let subJ = Math.min(subdivisions - 1, Math.max(0, Math.floor(baryJ * subdivisions)));
+    let subK = Math.min(subdivisions - 1, Math.max(0, Math.floor(baryK * subdivisions)));
+
+    while (subJ + subK >= subdivisions) {
+        const jFrac = baryJ * subdivisions - subJ;
+        const kFrac = baryK * subdivisions - subK;
+        if (jFrac < kFrac) subJ--;
+        else subK--;
+    }
+
+    return { subJ, subK };
 }

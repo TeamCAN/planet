@@ -15,21 +15,29 @@ export interface DebugCameraProps {
 }
 
 const DebugCamera = ({
-  initialPosition = [0, 0, 0],
+  initialPosition,
   fov = 75,
   near = 0.1,
   far = 1000,
 }: DebugCameraProps) => {
   const world = useWorld();
+  const savedDebugPosition = useCameraStore.getState().debugCameraInitialPosition;
+  const spawnPosition = initialPosition
+    ? initialPosition
+    : savedDebugPosition.lengthSq() > 0
+      ? [savedDebugPosition.x, savedDebugPosition.y, savedDebugPosition.z] as [number, number, number]
+      : [0, 0, 0] as [number, number, number];
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
-  const [initialX, initialY, initialZ] = initialPosition;
+  const [initialX, initialY, initialZ] = spawnPosition;
 
   useLayoutEffect(() => {
+    cameraRef.current.position.set(initialX, initialY, initialZ);
+    cameraRef.current.updateMatrixWorld(true);
     useCameraStore.getState().setDebugCameraRef(cameraRef.current);
     return () => {
       useCameraStore.getState().setDebugCameraRef(null);
     };
-  }, []);
+  }, [initialX, initialY, initialZ]);
 
   useEffect(() => {
     if (cameraRef.current) {
@@ -46,18 +54,7 @@ const DebugCamera = ({
   }, [world]);
 
   useEffect(() => {
-    const initPos = useCameraStore.getState().debugCameraInitialPosition;
-    if (initPos.lengthSq() > 0) {
-      cameraRef.current.position.set(
-        initPos.x,
-        initPos.y,
-        initPos.z
-      );
-    } else {
-      cameraRef.current.position.set(initialX, initialY, initialZ);
-    }
-
-    // 강제로 matrix 업데이트를 트리거
+    cameraRef.current.position.set(initialX, initialY, initialZ);
     cameraRef.current.updateMatrixWorld(true);
   }, [initialX, initialY, initialZ]);
 
@@ -67,6 +64,7 @@ const DebugCamera = ({
     <PerspectiveCamera
       ref={cameraRef}
       makeDefault 
+      position={spawnPosition}
       fov={fov}
       near={near}
       far={far}
@@ -75,6 +73,6 @@ const DebugCamera = ({
   );
 }
 
-export default function DebugCameraRenderer(){
-  return <DebugCamera />;
+export default function DebugCameraRenderer(props: DebugCameraProps){
+  return <DebugCamera {...props} />;
 };
