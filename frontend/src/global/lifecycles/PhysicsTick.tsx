@@ -4,6 +4,7 @@ import { updateSnowballSystem } from "@/core/systems/updateSnowballSystem";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useSkipUnfocusedFrame } from "../hooks/useSkipUnfocusedFrame";
+import { usePlayerDeathStore } from "@/features/player/death";
 
 export default function WorldTick() {
   const world = useWorld();
@@ -15,6 +16,8 @@ export default function WorldTick() {
       skipNextFrameRef.current = false;
       return;
     }
+    if (usePlayerDeathStore.getState().status === 'dead') return;
+
     updatePlayerMovement(world, delta);
     updateSnowballSystem(world, rapierWorld, delta);
   }, -100);

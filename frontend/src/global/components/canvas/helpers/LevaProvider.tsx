@@ -3,6 +3,7 @@ import { usePostprocessingLeva } from "@/global/hooks/leva/usePostprocessingLeva
 import { useSceneManagerLeva } from "@/global/hooks/leva/useSceneManagerLeva";
 import { useSnowballLeva } from "@/global/hooks/leva/useSnowballLeva";
 import { useSceneMonitorLeva } from "@/global/hooks/leva/useSceneMonitorLeva";
+import { usePlayerDeathLeva } from "@/global/hooks/leva/usePlayerDeathLeva";
 import { Leva, useControls } from "leva";
 import {LevaContext} from "./LevaContext";
 import React from "react";
@@ -15,6 +16,7 @@ export default function LevaProvider({ children }: { children: React.ReactNode; 
   const { isPostprocessingActive: isPostprocessingActive } = usePostprocessingLeva();
   const { currentScene } = useSceneManagerLeva();
   useSnowballLeva();
+  usePlayerDeathLeva();
 
   const { collider } = useControls({ collider: false });
   const hideLeva = HIDDEN_LEVA_SCENES.has(currentScene);
