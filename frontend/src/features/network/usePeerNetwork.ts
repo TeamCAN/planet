@@ -29,6 +29,7 @@ export const useNetworkStore = create<{
     syncNameTag: SyncNameTagFn | null;
     syncSnowball: SyncSnowballFn | null;
     flushWorldState: FlushWorldStateFn | null;
+    disconnectAll: (() => Promise<void>) | null;
 }>(() => ({
     peerId: '',
     syncTransform: null,
@@ -36,6 +37,7 @@ export const useNetworkStore = create<{
     syncNameTag: null,
     syncSnowball: null,
     flushWorldState: null,
+    disconnectAll: null,
 }));
 
 const clearNetworkStoreSyncActions = () => {
@@ -222,6 +224,7 @@ export const usePeerNetwork = () => {
             unsubscribeRoomRef.current?.();
             useNetworkStore.setState({
                 peerId: '',
+                disconnectAll: null,
             });
             clearNetworkStoreSyncActions();
             clearRemoteNetworkState();
@@ -443,8 +446,9 @@ export const usePeerNetwork = () => {
     // === ?꾩뿭 ?ㅽ넗?댁뿉 ?≪뀡 ?깅줉 ===
     useEffect(() => {
         registerNetworkStoreSyncActions();
+        useNetworkStore.setState({ disconnectAll });
         if (peerId) useNetworkStore.setState({ peerId });
-    }, [registerNetworkStoreSyncActions, peerId]);
+    }, [disconnectAll, registerNetworkStoreSyncActions, peerId]);
 
     return {
         peerId,
