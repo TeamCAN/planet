@@ -32,7 +32,7 @@ export type NetworkRole = "host" | "client" | "solo";
 export type NetworkMessage =
     | { type: "transform"; data: NetworkTransform; senderId?: string }
     | { type: "playerJoin"; data: NetworkTransform; senderId?: string }
-    | { type: "playerLeave"; data: NetworkTransform; senderId?: string }
+    | { type: "playerLeave"; data?: null; senderId?: string }
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
