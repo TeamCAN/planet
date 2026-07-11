@@ -20,6 +20,7 @@ type SyncChatFn = (message: ChatMessage) => void;
 type SyncNameTagFn = (displayName: string) => void;
 type SyncSnowballFn = (payload: SnowballSyncPayload) => void;
 type FlushWorldStateFn = () => void;
+type BroadcastPlayerLeaveFn = () => void;
 
 // Canvas ?덊뙉?쇰줈 怨듭쑀?섎뒗 ?꾩뿭 ?ㅽ넗??
 export const useNetworkStore = create<{
@@ -29,6 +30,7 @@ export const useNetworkStore = create<{
     syncNameTag: SyncNameTagFn | null;
     syncSnowball: SyncSnowballFn | null;
     flushWorldState: FlushWorldStateFn | null;
+    broadcastPlayerLeave: BroadcastPlayerLeaveFn | null;
     disconnectAll: (() => Promise<void>) | null;
 }>(() => ({
     peerId: '',
@@ -37,6 +39,7 @@ export const useNetworkStore = create<{
     syncNameTag: null,
     syncSnowball: null,
     flushWorldState: null,
+    broadcastPlayerLeave: null,
     disconnectAll: null,
 }));
 
@@ -47,6 +50,7 @@ const clearNetworkStoreSyncActions = () => {
         syncNameTag: null,
         syncSnowball: null,
         flushWorldState: null,
+        broadcastPlayerLeave: null,
     });
 };
 
@@ -75,11 +79,12 @@ export const usePeerNetwork = () => {
         syncNameTag,
         sendNameTagTo,
         sendInitialSyncTo,
+        broadcastPlayerLeave,
     } = usePlayerNetworkActions(peerIdRef, roleRef);
 
     const registerNetworkStoreSyncActions = useCallback(() => {
-        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState });
-    }, [syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState]);
+        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState, broadcastPlayerLeave });
+    }, [syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState, broadcastPlayerLeave]);
 
     const updateRole = useCallback((newRole: NetworkRole) => {
         roleRef.current = newRole;

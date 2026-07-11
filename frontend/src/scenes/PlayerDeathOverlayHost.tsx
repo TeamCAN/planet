@@ -1,4 +1,4 @@
-import { PlayerDeathOverlay } from '@/features/player/death';
+import { PlayerDeathNetworkBridge, PlayerDeathOverlay } from '@/features/player/death';
 import { usePlayerDeathStore } from '@/features/player/death';
 import { useNetworkStore } from '@/features/network/usePeerNetwork';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
@@ -30,5 +30,10 @@ export function PlayerDeathOverlayHost({ currentScene, lobbyScene = 'PLANET_SELE
     setCurrentScene(lobbyScene);
   };
 
-  return <PlayerDeathOverlay onMoveToLobby={handleMoveToLobby} />;
+  return (
+    <>
+      <PlayerDeathNetworkBridge />
+      <PlayerDeathOverlay onMoveToLobby={handleMoveToLobby} />
+    </>
+  );
 }
