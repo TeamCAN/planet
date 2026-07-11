@@ -12,15 +12,18 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
+import { usePlayerDeathStore } from '@/features/player/death';
+import type { RespawnPlayerHandler } from '@/features/player/death';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 
 const _targetPos = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
+const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 
 
-const Player = ({ position = [0, 5, 0], children }: { position?: [number, number, number], children?: ReactNode }) => {
+const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const { gl, scene, camera } = useThree();
@@ -28,6 +31,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
   const meshRef = useRef<THREE.Group>(null!);
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
+  const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
 
   const localName = useNameTagStore(state => state.localName);
   const leva = useContext(LevaContext);
@@ -84,6 +88,26 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
           CharacterRef(controller)
         );
         resetBasicCameraState();
+
+        const respawnHandler = () => {
+          const [x, y, z] = position;
+          const nextPosition = { x, y, z };
+
+          rbRef.current.setTranslation(nextPosition, true);
+          rbRef.current.setNextKinematicTranslation(nextPosition);
+          controller.verticalVelocity = 0;
+          controller.targetTranslation = nextPosition;
+          controller.currentUp.set(x, y, z).normalize();
+          if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
+          controller.oldUp.copy(controller.currentUp);
+          controller.planarForward.set(0, 0, -1);
+          resetBasicCameraState();
+
+          return true;
+        };
+
+        respawnHandlerRef.current = respawnHandler;
+        usePlayerDeathStore.getState().setRespawnHandler(respawnHandler);
         return true;
       } catch (e) {
         console.error("물리 엔진 초기화 중 오류:", e);
@@ -108,9 +132,13 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     return () => {
       disposed = true;
       cancelAnimationFrame(setupFrameId);
+      if (respawnHandlerRef.current) {
+        usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
+        respawnHandlerRef.current = null;
+      }
       if (playerEntity) playerEntity.destroy();
     };
-  }, [kootaWorld, rapierWorld]);
+  }, [kootaWorld, position, rapierWorld]);
 
   return (
     <group ref={groupRef}>

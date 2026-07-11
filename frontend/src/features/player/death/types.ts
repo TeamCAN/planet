@@ -12,3 +12,5 @@ export type DeathStatus = 'alive' | 'dead';
 export interface TriggerDeathOptions {
   autoRespawn?: boolean;
 }
+
+export type RespawnPlayerHandler = () => boolean;
