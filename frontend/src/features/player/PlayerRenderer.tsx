@@ -34,6 +34,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
   const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
+  const positionRef = useRef(position);
 
   const localName = useNameTagStore(state => state.localName);
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
@@ -59,6 +60,10 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     bodyColliderRef.current?.setEnabled(!isDead);
     sensorColliderRef.current?.setEnabled(!isDead);
   }, [isDead]);
+
+  useEffect(() => {
+    positionRef.current = position;
+  }, [position]);
 
   useFrame(() => {
     if (visualRef.current) {
@@ -103,7 +108,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         resetBasicCameraState();
 
         const respawnHandler = () => {
-          const [x, y, z] = position;
+          const [x, y, z] = positionRef.current;
           const nextPosition = { x, y, z };
 
           rbRef.current.setTranslation(nextPosition, true);
@@ -153,7 +158,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       sensorColliderRef.current = null;
       if (playerEntity) playerEntity.destroy();
     };
-  }, [kootaWorld, position, rapierWorld]);
+  }, [kootaWorld, rapierWorld]);
 
   return (
     <group ref={groupRef}>
