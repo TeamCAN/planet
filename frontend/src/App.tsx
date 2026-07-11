@@ -21,6 +21,8 @@ import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
+import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
+import type { SceneType } from "@/scenes/types";
 
 /**
  * Entry ↔ PlanetSelect 씬 전환 시 Canvas가 교체되는 공백(로딩 멈칫)을 가려
@@ -113,6 +115,7 @@ function GameCanvas() {
       <AuthManager />
       <NetworkManager />
       <SnowHudManager />
+      <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
     </>
   );
 }
