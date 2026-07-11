@@ -28,12 +28,15 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const { world: rapierWorld } = useRapier();
   const { gl, scene, camera } = useThree();
   const rbRef = useRef<RapierRigidBody>(null!);
+  const bodyColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
+  const sensorColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const meshRef = useRef<THREE.Group>(null!);
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
   const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
 
   const localName = useNameTagStore(state => state.localName);
+  const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const leva = useContext(LevaContext);
 
   // Player mesh에 반사광 shader 적용
@@ -48,6 +51,14 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     edgeIntensity: 2.0,
     enabled: isTransitionComplete,
   });
+
+  useEffect(() => {
+    if (!groupRef.current) return;
+    groupRef.current.visible = !isDead;
+
+    bodyColliderRef.current?.setEnabled(!isDead);
+    sensorColliderRef.current?.setEnabled(!isDead);
+  }, [isDead]);
 
   useFrame(() => {
     if (visualRef.current) {
@@ -79,6 +90,8 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         if (disposed || playerEntity) return true;
         const rawCollider = rbRef.current.collider(0);
         if (!rawCollider) return false;
+        bodyColliderRef.current = rawCollider;
+        sensorColliderRef.current = rbRef.current.collider(1);
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
         controller.visualObject = meshRef.current ?? null;
@@ -136,6 +149,8 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
         respawnHandlerRef.current = null;
       }
+      bodyColliderRef.current = null;
+      sensorColliderRef.current = null;
       if (playerEntity) playerEntity.destroy();
     };
   }, [kootaWorld, position, rapierWorld]);
