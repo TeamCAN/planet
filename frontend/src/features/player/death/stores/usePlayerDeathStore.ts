@@ -1,13 +1,18 @@
 import { create } from 'zustand';
 import { pickDeathMessage } from '../deathMessages';
-import type { DeathCause, DeathStatus, TriggerDeathOptions } from '../types';
+import type { DeathCause, DeathStatus, RespawnPlayerHandler, TriggerDeathOptions } from '../types';
 
 interface PlayerDeathState {
   status: DeathStatus;
   cause: DeathCause | null;
   message: string;
   autoRespawn: boolean;
+  canRespawn: boolean;
+  respawnHandler: RespawnPlayerHandler | null;
   triggerDeath: (cause: DeathCause, options?: TriggerDeathOptions) => boolean;
+  respawnPlayer: () => boolean;
+  setRespawnHandler: (handler: RespawnPlayerHandler | null) => void;
+  clearRespawnHandler: (handler: RespawnPlayerHandler) => void;
   markAlive: () => void;
 }
 
@@ -16,6 +21,8 @@ export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
   cause: null,
   message: '',
   autoRespawn: false,
+  canRespawn: false,
+  respawnHandler: null,
 
   triggerDeath: (cause, options) => {
     if (get().status === 'dead') return false;
@@ -28,6 +35,32 @@ export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
     });
 
     return true;
+  },
+
+  respawnPlayer: () => {
+    const state = get();
+    if (state.status !== 'dead' || !state.respawnHandler) return false;
+
+    const didRespawn = state.respawnHandler();
+    if (!didRespawn) return false;
+
+    state.markAlive();
+    return true;
+  },
+
+  setRespawnHandler: (handler) =>
+    set({
+      canRespawn: !!handler,
+      respawnHandler: handler,
+    }),
+
+  clearRespawnHandler: (handler) => {
+    if (get().respawnHandler !== handler) return;
+
+    set({
+      canRespawn: false,
+      respawnHandler: null,
+    });
   },
 
   markAlive: () =>

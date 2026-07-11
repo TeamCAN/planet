@@ -3,13 +3,14 @@ import { usePlayerDeathStore } from '../stores/usePlayerDeathStore';
 import './player-death-overlay.css';
 
 interface PlayerDeathOverlayProps {
-  onRespawn?: () => void;
   onMoveToLobby?: () => void;
 }
 
-export function PlayerDeathOverlay({ onRespawn, onMoveToLobby }: PlayerDeathOverlayProps) {
+export function PlayerDeathOverlay({ onMoveToLobby }: PlayerDeathOverlayProps) {
   const status = usePlayerDeathStore((state) => state.status);
   const message = usePlayerDeathStore((state) => state.message);
+  const canRespawn = usePlayerDeathStore((state) => state.canRespawn);
+  const respawnPlayer = usePlayerDeathStore((state) => state.respawnPlayer);
 
   if (status !== 'dead') return null;
 
@@ -21,7 +22,7 @@ export function PlayerDeathOverlay({ onRespawn, onMoveToLobby }: PlayerDeathOver
         </h2>
         <p className="player-death-overlay__message">{message}</p>
         <div className="player-death-overlay__actions">
-          <HtmlButton variant="primary" onClick={onRespawn} disabled={!onRespawn}>
+          <HtmlButton variant="primary" onClick={respawnPlayer} disabled={!canRespawn}>
             리스폰
           </HtmlButton>
           <HtmlButton variant="ghost" onClick={onMoveToLobby} disabled={!onMoveToLobby}>
