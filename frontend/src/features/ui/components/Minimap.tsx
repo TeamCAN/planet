@@ -24,6 +24,8 @@ const _rel = new THREE.Vector3();
 const _tempUp = new THREE.Vector3();
 const _yawEuler = new THREE.Euler();
 
+// Canvas-based circular minimap showing the player at the center, nearby obstacles projected into
+// the player's local (forward/right) coordinate frame, and a direction indicator.
 export function Minimap({ size = 150, scale = 2, mode = 'flat' }: MinimapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animFrameRef = useRef<number>(0);

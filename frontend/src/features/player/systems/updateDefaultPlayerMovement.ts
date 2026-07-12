@@ -13,6 +13,8 @@ const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
 
+// ECS system: reads raw keyboard input each frame and drives the local player's
+// character controller (steering yaw, movement velocity, facing rotation).
 export const updateDefaultPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
 

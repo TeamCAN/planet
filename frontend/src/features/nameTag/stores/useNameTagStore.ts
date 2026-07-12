@@ -4,13 +4,17 @@ import type { NameTagMeta, NameTagState, NameTagSyncPayload } from '@/features/n
 interface NameTagStore {
     nameTags: NameTagState;
     localName: string;
+    // Updates the local player's display name
     setLocalName: (name: string) => void;
     // 수신된 payload를 타임스탬프로 비교한 뒤 최신 데이터만 적용
     applySync: (payload: NameTagSyncPayload) => void;
+    // Removes a peer's name tag, e.g. when they disconnect
     removeNameTag: (peerId: string) => void;
+    // Looks up a peer's current name tag metadata
     getNameTag: (peerId: string) => NameTagMeta | undefined;
 }
 
+// Zustand store tracking the local player's name and all peers' synced name tags
 export const useNameTagStore = create<NameTagStore>((set, get) => ({
     nameTags: {},
     localName: 'Player',
@@ -37,6 +41,7 @@ export const useNameTagStore = create<NameTagStore>((set, get) => ({
     },
 
     removeNameTag: (peerId: string) => {
+        // Rebuild nameTags without the given peerId
         set((state) => {
             const { [peerId]: _, ...rest } = state.nameTags;
             return { nameTags: rest };
