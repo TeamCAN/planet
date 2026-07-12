@@ -12,6 +12,7 @@ import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 
 
 const _moveVec = new THREE.Vector3();
+const _forward = new THREE.Vector3();
 const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
@@ -168,7 +169,10 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
 
     const targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
 
-    _rotationMatrix.lookAt(ctrl.planarForward, _zero, ctrl.up);
+    _forward.copy(ctrl.planarForward).projectOnPlane(ctrl.up).normalize();
+    if (_forward.lengthSq() < 0.000001) _forward.copy(ctrl.planarForward).normalize();
+
+    _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
     ctrl.move(targetVelocity, delta, _targetQuat);

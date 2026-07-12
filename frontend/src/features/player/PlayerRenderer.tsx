@@ -17,6 +17,7 @@ import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 
 const _targetPos = new THREE.Vector3();
+const _visualForward = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 
@@ -68,8 +69,9 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         const pos = ctrl.visualPosition;
         visualRef.current!.position.set(pos.x, pos.y, pos.z);
 
-        if (ctrl.planarForward.lengthSq() > 0.001) {
-          _targetPos.copy(pos).add(ctrl.planarForward);
+        _visualForward.copy(ctrl.planarForward).projectOnPlane(ctrl.up).normalize();
+        if (_visualForward.lengthSq() > 0.001) {
+          _targetPos.copy(pos).add(_visualForward);
           visualRef.current!.up.copy(ctrl.up);
           visualRef.current!.lookAt(_targetPos);
         }
