@@ -1,7 +1,7 @@
 import type { World } from "koota";
 import * as THREE from "three";
 import { IsPlayer } from "@/core/traits/IsPlayer";
-import { CharacterRef } from "@/core/traits/CharacterRef";
+import { CharacterRef, type Character } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
@@ -13,6 +13,8 @@ import { COLLISION_GROUPS } from "@/global/constants";
 const _playerPos = new THREE.Vector3();
 const _playerUp = new THREE.Vector3();
 const _playerRotation = new THREE.Quaternion();
+const _worldUp = new THREE.Vector3(0, 1, 0);
+const _upAlignRotation = new THREE.Quaternion();
 const _horizontalOffset = new THREE.Vector3();
 const _intendedPos = new THREE.Vector3();
 const _downDirection = new THREE.Vector3();
@@ -26,6 +28,9 @@ let collisionCooldown = 0;
 const _castDirection = new THREE.Vector3();
 const _castOrigin = new THREE.Vector3();
 const _targetOffset = new THREE.Vector3();
+const _pullBack = new THREE.Vector3();
+const _correctedPlayerPos = new THREE.Vector3();
+let _lastPlayerPos: THREE.Vector3 | null = null;
 
 let _cachedRadius = -1;
 let _castBall = new Ball(0.45);
@@ -39,6 +44,7 @@ function calcKineticEnergy(velocity: number, currentRadius: number): number {
 
 export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, delta: number) => {
     let hasPlayer = false;
+    let playerCtrl: Character | null = null;
     world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
         if (ctrl.targetTranslation) {
             _playerPos.set(ctrl.targetTranslation.x, ctrl.targetTranslation.y, ctrl.targetTranslation.z);
@@ -48,10 +54,22 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         _playerUp.copy(ctrl.up);
         const playerRotation = ctrl.targetRotation ?? ctrl.rigidBody.rotation();
         _playerRotation.set(playerRotation.x, playerRotation.y, playerRotation.z, playerRotation.w);
+        playerCtrl = ctrl;
         hasPlayer = true;
     });
 
     if (!hasPlayer) return;
+
+    // 눈덩이 캐리어(부모) 그룹의 회전은 지면 up-벡터 정렬만 담당한다.
+    // 플레이어의 스티어링 요(yaw)까지 그대로 복사하면, 실제로 구르지 않는데도
+    // (예: 장애물에 막혀 정지한 상태에서 방향키만 누를 때) 눈덩이 전체가 같이 돌아버린다.
+    // 실제 시각적 스핀은 이동량 기반으로 계산되는 rollQuat(자식 메시)이 전담한다.
+    _upAlignRotation.setFromUnitVectors(_worldUp, _playerUp);
+
+    // 되돌리기(pull-back) 보정은 플레이어가 이번 프레임에 실제로 전진한 거리 이상 넘지 않도록 제한한다.
+    // (회전만 하고 위치는 그대로인 경우까지 끌어당기면, 장애물에 낀 채로 방향을 바꿀 때
+    //  고정된 접촉점을 중심으로 플레이어가 공전하듯 끌려다니는 현상이 생긴다)
+    const playerFrameMoveDist = _lastPlayerPos ? _playerPos.distanceTo(_lastPlayerPos) : 0;
 
     world.query(SnowballRef).updateEach(([snowball]) => {
         const rb = snowball.rigidBody;
@@ -109,13 +127,28 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                     _playerRotation,
                     _castDirection,
                     _castBall,
-                    distance,
                     0,
-                    true,
+                    distance,
+                    false,
+                    undefined,
                     SNOWBALL_VS_OBSTACLE
                 );
 
                 if (hit) {
+                    // 눈덩이가 장애물에 막혀 의도한 거리만큼 못 갔다면, 플레이어도 같은 만큼
+                    // 뒤로 당겨서 눈덩이와 위치가 벌어지지 않도록 동기화한다. (_castDirection이
+                    // 아래에서 스케일링되어 재사용되므로 pullBack은 먼저 계산해둔다)
+                    const shortfall = Math.min(distance - hit.time_of_impact, playerFrameMoveDist);
+                    if (playerCtrl && shortfall > 0.001) {
+                        // _playerPos는 이번 프레임에 이미 계산된 목표 위치(ctrl.targetTranslation)이므로
+                        // 여기서 초과분만 빼야 이번 프레임 이동량 전체를 지우지 않는다.
+                        _pullBack.copy(_castDirection).multiplyScalar(shortfall);
+                        _correctedPlayerPos.copy(_playerPos).sub(_pullBack);
+                        playerCtrl.characterRigidBody.setNextKinematicTranslation(_correctedPlayerPos);
+                        playerCtrl.targetTranslation = { x: _correctedPlayerPos.x, y: _correctedPlayerPos.y, z: _correctedPlayerPos.z };
+                        _playerPos.copy(_correctedPlayerPos);
+                    }
+
                     targetPos.copy(_castOrigin).add(_castDirection.multiplyScalar(hit.time_of_impact));
                 }
             }
@@ -178,9 +211,9 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         }
 
         rb.setNextKinematicTranslation(targetPos);
-        rb.setNextKinematicRotation(_playerRotation);
+        rb.setNextKinematicRotation(_upAlignRotation);
         snowball.targetPosition.copy(targetPos);
-        snowball.targetRotation.copy(_playerRotation);
+        snowball.targetRotation.copy(_upAlignRotation);
 
         if (!isCollidingWithObstacle && snowball.lastPosition) {
             const dist = targetPos.distanceTo(snowball.lastPosition);
@@ -204,4 +237,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();
         snowball.lastPosition.copy(targetPos);
     });
+
+    if (!_lastPlayerPos) _lastPlayerPos = new THREE.Vector3();
+    _lastPlayerPos.copy(_playerPos);
 };
