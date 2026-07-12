@@ -1,0 +1,265 @@
+.ss {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  color: #f4f7fb;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  pointer-events: auto;
+}
+
+.ss__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(3, 7, 12, 0.72);
+}
+
+.ss__shell {
+  position: relative;
+  z-index: 1;
+  width: min(920px, calc(100vw - 40px));
+  max-height: calc(100vh - 40px);
+  margin: 20px auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow: auto;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(13, 17, 24, 0.94);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+}
+
+.ss--modal .ss__shell {
+  width: min(820px, calc(100vw - 48px));
+  margin-top: max(28px, 7vh);
+}
+
+.ss__header,
+.ss__status,
+.ss__controls,
+.ss__active,
+.ss__list-head,
+.ss__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ss__title {
+  margin: 2px 0 0;
+  font-size: clamp(1.7rem, 3.6vw, 2.8rem);
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+
+.ss__kicker,
+.ss__label {
+  margin: 0;
+  color: rgba(184, 197, 214, 0.74);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.ss__status,
+.ss__controls,
+.ss__active,
+.ss__list {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  padding-top: 14px;
+}
+
+.ss__status {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ss__status > div,
+.ss__control-block,
+.ss__active > div:first-child {
+  min-width: 0;
+}
+
+.ss__status strong {
+  display: block;
+  margin-top: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.95rem;
+}
+
+.ss__controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ss__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.ss__control-block {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.ss__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: rgba(221, 229, 239, 0.82);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.ss__check input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+
+.ss input {
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  outline: none;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.ss input::placeholder {
+  color: rgba(215, 225, 238, 0.42);
+}
+
+.ss input:focus {
+  border-color: rgba(125, 196, 255, 0.7);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.ss__active p,
+.ss__item p,
+.ss__empty,
+.ss__error {
+  margin: 4px 0;
+  color: rgba(221, 229, 239, 0.68);
+  line-height: 1.45;
+}
+
+.ss__active code,
+.ss__item code {
+  display: block;
+  max-width: 520px;
+  color: rgba(169, 202, 236, 0.9);
+  font-size: 0.76rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ss__active-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ss__list h2,
+.ss__item h3 {
+  margin: 0;
+  letter-spacing: 0;
+}
+
+.ss__list h2 {
+  font-size: 1rem;
+}
+
+.ss__items {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  max-height: min(36vh, 360px);
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.ss__items::-webkit-scrollbar {
+  width: 8px;
+}
+
+.ss__items::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+
+.ss__item {
+  min-height: 68px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.ss__item:hover {
+  border-color: rgba(125, 196, 255, 0.34);
+  background: rgba(255, 255, 255, 0.065);
+}
+
+.ss__item--active {
+  border-color: rgba(125, 196, 255, 0.64);
+  background: rgba(67, 126, 178, 0.16);
+}
+
+.ss__error {
+  padding: 10px 12px;
+  border: 1px solid rgba(248, 113, 113, 0.36);
+  border-radius: 6px;
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.24);
+}
+
+@media (max-width: 720px) {
+  .ss__shell {
+    width: min(100vw - 20px, 640px);
+    margin: 10px auto;
+    padding: 14px;
+  }
+
+  .ss__header,
+  .ss__active,
+  .ss__item {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ss__status,
+  .ss__controls {
+    grid-template-columns: 1fr;
+  }
+
+  .ss__row {
+    grid-template-columns: 1fr;
+  }
+
+  .ss__active-actions {
+    justify-content: stretch;
+  }
+
+  .ss__active-actions .ui-btn,
+  .ss__item .ui-btn,
+  .ss__row .ui-btn {
+    width: 100%;
+  }
+}

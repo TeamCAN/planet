@@ -14,6 +14,7 @@ import type { SceneType } from "./types";
 export const SCENES = {
   ENTRY: EntryScreen,
   PLANET_SELECT: PlanetSelectScreen,
+  SESSION_SELECT: Game,
   GAME: Game,
   PLANET: PlanetTestScene,
   SNOW: SnowTestScene,

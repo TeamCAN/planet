@@ -111,7 +111,6 @@ function GameCanvas() {
       {currentScene === "PLANET" && <SnowballScoreboard />}
       <LoadingScreen />
       <AuthManager />
-      <NetworkManager />
       <SnowHudManager />
     </>
   );
@@ -126,6 +125,8 @@ function App() {
     scene = <EntryScreen />;
   } else if (currentScene === "PLANET_SELECT") {
     scene = <PlanetSelectScreen />;
+  } else if (currentScene === "SESSION_SELECT") {
+    scene = null;
   } else {
     scene = <GameCanvas />;
   }
@@ -134,12 +135,16 @@ function App() {
   // (EntryScreen 안에 두면 Back으로 돌아올 때마다 Canvas가 새로 마운트되어
   //  행성이 사라졌다 다시 생기는 깜빡임이 발생한다. App에 두면 재마운트가 없다.)
   const showPlanetBackground =
-    currentScene === "ENTRY" || currentScene === "PLANET_SELECT";
+    currentScene === "ENTRY" || currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
+
+  const showNetwork =
+    currentScene === "SESSION_SELECT" || !showPlanetBackground;
 
   return (
     <>
       {showPlanetBackground && <PlanetBackground />}
       {scene}
+      {showNetwork && <NetworkManager sceneName={currentScene} />}
       <TransitionVeil />
     </>
   );
