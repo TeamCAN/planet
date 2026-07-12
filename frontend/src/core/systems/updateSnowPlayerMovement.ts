@@ -37,7 +37,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   if (dashTimer > 0) dashTimer -= delta;
   if (dashCooldownTimer > 0) dashCooldownTimer -= delta;
 
-  // 대쉬가 방금 종료되었다면 대쉬 전 속도로 복구
+  // If the dash just ended, restore the pre-dash velocity
   if (wasDashing && dashTimer <= 0) {
     currentVelocity = preDashVelocity;
   }
@@ -47,9 +47,9 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   if (shiftJustPressed && canDash) {
     dashTimer = playerSettings.dash.duration;
     dashCooldownTimer = playerSettings.dash.cooldown;
-    // 대쉬 시작 전 속도 저장
+    // Save the velocity before the dash starts
     preDashVelocity = currentVelocity;
-    // 즉각적인 속도 부스트
+    // Instant speed boost
     currentVelocity = playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier;
   }
 
@@ -75,7 +75,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
   const radiusProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
 
-  // FREE_TURN 아이템: 반지름·속도 패널티 없이 즉각 반응
+  // FREE_TURN item: instant response with no radius/speed penalty
   let turnMultiplier: number;
   if (freeTurnActive) {
     turnMultiplier = 1.0;
@@ -94,7 +94,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
 
     if (freeTurnActive) {
-      // 가속/감속 없이 즉각 반응 (updateDefaultPlayerMovement 방식)
+      // Instant response with no acceleration/deceleration (same approach as updateDefaultPlayerMovement)
       currentTurnVelocity = 0;
       ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
     } else {
@@ -128,7 +128,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const deceleration = 20.0;
     const brakeForce = 40.0;
 
-    // 대쉬 중 충돌은 무시 (무적이므로 튕기지 않음)
+    // Ignore collisions while dashing (invincible, so no bounce-back)
     if (!isDashing && isColliding && currentVelocity > 0.1) {
       currentVelocity = -2.0;
     }
@@ -137,7 +137,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     let isDecelerating = false;
 
     if (isDashing) {
-      // 대쉬 중에는 현재 속도를 maxSpeed 한도로 유지 (입력 없어도 감속 안 함)
+      // While dashing, cap the current velocity at maxSpeed (no deceleration even without input)
       if (currentVelocity < maxSpeed) {
         currentVelocity += acceleration * delta;
       }

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import GroundRenderer from "@/global/components/canvas/models/GroundRenderer";
 import { RigidBody } from '@react-three/rapier';
@@ -7,19 +8,55 @@ import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { getDefaultPlayerSpawnPosition, getRandomPlayerSpawnPosition } from "@/features/player/playerSpawn";
 
 export default function Game() {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const myPeerId = useNetworkStore(state => state.peerId);
+  const role = useNetworkStore(state => state.role);
+  const spawnRequestId = useNetworkStore(state => state.spawnRequestId);
+  const remotePlayerEntries = Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId);
+  const localSpawnPositionRef = useRef<ReturnType<typeof getDefaultPlayerSpawnPosition> | null>(null);
+  const lastRoleRef = useRef(role);
+  const handledSpawnRequestIdRef = useRef(spawnRequestId);
+  const networkSpawnPendingRef = useRef(false);
+
+  // Network role changed (e.g. connected as client/host): reset spawn position accordingly.
+  // Host spawns immediately at the default position; client must wait for a network-driven spawn.
+  if (lastRoleRef.current !== role) {
+    lastRoleRef.current = role;
+    localSpawnPositionRef.current = role === "client" ? null : getDefaultPlayerSpawnPosition();
+    networkSpawnPendingRef.current = role === "client";
+  }
+
+  // A new spawn was requested (e.g. respawn): clear the current position and mark a network spawn as pending.
+  if (handledSpawnRequestIdRef.current !== spawnRequestId) {
+    handledSpawnRequestIdRef.current = spawnRequestId;
+    localSpawnPositionRef.current = null;
+    networkSpawnPendingRef.current = true;
+  }
+
+  const shouldUseNetworkSpawn = role === "client" || networkSpawnPendingRef.current;
+  // Wait until remote player state has arrived before picking a random spawn, to avoid overlapping with others.
+  const shouldWaitForHostState = shouldUseNetworkSpawn && remotePlayerEntries.length === 0;
+
+  // Once ready, pick a random spawn point avoiding existing players (network spawn) or the fixed default spot.
+  if (!shouldWaitForHostState && !localSpawnPositionRef.current) {
+    localSpawnPositionRef.current =
+      shouldUseNetworkSpawn ? getRandomPlayerSpawnPosition(remotePlayers) : getDefaultPlayerSpawnPosition();
+    networkSpawnPendingRef.current = false;
+  }
+  // Key forces PlayerRenderer to remount whenever the spawn position changes.
+  const localSpawnKey = localSpawnPositionRef.current?.join(":");
 
   return <>
     <WorldTick />
     <NetworkTick />
     <NetworkEventDrainer />
-    <PlayerRenderer />
+    {localSpawnPositionRef.current && <PlayerRenderer key={localSpawnKey} position={localSpawnPositionRef.current} />}
     <GroundRenderer />
 
-    {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
+    {remotePlayerEntries.map(([peerId, transform]) => (
       <RemotePlayerRenderer
         key={peerId}
         peerId={peerId}

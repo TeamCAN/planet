@@ -14,6 +14,7 @@ import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerSt
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 
+// Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);

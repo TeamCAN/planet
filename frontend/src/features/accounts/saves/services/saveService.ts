@@ -7,6 +7,7 @@ export const getSaveData = async (uid: string): Promise<GameSaveData | null> => 
   return saveDb.get(uid);
 };
 
+// Creates or overwrites a user's save, merging onto any existing save and stamping the save time.
 export const writeSaveData = async (uid: string, data: GameSaveData): Promise<void> => {
   const existing = await saveDb.get(uid);
   const merged = existing ? { ...existing, ...data, savedAt: Date.now() } : { ...data, savedAt: Date.now() };

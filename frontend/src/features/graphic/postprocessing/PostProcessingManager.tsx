@@ -2,9 +2,12 @@ import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { Bloom, ChromaticAberration, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { useMemo } from 'react';
 
+// Wraps the R3F EffectComposer with bloom/vignette/chromatic-aberration
+// effects, adjusting intensity by mode (e.g. 'snowy') and camera state.
 export default function PostProcessingManager({mode = 'default', intensity = 1}) {
   const cameraStore = useCameraStore();
 
+  // Effect parameters per visual mode; recomputed only when mode changes.
   const config = useMemo(() => {
     switch (mode) {
       case 'snowy':
@@ -23,6 +26,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
       />
       {/* <Noise opacity={config.noise} /> */}
 
+      {/* Underwater-only effects: vignette + chromatic aberration for a submerged look */}
       <>
         {cameraStore.isUnderWater && (
           <>
@@ -32,6 +36,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
         )}
       </>
       {/* <SSAO samples={8} radius={3} intensity={1.5} luminanceInfluence={0.9} /> */}
+      {/* Optional tone mapping, enabled per mode config */}
       <>{config.toneMapping && <ToneMapping adaptive />}</>
     </EffectComposer>
   )
