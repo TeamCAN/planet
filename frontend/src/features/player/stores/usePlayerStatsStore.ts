@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+// Shape of the player's stats store: core RPG stats plus setters and derived mutation actions.
 export interface PlayerStatsState {
   health: number;
   maxHealth: number;
@@ -37,6 +38,7 @@ export interface PlayerStatsState {
   removeGold: (amount: number) => void;
 }
 
+// Zustand store for the local player's health/mana/stamina/level/gold/dash state and mutators.
 export const usePlayerStatsStore = create<PlayerStatsState>((set) => ({
   health: 100,
   maxHealth: 100,
@@ -62,6 +64,7 @@ export const usePlayerStatsStore = create<PlayerStatsState>((set) => ({
   setPosition: (position) => set({ position }),
   setNickname: (nickname) => set({ nickname }),
   setGold: (gold) => set({ gold }),
+  // Skip the state update entirely if nothing actually changed, to avoid needless re-renders.
   setDashState: (isDashing, isInvincible, cooldownRemaining) =>
     set((s) =>
       s.isDashing === isDashing && s.isInvincible === isInvincible && s.dashCooldownRemaining === cooldownRemaining

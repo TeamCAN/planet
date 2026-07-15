@@ -21,6 +21,8 @@ type Props = {
   fade?: boolean
 }
 
+// Sets up and maintains a Cascaded Shadow Map (CSM) system for the scene,
+// wiring it into the current renderer/camera and keeping materials updated as the scene changes.
 export function CSMProvider({
   lightDirection = [-1, -2, -0.8],
   lightIntensity = 1.2,
@@ -38,12 +40,15 @@ export function CSMProvider({
   const wrappedOBCRef = useRef<WeakMap<THREE.Material, (s: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void>>(new WeakMap())
   const frameRef = useRef(0)
 
+  // Creates the CSM instance on mount/dependency change, and tears it down (restoring
+  // the renderer's previous shadow map settings) on unmount.
   useEffect(() => {
     if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       console.warn('[CSMProvider] expects a PerspectiveCamera')
       return
     }
 
+    // CSM requires soft shadows (PCF) to look correct; remember the old type so it can be restored.
     const prevShadowMapType = gl.shadowMap.type
     gl.shadowMap.type = THREE.PCFSoftShadowMap
     gl.shadowMap.needsUpdate = true
@@ -87,6 +92,8 @@ export function CSMProvider({
     shadowBias, shadowNormalBias,
   ])
 
+  // Applies CSM's shader patch to every mesh material in the scene that hasn't been
+  // set up yet, preserving and chaining any pre-existing onBeforeCompile handler.
   const setupMaterials = () => {
     const csm = csmRef.current
     if (!csm) return
@@ -114,6 +121,8 @@ export function CSMProvider({
     })
   }
 
+  // Runs material setup once immediately and again after a delay, to catch meshes
+  // that mount asynchronously after the initial scene traversal.
   useEffect(() => {
     if (!csmRef.current) return
     setupMaterials()
@@ -124,6 +133,7 @@ export function CSMProvider({
   useFrame(({ camera: currentCamera }) => {
     const csm = csmRef.current
     if (!csm) return
+    // Keep CSM tracking whichever camera r3f is currently rendering with.
     if (csm.camera !== currentCamera && (currentCamera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       csm.camera = currentCamera as THREE.PerspectiveCamera
     }

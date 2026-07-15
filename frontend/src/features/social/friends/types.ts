@@ -1,23 +1,28 @@
+// Basic info about a confirmed friend
 export interface FriendInfo {
   uid: string;
   displayName: string;
   addedAt: number;
 }
 
+// A pending friend request sent by another user
 export interface FriendRequest {
   fromUid: string;
   fromName: string;
   sentAt: number;
 }
 
+// Wrapper for a user's full friend list
 export interface FriendList {
   friends: FriendInfo[];
 }
 
+// Wrapper for a user's incoming (received) friend requests
 export interface FriendRequestList {
   incoming: FriendRequest[];
 }
 
+// A single direct message between two users
 export interface DirectMessage {
   id: string;
   senderId: string;
@@ -27,12 +32,14 @@ export interface DirectMessage {
   read: boolean;
 }
 
+// Online/offline presence status for a user
 export interface UserPresence {
   uid: string;
   online: boolean;
   lastSeen: number;
 }
 
+// Error codes for known failure cases in friend-related operations
 export type FriendErrorCode =
   | "ALREADY_FRIENDS"
   | "REQUEST_ALREADY_SENT"
@@ -40,6 +47,7 @@ export type FriendErrorCode =
   | "FRIEND_NOT_FOUND"
   | "TRANSACTION_FAILED";
 
+// Custom error type carrying a specific FriendErrorCode plus optional cause
 export class FriendServiceError extends Error {
   public readonly code: FriendErrorCode;
   public readonly cause?: unknown;

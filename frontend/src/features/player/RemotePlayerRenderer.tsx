@@ -10,6 +10,7 @@ import { useRemoteSnowballStore } from '../snowball/stores/useRemoteSnowballStor
 import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
 
+// Props for rendering a single remote player, using the latest network transform received.
 interface RemotePlayerProps {
     peerId: string;
     position: { x: number; y: number; z: number };
@@ -20,6 +21,8 @@ interface RemotePlayerProps {
 // 값이 클수록 빠르게 목표 위치에 도달 (0~1 사이 권장)
 const INTERPOLATION_SPEED = 0.2;
 
+// Renders a remote player's kinematic rigid body, smoothly interpolating toward the latest
+// network transform each frame and exposing the interpolated pose via the shared registry.
 export default function RemotePlayerRenderer({ peerId, position, rotation }: RemotePlayerProps) {
     // groupRef 대신 rbRef를 중심으로 제어합니다.
     const rbRef = useRef<RapierRigidBody>(null);
@@ -42,6 +45,8 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
       edgeIntensity: 2.0,
     });
 
+    // Update interpolation targets whenever a new network transform arrives; on the very first
+    // update, snap the rigid body immediately instead of interpolating from the default origin.
     useEffect(() => {
         targetPositionRef.current.set(position.x, position.y, position.z);
         targetRotationRef.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
@@ -59,6 +64,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
         }
     }, [position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w]);
 
+    // Clean up this peer's entries from the shared registry when the renderer unmounts.
     useEffect(() => {
         return () => {
             remoteInterpolatedPositions.delete(peerId);
@@ -66,6 +72,8 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
         };
     }, [peerId]);
 
+    // Each frame, ease the current position/rotation toward the target and push the
+    // result into both the kinematic rigid body and the shared interpolation registry.
     useFrame(() => {
         currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
         currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);

@@ -14,6 +14,8 @@ export interface DebugCameraProps {
   far?: number;
 }
 
+// Free-fly debug camera component: registers itself as an ECS entity and
+// restores its last known position so switching to/from the debug camera is seamless.
 const DebugCamera = ({
   initialPosition = [0, 0, 0],
   fov = 75,
@@ -23,6 +25,7 @@ const DebugCamera = ({
   const world = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
 
+  // On unmount, save the camera ref into the store so other systems can access it.
   useLayoutEffect(() => {
     return () => {
       if(cameraRef.current) {
@@ -31,6 +34,8 @@ const DebugCamera = ({
     };
   }, []);
 
+  // Spawn an ECS entity representing this camera so other systems can reference it,
+  // and clean it up when the component unmounts.
   useEffect(() => {
     if (cameraRef.current) {
       const cameraEntity = world.spawn(
@@ -45,6 +50,8 @@ const DebugCamera = ({
     }
   }, [world]);
 
+  // On mount, restore the previously saved debug camera position if one exists,
+  // otherwise fall back to the provided initial position.
   useEffect(() => {
     const initPos = useCameraStore.getState().debugCameraInitialPosition;
     if (initPos.lengthSq() > 0) {
@@ -66,7 +73,7 @@ const DebugCamera = ({
   return (
     <PerspectiveCamera
       ref={cameraRef}
-      makeDefault 
+      makeDefault
       fov={fov}
       near={near}
       far={far}
@@ -75,6 +82,7 @@ const DebugCamera = ({
   );
 }
 
+// Public entry point wrapping the debug camera component.
 export default function DebugCameraRenderer(){
   return <DebugCamera />;
 };

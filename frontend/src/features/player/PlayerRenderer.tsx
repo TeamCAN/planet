@@ -82,6 +82,8 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     if(!leva.postprocessing) gl.render(scene, camera);
   }, 1);
 
+  // Once the rigid body's collider is ready, create the koota Character controller and spawn
+  // the ECS player entity; retries across frames since the collider may not exist immediately.
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
 
@@ -90,6 +92,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     let setupFrameId = 0;
     let setupAttempts = 0;
 
+    // Attempts to create the controller + ECS entity once; returns true on success or when already done.
     const setupPlayer = () => {
       try {
         if (disposed || playerEntity) return true;
@@ -133,6 +136,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       }
     };
 
+    // Keeps retrying setupPlayer on successive animation frames until it succeeds or the attempt cap is hit.
     const retrySetupPlayer = () => {
       if (setupPlayer()) return;
 
@@ -186,6 +190,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   );
 };
 
+// Thin public wrapper around the local Player component.
 export default function PlayerRenderer({ position, children }: { position?: [number, number, number], children?: ReactNode }) {
   return <Player position={position}>{children}</Player>;
 }

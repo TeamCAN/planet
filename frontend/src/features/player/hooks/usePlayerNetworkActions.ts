@@ -17,6 +17,7 @@ import type {
 import type { ChatMessage } from '@/features/social/chat/types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
 
+// Converts THREE-style position/quaternion objects into plain serializable data for network transport.
 const toPlainTransform = (
     position: { x: number; y: number; z: number },
     rotation: { x: number; y: number; z: number; w: number },
@@ -25,20 +26,26 @@ const toPlainTransform = (
     rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
 });
 
+// Writes a received transform into the remote player store, ignoring incomplete payloads.
 const applyRemoteTransform = (peerId: string, transform: NetworkTransform) => {
     if (!transform?.position || !transform?.rotation) return;
     useRemotePlayerStore.getState().updateRemotePlayer(peerId, toPlainTransform(transform.position, transform.rotation));
 };
 
+// Hook encapsulating the P2P sync logic for player transforms, snowballs, chat, and name tags,
+// including host-side relaying/aggregation of messages between peers.
 export const usePlayerNetworkActions = (
     peerIdRef: RefObject<string>,
     roleRef: RefObject<NetworkRole>,
 ) => {
     const { connectionsRef, broadcast, sendTo, broadcastExcept } = usePeerDispatcher();
+    // Buffers of the latest per-peer transform/snowball updates awaiting the next host broadcast.
     const pendingTransformsRef = useRef<Map<string, NetworkTransform>>(new Map());
     const pendingSnowballsRef = useRef<Map<string, SnowballSyncPayload>>(new Map());
     const lastLocalTransformRef = useRef<NetworkTransform | null>(null);
 
+    // Dispatches an incoming network message by type: applies world/initial sync state,
+    // routes per-type updates to the relevant stores, and (if host) relays/batches messages to other peers.
     const handleMessage = useCallback((data: unknown, connPeerId: string) => {
         const msg = data as NetworkMessage;
         const effectivePeerId = msg.senderId ?? connPeerId;
@@ -101,6 +108,7 @@ export const usePlayerNetworkActions = (
         }
     }, [roleRef, broadcastExcept, peerIdRef]);
 
+    // Host-only: periodically flushes buffered transform/snowball updates as a single worldState broadcast.
     const flushWorldState = useCallback(() => {
         if (roleRef.current !== 'host') return;
 
@@ -123,6 +131,7 @@ export const usePlayerNetworkActions = (
         broadcast({ type: 'worldState', data: { transforms, snowballs } });
     }, [roleRef, broadcast]);
 
+    // Broadcasts the local player's transform to peers and caches it for initial sync of new joiners.
     const syncTransform = useCallback((
         position: { x: number; y: number; z: number },
         quaternion: { x: number; y: number; z: number; w: number },
@@ -143,6 +152,7 @@ export const usePlayerNetworkActions = (
         broadcast({ type: 'snowballSync', data: payload });
     }, [connectionsRef, broadcast]);
 
+    // Sends a chat message: whispers go directly to the target peer, everything else is broadcast.
     const syncChat = useCallback((message: ChatMessage) => {
         if (connectionsRef.current.size === 0) return;
         const msg: NetworkMessage = { type: 'chat', data: message };
@@ -153,6 +163,7 @@ export const usePlayerNetworkActions = (
         }
     }, [connectionsRef, broadcast, sendTo]);
 
+    // Broadcasts the local player's display name to all connected peers.
     const syncNameTag = useCallback((displayName: string) => {
         if (connectionsRef.current.size === 0 || !peerIdRef.current) return;
         const payload: NameTagSyncPayload = {
@@ -163,6 +174,7 @@ export const usePlayerNetworkActions = (
         broadcast({ type: 'nameTagSync', data: payload });
     }, [connectionsRef, broadcast, peerIdRef]);
 
+    // Sends the local player's name tag directly to a single newly-connected peer.
     const sendNameTagTo = useCallback((conn: DataConnection) => {
         const { localName } = useNameTagStore.getState();
         if (!peerIdRef.current) return;
@@ -178,6 +190,7 @@ export const usePlayerNetworkActions = (
         }
     }, [peerIdRef]);
 
+    // Sends a full snapshot (players, snowballs, name tags) to a newly-connected peer so it can catch up.
     const sendInitialSyncTo = useCallback((conn: DataConnection) => {
         const players = { ...useRemotePlayerStore.getState().remotePlayers };
         if (peerIdRef.current && lastLocalTransformRef.current) {

@@ -38,6 +38,8 @@ export interface SnowSurfaceMaterialParams extends THREE.MeshStandardMaterialPar
 export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
     public readonly snowUniforms: SnowSurfaceUniforms;
 
+    // Sets up snow-related uniforms and hooks onBeforeCompile to inject the
+    // snow displacement/color GLSL sections into the standard material shader.
     constructor(params: SnowSurfaceMaterialParams = {}) {
         const { snowColor, maxSnowHeight, carveDepth, ...rest } = params;
         super(rest);
@@ -70,5 +72,6 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
         };
     }
 
+    // Convenience accessor for the current snow color uniform value.
     get snowColor(): THREE.Color { return this.snowUniforms.uSnowColor.value; }
 }

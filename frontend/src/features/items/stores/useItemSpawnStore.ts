@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { SpawnedItem } from '../types';
 
+// Zustand store shape for tracking all world item instances (position, active state, respawn timing).
 interface ItemSpawnState {
   items: SpawnedItem[];
   setItems: (items: SpawnedItem[]) => void;
@@ -12,8 +13,10 @@ interface ItemSpawnState {
 export const useItemSpawnStore = create<ItemSpawnState>((set) => ({
   items: [],
 
+  // Replace the entire item list (used for initial spawn).
   setItems: (items) => set({ items }),
 
+  // Mark an item inactive after pickup and stamp the time so it can respawn later.
   pickUpItem: (id) => set(s => ({
     items: s.items.map(item =>
       item.id === id
@@ -22,6 +25,7 @@ export const useItemSpawnStore = create<ItemSpawnState>((set) => ({
     ),
   })),
 
+  // Reactivate an item at a new position/orientation and clear its respawn timestamp.
   respawnItem: (id, position, up) => set(s => ({
     items: s.items.map(item =>
       item.id === id
@@ -30,5 +34,6 @@ export const useItemSpawnStore = create<ItemSpawnState>((set) => ({
     ),
   })),
 
+  // Clear all items (e.g. on game reset).
   reset: () => set({ items: [] }),
 }));

@@ -10,6 +10,7 @@ interface AuthState {
   setLoading: (loading: boolean) => void;
 }
 
+// Global auth state store; starts in a loading state until the session check resolves.
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   isAuthenticated: false,
