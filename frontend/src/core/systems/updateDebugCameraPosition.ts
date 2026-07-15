@@ -5,6 +5,7 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import type { World } from "koota";
 import { IsDebugCamera } from "@/core/traits/IsDebugCamera";
 
+// Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new THREE.Vector3(0, 1, 0);
 const _oldUp = new THREE.Vector3(0, 1, 0);
 const _planarForward = new THREE.Vector3(0, 0, -1);
@@ -18,6 +19,8 @@ const _moveDir = new THREE.Vector3();
 const _rotationMat = new THREE.Matrix4();
 
 // removed global _initialized to prevent state contamination between mounts
+// Free-fly debug camera: detects planet-hop teleports to reset its local frame,
+// then applies mouse look and WASD+shift movement while preserving altitude.
 export const updateDebugCameraPosition = (world: World, delta: number) => {
   world.query(IsDebugCamera, ThreeRef).updateEach(([, camera]) => {
     const cam = camera as THREE.PerspectiveCamera;

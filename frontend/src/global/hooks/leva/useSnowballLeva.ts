@@ -5,6 +5,7 @@ import { snowballSettings } from "@/features/snowball/constants";
 import { useWorld } from "koota/react";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 
+// Leva debug panel showing/controlling live snowball stats (only visible in the SNOW scene)
 export const useSnowballLeva = () => {
     const world = useWorld();
 
@@ -35,6 +36,7 @@ export const useSnowballLeva = () => {
         })
     }));
 
+    // Poll snowball entities periodically and push changed values into the Leva panel
     useEffect(() => {
         let last = { r: 0, v: 0, c: false, d: 0, e: 0 };
 
@@ -46,6 +48,7 @@ export const useSnowballLeva = () => {
                 const r = snowball.radius;
                 const c = snowball.isColliding;
 
+                // Only push an update to Leva when a tracked value actually changed
                 if (v !== last.v || d !== last.d || e !== last.e || r !== last.r || c !== last.c) {
                     last = { v, d, e, r, c };
                     set({ rad: r, currentVelocity: v, isColliding: c, lastDamage: d, kineticEnergy: e });

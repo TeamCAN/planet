@@ -52,6 +52,7 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
     return body as T;
 };
 
+// 방 생성/참가/퇴장 및 호스트 승격을 위한 서비스 인터페이스
 export interface IRoomService {
     listRooms(): Promise<RoomDocument[]>;
     getRoom(roomId: string): Promise<RoomDocument>;
@@ -111,6 +112,7 @@ export class BackendRoomService implements IRoomService {
         });
     }
 
+    // 방 문서를 구독하여 hostPeerId 변경 시 콜백을 호출한다 (구독 해제 함수를 반환)
     listenToRoomChanges(roomId: string, onHostChange: (newHostPeerId: string) => void): () => void {
         const roomRef = doc(db, 'gameSessions', roomId);
         let initialized = false;
@@ -133,6 +135,7 @@ export class BackendRoomService implements IRoomService {
         });
     }
 
+    // 방 문서의 hostPeerId를 강제로 갱신한다
     async promoteToHost(roomId: string, myPeerId: string): Promise<void> {
         const snapshot = await getDoc(doc(db, 'gameSessions', roomId));
         if (!snapshot.exists()) {

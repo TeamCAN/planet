@@ -29,6 +29,7 @@ export const SCENES = {
 export type SceneKey = keyof typeof SCENES;
 
 export function SceneManager({ current }: { current: string }) {
+  // Fall back to the main GAME scene if the requested scene key is unknown.
   const SceneComponent = SCENES[current as SceneType] ?? SCENES.GAME;
 
   return <SceneComponent />;

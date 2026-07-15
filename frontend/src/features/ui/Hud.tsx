@@ -9,7 +9,9 @@ export interface HudProps {
   mapMode?: MapMode;
 }
 
+// Main game HUD overlay: shows player position, HP/MP/Stamina bars, and the minimap.
 export function Hud({ className = '', mapMode = 'flat' }: HudProps) {
+  // Pull the current player stats/position from the global store to drive the HUD widgets.
   const { health, maxHealth, mana, maxMana, stamina, maxStamina, position } = usePlayerStatsStore();
 
   return (

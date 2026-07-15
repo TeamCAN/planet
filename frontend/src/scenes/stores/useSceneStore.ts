@@ -24,6 +24,7 @@ export const useSceneStore = create<SceneState>()(
           ...(persistedState as Partial<SceneState>),
         };
 
+        // In dev mode, skip restoring a persisted non-game scene (entry/select) so hot reloads land straight in-game.
         if (import.meta.env.DEV && NON_GAME_SCENES.has(merged.currentScene)) {
           merged.currentScene = DEFAULT_SCENE;
         }

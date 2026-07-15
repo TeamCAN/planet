@@ -20,6 +20,8 @@ const _rDeltaQ = new THREE.Quaternion();
 // snow trail scratch
 const _snowPrev = new THREE.Vector3();
 
+// Renders the local player's snowball: physics sensor collider, rolling visual mesh
+// and trail/growth effects, and registers it as a koota entity for other systems.
 export default function SnowballRenderer() {
     const kootaWorld = useWorld();
     const rbRef = useRef<RapierRigidBody>(null!);
@@ -85,6 +87,8 @@ export default function SnowballRenderer() {
         }
     });
 
+    // Applies the snowball's simulated position/rotation/scale to the visual group,
+    // running at low priority (-100) so it executes after physics/systems have updated
     useFrame(() => {
         const snowball = snowballRef.current;
         if (!snowball || !visualRef.current || !meshRef.current) return;
@@ -94,8 +98,12 @@ export default function SnowballRenderer() {
         meshRef.current.scale.setScalar(snowball.radius);
     }, -100);
 
+    // Build the noisy sphere geometry once and reuse it across re-renders
     const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
 
+    // Creates the Snowball wrapper around the rigid body and registers it as a koota
+    // entity so other ECS systems (growth, collision, hit processing) can query it;
+    // cleans up the entity/ref on unmount.
     useEffect(() => {
         if (!rbRef.current) return;
 
@@ -127,12 +135,15 @@ export default function SnowballRenderer() {
     );
 }
 
+// Visual-only feedback (glow ring / drag ring) shown while the snowball is
+// accelerating or decelerating, sized to match the current snowball radius.
 function SnowballEffects({ snowballRef }: { snowballRef: React.MutableRefObject<Snowball | null> }) {
     const isAccelerating = useSnowballStore(state => state.isAccelerating);
     const isDecelerating = useSnowballStore(state => state.isDecelerating);
     const accelRef = useRef<THREE.Mesh>(null);
     const decelRef = useRef<THREE.Mesh>(null);
 
+    // Keep effect mesh scale/position in sync with the snowball's current radius each frame
     useFrame(() => {
         const r = snowballRef.current?.radius ?? snowballSettings.initialRadius;
         if (accelRef.current) accelRef.current.scale.setScalar(r * 1.2);

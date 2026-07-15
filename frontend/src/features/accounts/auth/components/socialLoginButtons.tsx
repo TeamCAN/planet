@@ -23,6 +23,7 @@ const providerLabels: Record<string, string> = {
   github: "Continue with GitHub",
 };
 
+// Renders a login button for each supported OAuth provider (currently empty until providers are enabled).
 export default function SocialLoginButtons() {
   const { loginWithProvider, loading } = useAuth();
 
