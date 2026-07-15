@@ -13,6 +13,7 @@ const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
 
+// Non-snow scene movement: steers the character with A/D and drives it forward/back with W/S
 export const updateDefaultPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
 
@@ -25,6 +26,7 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
       ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
     }
 
+    // Compute movement vector along the current heading, then flatten it onto the local ground plane
     const finalYaw = ctrl.steeringYaw;
     _rotationEuler.set(0, finalYaw, 0, 'YXZ');
     _moveVec.set(0, 0, -moveInput).applyEuler(_rotationEuler);
@@ -32,6 +34,7 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
 
     const targetVelocity = _moveVec.multiplyScalar(Math.abs(moveInput) * playerSettings.movementSpeed * delta);
 
+    // Derive the facing rotation from the same heading, projected onto the local up plane
     _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
     _forward.copy(_camGaze);
     _forward.projectOnPlane(ctrl.up).normalize();
@@ -39,6 +42,7 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
+    // Apply the computed velocity and orientation to the character controller
     ctrl.move(targetVelocity, delta, _targetQuat);
   });
 };

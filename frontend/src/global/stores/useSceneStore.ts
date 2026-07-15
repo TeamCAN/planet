@@ -6,6 +6,7 @@ interface SceneState {
   setScene: (scene: SceneType) => void;
 }
 
+// Zustand store holding the currently active scene, defaulting to the GAME scene.
 export const useSceneStore = create<SceneState>((set) => ({
   currentScene: "GAME",
   setScene: (scene) => set({ currentScene: scene }),

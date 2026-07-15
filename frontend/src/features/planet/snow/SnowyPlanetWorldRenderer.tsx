@@ -7,6 +7,7 @@ interface SnowyPlanetWorldRendererProps {
   objects?: boolean;
 }
 
+// Top-level composition of the snowy planet scene: terrain, decorative objects, and skybox environment
 export default function SnowyPlanetWorldRenderer({
   physics = true,
   objects = true,

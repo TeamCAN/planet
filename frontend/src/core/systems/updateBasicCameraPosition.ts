@@ -11,6 +11,7 @@ import { PhysicsService } from "@/global/utils/PhysicsService";
 import { snowballSettings } from "@/features/snowball/constants";
 import { COLLISION_GROUPS } from "@/global/constants";
 
+// Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new Three.Vector3(0, 1, 0);
 const _oldUp = new Three.Vector3(0, 1, 0);
 const _planarForward = new Three.Vector3(0, 0, -1);
@@ -27,6 +28,7 @@ const _rayOrigin = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _playerPos = new Three.Vector3();
 
+// Resets the cached camera orientation state back to defaults (e.g. when the player is gone/respawns)
 export const resetBasicCameraState = () => {
   _localUp.set(0, 1, 0);
   _oldUp.set(0, 1, 0);
@@ -36,7 +38,10 @@ export const resetBasicCameraState = () => {
   if (absolutePitch !== 0) setAbsolutePitch(0);
 };
 
+// Third-person follow camera: orbits around the player based on mouse input,
+// while keeping the camera "up" aligned to the player's local up (planet surface normal).
 export const updateBasicCameraPosition = (world: World, delta: number) => {
+  // Snowball radius affects the desired camera distance, so grow the offset as the ball grows
   let snowballRadius = snowballSettings.initialRadius;
   world.query(SnowballRef).updateEach(([snowball]) => {
     snowballRadius = snowball.radius;
@@ -49,6 +54,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
   const activePlayer = playerCtrl;
   if (!activePlayer) {
+    // No player entity yet, drop any pending mouse input and reset camera state
     useCameraStore.getState().consumeMouseDelta();
     resetBasicCameraState();
     return;
@@ -60,6 +66,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
   if (_localUp.lengthSq() < 0.000001) _localUp.set(0, 1, 0);
 
+  // Parallel-transport the forward vector as the player's local up changes (e.g. moving across a planet's surface)
   _transportQuat.setFromUnitVectors(_oldUp, _localUp);
   _planarForward.applyQuaternion(_transportQuat).normalize();
 
@@ -73,6 +80,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
     _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
   }
 
+  // Clamp pitch so the camera can't flip past straight up/down
   let newAbsolutePitch = absolutePitch + pitchDelta;
   const maxPitch = Math.PI / 2 - 0.01;
 
@@ -86,6 +94,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
     setAbsolutePitch(newAbsolutePitch);
   }
 
+  // Build an orthogonal camera basis (right/up/forward) from the yawed forward and pitch angle
   _right.crossVectors(_planarForward, _localUp).normalize();
   _pitchQuat.setFromAxisAngle(_right, newAbsolutePitch);
   _camForward.copy(_planarForward).applyQuaternion(_pitchQuat).normalize();
@@ -94,6 +103,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _rotationMat.makeBasis(_right, _camUp, _camForward.clone().negate());
   _combinedQuat.setFromRotationMatrix(_rotationMat);
 
+  // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
   _rayOrigin.copy(_playerPos).add(_localUp.clone().multiplyScalar(cameraSettings.yOffset));
   const dynamicDistance = cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
 
@@ -103,6 +113,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   world.query(IsCamera, ThreeRef).updateEach(([, camera]) => {
       const cam = camera as Three.PerspectiveCamera;
 
+      // Pull the camera closer if an obstacle is between it and the player, to avoid clipping through geometry
       const finalTarget = PhysicsService.clampDistanceByObstacles(
         activePlayer.world,
         _rayOrigin,
@@ -113,6 +124,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
       const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);
 
+      // Snap the up vector instead of lerping when it's near-invalid or flipped, otherwise smooth it
       if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {
         cam.up.copy(_localUp);
       } else {

@@ -10,6 +10,7 @@ import { PhysicsService } from "@/global/utils/PhysicsService";
 import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
 
+// Reused scratch vectors to avoid per-frame allocations
 const _playerPos = new THREE.Vector3();
 const _playerUp = new THREE.Vector3();
 const _playerRotation = new THREE.Quaternion();
@@ -21,25 +22,32 @@ const _searchOrigin = new THREE.Vector3();
 let isCollidingWithObstacle = false;
 const _localPlayerRbHandle: number | null = null;
 
+// Prevents repeated damage from the same sustained collision
 let collisionCooldown = 0;
 
 const _castDirection = new THREE.Vector3();
 const _castOrigin = new THREE.Vector3();
 const _targetOffset = new THREE.Vector3();
 
+// Cached collision shapes sized to the snowball's radius, rebuilt only when the radius changes
 let _cachedRadius = -1;
 let _castBall = new Ball(0.45);
 let _intersectBall = new Ball(0.475);
 
+// Kinetic energy scales with mass (approximated from radius cubed) and velocity squared,
+// used to derive impact damage on collision.
 function calcKineticEnergy(velocity: number, currentRadius: number): number {
     const mass = currentRadius ** 3;
     const kineticEnergy = 0.5 * mass * velocity * velocity;
     return kineticEnergy;
 }
 
+// Drives the snowball each frame: follows the player, snaps to the ground surface,
+// detects obstacle collisions to apply damage/shrink the ball, and grows it while rolling.
 export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, delta: number) => {
     let hasPlayer = false;
     world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+        // Prefer the not-yet-committed target translation/rotation for lower-latency tracking
         if (ctrl.targetTranslation) {
             _playerPos.set(ctrl.targetTranslation.x, ctrl.targetTranslation.y, ctrl.targetTranslation.z);
         } else {
@@ -59,12 +67,14 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         const currentRadius = snowball.radius;
 
+        // Rebuild the cast/intersection shapes only when the radius actually changed
         if (Math.abs(currentRadius - _cachedRadius) > 0.001) {
             _castBall = new Ball(currentRadius * 0.9);
             _intersectBall = new Ball(currentRadius * 0.95);
             _cachedRadius = currentRadius;
         }
 
+        // Push the ball ahead of/behind the player based on configured offset and current size
         const zOffset = snowballSettings.pushOffset + currentRadius;
         _horizontalOffset.set(0, 0, zOffset).applyQuaternion(_playerRotation);
         _intendedPos.copy(_playerPos).add(_horizontalOffset);
@@ -85,6 +95,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         const isOnGround = !!(surfaceInfo && surfaceInfo.timeOfImpact > 0.05);
 
+        // Resolve where the ball should sit: on the raycast-detected surface, or hold its last position on failure
         let targetPos: THREE.Vector3;
         if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
             // hitNormal 대신 playerUp 사용 — 울퉁불퉁한 지형의 법선 변동으로 인한 진동 방지
@@ -95,6 +106,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             targetPos = snowball.lastPosition ? snowball.lastPosition.clone() : _intendedPos.clone();
         }
 
+        // Sweep-cast from the last position to the new target to catch obstacles the ball would pass through in one frame
         if (snowball.lastPosition) {
             _castOrigin.copy(snowball.lastPosition);
             _castDirection.copy(targetPos).sub(snowball.lastPosition);
@@ -123,6 +135,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         isCollidingWithObstacle = false;
 
+        // Check what the ball currently overlaps at its resolved position, ignoring itself and the local player
         rapierWorld.intersectionsWithShape(targetPos, _playerRotation, _intersectBall, (collider) => {
             if (collider.parent()?.handle === rb.handle) return true;
             if (collider.parent()?.handle === _localPlayerRbHandle) return true;
@@ -156,6 +169,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         }
 
         if (isCollidingWithObstacle) {
+            // On obstacle impact, convert kinetic energy into damage (log-scaled, capped) that shrinks the ball
             kineticEnergy = calcKineticEnergy(Math.abs(snowball.currentVelocity), currentRadius);
 
             const { isInvincible } = usePlayerStatsStore.getState();
@@ -166,6 +180,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 if (damage > 0) {
                     updatedRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
                     if (updatedRadius !== currentRadius) {
+                        // Keep rollingTime consistent with the new (smaller) radius so growth resumes smoothly
                         snowball.rollingTime = Math.max(0, (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
                     }
                     lastDamage = damage;
@@ -177,11 +192,13 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             kineticEnergy = 0.5 * (currentRadius ** 3) * velocity * velocity;
         }
 
+        // Commit the resolved kinematic transform for physics and for the renderer to read directly
         rb.setNextKinematicTranslation(targetPos);
         rb.setNextKinematicRotation(_playerRotation);
         snowball.targetPosition.copy(targetPos);
         snowball.targetRotation.copy(_playerRotation);
 
+        // While rolling on the ground (and not colliding), grow the ball over time up to its max radius
         if (!isCollidingWithObstacle && snowball.lastPosition) {
             const dist = targetPos.distanceTo(snowball.lastPosition);
             if (isOnGround && dist > 0.001) {

@@ -12,6 +12,8 @@ import { MAX_DM_FETCH_SIZE } from "@/features/social/chat/constants";
 import { getConversationId } from "@/features/social/friends/services/friendService";
 import type { DirectMessage } from "@/features/social/friends/types";
 
+// Builds the Firestore collection reference for the messages of a given
+// 1:1 conversation, keyed by a deterministic conversation id
 const getMessagesRef = (myUid: string, friendUid: string) => {
   const conversationId = getConversationId(myUid, friendUid);
   return collection(db, "directMessages", conversationId, "messages");
@@ -32,6 +34,8 @@ export const sendDirectMessage = async (
   });
 };
 
+// Subscribes to real-time updates for a conversation's messages, calling
+// onMessages with the latest (up to MAX_DM_FETCH_SIZE) messages on each change
 export const subscribeToMessages = (
   myUid: string,
   friendUid: string,

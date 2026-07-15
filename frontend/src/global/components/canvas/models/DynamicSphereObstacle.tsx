@@ -14,10 +14,12 @@ interface DynamicSphereObstacleProps {
   layer?: ObstacleLayer;
 }
 
+// A dynamic (physics-driven) sphere obstacle that registers itself in the koota world and the obstacle store.
 export function DynamicSphereObstacle({ id, position, radius = 5, layer = ObstacleLayer.Default }: DynamicSphereObstacleProps) {
   const kootaWorld = useWorld();
   const rigidBodyRef = useRef<RapierRigidBody>(null);
 
+  // Register the obstacle entity and store entry on mount, and clean both up on unmount.
   useEffect(() => {
     const size: [number, number, number] = [radius * 2, radius * 2, radius * 2];
 
@@ -36,6 +38,7 @@ export function DynamicSphereObstacle({ id, position, radius = 5, layer = Obstac
     };
   }, [kootaWorld, id, radius, layer]);
 
+  // Sync the rigid body's live position into the obstacle store each frame.
   useFrame(() => {
     if (rigidBodyRef.current) {
       const pos = rigidBodyRef.current.translation();

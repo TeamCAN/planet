@@ -7,6 +7,7 @@ interface AuthResponse {
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
+// Shared fetch wrapper for the auth API: sends cookies, parses JSON, and throws on non-OK responses.
 const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     credentials: "include",
@@ -28,6 +29,7 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   return body as T;
 };
 
+// Logs in with email/password against the backend and returns the resulting user.
 export const signIn = async (email: string, password: string): Promise<AuthUser> => {
   const response = await request<AuthResponse>("/api/auth/login", {
     method: "POST",
@@ -36,6 +38,7 @@ export const signIn = async (email: string, password: string): Promise<AuthUser>
   return response.user;
 };
 
+// Registers a new account with email/password and returns the created user.
 export const signUp = async (email: string, password: string): Promise<AuthUser> => {
   const response = await request<AuthResponse>("/api/auth/signup", {
     method: "POST",
@@ -44,6 +47,7 @@ export const signUp = async (email: string, password: string): Promise<AuthUser>
   return response.user;
 };
 
+// Checks for an existing server session cookie; returns null if unauthenticated instead of throwing.
 export const getSession = async (): Promise<AuthUser | null> => {
   const response = await fetch(`${apiBaseUrl}/api/auth/session`, {
     credentials: "include",
@@ -58,14 +62,17 @@ export const getSession = async (): Promise<AuthUser | null> => {
   return body.user;
 };
 
+// Ends the server-side session.
 export const signOut = async (): Promise<void> => {
   await request<void>("/api/auth/logout", { method: "POST" });
 };
 
+// Social login is not yet implemented on the backend; always rejects for now.
 export const signInWithProvider = async (_providerType: AuthProviderType): Promise<AuthUser> => {
   throw new Error("Social login is unavailable while backend authentication is being configured.");
 };
 
+// Triggers a password reset email for the given address.
 export const resetPassword = async (email: string): Promise<void> => {
   await request<void>("/api/auth/reset-password", {
     method: "POST",
