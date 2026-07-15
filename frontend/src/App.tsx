@@ -114,7 +114,6 @@ function GameCanvas() {
       {currentScene === "PLANET" && <SnowballScoreboard />}
       <LoadingScreen />
       <AuthManager />
-      <NetworkManager />
       <SnowHudManager />
       <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
     </>
@@ -130,6 +129,8 @@ function App() {
     scene = <EntryScreen />;
   } else if (currentScene === "PLANET_SELECT") {
     scene = <PlanetSelectScreen />;
+  } else if (currentScene === "SESSION_SELECT") {
+    scene = null;
   } else {
     scene = <GameCanvas />;
   }
@@ -138,12 +139,16 @@ function App() {
   // (If placed inside EntryScreen, the Canvas would remount every time Back is pressed,
   //  causing a flicker where the planet disappears and reappears. Keeping it in App avoids remounting.)
   const showPlanetBackground =
-    currentScene === "ENTRY" || currentScene === "PLANET_SELECT";
+    currentScene === "ENTRY" || currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
+
+  const showNetwork =
+    currentScene === "SESSION_SELECT" || !showPlanetBackground;
 
   return (
     <>
       {showPlanetBackground && <PlanetBackground />}
       {scene}
+      {showNetwork && <NetworkManager sceneName={currentScene} />}
       <TransitionVeil />
     </>
   );

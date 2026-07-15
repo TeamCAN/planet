@@ -18,9 +18,10 @@ interface NetworkUIProps {
   disconnectFrom: (targetId: string) => void;
   connectionState: 'disconnected' | 'connecting' | 'connected';
   connectedPeers: string[];
-  createRoom: (roomName: string) => Promise<string>;
-  joinRoom: (roomId: string) => Promise<void>;
+  createRoom: (roomName: string, options?: { autoMatch?: boolean; inviteOnly?: boolean; invitePassword?: string }) => Promise<string>;
+  joinRoom: (roomId: string, invitePassword?: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
+  onOpenSessionSelect?: () => void;
 }
 
 export function NetworkUI({
@@ -33,6 +34,7 @@ export function NetworkUI({
   createRoom,
   joinRoom,
   leaveRoom,
+  onOpenSessionSelect,
 }: NetworkUIProps) {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const [targetInput, setTargetInput] = useState("");
@@ -213,6 +215,27 @@ export function NetworkUI({
             [{roleLabel}]
           </span>
         </h3>
+        {onOpenSessionSelect && (
+          <button
+            onClick={onOpenSessionSelect}
+            title="세션 선택"
+            style={{
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.18)',
+              borderRadius: '4px',
+              color: '#d7e7ff',
+              cursor: 'pointer',
+              fontSize: '10px',
+              fontWeight: 700,
+              letterSpacing: '0',
+              padding: '3px 8px',
+              lineHeight: '1.4',
+              flexShrink: 0,
+            }}
+          >
+            세션
+          </button>
+        )}
         <button
           onClick={() => setIsMinimized(v => !v)}
           title={isMinimized ? '펼치기' : '최소화'}
