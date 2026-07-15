@@ -1,6 +1,6 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import SphereRenderer from "@/global/components/canvas/models/SphereRenderer";
-import { BallCollider, Physics, RigidBody } from '@react-three/rapier';
+import { BallCollider, RigidBody } from '@react-three/rapier';
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/global/constants";
@@ -13,6 +13,7 @@ import { ItemSpawner } from "@/features/items/components/ItemSpawner";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 
+// Test scene for snowball throwing/collision against fixed obstacle spheres on the planet.
 export default function SnowTestScene() {
     const lightRef = useRef(null!);
     useHelper(lightRef, THREE.DirectionalLightHelper, 1);

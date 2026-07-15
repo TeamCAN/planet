@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+// Serializable snapshot of a single snowball's transform/size, used for sync/display
 export interface SnowballData {
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
@@ -19,6 +20,8 @@ interface SnowballState {
     removeSnowball: (peerId: string) => void;
 }
 
+// Global store for the local player's snowball state (size, speed, physics flags)
+// plus a lookup table of other players' snowballs for rendering/scoring.
 export const useSnowballStore = create<SnowballState>((set) => ({
     radius: 0.5,
     movementSpeed: 5,
@@ -32,6 +35,7 @@ export const useSnowballStore = create<SnowballState>((set) => ({
     updateSnowball: (peerId, data) => set((state) => ({
         snowballs: { ...state.snowballs, [peerId]: data }
     })),
+    // Removes a peer's snowball entry (e.g. on disconnect) from the map
     removeSnowball: (peerId) => set((state) => {
         const newSnowballs = { ...state.snowballs };
         delete newSnowballs[peerId];

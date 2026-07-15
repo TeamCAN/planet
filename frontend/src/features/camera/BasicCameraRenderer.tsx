@@ -6,7 +6,7 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import * as THREE from "three";
 import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
 import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
-import { BallCollider, RigidBody } from "@react-three/rapier";
+import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useCameraStore } from "./stores/useCameraStore";
@@ -18,8 +18,11 @@ export interface CameraProps {
   far?: number;
 }
 
+// Reusable scratch vector to avoid allocating a new Vector3 every frame.
 const _vec = new THREE.Vector3();
 
+// Main gameplay camera component: registers itself as an ECS entity and attaches
+// a kinematic sensor collider (used for e.g. underwater detection) that follows it.
 const BasicCamera = ({
   initialPosition = [0, 0, 10],
   fov = 75,
@@ -28,8 +31,9 @@ const BasicCamera = ({
 }: CameraProps) => {
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
-  const rbRef = useRef<typeof RigidBody>(null);
+  const rbRef = useRef<RapierRigidBody>(null);
 
+  // On unmount, save the camera ref into the store so other systems can access it.
   useLayoutEffect(() => {
     return () => {
       if(cameraRef.current) {
@@ -38,6 +42,8 @@ const BasicCamera = ({
     };
   }, []);
 
+  // Spawn an ECS entity representing this camera so other systems can reference it,
+  // and clean it up when the component unmounts.
   useEffect(() => {
     if (cameraRef.current) {
       const cameraEntity = kootaWorld.spawn(
@@ -45,7 +51,7 @@ const BasicCamera = ({
         ThreeRef(cameraRef.current)
       );
 
-      
+
       return () => {
         cameraEntity.destroy();
       };
@@ -56,7 +62,7 @@ const BasicCamera = ({
   useFrame(() => {
     if (rbRef.current && cameraRef.current) {
       cameraRef.current.getWorldPosition(_vec);
-      rbRef.current.setTranslation(_vec);
+      rbRef.current.setTranslation(_vec, true);
     }
   });
 
@@ -81,6 +87,7 @@ const BasicCamera = ({
   );
 }
 
+// Public entry point wrapping the basic camera component.
 export default function BasicCameraRenderer(){
   return <BasicCamera />;
 };

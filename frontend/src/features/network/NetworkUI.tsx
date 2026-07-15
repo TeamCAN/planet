@@ -9,6 +9,7 @@ import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import type { NetworkRole } from "@/features/network/types";
 
+// usePeerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
 interface NetworkUIProps {
   peerId: string;
   role: NetworkRole;
@@ -62,6 +63,7 @@ export function NetworkUI({
   const [nameLoading, setNameLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // 내 Peer ID를 클립보드에 복사하고 잠깐 "복사됨" 상태를 표시한다
   const handleCopy = () => {
     if (!peerId) return;
     navigator.clipboard.writeText(peerId).then(() => {
@@ -187,6 +189,7 @@ export function NetworkUI({
     }
   };
 
+  // 방 ID를 클립보드에 복사하고 잠깐 "복사됨" 상태를 표시한다
   const copyRoomId = async () => {
     await navigator.clipboard.writeText(roomId).catch(() => {});
     setCopiedRoomId(true);

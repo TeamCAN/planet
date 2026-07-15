@@ -12,6 +12,7 @@ import type { NetworkMessage } from '@/features/network/types';
 export const usePeerDispatcher = () => {
     const connectionsRef = useRef<Map<string, DataConnection>>(new Map());
 
+    // 열려있는 모든 연결에 메시지를 전송한다
     const broadcast = useCallback((msg: NetworkMessage) => {
         connectionsRef.current.forEach((conn, id) => {
             if (!conn.open) return;
@@ -23,6 +24,7 @@ export const usePeerDispatcher = () => {
         });
     }, []);
 
+    // 특정 피어 한 명에게만 메시지를 전송한다
     const sendTo = useCallback((peerId: string, msg: NetworkMessage) => {
         const conn = connectionsRef.current.get(peerId);
         if (!conn?.open) return;

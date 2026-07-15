@@ -13,8 +13,11 @@ export interface ObstacleState {
   removeVisibleLayer: (layer: ObstacleLayer) => void;
 }
 
+// Zustand store tracking obstacles in the world (for minimap rendering, collision, etc.) and which
+// obstacle layers are currently visible/filterable.
 export const useObstacleStore = create<ObstacleState>((set) => ({
   obstacles: [],
+  // All layers are visible by default.
   visibleLayers: new Set<ObstacleLayer>([
     ObstacleLayer.Default,
     ObstacleLayer.Terrain,
@@ -26,11 +29,13 @@ export const useObstacleStore = create<ObstacleState>((set) => ({
     ObstacleLayer.Player,
   ]),
 
+  // Appends a new obstacle to the list.
   addObstacle: (obstacle) =>
     set((state) => ({
       obstacles: [...state.obstacles, obstacle],
     })),
 
+  // Updates the position of the obstacle matching the given id, leaving others unchanged.
   updateObstacle: (id, position) =>
     set((state) => ({
       obstacles: state.obstacles.map((obs) =>
@@ -38,6 +43,7 @@ export const useObstacleStore = create<ObstacleState>((set) => ({
       ),
     })),
 
+  // Removes the obstacle matching the given id from the list.
   removeObstacle: (id) =>
     set((state) => ({
       obstacles: state.obstacles.filter((obs) => obs.id !== id),
@@ -45,9 +51,11 @@ export const useObstacleStore = create<ObstacleState>((set) => ({
 
   clearObstacles: () => set({ obstacles: [] }),
 
+  // Replaces the set of visible layers wholesale.
   setVisibleLayers: (layers) =>
     set({ visibleLayers: new Set(layers) }),
 
+  // Adds a single layer to the visible set without affecting the others.
   addVisibleLayer: (layer) =>
     set((state) => {
       const next = new Set(state.visibleLayers);
@@ -55,6 +63,7 @@ export const useObstacleStore = create<ObstacleState>((set) => ({
       return { visibleLayers: next };
     }),
 
+  // Removes a single layer from the visible set without affecting the others.
   removeVisibleLayer: (layer) =>
     set((state) => {
       const next = new Set(state.visibleLayers);

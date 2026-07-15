@@ -2,6 +2,7 @@ import type { UserProfile } from "@/features/accounts/user/types";
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
+// Shared fetch wrapper for the user API: sends cookies, parses JSON, and throws on non-OK responses.
 const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     credentials: "include",
@@ -23,6 +24,7 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
   return body as T;
 };
 
+// Profile creation happens server-side on signup; this just triggers a fetch to confirm/warm it.
 export const createProfile = async (
   uid: string,
   _email: string,
@@ -32,10 +34,12 @@ export const createProfile = async (
   await getProfile(uid);
 };
 
+// Fetches a user's profile by uid.
 export const getProfile = async (uid: string): Promise<UserProfile | null> => {
   return request<UserProfile | null>(`/api/users/${encodeURIComponent(uid)}`);
 };
 
+// Updates the current user's display name/photo (uid is implicit from the session on the backend).
 export const updateProfile = async (
   _uid: string,
   data: Partial<UserProfile>,
@@ -49,20 +53,24 @@ export const updateProfile = async (
   });
 };
 
+// Deletes the current user's profile.
 export const removeProfile = async (_uid: string): Promise<void> => {
   await request<void>("/api/users/me", { method: "DELETE" });
 };
 
+// Looks up a user profile by exact email match.
 export const searchByEmail = async (email: string): Promise<UserProfile | null> => {
   return request<UserProfile | null>(`/api/users/search/email?email=${encodeURIComponent(email)}`);
 };
 
+// Looks up user profiles matching a display name (may return multiple matches).
 export const searchByDisplayName = async (displayName: string): Promise<UserProfile[]> => {
   return request<UserProfile[]>(
     `/api/users/search/display-name?displayName=${encodeURIComponent(displayName)}`,
   );
 };
 
+// Updates the current user's P2P networking peer id (for the current session).
 export const updatePeerId = async (_uid: string, peerId: string): Promise<void> => {
   await request<void>("/api/users/me/peer-id", {
     method: "PATCH",
@@ -70,6 +78,7 @@ export const updatePeerId = async (_uid: string, peerId: string): Promise<void> 
   });
 };
 
+// Fetches a user's current P2P networking peer id, if one is set.
 export const getPeerId = async (uid: string): Promise<string | null> => {
   const response = await request<{ peerId?: string }>(`/api/users/${encodeURIComponent(uid)}/peer-id`);
   return response.peerId ?? null;

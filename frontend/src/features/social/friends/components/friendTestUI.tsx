@@ -4,6 +4,7 @@ import { useFriends } from "@/features/social/friends/hooks/useFriends";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import * as userService from "@/features/accounts/user/services/userService";
 
+// Debug/test friend UI: incoming requests, friend list, and search-to-add input
 function FriendPanel() {
   const user = useAuthStore((state) => state.user);
   const {
@@ -20,6 +21,7 @@ function FriendPanel() {
   const [searchInput, setSearchInput] = useState("");
   const [searchError, setSearchError] = useState("");
 
+  // Load friends/requests on mount and poll every 5s to pick up external changes
   useEffect(() => {
     if (!user) return;
     loadFriends();
@@ -35,6 +37,7 @@ function FriendPanel() {
 
   if (!user) return null;
 
+  // Looks up a user by email or display name and sends them a friend request
   const handleSendRequest = async () => {
     const input = searchInput.trim();
     if (!input) return;
@@ -158,6 +161,7 @@ function FriendPanel() {
   );
 }
 
+// Mounts FriendPanel into a dedicated portal container appended to document.body
 export default function FriendTestUI() {
   const [container, setContainer] = useState<HTMLElement | null>(null);
 

@@ -8,11 +8,13 @@ import { db } from "@/db/firebase/config";
 import type { FriendInfo, FriendRequest } from "@/features/social/friends/types";
 import { FriendServiceError } from "@/features/social/friends/types";
 
+// Max retry attempts for Firestore transactions on contention
 const TRANSACTION_MAX_ATTEMPTS = 5;
 
 const friendsRef = (uid: string) => doc(db, "friends", uid);
 const requestsRef = (uid: string) => doc(db, "friendRequests", uid);
 
+// Deterministic id for a 1:1 conversation regardless of argument order
 const getConversationId = (uidA: string, uidB: string): string =>
   [uidA, uidB].sort().join("_");
 
@@ -26,6 +28,8 @@ const getIncomingRequests = async (uid: string): Promise<FriendRequest[]> => {
   return snapshot.data()?.incoming ?? [];
 };
 
+// Sends a friend request, checking for existing friendship/duplicate requests
+// inside a transaction to avoid race conditions
 const sendRequest = async (fromUid: string, toUid: string): Promise<void> => {
   try {
     await runTransaction(db, async (transaction) => {
@@ -57,6 +61,8 @@ const sendRequest = async (fromUid: string, toUid: string): Promise<void> => {
   }
 };
 
+// Accepts a request: adds each user to the other's friend list and removes
+// the request, all within a single transaction
 const acceptRequest = async (myUid: string, fromUid: string): Promise<void> => {
   const now = Date.now();
 
@@ -91,6 +97,7 @@ const acceptRequest = async (myUid: string, fromUid: string): Promise<void> => {
   }
 };
 
+// Removes a pending incoming request without creating a friendship
 const rejectRequest = async (myUid: string, fromUid: string): Promise<void> => {
   try {
     await runTransaction(db, async (transaction) => {
@@ -111,6 +118,7 @@ const rejectRequest = async (myUid: string, fromUid: string): Promise<void> => {
   }
 };
 
+// Removes the friendship from both users' friend lists in a single transaction
 const removeFriend = async (myUid: string, friendUid: string): Promise<void> => {
   try {
     await runTransaction(db, async (transaction) => {
@@ -139,6 +147,7 @@ const removeFriend = async (myUid: string, friendUid: string): Promise<void> => 
   }
 };
 
+// Checks whether targetUid is already in myUid's friend list
 const isFriend = async (myUid: string, targetUid: string): Promise<boolean> => {
   const friends = await getFriendList(myUid);
   return friends.some((f) => f.uid === targetUid);

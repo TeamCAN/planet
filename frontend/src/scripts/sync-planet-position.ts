@@ -12,6 +12,7 @@ const SCENES_PATTERN = path.join(__dirname, '../scenes/**/*.tsx').replace(/\\/g,
 const PLANET_RADIUS = planetSettings.radius;
 const ALTITUDE_OFFSET = 50;
 
+// Convert a Cartesian vector to spherical coordinates (lat, lon, radius).
 function toSpherical(vec: THREE.Vector3) {
   const radius = vec.length();
   const lat = Math.asin(vec.y / radius);
@@ -19,6 +20,7 @@ function toSpherical(vec: THREE.Vector3) {
   return { lat, lon, radius };
 }
 
+// Convert spherical coordinates back to a Cartesian vector.
 function toCartesian(lat: number, lon: number, radius: number): THREE.Vector3 {
   const y = Math.sin(lat) * radius;
   const r = Math.cos(lat) * radius;
@@ -27,6 +29,8 @@ function toCartesian(lat: number, lon: number, radius: number): THREE.Vector3 {
   return new THREE.Vector3(x, y, z);
 }
 
+// Scans scene files for hardcoded object positions and snaps them onto the
+// planet surface (at PLANET_RADIUS + ALTITUDE_OFFSET) using spherical conversion.
 async function syncFile() {
   const files = await glob(SCENES_PATTERN);
 

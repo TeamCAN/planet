@@ -4,6 +4,7 @@ import type { SnowballSyncPayload } from '@/features/network/types';
 // ownerPeerId를 키로 사용 (1플레이어 = 1눈덩이)
 type RemoteSnowballs = Record<string, SnowballSyncPayload>;
 
+// Shallow equality check to avoid triggering re-renders when position hasn't changed
 const sameVec3 = (
     a?: { x: number; y: number; z: number },
     b?: { x: number; y: number; z: number },
@@ -13,6 +14,7 @@ const sameVec3 = (
     a?.z === b?.z
 );
 
+// Shallow equality check to avoid triggering re-renders when rotation hasn't changed
 const sameQuat = (
     a?: { x: number; y: number; z: number; w: number },
     b?: { x: number; y: number; z: number; w: number },
@@ -29,9 +31,12 @@ interface RemoteSnowballStore {
     removeSnowball: (ownerPeerId: string) => void;
 }
 
+// Store holding remote (other players') snowball sync payloads received over the network
 export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
     snowballs: {},
 
+    // Applies an incoming network payload; bails out early (returns same state) if
+    // nothing actually changed, to avoid unnecessary re-renders of consumers
     updateSnowball: (payload) =>
         set((state) => {
             const prev = state.snowballs[payload.ownerPeerId];
@@ -50,6 +55,7 @@ export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
             };
         }),
 
+    // Drops a peer's snowball entry, e.g. when that peer disconnects
     removeSnowball: (ownerPeerId) =>
         set((state) => {
             const { [ownerPeerId]: _, ...rest } = state.snowballs;
