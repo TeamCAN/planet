@@ -12,6 +12,8 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
+import { usePlayerDeathStore } from '@/features/player/death';
+import type { RespawnPlayerHandler } from '@/features/player/death';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
@@ -21,19 +23,21 @@ const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 
 
-// Local player component: owns the physics rigid body, wires it into the koota ECS
-// character controller, renders the player mesh/name tag, and syncs camera rendering.
 const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const { gl, scene, camera } = useThree();
   const rbRef = useRef<RapierRigidBody>(null!);
+  const bodyColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
+  const sensorColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const meshRef = useRef<THREE.Group>(null!);
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
-  const lastAppliedPositionRef = useRef<string | null>(null);
+  const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
+  const positionRef = useRef(position);
 
   const localName = useNameTagStore(state => state.localName);
+  const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const leva = useContext(LevaContext);
 
   // Player mesh에 반사광 shader 적용
@@ -49,19 +53,18 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     enabled: isTransitionComplete,
   });
 
-  // Re-teleport the rigid body whenever the `position` prop actually changes value
-  // (e.g. respawn), guarding against redundant applies via a cached position key.
   useEffect(() => {
-    if (!rbRef.current) return;
-    const positionKey = position.join(":");
-    if (lastAppliedPositionRef.current === positionKey) return;
-    lastAppliedPositionRef.current = positionKey;
+    if (!groupRef.current) return;
+    groupRef.current.visible = !isDead;
 
-    rbRef.current.setTranslation({ x: position[0], y: position[1], z: position[2] }, true);
+    bodyColliderRef.current?.setEnabled(!isDead);
+    sensorColliderRef.current?.setEnabled(!isDead);
+  }, [isDead]);
+
+  useEffect(() => {
+    positionRef.current = position;
   }, [position]);
 
-  // Each frame, sync the visual mesh to the character controller's smoothed position/heading,
-  // then manually render the scene (postprocessing is skipped here when disabled via leva).
   useFrame(() => {
     if (visualRef.current) {
       kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
@@ -95,6 +98,8 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         if (disposed || playerEntity) return true;
         const rawCollider = rbRef.current.collider(0);
         if (!rawCollider) return false;
+        bodyColliderRef.current = rawCollider;
+        sensorColliderRef.current = rbRef.current.collider(1);
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
         controller.visualObject = meshRef.current ?? null;
@@ -104,6 +109,26 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           CharacterRef(controller)
         );
         resetBasicCameraState();
+
+        const respawnHandler = () => {
+          const [x, y, z] = positionRef.current;
+          const nextPosition = { x, y, z };
+
+          rbRef.current.setTranslation(nextPosition, true);
+          rbRef.current.setNextKinematicTranslation(nextPosition);
+          controller.verticalVelocity = 0;
+          controller.targetTranslation = nextPosition;
+          controller.currentUp.set(x, y, z).normalize();
+          if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
+          controller.oldUp.copy(controller.currentUp);
+          controller.planarForward.set(0, 0, -1);
+          resetBasicCameraState();
+
+          return true;
+        };
+
+        respawnHandlerRef.current = respawnHandler;
+        usePlayerDeathStore.getState().setRespawnHandler(respawnHandler);
         return true;
       } catch (e) {
         console.error("물리 엔진 초기화 중 오류:", e);
@@ -129,6 +154,12 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     return () => {
       disposed = true;
       cancelAnimationFrame(setupFrameId);
+      if (respawnHandlerRef.current) {
+        usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
+        respawnHandlerRef.current = null;
+      }
+      bodyColliderRef.current = null;
+      sensorColliderRef.current = null;
       if (playerEntity) playerEntity.destroy();
     };
   }, [kootaWorld, rapierWorld]);
