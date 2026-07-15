@@ -79,6 +79,9 @@ export const usePlayerNetworkActions = (
 
             if (msg.type === 'transform') {
                 applyRemoteTransform(effectivePeerId, msg.data as NetworkTransform);
+            } else if (msg.type === 'playerLeave') {
+                useRemotePlayerStore.getState().removeRemotePlayer(effectivePeerId);
+                useRemoteSnowballStore.getState().removeSnowball(effectivePeerId);
             } else if (msg.type === 'snowballSync') {
                 useRemoteSnowballStore.getState().updateSnowball(msg.data as SnowballSyncPayload);
             } else if (msg.type === 'chat') {
@@ -93,6 +96,12 @@ export const usePlayerNetworkActions = (
                 pendingTransformsRef.current.set(effectivePeerId, msg.data as NetworkTransform);
             } else if (msg.type === 'snowballSync') {
                 pendingSnowballsRef.current.set(effectivePeerId, msg.data as SnowballSyncPayload);
+            } else if (msg.type === 'playerLeave') {
+                pendingTransformsRef.current.delete(effectivePeerId);
+                pendingSnowballsRef.current.delete(effectivePeerId);
+                useRemotePlayerStore.getState().removeRemotePlayer(effectivePeerId);
+                useRemoteSnowballStore.getState().removeSnowball(effectivePeerId);
+                broadcastExcept(connPeerId, { ...msg, senderId: effectivePeerId });
             } else {
                 broadcastExcept(connPeerId, { ...msg, senderId: effectivePeerId });
             }
@@ -132,7 +141,12 @@ export const usePlayerNetworkActions = (
         broadcast({ type: 'transform', data: lastLocalTransformRef.current });
     }, [connectionsRef, broadcast]);
 
-    // Broadcasts a snowball state update to all connected peers.
+    const broadcastPlayerLeave = useCallback(() => {
+        lastLocalTransformRef.current = null;
+        if (connectionsRef.current.size === 0) return;
+        broadcast({ type: 'playerLeave', data: null });
+    }, [connectionsRef, broadcast]);
+
     const syncSnowball = useCallback((payload: SnowballSyncPayload) => {
         if (connectionsRef.current.size === 0) return;
         broadcast({ type: 'snowballSync', data: payload });
@@ -206,6 +220,7 @@ export const usePlayerNetworkActions = (
         syncSnowball,
         syncChat,
         syncNameTag,
+        broadcastPlayerLeave,
         sendNameTagTo,
         sendInitialSyncTo,
     };

@@ -20,6 +20,7 @@ type SyncChatFn = (message: ChatMessage) => void;
 type SyncNameTagFn = (displayName: string) => void;
 type SyncSnowballFn = (payload: SnowballSyncPayload) => void;
 type FlushWorldStateFn = () => void;
+type BroadcastPlayerLeaveFn = () => void;
 
 // Global store shared outside of Canvas
 export const useNetworkStore = create<{
@@ -31,6 +32,8 @@ export const useNetworkStore = create<{
     syncNameTag: SyncNameTagFn | null;
     syncSnowball: SyncSnowballFn | null;
     flushWorldState: FlushWorldStateFn | null;
+    broadcastPlayerLeave: BroadcastPlayerLeaveFn | null;
+    disconnectAll: (() => Promise<void>) | null;
 }>(() => ({
     peerId: '',
     role: 'solo',
@@ -40,6 +43,8 @@ export const useNetworkStore = create<{
     syncNameTag: null,
     syncSnowball: null,
     flushWorldState: null,
+    broadcastPlayerLeave: null,
+    disconnectAll: null,
 }));
 
 const clearNetworkStoreSyncActions = () => {
@@ -49,6 +54,7 @@ const clearNetworkStoreSyncActions = () => {
         syncNameTag: null,
         syncSnowball: null,
         flushWorldState: null,
+        broadcastPlayerLeave: null,
     });
 };
 
@@ -77,11 +83,12 @@ export const usePeerNetwork = () => {
         syncNameTag,
         sendNameTagTo,
         sendInitialSyncTo,
+        broadcastPlayerLeave,
     } = usePlayerNetworkActions(peerIdRef, roleRef);
 
     const registerNetworkStoreSyncActions = useCallback(() => {
-        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState });
-    }, [syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState]);
+        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState, broadcastPlayerLeave });
+    }, [syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState, broadcastPlayerLeave]);
 
     const updateRole = useCallback((newRole: NetworkRole) => {
         roleRef.current = newRole;
@@ -226,8 +233,7 @@ export const usePeerNetwork = () => {
             unsubscribeRoomRef.current?.();
             useNetworkStore.setState({
                 peerId: '',
-                role: 'solo',
-                spawnRequestId: 0,
+                disconnectAll: null,
             });
             clearNetworkStoreSyncActions();
             clearRemoteNetworkState();
@@ -452,8 +458,9 @@ export const usePeerNetwork = () => {
     // === Register actions on the global store ===
     useEffect(() => {
         registerNetworkStoreSyncActions();
+        useNetworkStore.setState({ disconnectAll });
         if (peerId) useNetworkStore.setState({ peerId });
-    }, [registerNetworkStoreSyncActions, peerId]);
+    }, [disconnectAll, registerNetworkStoreSyncActions, peerId]);
 
     return {
         peerId,

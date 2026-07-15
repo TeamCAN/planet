@@ -21,6 +21,8 @@ import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
+import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
+import type { SceneType } from "@/scenes/types";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -114,6 +116,7 @@ function GameCanvas() {
       <AuthManager />
       <NetworkManager />
       <SnowHudManager />
+      <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
     </>
   );
 }
