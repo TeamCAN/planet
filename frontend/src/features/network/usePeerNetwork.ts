@@ -102,10 +102,30 @@ export const usePeerNetwork = () => {
         // useNetworkStore.setState({ roomId: newRoomId });
     }, []);
 
-    // === Connection handling (lifecycle management only) ===
+    const closeLocalConnections = useCallback(() => {
+        connectionsRef.current.forEach(conn => {
+            silentlyClosingConnectionsRef.current.add(conn);
+            conn.close();
+        });
+        connectionsRef.current.clear();
+        setConnectedPeers([]);
+        setConnectionState('disconnected');
+        clearRemoteNetworkState();
+    }, [connectionsRef]);
+
+    // === ?곌껐 泥섎━ (?앸챸二쇨린 愿由щ쭔 ?대떦) ===
     const handleConnection = useCallback((conn: DataConnection) => {
+        if (conn.peer === peerIdRef.current) {
+            conn.once('open', () => conn.close());
+            return;
+        }
+        const existingConnection = connectionsRef.current.get(conn.peer);
+        if (existingConnection && existingConnection !== conn) {
+            silentlyClosingConnectionsRef.current.add(existingConnection);
+            existingConnection.close();
+        }
         connectionsRef.current.set(conn.peer, conn);
-        setConnectedPeers(prev => [...prev, conn.peer]);
+        setConnectedPeers(prev => prev.includes(conn.peer) ? prev : [...prev, conn.peer]);
         setConnectionState('connected');
 
         const onOpen = () => {
@@ -199,7 +219,27 @@ export const usePeerNetwork = () => {
                 conn.once('open', () => conn.close());
                 return;
             }
-            console.log('[PeerJS] Incoming connection:', conn.peer);
+            const currentRoomId = roomIdRef.current;
+            if (roleRef.current === 'host' && currentRoomId) {
+                void roomService.getRoom(currentRoomId)
+                    .then((session) => {
+                        if (!session.members.includes(conn.peer)) {
+                            console.warn('[PeerJS] 현재 세션 멤버가 아닌 연결 거절:', conn.peer, currentRoomId);
+                            conn.once('open', () => conn.close());
+                            if (conn.open) conn.close();
+                            return;
+                        }
+                        console.log('[PeerJS] ?ㅼ뼱?ㅻ뒗 ?곌껐:', conn.peer);
+                        handleConnection(conn);
+                    })
+                    .catch((error) => {
+                        console.warn('[PeerJS] 세션 확인 실패로 incoming 연결 거절:', conn.peer, error);
+                        conn.once('open', () => conn.close());
+                        if (conn.open) conn.close();
+                    });
+                return;
+            }
+            console.log('[PeerJS] ?ㅼ뼱?ㅻ뒗 ?곌껐:', conn.peer);
             handleConnection(conn);
         });
 
@@ -211,7 +251,7 @@ export const usePeerNetwork = () => {
             const currentRoomId = roomIdRef.current;
             const myPeerId = peerIdRef.current;
             if (currentRoomId && myPeerId) {
-                roomService.leaveRoom(currentRoomId, myPeerId);
+                roomService.leaveRoom(currentRoomId, myPeerId, true);
             }
             connectionsRef.current.forEach(conn => {
                 silentlyClosingConnectionsRef.current.add(conn);
@@ -238,7 +278,18 @@ export const usePeerNetwork = () => {
             clearNetworkStoreSyncActions();
             clearRemoteNetworkState();
         };
-    }, []);
+    }, [handleConnection]);
+
+    useEffect(() => {
+        if (!roomId || !peerId) return;
+
+        void roomService.heartbeatRoom(roomId, peerId).catch(console.error);
+        const intervalId = window.setInterval(() => {
+            void roomService.heartbeatRoom(roomId, peerId).catch(console.error);
+        }, 15_000);
+
+        return () => window.clearInterval(intervalId);
+    }, [roomId, peerId]);
 
     // === Direct connection (legacy path / works independently of the room system) ===
     const connectTo = useCallback(async (targetId: string, options: { requestSpawn?: boolean } = { requestSpawn: true }) => {
@@ -348,33 +399,35 @@ export const usePeerNetwork = () => {
         hostPeerIdRef.current = '';
 
         clearNetworkStoreSyncActions();
-        connectionsRef.current.forEach(conn => {
-            silentlyClosingConnectionsRef.current.add(conn);
-            conn.close();
-        });
-        connectionsRef.current.clear();
-        setConnectedPeers([]);
-        setConnectionState('disconnected');
-        clearRemoteNetworkState();
+        closeLocalConnections();
 
         if (currentRoomId && myPeerId) {
             await roomService.leaveRoom(currentRoomId, myPeerId).catch(console.error);
         }
-    }, [connectionsRef, updateRole, updateRoomId]);
+    }, [closeLocalConnections, updateRole, updateRoomId]);
 
-    // === Create room (become host) ===
-    const createRoom = useCallback(async (roomName: string): Promise<string> => {
+    // === 諛?留뚮뱾湲?(Host媛 ?? ===
+    const createRoom = useCallback(async (
+        roomName: string,
+        options?: { autoMatch?: boolean; inviteOnly?: boolean; invitePassword?: string },
+    ): Promise<string> => {
         const myPeerId = peerIdRef.current;
         if (!myPeerId) throw new Error('Peer is not initialized yet');
         registerNetworkStoreSyncActions();
+        const currentRoomId = roomIdRef.current;
+        if (currentRoomId) {
+            await roomService.leaveRoom(currentRoomId, myPeerId).catch(console.error);
+        }
+        unsubscribeRoomRef.current?.();
+        unsubscribeRoomRef.current = null;
+        closeLocalConnections();
 
-        const newRoomId = await roomService.createRoom(roomName, myPeerId);
+        const newRoomId = await roomService.createRoom(roomName, myPeerId, options);
         updateRole('host');
         updateRoomId(newRoomId);
         hostPeerIdRef.current = myPeerId;
 
-        // Watch for room changes (guard against an unexpected host change from another client)
-        unsubscribeRoomRef.current?.();
+        // 諛?蹂寃?媛먯? (?ㅻⅨ ?대씪?댁뼵?몃줈遺?곗쓽 鍮꾩젙?곸쟻 ?몄뒪??蹂寃??鍮?
         unsubscribeRoomRef.current = roomService.listenToRoomChanges(newRoomId, (newHostPeerId) => {
             if (newHostPeerId !== peerIdRef.current) {
                 console.warn('[Room] Unexpected host change:', newHostPeerId);
@@ -383,15 +436,25 @@ export const usePeerNetwork = () => {
 
         console.log('[Room] Room created:', newRoomId);
         return newRoomId;
-    }, [updateRole, updateRoomId, registerNetworkStoreSyncActions]);
+    }, [closeLocalConnections, updateRole, updateRoomId, registerNetworkStoreSyncActions]);
 
-    // === Join room (become client) ===
-    const joinRoom = useCallback(async (targetRoomId: string): Promise<void> => {
+    // === 諛?李멸? (Client媛 ?? ===
+    const joinRoom = useCallback(async (targetRoomId: string, invitePassword?: string): Promise<void> => {
         const myPeerId = peerIdRef.current;
-        if (!myPeerId) throw new Error('Peer is not initialized yet');
+        if (!myPeerId) throw new Error('Peer가 아직 초기화되지 않았습니다');
+        if (targetRoomId === roomIdRef.current) {
+            throw new Error('이미 참가 중인 세션입니다.');
+        }
         registerNetworkStoreSyncActions();
+        const previousRoomId = roomIdRef.current;
+        if (previousRoomId) {
+            await roomService.leaveRoom(previousRoomId, myPeerId).catch(console.error);
+        }
+        unsubscribeRoomRef.current?.();
+        unsubscribeRoomRef.current = null;
+        closeLocalConnections();
 
-        const hostPeerId = await roomService.joinRoom(targetRoomId, myPeerId);
+        const hostPeerId = await roomService.joinRoom(targetRoomId, myPeerId, invitePassword);
 
         try {
             await connectTo(hostPeerId, { requestSpawn: false });
@@ -407,8 +470,7 @@ export const usePeerNetwork = () => {
         updateRoomId(targetRoomId);
         hostPeerIdRef.current = hostPeerId;
 
-        // Auto-reconnect on detecting a host change (host migration)
-        unsubscribeRoomRef.current?.();
+        // ?몄뒪??蹂寃?媛먯? ???먮룞 ?ъ뿰寃?(?몄뒪??留덉씠洹몃젅?댁뀡)
         unsubscribeRoomRef.current = roomService.listenToRoomChanges(targetRoomId, (newHostPeerId) => {
             console.log('[Room] Host change detected:', newHostPeerId);
             if (newHostPeerId === peerIdRef.current) {
@@ -425,8 +487,35 @@ export const usePeerNetwork = () => {
             }
         });
 
-        console.log('[Room] Joined room:', targetRoomId, 'host:', hostPeerId);
-    }, [updateRole, updateRoomId, connectTo, registerNetworkStoreSyncActions]);
+        console.log('[Room] 諛?李멸? ?꾨즺:', targetRoomId, '?몄뒪??', hostPeerId);
+    }, [closeLocalConnections, updateRole, updateRoomId, connectTo, registerNetworkStoreSyncActions]);
+
+    const autoJoinRoom = useCallback(async (): Promise<string> => {
+        const myPeerId = peerIdRef.current;
+        if (!myPeerId) throw new Error('Peer가 아직 초기화되지 않았습니다');
+        if (roomIdRef.current) return roomIdRef.current;
+        if (roleRef.current !== 'solo') return roomIdRef.current;
+
+        const sessions = await roomService.listRooms();
+        const joinableSessions = sessions.filter((session) => (
+            session.autoMatch &&
+            !session.inviteOnly &&
+            session.hostPeerId !== myPeerId &&
+            !session.members.includes(myPeerId) &&
+            session.members.length < session.maxPlayers
+        ));
+
+        for (const session of joinableSessions) {
+            try {
+                await joinRoom(session.sessionId);
+                return session.sessionId;
+            } catch (error) {
+                console.warn('[Room] 자동 세션 참가 실패, 다음 세션을 시도합니다:', session.sessionId, error);
+            }
+        }
+
+        return createRoom('자동 세션', { autoMatch: true });
+    }, [createRoom, joinRoom]);
 
     // === Leave room ===
     const leaveRoom = useCallback(async (): Promise<void> => {
@@ -444,16 +533,9 @@ export const usePeerNetwork = () => {
         await roomService.leaveRoom(currentRoomId, myPeerId);
 
         clearNetworkStoreSyncActions();
-        connectionsRef.current.forEach(conn => {
-            silentlyClosingConnectionsRef.current.add(conn);
-            conn.close();
-        });
-        connectionsRef.current.clear();
-        setConnectedPeers([]);
-        setConnectionState('disconnected');
-        clearRemoteNetworkState();
-        console.log('[Room] Left room:', currentRoomId);
-    }, [updateRole, updateRoomId, connectionsRef]);
+        closeLocalConnections();
+        console.log('[Room] 諛??섍컧:', currentRoomId);
+    }, [closeLocalConnections, updateRole, updateRoomId]);
 
     // === Register actions on the global store ===
     useEffect(() => {
@@ -477,6 +559,7 @@ export const usePeerNetwork = () => {
         syncNameTag,
         createRoom,
         joinRoom,
+        autoJoinRoom,
         leaveRoom,
     };
 };
