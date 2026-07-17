@@ -36,6 +36,8 @@ export interface SnowShellChunk {
 // chunk cache
 let _cachedChunks: SnowShellChunk[] | null = null;
 let _cachedConfig: SnowGeometryConfig | null = null;
+let _cachedLookup: TerrainLookup | null = null;
+let _cachedLookupConfig: SnowGeometryConfig | null = null;
 
 // 캐시된 20개 chunk 반환 (config 변경 시 재빌드)
 export function getSnowShellChunks(config: Partial<SnowGeometryConfig> = {}): SnowShellChunk[] {
@@ -59,7 +61,7 @@ function _buildAll(cfg: SnowGeometryConfig): SnowShellChunk[] {
 
     // 지형 lookup 1회 베이크
     console.time('[Snow]   bake terrain lookup');
-    const lookup = _bakeTerrainLookup(cfg);
+    const lookup = _getTerrainLookup(cfg);
     console.timeEnd('[Snow]   bake terrain lookup');
 
     // chunk별 빌드 + 지형 적용
@@ -75,6 +77,26 @@ function _buildAll(cfg: SnowGeometryConfig): SnowShellChunk[] {
 
     console.timeEnd(`[Snow] total build (detail=${cfg.detail})`);
     return chunks;
+}
+
+export function sampleSnowSurfaceRadius(direction: THREE.Vector3, maxSnowHeight = 0.25): number {
+    const cfg: SnowGeometryConfig = { ...DEFAULTS, maxSnowHeight };
+    const lookup = _getTerrainLookup(cfg);
+    const dir = direction.clone().normalize();
+    const elevation = _sampleTerrainLookup(lookup, dir.x, dir.y, dir.z).elevation;
+    return planetSettings.radius + elevation + maxSnowHeight;
+}
+
+function _getTerrainLookup(cfg: SnowGeometryConfig): TerrainLookup {
+    if (_cachedLookup && _cachedLookupConfig
+        && _cachedLookupConfig.patchNoiseScale === cfg.patchNoiseScale
+        && _cachedLookupConfig.patchThreshold === cfg.patchThreshold
+        && _cachedLookupConfig.patchEdgeFade === cfg.patchEdgeFade) {
+        return _cachedLookup;
+    }
+    _cachedLookup = _bakeTerrainLookup(cfg);
+    _cachedLookupConfig = cfg;
+    return _cachedLookup;
 }
 
 // 등장방형도법 지형 lookup
@@ -262,6 +284,36 @@ function _applyLookupToChunk(
 }
 
 // inline FBM (수백만 회 호출 → 함수 호출 오버헤드 제거)
+function _sampleTerrainLookup(lookup: TerrainLookup, ux: number, uy: number, uz: number): { elevation: number; patchValue: number } {
+    const W = lookup.w, H = lookup.h;
+    const data = lookup.data;
+    const lon = Math.atan2(uz, ux);
+    const lat = Math.asin(uy < -1 ? -1 : uy > 1 ? 1 : uy);
+    const u = lon / (Math.PI * 2) + 0.5;
+    const v = lat / Math.PI + 0.5;
+    const fx = u * W - 0.5;
+    const fy = v * H - 0.5;
+    const x0 = Math.floor(fx);
+    const y0 = Math.max(0, Math.min(H - 2, Math.floor(fy)));
+    const tx = fx - x0;
+    const ty = fy - y0;
+    const x0w = ((x0 % W) + W) % W;
+    const x1w = (x0w + 1) % W;
+    const y1 = y0 + 1;
+    const i00 = (y0 * W + x0w) * 2;
+    const i10 = (y0 * W + x1w) * 2;
+    const i01 = (y1 * W + x0w) * 2;
+    const i11 = (y1 * W + x1w) * 2;
+    const w00 = (1 - tx) * (1 - ty);
+    const w10 = tx * (1 - ty);
+    const w01 = (1 - tx) * ty;
+    const w11 = tx * ty;
+    return {
+        elevation: w00 * data[i00] + w10 * data[i10] + w01 * data[i01] + w11 * data[i11],
+        patchValue: w00 * data[i00 + 1] + w10 * data[i10 + 1] + w01 * data[i01 + 1] + w11 * data[i11 + 1],
+    };
+}
+
 function _fbmInline(
     x: number, y: number, z: number,
     octaves: number, persistence: number, lacunarity: number,
