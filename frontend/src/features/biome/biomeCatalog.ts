@@ -6,7 +6,7 @@ const BIOMES = [
   { id: BiomeId.Snow, key: 'snow', name: 'Snow', color: new THREE.Color('#f1f5f8'), snowAmount: 1 },
   { id: BiomeId.Rock, key: 'rock', name: 'Rock', color: new THREE.Color('#51504f'), snowAmount: 0 },
   { id: BiomeId.Ice, key: 'ice', name: 'Ice', color: new THREE.Color('#67b1c6'), snowAmount: 0 },
-  { id: BiomeId.Underwater, key: 'underwater', name: 'Underwater', color: new THREE.Color('#233f52'), snowAmount: 0 },
+  { id: BiomeId.Underwater, key: 'underwater', name: 'Underwater', color: new THREE.Color('#f1f5f8'), snowAmount: 0 },
 ] as const satisfies readonly BiomeDefinition[];
 
 // Index BIOMES by id for O(1) lookups.

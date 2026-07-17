@@ -1,7 +1,7 @@
 // --- 공통 변수 ---
 varying vec2 vUv;
 varying vec4 vScreenPosition;
-varying vec3 vNormal; // 💡 추가: 부드러운 Normal 벡터를 Fragment로 넘깁니다.
+varying vec3 vNormal;
 varying vec3 vWorldPosition;
 
 uniform float uTime;
@@ -53,7 +53,7 @@ void main() {
     vec3 sceneWorldPosition = getSceneWorldPosition(screenUV);
     float waterRadius = length(vWorldPosition - uPlanetCenter);
     float sceneRadius = length(sceneWorldPosition - uPlanetCenter);
-    // 카메라 각도와 무관하도록 행성 중심 기준의 반지름 차이를 수심으로 사용한다.
+    // 카메라 각도와 무관하도록 행성 중심 기준의 반지름 차이를 수심으로 사용
     float depthDiff = max(waterRadius - sceneRadius, 0.0) * uDepthEnabled;
     
     float falloff = 25.0; 
@@ -73,6 +73,6 @@ void main() {
     
     vec3 finalColor = mix(litWaterColor, vec3(1.0), foam);
     
-    gl_FragColor = vec4(finalColor, 0.95);
+    gl_FragColor = vec4(finalColor, 0.98);
 }
 #endif
