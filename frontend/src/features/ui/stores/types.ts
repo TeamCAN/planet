@@ -1,3 +1,4 @@
+// Enumerates the categories of obstacles used for minimap/visibility filtering.
 export const ObstacleLayer = {
   Default: 0,
   Terrain: 1,
@@ -11,6 +12,7 @@ export const ObstacleLayer = {
 
 export type ObstacleLayer = (typeof ObstacleLayer)[keyof typeof ObstacleLayer];
 
+// Describes a single obstacle instance placed in the world, used by the obstacle store and minimap.
 export interface Obstacle {
   id: string;
   position: [number, number, number];

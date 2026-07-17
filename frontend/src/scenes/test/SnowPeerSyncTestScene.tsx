@@ -15,6 +15,7 @@ import NetworkTick from "@/global/lifecycles/NetworkTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 
+// Test scene verifying snowball throwing and player sync are consistent across peers.
 export default function SnowPeerSyncTestScene() {
     const lightRef = useRef(null!);
     useHelper(lightRef, THREE.DirectionalLightHelper, 1);

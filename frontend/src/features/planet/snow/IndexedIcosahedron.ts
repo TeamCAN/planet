@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
-// Indexed icosphere 빌더.
+// Indexed icosphere builder.
 
-// 12개 base corner (단위 구 위로 정규화)
+// 12 base corners (normalized onto the unit sphere)
 const BASE_CORNERS: ReadonlyArray<[number, number, number]> = (() => {
     const t = (1 + Math.sqrt(5)) / 2;
     const raw: Array<[number, number, number]> = [
@@ -14,7 +14,7 @@ const BASE_CORNERS: ReadonlyArray<[number, number, number]> = (() => {
     return raw.map(([x, y, z]) => [x * inv, y * inv, z * inv]);
 })();
 
-// 20개 base face (CCW)
+// 20 base faces (CCW)
 const BASE_FACES: ReadonlyArray<[number, number, number]> = [
     [0, 11,  5], [0,  5,  1], [0,  1,  7], [0,  7, 10], [0, 10, 11],
     [1,  5,  9], [5, 11,  4], [11,10,  2], [10, 7,  6], [7,  1,  8],
@@ -22,14 +22,14 @@ const BASE_FACES: ReadonlyArray<[number, number, number]> = [
     [4,  9,  5], [2,  4, 11], [6,  2, 10], [8,  6,  7], [9,  8,  1],
 ];
 
-// face → edge 인덱스/방향 매핑
+// face → edge index/direction mapping
 interface EdgeTable {
     faceEdges: Int32Array;
     faceEdgeDir: Int8Array;
     edgeCount: number;
 }
 
-// 30개 unique edge를 face별 slot에 매핑
+// Maps the 30 unique edges to per-face slots
 function buildEdgeTable(): EdgeTable {
     const edgeMap = new Map<number, number>();
     const faceEdges = new Int32Array(20 * 3);
@@ -55,7 +55,7 @@ function buildEdgeTable(): EdgeTable {
     return { faceEdges, faceEdgeDir, edgeCount };
 }
 
-// 각 edge의 (A, B) endpoint corner 인덱스 테이블
+// Table of (A, B) endpoint corner indices for each edge
 function buildEdgeEndpoints(faceEdges: Int32Array, faceEdgeDir: Int8Array, edgeCount: number): Int32Array {
     const out = new Int32Array(edgeCount * 2);
     for (let f = 0; f < 20; f++) {
@@ -74,7 +74,7 @@ function buildEdgeEndpoints(faceEdges: Int32Array, faceEdgeDir: Int8Array, edgeC
     return out;
 }
 
-// 전체 구를 detail 단위로 세분화한 indexed BufferGeometry 생성
+// Builds an indexed BufferGeometry subdividing the whole sphere by detail level
 export function buildIndexedIcosphere(radius: number, detail: number): THREE.BufferGeometry {
     const N = detail;
     if (N < 1) throw new Error('IndexedIcosahedron: detail must be ≥ 1');
@@ -94,7 +94,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
     if (edgeCount !== 30) throw new Error('IndexedIcosahedron: edge count mismatch');
     const edgeEndpoints = buildEdgeEndpoints(faceEdges, faceEdgeDir, edgeCount);
 
-    // 12개 corner 정점 배치
+    // Place the 12 corner vertices
     for (let c = 0; c < 12; c++) {
         const [x, y, z] = BASE_CORNERS[c];
         positions[c * 3] = x * radius;
@@ -102,7 +102,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
         positions[c * 3 + 2] = z * radius;
     }
 
-    // 각 edge interior 정점 배치 (A→B 방향, 1~N-1번째)
+    // Place each edge's interior vertices (A→B direction, indices 1 to N-1)
     if (vertsPerEdge > 0) {
         for (let e = 0; e < 30; e++) {
             const a = edgeEndpoints[e * 2];
@@ -123,7 +123,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
         }
     }
 
-    // 각 face interior 정점 배치 (barycentric scan)
+    // Place each face's interior vertices (barycentric scan)
     if (vertsPerFaceInt > 0) {
         for (let f = 0; f < 20; f++) {
             const [c0, c1, c2] = BASE_FACES[f];
@@ -151,7 +151,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
         }
     }
 
-    // 삼각형 인덱스 생성
+    // Generate triangle indices
     let ti = 0;
     for (let f = 0; f < 20; f++) {
         const c0 = BASE_FACES[f][0];
@@ -161,7 +161,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
         const eC1C2 = faceEdges[f * 3 + 1];  const dC1C2 = faceEdgeDir[f * 3 + 1];
         const eC2C0 = faceEdges[f * 3 + 2];  const dC2C0 = faceEdgeDir[f * 3 + 2];
 
-        // (i, j) barycentric 좌표를 전역 정점 인덱스로 변환
+        // Convert (i, j) barycentric coordinates into a global vertex index
         const vIdx = (i: number, j: number): number => {
             const k = N - i - j;
             if (i === N) return c0;
@@ -217,10 +217,10 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
     return geo;
 }
 
-// base face 개수 (= chunk 개수)
+// Number of base faces (= number of chunks)
 export const ICOSAHEDRON_FACE_COUNT = 20;
 
-// chunk의 3개 corner 단위 벡터 반환
+// Returns the chunk's 3 corner unit vectors
 export function getChunkCorners(chunkId: number): [
     readonly [number, number, number],
     readonly [number, number, number],
@@ -245,7 +245,7 @@ export function getIcosphereSubchunkCoords(subdivisions: number): IcosphereSubch
     return out;
 }
 
-// 각 face의 M⁻¹ 행렬 사전 계산 (sphereUp → barycentric 변환용)
+// Precompute each face's M⁻¹ matrix (for sphereUp → barycentric conversion)
 const _faceInverseM: Float64Array = (() => {
     const out = new Float64Array(20 * 9);
     for (let f = 0; f < 20; f++) {
@@ -254,7 +254,7 @@ const _faceInverseM: Float64Array = (() => {
         const b = BASE_CORNERS[ci1];
         const c = BASE_CORNERS[ci2];
 
-        // cross product (M⁻¹의 3개 row, det로 나누기 전)
+        // cross product (the 3 rows of M⁻¹, before dividing by det)
         const bcx = b[1] * c[2] - b[2] * c[1];
         const bcy = b[2] * c[0] - b[0] * c[2];
         const bcz = b[0] * c[1] - b[1] * c[0];
@@ -277,7 +277,7 @@ const _faceInverseM: Float64Array = (() => {
     return out;
 })();
 
-// sphereUp 방향이 속한 chunkId와 그 chunk 내 barycentric (i, j, k) 반환
+// Returns the chunkId that the sphereUp direction belongs to, and its barycentric (i, j, k) within that chunk
 export function findChunkForSphereUp(
     sx: number, sy: number, sz: number,
     outBary: Float32Array | number[],
@@ -300,7 +300,7 @@ export function findChunkForSphereUp(
     return -1;
 }
 
-// 단일 base face의 indexed BufferGeometry 생성
+// Builds an indexed BufferGeometry for a single base face
 export function buildIndexedIcosphereChunk(
     radius: number,
     detail: number,
@@ -329,7 +329,7 @@ export function buildIndexedIcosphereChunk(
     const edgeBase = 3;
     const faceBase = 3 + 3 * (N - 1);
 
-    // 3개 corner 정점
+    // 3 corner vertices
     for (let c = 0; c < 3; c++) {
         const [x, y, z] = cornerVecs[c];
         positions[c * 3] = x * radius;
@@ -337,7 +337,7 @@ export function buildIndexedIcosphereChunk(
         positions[c * 3 + 2] = z * radius;
     }
 
-    // 3개 edge interior 정점
+    // 3 edges' interior vertices
     if (N > 1) {
         const edgePairs: ReadonlyArray<readonly [number, number]> = [[0, 1], [1, 2], [2, 0]];
         for (let slot = 0; slot < 3; slot++) {
@@ -358,7 +358,7 @@ export function buildIndexedIcosphereChunk(
         }
     }
 
-    // face interior 정점
+    // face interior vertices
     if (vFaceInt > 0) {
         let scan = 0;
         const [ax, ay, az] = cornerVecs[0];
@@ -381,7 +381,7 @@ export function buildIndexedIcosphereChunk(
         }
     }
 
-    // (i, j) → chunk-local 정점 인덱스
+    // (i, j) → chunk-local vertex index
     const vIdx = (i: number, j: number): number => {
         const k = N - i - j;
         if (i === N) return 0;
@@ -393,7 +393,7 @@ export function buildIndexedIcosphereChunk(
         return faceBase + ((i - 1) * (2 * N - 2 - i)) / 2 + (j - 1);
     };
 
-    // 삼각형 인덱스 생성
+    // Generate triangle indices
     let ti = 0;
     for (let i = 0; i < N; i++) {
         for (let j = 0; j < N - i; j++) {

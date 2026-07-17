@@ -4,11 +4,14 @@ import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import type { NameTagState } from "@/features/nameTag/types";
 
+// Word lists used to generate random test display names
 const ADJECTIVES = ["Swift", "Brave", "Quiet", "Fiery", "Calm", "Bold", "Lazy", "Wise"];
 const NOUNS = ["Fox", "Bear", "Hawk", "Wolf", "Lion", "Frog", "Crab", "Duck"];
+// Builds a random "AdjectiveNoun" name for quick manual testing
 const randomName = () =>
     `${ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)]}${NOUNS[Math.floor(Math.random() * NOUNS.length)]}`;
 
+// Formats the current time as HH:MM:SS for sync log entries
 const timestamp = () =>
     new Date().toLocaleTimeString("ko", {
         hour12: false,
@@ -18,6 +21,7 @@ const timestamp = () =>
     });
 
 // ─── 디버그 오버레이 내용 ────────────────────────────────────────
+// Debug panel showing the name tag registry, name-change controls, test controls, and a live sync log
 function DebugPanel() {
     const nameTags = useNameTagStore(state => state.nameTags);
     const localName = useNameTagStore(state => state.localName);
@@ -47,6 +51,7 @@ function DebugPanel() {
         return unsub;
     }, []);
 
+    // Applies a trimmed name locally and broadcasts it to peers, logging the send
     const applyName = (name: string) => {
         const trimmed = name.trim() || "Player";
         setLocalName(trimmed);
@@ -57,6 +62,7 @@ function DebugPanel() {
         );
     };
 
+    // Generates and applies a random test name
     const handleRandomName = () => {
         const name = randomName();
         setNameInput(name);
@@ -74,6 +80,7 @@ function DebugPanel() {
         }, 100);
     };
 
+    // Resets the local name back to the default "Player"
     const handleReset = () => {
         setNameInput("Player");
         applyName("Player");

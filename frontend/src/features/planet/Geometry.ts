@@ -15,6 +15,7 @@ export default class Geometry {
   private static _waterChunks: THREE.BufferGeometry[] = [];
   private _subchunkDivisions = 2;
 
+  // Builds (and caches) the water sphere as a set of chunked BufferGeometries for efficient rendering/culling
   get waterGeometry(): THREE.BufferGeometry[] {
     if (Geometry._waterChunks.length === 0) {
       const radius = planetSettings.radius + planetSettings.seaLevel;
@@ -26,6 +27,8 @@ export default class Geometry {
     return Geometry._waterChunks;
   }
 
+  // Builds (and caches) the terrain planet mesh: dedups shared vertices, applies noise-based terrain
+  // displacement and biome colors, then splits the result into chunked BufferGeometries
   get snowyPlanetGeometry(): THREE.BufferGeometry[] {
     if (Geometry._planetChunks.length === 0) {
       const detail = planetSettings.detail;
@@ -130,6 +133,7 @@ export default class Geometry {
     }
   }
 
+  // Assigns per-face biome colors to the geometry based on elevation/slope/noise
   private applyColors(geo: THREE.BufferGeometry, vertexIds: Uint32Array) {
     const noise3D = createNoise3D(alea("seed"));
     assignFaceColors(geo, noise3D, planetSettings.radius, vertexIds);
@@ -183,6 +187,7 @@ function applyTangentialJitter(
     .normalize();
 }
 
+// Sums up mountain peak contributions at a vertex based on angular distance to each mountain center
 function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.Vector3) {
   let totalMountainHeight = 0;
   mountainCenters.forEach(peakCenter => {
@@ -194,6 +199,7 @@ function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.V
   return totalMountainHeight;
 }
 
+// Deepens underwater terrain non-linearly (via a noise-varied exponent) so ocean floors aren't flat
 function getAdjustedWaterDepth(
   baseElevation: number,
   seaLevel: number,

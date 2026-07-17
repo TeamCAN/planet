@@ -1,3 +1,4 @@
+// Tunable gameplay parameters shared by snowball growth, movement and combat systems
 export const snowballSettings = {
     initialRadius: 0.5,
     growthFactor: 0.03, // Growth per second (radius/s)

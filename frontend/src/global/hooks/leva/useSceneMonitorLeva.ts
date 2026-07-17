@@ -1,6 +1,7 @@
 import { useControls } from "leva";
 import { useSceneMonitorStore } from "@/scenes/stores/useSceneMonitorStore";
 
+// Leva debug panel toggle for enabling/disabling the scene monitor overlay
 export const useSceneMonitorLeva = () => {
   const { isActive, setIsActive } = useSceneMonitorStore();
 

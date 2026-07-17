@@ -8,6 +8,7 @@ interface LoginFormProps {
   hideSwitch?: boolean;
 }
 
+// Email/password login form with a link to switch over to the sign-up form.
 export default function LoginForm({ onSwitchToSignUp, hideSwitch }: LoginFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -18,6 +19,7 @@ export default function LoginForm({ onSwitchToSignUp, hideSwitch }: LoginFormPro
     login(email, password);
   };
 
+  // Reset any auth error state before handing control to the sign-up form.
   const handleSwitchToSignUp = () => {
     reset();
     onSwitchToSignUp?.();

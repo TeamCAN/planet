@@ -1,3 +1,4 @@
+// Global tuning parameters for planet terrain generation (mesh detail, size, noise, sea level, mountains)
 export const planetSettings = {
   detail: 128,
   radius: 500,

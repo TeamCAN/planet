@@ -18,6 +18,8 @@ interface SnowyPlanetRendererProps {
   water?: boolean;
 }
 
+// Renders the snowy terrain planet as chunked meshes, optionally wrapped in physics colliders,
+// plus the snow shell overlay and water
 const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps) => {
   const geo = useMemo(() => new Geometry(), []);
   const chunks = geo.snowyPlanetGeometry;
@@ -31,11 +33,13 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
     insideBehavior: 'show',
   });
 
+  // Only run occlusion culling when physics is enabled (i.e. this is the "real" active planet, not a background copy)
   useFrame(({ camera }) => {
     if(physics)
       updateOcclusion(camera);
   });
 
+  // Renders a single terrain chunk mesh with vertex-colored, flat-shaded material
   const chunkMesh = (chunkGeo: THREE.BufferGeometry, index: number) => (
     <mesh
       ref={(el) => { chunkRefs.current[index] = el; }}
@@ -72,6 +76,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
   );
 };
 
+// Memoized public entry point to avoid rebuilding the planet geometry/mesh tree on unrelated re-renders
 export default React.memo(function SnowyPlanetRenderer(props: SnowyPlanetRendererProps) {
   return <SnowyPlanet {...props} />;
 });

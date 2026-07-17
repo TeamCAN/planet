@@ -99,6 +99,7 @@ class SnowDepthFieldImpl {
     private _tmpV4 = new THREE.Vector3();
     private _tmpMatrix = new THREE.Matrix4();
 
+    // Sets up placeholder uniforms so materials referencing this singleton have valid values before init()
     constructor() {
         // RT 생성 전 임시 fallback (full snow)
         const fallback = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
@@ -506,6 +507,7 @@ class SnowDepthFieldImpl {
         return SnowChunkStore.sample(worldPos.x, worldPos.y, worldPos.z);
     }
 
+    // Releases GPU resources (RT, brush material/mesh) and resets internal state
     dispose(): void {
         this._rt?.dispose();
         this._refillTex?.dispose();

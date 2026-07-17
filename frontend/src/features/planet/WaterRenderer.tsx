@@ -19,6 +19,8 @@ interface WaterRendererProps {
   fog?: boolean;
 }
 
+// Renders the planet's ocean surface as chunked meshes with a refraction/depth-based water shader,
+// plus an optional physics sensor collider and underwater fog effect
 const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
   const cameraStore = useCameraStore();
   const { size, camera, gl, scene } = useThree();
@@ -46,6 +48,8 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
     insideBehavior: 'show',
   });
 
+  // Per-frame update: render a depth-only pass of the terrain (excluding water) for refraction,
+  // update occlusion culling, and sync shared shader uniforms across all water chunks
   useFrame((state) => {
     if (physics) {
       // 깊이 패스 동안 렌더 타깃의 depthTexture를 샘플링하지 않도록 언바인드
@@ -102,6 +106,7 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
     }
   });
 
+  // JSX for the visible water mesh chunks, shared between the physics and non-physics render paths
   const waterChunks = (
     <group>
       {chunks.map((chunkGeo, index) => (
@@ -148,6 +153,7 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
   );
 };
 
+// Public entry point wrapping the internal Water component
 export default function WaterRenderer(props: WaterRendererProps) {
   return <Water {...props} />;
 }

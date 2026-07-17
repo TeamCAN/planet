@@ -14,10 +14,12 @@ interface DynamicBoxObstacleProps {
   layer?: ObstacleLayer;
 }
 
+// A dynamic (physics-driven) box obstacle that registers itself in the koota world and the obstacle store.
 export function DynamicBoxObstacle({ id, position, size = [1, 1, 1], layer = ObstacleLayer.Default }: DynamicBoxObstacleProps) {
   const kootaWorld = useWorld();
   const rigidBodyRef = useRef<RapierRigidBody>(null);
 
+  // Register the obstacle entity and store entry on mount, and clean both up on unmount.
   useEffect(() => {
     const entity = kootaWorld.spawn(
       IsObstacle(),
@@ -34,6 +36,7 @@ export function DynamicBoxObstacle({ id, position, size = [1, 1, 1], layer = Obs
     };
   }, [kootaWorld, id, size, layer]);
 
+  // Sync the rigid body's live position into the obstacle store each frame.
   useFrame(() => {
     if (rigidBodyRef.current) {
       const pos = rigidBodyRef.current.translation();

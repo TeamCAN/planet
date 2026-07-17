@@ -22,11 +22,14 @@ import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
+import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
+import type { SceneType } from "@/scenes/types";
 
 /**
- * Entry ↔ PlanetSelect 씬 전환 시 Canvas가 교체되는 공백(로딩 멈칫)을 가려
- * 두 행성이 자연스럽게 이어지도록 하는 풀스크린 베일.
- * App에 상주하므로 씬이 바뀌어도 유지된다.
+ * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
+ * being replaced during the Entry <-> PlanetSelect scene transition,
+ * so the two planets appear to connect naturally.
+ * It lives in App, so it persists even when the scene changes.
  */
 function TransitionVeil() {
   const ref = useRef<HTMLDivElement>(null);
@@ -44,7 +47,7 @@ function TransitionVeil() {
         let color = "#e9f9ff";
 
         if (transition === "enterToSelect") {
-          // 입장: 행성이 화면을 채운 직후 밝게 덮었다가, 선택씬에서 걷힌다.
+          // Enter: right after the planet fills the screen, brighten and cover it, then lift the cover in the select scene.
           const E = TRANSITION_MS.enterToSelect;
           const S = TRANSITION_MS.selectArrive;
           color = "#e9f9ff";
@@ -52,8 +55,8 @@ function TransitionVeil() {
           else if (elapsed < E) opacity = ramp((elapsed - 0.72 * E) / (0.28 * E));
           else opacity = ramp(1 - (elapsed - E) / (0.5 * S));
         }
-        // selectToEnter(Back)는 메인 행성이 그대로 이어져 안착하므로 화면 전체를 덮지 않는다.
-        // (베일 플래시가 UI·배경 행성을 가렸다 되살리는 깜빡임을 만들어 제거함)
+        // selectToEnter (Back) does not cover the whole screen, since the main planet continues on and settles into place as-is.
+        // (Removed because the veil flash caused a flicker by hiding and then restoring the UI/background planet.)
 
         el.style.opacity = String(opacity);
         el.style.background = color;
@@ -117,8 +120,8 @@ function GameCanvas() {
       {currentScene === "PLANET" && <SnowballScoreboard />}
       <LoadingScreen />
       <AuthManager />
-      <NetworkManager />
       <SnowHudManager />
+      <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
     </>
   );
 }
@@ -132,20 +135,26 @@ function App() {
     scene = <EntryScreen />;
   } else if (currentScene === "PLANET_SELECT") {
     scene = <PlanetSelectScreen />;
+  } else if (currentScene === "SESSION_SELECT") {
+    scene = null;
   } else {
     scene = <GameCanvas />;
   }
 
-  // 배경 행성 Canvas는 Entry ↔ PlanetSelect 동안 App에 상주시킨다.
-  // (EntryScreen 안에 두면 Back으로 돌아올 때마다 Canvas가 새로 마운트되어
-  //  행성이 사라졌다 다시 생기는 깜빡임이 발생한다. App에 두면 재마운트가 없다.)
+  // Keep the background planet Canvas resident in App during Entry <-> PlanetSelect.
+  // (If placed inside EntryScreen, the Canvas would remount every time Back is pressed,
+  //  causing a flicker where the planet disappears and reappears. Keeping it in App avoids remounting.)
   const showPlanetBackground =
-    currentScene === "ENTRY" || currentScene === "PLANET_SELECT";
+    currentScene === "ENTRY" || currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
+
+  const showNetwork =
+    currentScene === "SESSION_SELECT" || !showPlanetBackground;
 
   return (
     <>
       {showPlanetBackground && <PlanetBackground />}
       {scene}
+      {showNetwork && <NetworkManager sceneName={currentScene} />}
       <TransitionVeil />
     </>
   );

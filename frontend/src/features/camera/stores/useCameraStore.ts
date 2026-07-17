@@ -3,6 +3,7 @@ import { type CameraState } from "@/features/camera/types";
 import { Vector3 } from "three";
 import * as THREE from "three";
 
+// Default (all-false) key state used to initialize the debug camera's movement input.
 const defaultDebugKeys = {
   forward: false,
   backward: false,
@@ -13,6 +14,8 @@ const defaultDebugKeys = {
   shift: false,
 };
 
+// Zustand store holding shared camera state: refs to the active cameras, input
+// deltas (mouse/keys), rotation, and persisted debug camera position.
 export const useCameraStore = create<CameraState>((set) => ({
   debugCameraRef: null,
   setDebugCameraRef: (ref: THREE.PerspectiveCamera | null) => set(() => ({ debugCameraRef: ref })),
@@ -41,6 +44,8 @@ export const useCameraStore = create<CameraState>((set) => ({
         dy: state.mouseDelta.dy + dy,
       },
     })),
+  // Reads the accumulated mouse delta and resets it to zero, so each consumer
+  // only processes movement that happened since the last read.
   consumeMouseDelta: () => {
     let delta = { dx: 0, dy: 0 };
     set((state) => {
