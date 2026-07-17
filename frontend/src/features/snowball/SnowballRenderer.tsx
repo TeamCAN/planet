@@ -8,6 +8,7 @@ import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField } from "@/features/planet/snow";
+import { planetSettings } from "@/features/planet/constants";
 import * as THREE from "three";
 
 // 굴림 애니메이션 scratch
@@ -19,6 +20,7 @@ const _rDeltaQ = new THREE.Quaternion();
 
 // snow trail scratch
 const _snowPrev = new THREE.Vector3();
+const MIN_VALID_SNOW_POSITION_SQ = Math.pow(planetSettings.radius * 0.5, 2);
 
 // Renders the local player's snowball: physics sensor collider, rolling visual mesh
 // and trail/growth effects, and registers it as a koota entity for other systems.
@@ -74,11 +76,23 @@ export default function SnowballRenderer() {
         if (!snowball) return;
         const currentPos = snowball.targetPosition;
 
+        if (currentPos.lengthSq() < MIN_VALID_SNOW_POSITION_SQ) {
+            snowLastPosRef.current = null;
+            return;
+        }
+
         SnowDepthField.update(currentPos);
 
         if (snowLastPosRef.current) {
             _snowPrev.copy(snowLastPosRef.current);
-            if (currentPos.distanceToSquared(_snowPrev) > 1e-6 && SnowDepthField.hasSnowAt(currentPos)) {
+            const trailDistanceSq = currentPos.distanceToSquared(_snowPrev);
+            const maxContinuousDistance = Math.max(25, snowball.radius * 8);
+            if (trailDistanceSq > maxContinuousDistance * maxContinuousDistance) {
+                snowLastPosRef.current.copy(currentPos);
+                return;
+            }
+
+            if (trailDistanceSq > 1e-6 && SnowDepthField.hasSnowAt(currentPos)) {
                 SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
             }
             snowLastPosRef.current.copy(currentPos);
