@@ -12,8 +12,6 @@ import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 
 
 const _moveVec = new THREE.Vector3();
-const _camGaze = new THREE.Vector3();
-const _rotationEuler = new THREE.Euler();
 const _forward = new THREE.Vector3();
 const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
@@ -96,7 +94,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     if (freeTurnActive) {
       // Instant response with no acceleration/deceleration (same approach as updateDefaultPlayerMovement)
       currentTurnVelocity = 0;
-      ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
+      ctrl.planarForward.applyAxisAngle(ctrl.up, turnInput * playerSettings.turnSpeed * delta).normalize();
     } else {
       const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
 
@@ -116,9 +114,13 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
         }
       }
 
-      ctrl.steeringYaw += currentTurnVelocity * delta;
+      ctrl.planarForward.applyAxisAngle(ctrl.up, currentTurnVelocity * delta).normalize();
     }
-    _rotationEuler.set(0, ctrl.steeringYaw, 0, 'YXZ');
+
+    ctrl.planarForward.projectOnPlane(ctrl.up).normalize();
+    if (ctrl.planarForward.lengthSq() < 0.000001) {
+      ctrl.planarForward.set(0, 0, -1).projectOnPlane(ctrl.up).normalize();
+    }
 
     const maxSpeed = (isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
@@ -168,14 +170,14 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     frameIsAccelerating = isAccelerating;
     frameIsDecelerating = isDecelerating && currentVelocity > 0.5;
 
-    _moveVec.set(0, 0, -1).applyEuler(_rotationEuler);
-    _moveVec.projectOnPlane(ctrl.up).normalize();
+    _moveVec.copy(ctrl.planarForward);
 
     const targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
 
-    _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
-    _forward.copy(_camGaze);
-    _forward.projectOnPlane(ctrl.up).normalize();
+    _forward.copy(ctrl.planarForward).projectOnPlane(ctrl.up).normalize();
+    if (_forward.lengthSq() < 0.000001) {
+      _forward.set(0, 0, -1).projectOnPlane(ctrl.up).normalize();
+    }
 
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
