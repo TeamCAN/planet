@@ -360,6 +360,15 @@ function _applyLookupToChunk(
     const centroidBary = new THREE.Vector3();
     const vertexBary = new THREE.Vector3();
     const terrainPoint = new THREE.Vector3();
+    const shellPoint = new THREE.Vector3();
+    const shellPoints = [
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+    ] as const;
+    const shellEdgeA = new THREE.Vector3();
+    const shellEdgeB = new THREE.Vector3();
+    const shellNormal = new THREE.Vector3();
     const corners = getChunkCorners(chunkId).map(
         ([x, y, z]) => new THREE.Vector3(x, y, z),
     ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
@@ -408,13 +417,24 @@ function _applyLookupToChunk(
             getChunkBarycentric(chunkFrame, unit[local], vertexBary);
             interpolateTerrainFacePoint(terrainFace, vertexBary, planetSettings.detail, terrainPoint);
 
-            pos[i3] = terrainPoint.x + terrainFace.normal.x * maxSnowH;
-            pos[i3 + 1] = terrainPoint.y + terrainFace.normal.y * maxSnowH;
-            pos[i3 + 2] = terrainPoint.z + terrainFace.normal.z * maxSnowH;
+            // 구면 바깥 방향으로 확장해야 인접 면의 각도 방향 경계가 함께 넓어진다.
+            shellPoint.copy(terrainPoint).setLength(terrainPoint.length() + maxSnowH);
+            shellPoints[local].copy(shellPoint);
+            pos[i3] = shellPoint.x;
+            pos[i3 + 1] = shellPoint.y;
+            pos[i3 + 2] = shellPoint.z;
+        }
 
-            normals[i3] = terrainFace.normal.x;
-            normals[i3 + 1] = terrainFace.normal.y;
-            normals[i3 + 2] = terrainFace.normal.z;
+        shellEdgeA.subVectors(shellPoints[1], shellPoints[0]);
+        shellEdgeB.subVectors(shellPoints[2], shellPoints[0]);
+        shellNormal.crossVectors(shellEdgeA, shellEdgeB).normalize();
+        if (shellNormal.dot(centroid) < 0) shellNormal.multiplyScalar(-1);
+
+        for (let local = 0; local < 3; local++) {
+            const i3 = (i + local) * 3;
+            normals[i3] = shellNormal.x;
+            normals[i3 + 1] = shellNormal.y;
+            normals[i3 + 2] = shellNormal.z;
         }
     }
 

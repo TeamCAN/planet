@@ -13,7 +13,7 @@ import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMat
 import { planetSettings } from '@/features/planet/constants';
 import { useChunkOcclusionCulling } from '@/features/planet/hooks/useChunkOcclusionCulling';
 
-const MAX_SNOW_HEIGHT = 0.25;
+const MAX_SNOW_HEIGHT = 0.75;
 const SNOW_PATCH_EDGE_FADE = 0.12;
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
