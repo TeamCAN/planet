@@ -102,7 +102,13 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
       m.uniforms.cameraNear.value = camera.near;
       m.uniforms.cameraFar.value = camera.far;
       m.uniforms.tDepth.value = physics ? renderTarget.depthTexture : null;
+      m.uniforms.uDepthEnabled.value = physics ? 1 : 0;
       m.uniforms.uFoamThickness.value = 1.0;
+      m.uniforms.uProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+      m.uniforms.uCameraMatrixWorld.value.copy(camera.matrixWorld);
+
+      const mesh = chunkRefs.current[i];
+      if (mesh) mesh.getWorldPosition(m.uniforms.uPlanetCenter.value);
     }
   });
 
