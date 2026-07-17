@@ -439,8 +439,14 @@ export function buildIndexedIcosphereSubchunk(
     ];
 
     const positions: number[] = [];
+    const indices: number[] = [];
+    const vertexIndices = new Map<string, number>();
 
-    const pushVertex = (i: number, j: number) => {
+    const getVertexIndex = (i: number, j: number): number => {
+        const key = `${i}:${j}`;
+        const cached = vertexIndices.get(key);
+        if (cached !== undefined) return cached;
+
         const k = N - i - j;
         const wA = i / N;
         const wB = j / N;
@@ -452,7 +458,10 @@ export function buildIndexedIcosphereSubchunk(
         const y = ay * wA + by * wB + cy * wC;
         const z = az * wA + bz * wB + cz * wC;
         const inv = radius / Math.hypot(x, y, z);
+        const index = positions.length / 3;
         positions.push(x * inv, y * inv, z * inv);
+        vertexIndices.set(key, index);
+        return index;
     };
 
     const shouldInclude = (vertices: ReadonlyArray<readonly [number, number]>) => {
@@ -472,9 +481,11 @@ export function buildIndexedIcosphereSubchunk(
         b: readonly [number, number],
         c: readonly [number, number],
     ) => {
-        pushVertex(a[0], a[1]);
-        pushVertex(b[0], b[1]);
-        pushVertex(c[0], c[1]);
+        indices.push(
+            getVertexIndex(a[0], a[1]),
+            getVertexIndex(b[0], b[1]),
+            getVertexIndex(c[0], c[1]),
+        );
     };
 
     const padding = 2;
@@ -506,6 +517,10 @@ export function buildIndexedIcosphereSubchunk(
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(positions), 3));
+    const indexArray = positions.length / 3 <= 65_535
+        ? Uint16Array.from(indices)
+        : Uint32Array.from(indices);
+    geo.setIndex(new THREE.BufferAttribute(indexArray, 1));
     geo.computeBoundingSphere();
     return geo;
 }
