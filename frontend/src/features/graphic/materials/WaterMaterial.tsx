@@ -10,8 +10,8 @@ import { forwardRef } from "react";
 const WaterMaterialImpl = shaderMaterial(
   {
     uTime: 0,
-    uColor: new THREE.Color('#05C3DD'),
-    uDeepColor: new THREE.Color('#003A52'),
+    uColor: new THREE.Color('#15476b'),
+    uDeepColor: new THREE.Color('#071c2b'),
     uDepthColorDistance: 12.0,
     uWaveSpeed: 0.6,
     uWaveStrength: 0.2,

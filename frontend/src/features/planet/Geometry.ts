@@ -119,7 +119,7 @@ export default class Geometry {
 
       // 수심 증가 효과
       if (finalElevation < planetSettings.seaLevel) {
-        finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, warpedV, noise3D);
+        finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel);
       }
 
       // ICE 영역
@@ -199,17 +199,13 @@ function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.V
   return totalMountainHeight;
 }
 
-// Deepens underwater terrain non-linearly (via a noise-varied exponent) so ocean floors aren't flat
 function getAdjustedWaterDepth(
   baseElevation: number,
   seaLevel: number,
-  vertex: THREE.Vector3,
-  noise3D: (x: number, y: number, z: number) => number
 ) {
   const depth = seaLevel - baseElevation;
-  const steepnessNoise = noise3D(vertex.x * 0.5, vertex.y * 0.5, vertex.z * 0.5);
-  const steepness = 1.0 + steepnessNoise * 0.5;
-  return seaLevel - Math.pow(depth, steepness) * 2.0;
+  // 해저의 고도 차이를 일정하게 압축해 인접 정점 사이의 급격한 봉우리를 줄인다.
+  return seaLevel - depth * planetSettings.underwaterDepthScale;
 }
 
 function assignFaceColors(
