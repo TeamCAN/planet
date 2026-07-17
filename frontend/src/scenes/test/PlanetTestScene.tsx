@@ -2,7 +2,6 @@ import { useRef } from "react";
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
-import { planetSettings } from "@/features/planet/constants";
 import { useHelper } from "@react-three/drei";
 import * as THREE from "three"
 import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
@@ -13,12 +12,14 @@ import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const myPeerId = useNetworkStore(state => state.peerId);
+  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
     <color attach="background" args={["black"]} />
@@ -27,9 +28,11 @@ export default function PlanetTestScene() {
     <PhysicsTick />
     <NetworkTick />
     <NetworkEventDrainer />
-    <PlayerRenderer position={[0, planetSettings.radius + 5, 0]}>
-      <SnowballRenderer />
-    </PlayerRenderer>
+    {localSpawnPosition && (
+      <PlayerRenderer key={localSpawnKey} position={localSpawnPosition}>
+        <SnowballRenderer />
+      </PlayerRenderer>
+    )}
     <SnowyPlanetWorldRenderer />
     {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
       <RemotePlayerRenderer
