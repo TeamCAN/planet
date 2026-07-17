@@ -6,6 +6,7 @@ import {
     getSnowShellSubchunkCacheKey,
     isSnowShellSubchunkCached,
     putSnowShellSubchunkPayload,
+    trimSnowShellSubchunkCache,
 } from './snowGeometry';
 import { getChunkCorners, getIcosphereSubchunkCoords } from './indexedIcosahedron';
 import type { SnowSubchunkWorkerRequest, SnowSubchunkWorkerResponse } from './snowSubchunk.worker';
@@ -18,12 +19,13 @@ const SNOW_PATCH_EDGE_FADE = 0.12;
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
 const MAIN_SUBDIVISIONS = 3;
-const NEAR_DETAIL = 1024;
+const NEAR_DETAIL = 512;
 const NEAR_DETAIL_DISTANCE = 100; // near 범위
 const NEAR_DETAIL_RELEASE_DISTANCE = 140; // near 해제 범위
 const NEAR_DETAIL_PRELOAD_DISTANCE = 180; // 캐싱 범위
 const MAX_NEAR_DETAIL_CHUNKS = 6; // near 최대 subchunk 수
-const MAX_NEAR_DETAIL_PRELOAD_CHUNKS = 12; // near 캐싱 최대 subchunk 수
+const MAX_NEAR_DETAIL_PRELOAD_CHUNKS = 8; // near 캐싱 최대 subchunk 수
+const MAX_NEAR_DETAIL_CACHE_BYTES = 64 * 1024 * 1024;
 
 interface SnowShellLod {
     detail: number;
@@ -108,6 +110,7 @@ function SnowShellMeshes() {
     const nearPendingKeysRef = useRef(new Set<string>());
     const nearPendingDescriptorsRef = useRef(new Map<string, SnowShellSubchunkDescriptor>());
     const nearInFlightKeysRef = useRef(new Set<string>());
+    const nearProtectedCacheKeysRef = useRef(new Set<string>());
     const nearWorkerRef = useRef<Worker | null>(null);
     const nearWorkerBusyRef = useRef(false);
     const nearRequestSeqRef = useRef(0);
@@ -131,6 +134,11 @@ function SnowShellMeshes() {
             if (response.payload) {
                 putSnowShellSubchunkPayload(response.key, response.payload);
                 nearReadyKeysRef.current.add(response.descriptorId);
+                trimSnowShellSubchunkCache(
+                    MAX_NEAR_DETAIL_CACHE_BYTES,
+                    NEAR_DETAIL,
+                    nearProtectedCacheKeysRef.current,
+                );
             } else {
                 console.warn('[SnowShell] worker failed to build near detail', response);
             }
@@ -217,6 +225,13 @@ function SnowShellMeshes() {
             ...releasedNearIds,
         ]);
         activeNearIdsRef.current = activeNearIds;
+        const protectedNearKeys = new Set(preloadDescriptors.map(getNearDetailCacheKey));
+        for (const descriptor of mainDescriptors) {
+            if (activeNearIds.has(descriptor.id)) {
+                protectedNearKeys.add(getNearDetailCacheKey(descriptor));
+            }
+        }
+        nearProtectedCacheKeysRef.current = protectedNearKeys;
 
         const preloadedNearCount = preloadDescriptors.filter(
             (descriptor) => nearReadyKeysRef.current.has(descriptor.id),
@@ -340,7 +355,6 @@ function isNearDetailReady(
     descriptor: SnowShellSubchunkDescriptor,
     readyKeys: Set<string>,
 ): boolean {
-    if (readyKeys.has(descriptor.id)) return true;
     const cached = isSnowShellSubchunkCached(
         { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
         descriptor.chunkId,
@@ -349,7 +363,18 @@ function isNearDetailReady(
         descriptor.subK,
     );
     if (cached) readyKeys.add(descriptor.id);
+    else readyKeys.delete(descriptor.id);
     return cached;
+}
+
+function getNearDetailCacheKey(descriptor: SnowShellSubchunkDescriptor): string {
+    return getSnowShellSubchunkCacheKey(
+        { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
+        descriptor.chunkId,
+        descriptor.subdivisions,
+        descriptor.subJ,
+        descriptor.subK,
+    );
 }
 
 function syncNearDetailBuildQueue(

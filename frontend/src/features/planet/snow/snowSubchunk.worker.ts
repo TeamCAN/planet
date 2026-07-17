@@ -49,6 +49,7 @@ worker.onmessage = (event: MessageEvent<SnowSubchunkWorkerRequest>) => {
             payload.position.buffer,
             payload.normal.buffer,
             payload.aSnowable.buffer,
+            payload.index.buffer,
         ]);
     } catch (err) {
         const response: SnowSubchunkWorkerResponse = {

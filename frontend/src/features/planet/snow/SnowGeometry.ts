@@ -42,30 +42,42 @@ export interface SnowShellSubchunkPayload {
     position: Float32Array;
     normal: Float32Array;
     aSnowable: Float32Array;
+    index: Uint16Array | Uint32Array;
     boundingSphere: {
         center: [number, number, number];
         radius: number;
+        baseRadius: number;
     };
 }
 
 // 여러 LOD detail을 동시에 유지하기 위한 chunk cache
 const _chunkCache = new Map<string, SnowShellChunk[]>();
-const _subchunkCache = new Map<string, THREE.BufferGeometry>();
+interface SnowSubchunkCacheEntry {
+    geometry: THREE.BufferGeometry;
+    byteSize: number;
+    lastUsed: number;
+    detail: number;
+}
+
+const _subchunkCache = new Map<string, SnowSubchunkCacheEntry>();
 const _lookupCache = new Map<string, TerrainLookup>();
+let _subchunkCacheClock = 0;
 
 // 캐시된 20개 chunk 반환 (config 변경 시 재빌드)
 export function getSnowShellChunks(config: Partial<SnowGeometryConfig> = {}): SnowShellChunk[] {
     const cfg: SnowGeometryConfig = { ...DEFAULTS, ...config };
     const key = [
         cfg.detail,
-        cfg.maxSnowHeight,
         cfg.patchNoiseScale,
         cfg.patchThreshold,
         cfg.patchEdgeFade,
     ].join('|');
 
     const cached = _chunkCache.get(key);
-    if (cached) return cached;
+    if (cached) {
+        cached.forEach(({ geometry }) => ensureSnowBoundingSphere(geometry, cfg.maxSnowHeight));
+        return cached;
+    }
 
     const chunks = _buildAll(cfg);
     _chunkCache.set(key, chunks);
@@ -83,7 +95,11 @@ export function getSnowShellSubchunk(
     const key = _getSubchunkCacheKey(cfg, chunkId, subdivisions, subJ, subK);
 
     const cached = _subchunkCache.get(key);
-    if (cached) return cached;
+    if (cached) {
+        cached.lastUsed = ++_subchunkCacheClock;
+        ensureSnowBoundingSphere(cached.geometry, cfg.maxSnowHeight);
+        return cached.geometry;
+    }
 
     const geo = buildIndexedIcosphereSubchunk(
         planetSettings.radius,
@@ -94,7 +110,7 @@ export function getSnowShellSubchunk(
         subK,
     );
     _applyLookupToChunk(geo, cfg, _getTerrainLookup(cfg), chunkId);
-    _subchunkCache.set(key, geo);
+    _subchunkCache.set(key, createSubchunkCacheEntry(geo, cfg.detail));
     return geo;
 }
 
@@ -119,15 +135,19 @@ export function buildSnowShellSubchunkPayload(
     const position = (geo.attributes.position as THREE.BufferAttribute).array as Float32Array;
     const normal = (geo.attributes.normal as THREE.BufferAttribute).array as Float32Array;
     const aSnowable = (geo.attributes.aSnowable as THREE.BufferAttribute).array as Float32Array;
+    const index = geo.index?.array as Uint16Array | Uint32Array | undefined;
     const sphere = geo.boundingSphere ?? new THREE.Sphere();
+    if (!index) throw new Error('SnowGeometry: indexed subchunk payload expected');
 
     return {
         position,
         normal,
         aSnowable,
+        index,
         boundingSphere: {
             center: [sphere.center.x, sphere.center.y, sphere.center.z],
             radius: sphere.radius,
+            baseRadius: geo.userData.snowBaseBoundingRadius ?? sphere.radius,
         },
     };
 }
@@ -137,17 +157,23 @@ export function putSnowShellSubchunkPayload(
     payload: SnowShellSubchunkPayload,
 ): THREE.BufferGeometry {
     const cached = _subchunkCache.get(key);
-    if (cached) return cached;
+    if (cached) {
+        cached.lastUsed = ++_subchunkCacheClock;
+        return cached.geometry;
+    }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(payload.position, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(payload.normal, 3));
     geo.setAttribute('aSnowable', new THREE.BufferAttribute(payload.aSnowable, 1));
+    geo.setIndex(new THREE.BufferAttribute(payload.index, 1));
     geo.boundingSphere = new THREE.Sphere(
         new THREE.Vector3(...payload.boundingSphere.center),
         payload.boundingSphere.radius,
     );
-    _subchunkCache.set(key, geo);
+    geo.userData.snowBaseBoundingRadius = payload.boundingSphere.baseRadius;
+    const detail = Number(key.split('|')[0]) || 0;
+    _subchunkCache.set(key, createSubchunkCacheEntry(geo, detail));
     return geo;
 }
 
@@ -160,6 +186,31 @@ export function isSnowShellSubchunkCached(
 ): boolean {
     const cfg: SnowGeometryConfig = { ...DEFAULTS, ...config };
     return _subchunkCache.has(_getSubchunkCacheKey(cfg, chunkId, subdivisions, subJ, subK));
+}
+
+export function trimSnowShellSubchunkCache(
+    maxBytes: number,
+    minDetail: number,
+    protectedKeys: ReadonlySet<string>,
+): number {
+    const candidates = [..._subchunkCache.entries()]
+        .filter(([key, entry]) => entry.detail >= minDetail && !protectedKeys.has(key))
+        .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    let totalBytes = 0;
+
+    for (const entry of _subchunkCache.values()) {
+        if (entry.detail >= minDetail) totalBytes += entry.byteSize;
+    }
+
+    let removed = 0;
+    for (const [key, entry] of candidates) {
+        if (totalBytes <= maxBytes) break;
+        entry.geometry.dispose();
+        _subchunkCache.delete(key);
+        totalBytes -= entry.byteSize;
+        removed++;
+    }
+    return removed;
 }
 
 export function getSnowShellSubchunkCacheKey(
@@ -216,7 +267,6 @@ function _getSubchunkCacheKey(
 ): string {
     return [
         cfg.detail,
-        cfg.maxSnowHeight,
         cfg.patchNoiseScale,
         cfg.patchThreshold,
         cfg.patchEdgeFade,
@@ -225,6 +275,36 @@ function _getSubchunkCacheKey(
         subJ,
         subK,
     ].join('|');
+}
+
+function createSubchunkCacheEntry(
+    geometry: THREE.BufferGeometry,
+    detail: number,
+): SnowSubchunkCacheEntry {
+    let byteSize = geometry.index?.array.byteLength ?? 0;
+    for (const attribute of Object.values(geometry.attributes)) {
+        byteSize += attribute.array.byteLength;
+    }
+    return {
+        geometry,
+        byteSize,
+        lastUsed: ++_subchunkCacheClock,
+        detail,
+    };
+}
+
+function ensureSnowBoundingSphere(
+    geometry: THREE.BufferGeometry,
+    maxSnowHeight: number,
+): void {
+    const sphere = geometry.boundingSphere;
+    if (!sphere) return;
+
+    const baseRadius = typeof geometry.userData.snowBaseBoundingRadius === 'number'
+        ? geometry.userData.snowBaseBoundingRadius
+        : sphere.radius;
+    geometry.userData.snowBaseBoundingRadius = baseRadius;
+    sphere.radius = Math.max(sphere.radius, baseRadius + Math.max(0, maxSnowHeight));
 }
 
 // 등장방형도법 지형 lookup
@@ -332,43 +412,20 @@ function _applyLookupToChunk(
     lookup: TerrainLookup,
     chunkId: number,
 ): void {
-    if (geo.index) {
-        const nonIndexed = geo.toNonIndexed();
-        geo.copy(nonIndexed);
-        nonIndexed.dispose();
-    }
-
     const baseR = planetSettings.radius;
     const posAttr = geo.attributes.position as THREE.BufferAttribute;
     const pos = posAttr.array as Float32Array;
     const N = posAttr.count;
     const aSnowable = new Float32Array(N);
-    const normals = new Float32Array(N * 3);
 
     const edgeLo = cfg.patchThreshold - cfg.patchEdgeFade;
     const edgeSpan = Math.max(1e-4, 2 * cfg.patchEdgeFade);
-    const maxSnowH = cfg.maxSnowHeight;
     const seaLevel = planetSettings.seaLevel;
 
-    const unit = [
-        new THREE.Vector3(),
-        new THREE.Vector3(),
-        new THREE.Vector3(),
-    ] as const;
+    const unit = new THREE.Vector3();
     const terrainSample = new THREE.Vector2();
-    const centroid = new THREE.Vector3();
-    const centroidBary = new THREE.Vector3();
     const vertexBary = new THREE.Vector3();
     const terrainPoint = new THREE.Vector3();
-    const shellPoint = new THREE.Vector3();
-    const shellPoints = [
-        new THREE.Vector3(),
-        new THREE.Vector3(),
-        new THREE.Vector3(),
-    ] as const;
-    const shellEdgeA = new THREE.Vector3();
-    const shellEdgeB = new THREE.Vector3();
-    const shellNormal = new THREE.Vector3();
     const corners = getChunkCorners(chunkId).map(
         ([x, y, z]) => new THREE.Vector3(x, y, z),
     ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
@@ -376,72 +433,42 @@ function _applyLookupToChunk(
     const terrainFaces = new Map<string, TerrainFace>();
     const terrainNoise3D = createNoise3D(alea('seed'));
 
-    for (let i = 0; i < N; i += 3) {
-        centroid.set(0, 0, 0);
+    for (let vertexIndex = 0; vertexIndex < N; vertexIndex++) {
+        const i3 = vertexIndex * 3;
+        const invLen = 1 / Math.hypot(pos[i3], pos[i3 + 1], pos[i3 + 2]);
+        unit.set(pos[i3] * invLen, pos[i3 + 1] * invLen, pos[i3 + 2] * invLen);
 
-        for (let local = 0; local < 3; local++) {
-            const vertexIndex = i + local;
-            const i3 = vertexIndex * 3;
-            const invLen = 1 / Math.hypot(pos[i3], pos[i3 + 1], pos[i3 + 2]);
-            unit[local].set(pos[i3] * invLen, pos[i3 + 1] * invLen, pos[i3 + 2] * invLen);
-            centroid.add(unit[local]);
-
-            sampleTerrainLookup(lookup, unit[local].x, unit[local].y, unit[local].z, terrainSample);
-            const elev = terrainSample.x;
-            const patchVal = terrainSample.y;
-
-            if (elev > seaLevel + 1) {
-                const t = patchVal <= edgeLo ? 0
-                    : patchVal >= edgeLo + edgeSpan ? 1
-                    : (patchVal - edgeLo) / edgeSpan;
-                aSnowable[vertexIndex] = t * t * (3 - 2 * t);
-            } else {
-                aSnowable[vertexIndex] = 0;
-            }
+        sampleTerrainLookup(lookup, unit.x, unit.y, unit.z, terrainSample);
+        const elev = terrainSample.x;
+        const patchVal = terrainSample.y;
+        if (elev > seaLevel + 1) {
+            const t = patchVal <= edgeLo ? 0
+                : patchVal >= edgeLo + edgeSpan ? 1
+                : (patchVal - edgeLo) / edgeSpan;
+            aSnowable[vertexIndex] = t * t * (3 - 2 * t);
         }
 
-        centroid.normalize();
-        getChunkBarycentric(chunkFrame, centroid, centroidBary);
+        getChunkBarycentric(chunkFrame, unit, vertexBary);
         const terrainFace = getTerrainFace(
             corners,
-            centroidBary,
+            vertexBary,
             planetSettings.detail,
             baseR,
             terrainNoise3D,
             terrainFaces,
         );
 
-        for (let local = 0; local < 3; local++) {
-            const vertexIndex = i + local;
-            const i3 = vertexIndex * 3;
-            getChunkBarycentric(chunkFrame, unit[local], vertexBary);
-            interpolateTerrainFacePoint(terrainFace, vertexBary, planetSettings.detail, terrainPoint);
-
-            // 구면 바깥 방향으로 확장해야 인접 면의 각도 방향 경계가 함께 넓어진다.
-            shellPoint.copy(terrainPoint).setLength(terrainPoint.length() + maxSnowH);
-            shellPoints[local].copy(shellPoint);
-            pos[i3] = shellPoint.x;
-            pos[i3 + 1] = shellPoint.y;
-            pos[i3 + 2] = shellPoint.z;
-        }
-
-        shellEdgeA.subVectors(shellPoints[1], shellPoints[0]);
-        shellEdgeB.subVectors(shellPoints[2], shellPoints[0]);
-        shellNormal.crossVectors(shellEdgeA, shellEdgeB).normalize();
-        if (shellNormal.dot(centroid) < 0) shellNormal.multiplyScalar(-1);
-
-        for (let local = 0; local < 3; local++) {
-            const i3 = (i + local) * 3;
-            normals[i3] = shellNormal.x;
-            normals[i3 + 1] = shellNormal.y;
-            normals[i3 + 2] = shellNormal.z;
-        }
+        interpolateTerrainFacePoint(terrainFace, vertexBary, planetSettings.detail, terrainPoint);
+        pos[i3] = terrainPoint.x;
+        pos[i3 + 1] = terrainPoint.y;
+        pos[i3 + 2] = terrainPoint.z;
     }
 
     posAttr.needsUpdate = true;
-    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geo.setAttribute('aSnowable', new THREE.BufferAttribute(aSnowable, 1));
+    geo.computeVertexNormals();
     geo.computeBoundingSphere();
+    ensureSnowBoundingSphere(geo, cfg.maxSnowHeight);
 }
 
 function sampleTerrainLookup(
