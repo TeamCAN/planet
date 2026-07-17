@@ -1,18 +1,24 @@
 // --- 공통 변수 ---
 varying vec2 vUv;
-varying float vDepth;
 varying vec4 vScreenPosition;
 varying vec3 vNormal; // 💡 추가: 부드러운 Normal 벡터를 Fragment로 넘깁니다.
+varying vec3 vWorldPosition;
 
 uniform float uTime;
 uniform vec3 uColor;
+uniform vec3 uDeepColor;
+uniform float uDepthColorDistance;
 uniform float uWaveSpeed;
 uniform float uWaveStrength;
 uniform sampler2D tDepth;
+uniform float uDepthEnabled;
 uniform vec2 uResolution;
 uniform float cameraNear;
 uniform float cameraFar;
 uniform float uFoamThickness;
+uniform mat4 uProjectionMatrixInverse;
+uniform mat4 uCameraMatrixWorld;
+uniform vec3 uPlanetCenter;
 varying vec4 vUvProj;
 
 #ifdef VERTEX_SHADER
@@ -25,7 +31,7 @@ void main() {
     pos += normal * wave * uWaveStrength;
 
     vec4 viewPosition = modelViewMatrix * vec4(pos, 1.0);
-    vDepth = -viewPosition.z; 
+    vWorldPosition = (modelMatrix * vec4(pos, 1.0)).xyz;
     vScreenPosition = projectionMatrix * viewPosition;
     vUvProj = vScreenPosition;
     gl_Position = vScreenPosition;
@@ -33,31 +39,37 @@ void main() {
 #endif
 
 #ifdef FRAGMENT_SHADER
-float getLinearDepth(vec2 uv) {
+vec3 getSceneWorldPosition(vec2 uv) {
     float rawDepth = texture2D(tDepth, uv).r;
-    float z = rawDepth * 2.0 - 1.0;
-    return (2.0 * cameraNear * cameraFar) / (cameraFar + cameraNear - z * (cameraFar - cameraNear));
+    vec4 clipPosition = vec4(uv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
+    vec4 viewPosition = uProjectionMatrixInverse * clipPosition;
+    viewPosition /= viewPosition.w;
+    return (uCameraMatrixWorld * viewPosition).xyz;
 }
 
 void main() {
     vec2 screenUV = (vUvProj.xy / vUvProj.w) * 0.5 + 0.5;
 
-    float sceneDepth = getLinearDepth(screenUV);
-    float currentDepth = vDepth;
-    float depthDiff = sceneDepth - currentDepth;
+    vec3 sceneWorldPosition = getSceneWorldPosition(screenUV);
+    float waterRadius = length(vWorldPosition - uPlanetCenter);
+    float sceneRadius = length(sceneWorldPosition - uPlanetCenter);
+    // 카메라 각도와 무관하도록 행성 중심 기준의 반지름 차이를 수심으로 사용한다.
+    float depthDiff = max(waterRadius - sceneRadius, 0.0) * uDepthEnabled;
     
     float falloff = 25.0; 
     float foam = exp(-pow(max(depthDiff, 0.0) / uFoamThickness, 2.0) * falloff);
     foam = smoothstep(0.01, 0.99, foam);
-
-    if (depthDiff < 0.0) foam = 0.0;
+    foam *= uDepthEnabled;
 
     // 광원
     vec3 N = normalize(vNormal);
     vec3 L = normalize(vec3(0.0, 1.0, 1.0)); 
     float diffuse = max(dot(N, L), 0.0) * 0.5 + 0.4; // 너무 어둡지 않게 보정
 
-    vec3 litWaterColor = uColor * diffuse;
+    // 수심이 깊어질수록 밝은 표면색에서 짙은 심해색으로 전환
+    float depthColorFactor = smoothstep(0.0, uDepthColorDistance, max(depthDiff, 0.0));
+    vec3 waterColor = mix(uColor, uDeepColor, depthColorFactor);
+    vec3 litWaterColor = waterColor * diffuse;
     
     vec3 finalColor = mix(litWaterColor, vec3(1.0), foam);
     
