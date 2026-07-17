@@ -8,7 +8,9 @@ export interface ButtonProps {
   position?: [number, number, number];
 }
 
+// A clickable 3D button rendered as a plane mesh with a text label, used inside a react-three-fiber scene.
 export function Button({ label, onClick, size = [1, 0.4], position = [0, 0, 0] }: ButtonProps) {
+  // Tracks hover state to change the button's fill color on pointer enter/leave.
   const [hovered, setHovered] = useState(false);
 
   return (

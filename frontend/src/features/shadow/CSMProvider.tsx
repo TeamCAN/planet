@@ -45,6 +45,8 @@ export function CSMProvider({
   const initialCameraRef = useRef(camera)
   const [lightX, lightY, lightZ] = lightDirection
 
+  // Creates the CSM instance on mount/dependency change, and tears it down (restoring
+  // the renderer's previous shadow map settings) on unmount.
   useEffect(() => {
     const initialCamera = initialCameraRef.current
     if (!(initialCamera as THREE.PerspectiveCamera).isPerspectiveCamera) {
@@ -52,6 +54,7 @@ export function CSMProvider({
       return
     }
 
+    // CSM requires soft shadows (PCF) to look correct; remember the old type so it can be restored.
     const prevShadowMapType = gl.shadowMap.type
     gl.shadowMap.type = THREE.PCFSoftShadowMap
     gl.shadowMap.needsUpdate = true
@@ -124,6 +127,8 @@ export function CSMProvider({
     })
   }, [scene])
 
+  // Runs material setup once immediately and again after a delay, to catch meshes
+  // that mount asynchronously after the initial scene traversal.
   useEffect(() => {
     if (!csmRef.current) return
     setupMaterials()
@@ -134,6 +139,7 @@ export function CSMProvider({
   useFrame(({ camera: currentCamera }) => {
     const csm = csmRef.current
     if (!csm) return
+    // Keep CSM tracking whichever camera r3f is currently rendering with.
     if (csm.camera !== currentCamera && (currentCamera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       csm.camera = currentCamera as THREE.PerspectiveCamera
     }

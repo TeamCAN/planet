@@ -14,6 +14,7 @@ export const useCameraInput = (enabled = true) => {
       }
     };
 
+    // Request pointer lock when the user clicks the canvas.
     const handleCanvasClick = () => {
       gl.domElement.requestPointerLock();
     };

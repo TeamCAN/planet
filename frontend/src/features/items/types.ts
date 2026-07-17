@@ -1,5 +1,7 @@
+// The kinds of pickup items that can appear in the world.
 export type ItemType = 'SPEED_BOOST' | 'SNOWBALL_GROW' | 'FREE_TURN';
 
+// A single item instance placed in the world, including its pickup/respawn state.
 export interface SpawnedItem {
   id: string;
   type: ItemType;

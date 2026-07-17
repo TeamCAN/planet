@@ -10,6 +10,7 @@ type Stats = {
   textures: number;
 };
 
+// Displays a live overlay of rendering stats (FPS, draw calls, triangles, geometries, textures).
 export default function SceneMonitor() {
   const { gl, size } = useThree();
   const [stats, setStats] = useState<Stats>({
@@ -23,6 +24,7 @@ export default function SceneMonitor() {
   const frameCountRef = useRef(0);
   const lastUpdateRef = useRef(performance.now());
 
+  // Every frame, tally frame count and recompute stats twice a second from renderer info.
   useFrame(() => {
     frameCountRef.current += 1;
     const now = performance.now();
@@ -42,6 +44,7 @@ export default function SceneMonitor() {
     }
   });
 
+  // Color-code FPS: green when healthy, yellow when degraded, red when poor.
   const fpsColor =
     stats.fps >= 55 ? '#4ade80' : stats.fps >= 30 ? '#facc15' : '#f87171';
 
@@ -107,6 +110,7 @@ export default function SceneMonitor() {
   );
 }
 
+// Renders a single labeled stat row (e.g. "FPS: 60") with optional value color.
 function Row({
   label,
   value,

@@ -8,6 +8,7 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { CHANNEL_LABELS } from "@/features/social/chat/types";
 import type { ChatChannel } from "@/features/social/chat/types";
 
+// Debug/test chat UI: channel tabs, whisper target picker, message list, and input box
 function ChatPanel() {
   const { messages, activeChannel, setActiveChannel, getMessagesByChannel, sendMessage, sendDM } = useChat();
   const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
@@ -29,6 +30,8 @@ function ChatPanel() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const peerIds = Object.keys(remotePlayers);
+  // Build the whisper target list: connected P2P peers first, then friends
+  // not already connected as peers
   const whisperTargets = [
     ...peerIds.map((id) => {
       const name = nameTags[id]?.displayName ?? id.slice(0, 8) + "...";
@@ -40,18 +43,21 @@ function ChatPanel() {
   ];
   const filtered = getMessagesByChannel(activeChannel);
 
+  // Auto-scroll the message list to the bottom whenever new messages arrive
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
   }, [messages]);
 
+  // Default to the first available whisper target when switching to that channel
   useEffect(() => {
     if (activeChannel === "whisper" && !whisperTarget && whisperTargets.length > 0) {
       setWhisperTarget(whisperTargets[0].id);
     }
   }, [activeChannel, whisperTargets.length]);
 
+  // Sends the current input as either a DM (friend target) or a P2P whisper/broadcast message
   const handleSend = () => {
     if (!input.trim()) return;
     if (activeChannel === "whisper" && !whisperTarget) return;
@@ -193,6 +199,7 @@ function ChatPanel() {
   );
 }
 
+// Mounts ChatPanel into a dedicated portal container appended to document.body
 export default function ChatTestUI() {
   const [container, setContainer] = useState<HTMLElement | null>(null);
 

@@ -8,6 +8,7 @@ interface SettingsState {
   updateSettings: (partial: Partial<UserSettings>) => void;
 }
 
+// Global settings store, initialized with defaults until loaded/overwritten from the backend.
 export const useSettingsStore = create<SettingsState>((set) => ({
   settings: { ...defaultSettings },
 

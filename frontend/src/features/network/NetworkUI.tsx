@@ -9,6 +9,7 @@ import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import type { NetworkRole } from "@/features/network/types";
 
+// usePeerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
 interface NetworkUIProps {
   peerId: string;
   role: NetworkRole;
@@ -17,9 +18,10 @@ interface NetworkUIProps {
   disconnectFrom: (targetId: string) => void;
   connectionState: 'disconnected' | 'connecting' | 'connected';
   connectedPeers: string[];
-  createRoom: (roomName: string) => Promise<string>;
-  joinRoom: (roomId: string) => Promise<void>;
+  createRoom: (roomName: string, options?: { autoMatch?: boolean; inviteOnly?: boolean; invitePassword?: string }) => Promise<string>;
+  joinRoom: (roomId: string, invitePassword?: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
+  onOpenSessionSelect?: () => void;
 }
 
 export function NetworkUI({
@@ -32,6 +34,7 @@ export function NetworkUI({
   createRoom,
   joinRoom,
   leaveRoom,
+  onOpenSessionSelect,
 }: NetworkUIProps) {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const [targetInput, setTargetInput] = useState("");
@@ -60,6 +63,7 @@ export function NetworkUI({
   const [nameLoading, setNameLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // 내 Peer ID를 클립보드에 복사하고 잠깐 "복사됨" 상태를 표시한다
   const handleCopy = () => {
     if (!peerId) return;
     navigator.clipboard.writeText(peerId).then(() => {
@@ -185,6 +189,7 @@ export function NetworkUI({
     }
   };
 
+  // 방 ID를 클립보드에 복사하고 잠깐 "복사됨" 상태를 표시한다
   const copyRoomId = async () => {
     await navigator.clipboard.writeText(roomId).catch(() => {});
     setCopiedRoomId(true);
@@ -210,6 +215,27 @@ export function NetworkUI({
             [{roleLabel}]
           </span>
         </h3>
+        {onOpenSessionSelect && (
+          <button
+            onClick={onOpenSessionSelect}
+            title="세션 선택"
+            style={{
+              background: 'rgba(255,255,255,0.08)',
+              border: '1px solid rgba(255,255,255,0.18)',
+              borderRadius: '4px',
+              color: '#d7e7ff',
+              cursor: 'pointer',
+              fontSize: '10px',
+              fontWeight: 700,
+              letterSpacing: '0',
+              padding: '3px 8px',
+              lineHeight: '1.4',
+              flexShrink: 0,
+            }}
+          >
+            세션
+          </button>
+        )}
         <button
           onClick={() => setIsMinimized(v => !v)}
           title={isMinimized ? '펼치기' : '최소화'}

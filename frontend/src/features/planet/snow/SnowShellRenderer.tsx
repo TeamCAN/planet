@@ -97,7 +97,9 @@ function SnowShellMeshes() {
             metalness: 0.0,
             flatShading: true,
             maxSnowHeight: MAX_SNOW_HEIGHT,
+            // Push carved vertices below the planet surface so z-test hides them
             carveDepth: 1.0,
+            // Show the inner wall too when the camera is inside a trail
             side: THREE.DoubleSide,
         }),
         [],

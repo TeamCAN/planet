@@ -3,6 +3,7 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useControls } from "leva";
 import { useEffect } from "react";
 
+// Leva debug panel controls for toggling and configuring the debug camera
 export const useDebugCameraLeva = () => {
   const { isActive, speed, showCulling  } = useControls('Debug Camera', {
       isActive: false,

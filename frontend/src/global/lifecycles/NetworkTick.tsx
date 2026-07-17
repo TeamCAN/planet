@@ -7,6 +7,7 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { usePlayerDeathStore } from "@/features/player/death";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
 const _vec3 = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -32,6 +33,7 @@ export default function NetworkTick() {
         tickAccRef.current += delta * 1000;
         if (tickAccRef.current < 1000 / 30) return;
         tickAccRef.current %= 1000 / 30; // 잉여분 이월 — 오차 누적 방지
+        if (usePlayerDeathStore.getState().status === 'dead') return;
 
         // ── 플레이어 Transform 동기화 ──────────────────────────────────────
         if (syncTransform) {
