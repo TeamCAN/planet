@@ -16,6 +16,8 @@ export interface CameraProps {
   fov?: number;
   near?: number;
   far?: number;
+  makeDefault?: boolean;
+  inputEnabled?: boolean;
 }
 
 // Reusable scratch vector to avoid allocating a new Vector3 every frame.
@@ -28,6 +30,8 @@ const BasicCamera = ({
   fov = 75,
   near = 0.1,
   far = 1000,
+  makeDefault = true,
+  inputEnabled = true,
 }: CameraProps) => {
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
@@ -35,10 +39,9 @@ const BasicCamera = ({
 
   // On unmount, save the camera ref into the store so other systems can access it.
   useLayoutEffect(() => {
+    useCameraStore.getState().setBasicCameraRef(cameraRef.current);
     return () => {
-      if(cameraRef.current) {
-        useCameraStore.getState().setBasicCameraRef(cameraRef.current);
-      }
+      useCameraStore.getState().setBasicCameraRef(null);
     };
   }, []);
 
@@ -67,13 +70,13 @@ const BasicCamera = ({
   });
 
   usePersistCameraPosition(cameraRef);
-  useCameraInput();
+  useCameraInput(inputEnabled);
 
   return (
     <>
       <PerspectiveCamera
         ref={cameraRef}
-        makeDefault 
+        makeDefault={makeDefault}
         position={initialPosition}
         fov={fov}
         near={near}
@@ -87,7 +90,6 @@ const BasicCamera = ({
   );
 }
 
-// Public entry point wrapping the basic camera component.
-export default function BasicCameraRenderer(){
-  return <BasicCamera />;
+export default function BasicCameraRenderer(props: CameraProps){
+  return <BasicCamera {...props} />;
 };
