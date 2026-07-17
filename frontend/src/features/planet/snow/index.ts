@@ -4,3 +4,4 @@ export { getSnowShellChunks, type SnowGeometryConfig, type SnowShellChunk } from
 export { default as SnowShellRenderer } from './SnowShellRenderer';
 export { attachSnowableAttribute } from './snowableAttribute';
 export { SnowChunkStore, SNOW_CHUNK_RES } from './snowChunkStore';
+export { snowShellSettings } from './constants';

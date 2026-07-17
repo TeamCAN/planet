@@ -8,6 +8,7 @@ import {
     getChunkCorners,
     ICOSAHEDRON_FACE_COUNT,
 } from './indexedIcosahedron';
+import { snowShellSettings } from './constants';
 
 // Snow shell chunk geometry 빌더
 
@@ -26,10 +27,7 @@ export interface SnowGeometryConfig {
 
 const DEFAULTS: SnowGeometryConfig = {
     detail: 256,
-    maxSnowHeight: 1.5,
-    patchNoiseScale: 0.01,
-    patchThreshold: 0.0,
-    patchEdgeFade: 0.0,
+    ...snowShellSettings,
 };
 
 // 단일 base face에 해당하는 snow shell chunk

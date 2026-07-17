@@ -10,12 +10,11 @@ import {
 } from './snowGeometry';
 import { getChunkCorners, getIcosphereSubchunkCoords } from './indexedIcosahedron';
 import type { SnowSubchunkWorkerRequest, SnowSubchunkWorkerResponse } from './snowSubchunk.worker';
+import { snowShellSettings } from './constants';
 import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMaterial';
 import { planetSettings } from '@/features/planet/constants';
 import { useChunkOcclusionCulling } from '@/features/planet/hooks/useChunkOcclusionCulling';
 
-const MAX_SNOW_HEIGHT = 0.75;
-const SNOW_PATCH_EDGE_FADE = 0.12;
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
 const MAIN_SUBDIVISIONS = 3;
@@ -75,7 +74,7 @@ function SnowShellMeshes() {
             ...lod,
             geometries: mainDescriptors.map((descriptor) => (
                 getSnowShellSubchunk(
-                    { detail: lod.detail, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
+                    { detail: lod.detail, ...snowShellSettings },
                     descriptor.chunkId,
                     descriptor.subdivisions,
                     descriptor.subJ,
@@ -96,7 +95,7 @@ function SnowShellMeshes() {
             roughness: 0.95,
             metalness: 0.0,
             flatShading: true,
-            maxSnowHeight: MAX_SNOW_HEIGHT,
+            maxSnowHeight: snowShellSettings.maxSnowHeight,
             // Push carved vertices below the planet surface so z-test hides them
             carveDepth: 1.0,
             // Show the inner wall too when the camera is inside a trail
@@ -345,7 +344,7 @@ function createSubchunkDescriptors(subdivisions: number): SnowShellSubchunkDescr
 
 function getNearDetailGeometry(descriptor: SnowShellSubchunkDescriptor): THREE.BufferGeometry {
     return getSnowShellSubchunk(
-        { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
+        { detail: NEAR_DETAIL, ...snowShellSettings },
         descriptor.chunkId,
         descriptor.subdivisions,
         descriptor.subJ,
@@ -358,7 +357,7 @@ function isNearDetailReady(
     readyKeys: Set<string>,
 ): boolean {
     const cached = isSnowShellSubchunkCached(
-        { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
+        { detail: NEAR_DETAIL, ...snowShellSettings },
         descriptor.chunkId,
         descriptor.subdivisions,
         descriptor.subJ,
@@ -371,7 +370,7 @@ function isNearDetailReady(
 
 function getNearDetailCacheKey(descriptor: SnowShellSubchunkDescriptor): string {
     return getSnowShellSubchunkCacheKey(
-        { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE },
+        { detail: NEAR_DETAIL, ...snowShellSettings },
         descriptor.chunkId,
         descriptor.subdivisions,
         descriptor.subJ,
@@ -428,7 +427,7 @@ function scheduleNearDetailBuild(
     pendingDescriptors.delete(descriptorId);
     if (!descriptor) return;
 
-    const config = { detail: NEAR_DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT, patchEdgeFade: SNOW_PATCH_EDGE_FADE };
+    const config = { detail: NEAR_DETAIL, ...snowShellSettings };
     const request: SnowSubchunkWorkerRequest = {
         id: ++requestSeqRef.current,
         key: getSnowShellSubchunkCacheKey(
