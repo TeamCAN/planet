@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { useRef, useMemo } from 'react';
 import { planetSettings } from '../constants';
 import { useChunkOcclusionCulling } from '../hooks/useChunkOcclusionCulling';
-import { SnowSurfaceProvider, SnowShellRenderer } from '@/features/planet/snow';
+import { SnowSurfaceProvider, SnowShellRenderer, SnowImpactHillRenderer } from '@/features/planet/snow';
 
 const PLANET_MIN_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -71,6 +71,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
         )}
       </group>
       {physics && <SnowShellRenderer />}
+      {physics && <SnowImpactHillRenderer />}
       {water && <WaterRenderer physics={physics} fog={physics} />}
     </>
   );
