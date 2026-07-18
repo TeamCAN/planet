@@ -9,6 +9,7 @@ import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { getDefaultPlayerSpawnPosition, getRandomPlayerSpawnPosition } from "@/features/player/playerSpawn";
+import { CameraSound } from "@/features/audio/CameraSound";
 
 export default function Game() {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
@@ -50,6 +51,7 @@ export default function Game() {
   const localSpawnKey = localSpawnPositionRef.current?.join(":");
 
   return <>
+    <CameraSound soundName="wind" volume={1} />
     <WorldTick />
     <NetworkTick />
     <NetworkEventDrainer />
