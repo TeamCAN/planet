@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 
 const _targetPos = new THREE.Vector3();
 const _playerFramePosition = new THREE.Vector3();
@@ -74,6 +75,11 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     if (rbRef.current && delta > 0) {
       const translation = rbRef.current.translation();
       _playerFramePosition.set(translation.x, translation.y, translation.z);
+      usePlayerStatsStore.getState().setPosition([
+        translation.x,
+        translation.y,
+        translation.z,
+      ]);
 
       if (previousFramePositionRef.current) {
         const measuredSpeed = Math.min(

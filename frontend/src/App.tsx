@@ -9,7 +9,7 @@ import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
-import { SnowHudManager } from "@/features/ui/components/SnowHudManager";
+import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
 import EntryScreen from "@/scenes/EntryScreen";
 import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import PlanetBackground from "@/scenes/PlanetBackground";
@@ -120,7 +120,7 @@ function GameCanvas() {
       {currentScene === "PLANET" && <SnowballScoreboard />}
       <LoadingScreen />
       <AuthManager />
-      <SnowHudManager />
+      <DebugHudManager />
       <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
     </>
   );
