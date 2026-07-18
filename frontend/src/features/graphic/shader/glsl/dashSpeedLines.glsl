@@ -29,7 +29,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   );
   float normalizedRadius = radius / boundaryRadius;
 
-  float angularCoordinate = (angle + 3.14159265) / 6.2831853 * 72.0;
+  float angularCoordinate = (angle + 3.14159265) / 6.2831853 * 144.0;
   float lineIndex = floor(angularCoordinate);
   float distanceFromLine = abs(fract(angularCoordinate) - 0.5);
   float lineNoise = hash(lineIndex);
