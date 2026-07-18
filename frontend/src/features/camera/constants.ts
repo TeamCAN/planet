@@ -7,7 +7,7 @@ export const cameraSettings = {
   dashDistanceSpeedThreshold: 10,
   dashDistanceSpeedFullEffect: 22,
   dashMaxDistanceOffset: 4,
-  dashDistanceLerpFactor: 3.5,
+  dashDistanceLerpFactor: 10,
 }
 
 // Tuning parameters for the free-fly debug camera.
