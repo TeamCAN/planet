@@ -24,6 +24,10 @@ export interface SnowSurfaceUniforms {
     uSnowColor: { value: THREE.Color };
     uMaxSnowHeight: { value: number };
     uCarveDepth: { value: number };
+    uImpactHillCount: { value: number };
+    uImpactHillCenterRadius: { value: THREE.Vector4[] };
+    uImpactHillParams: { value: THREE.Vector4[] };
+    uImpactHillColor: { value: THREE.Color };
 }
 
 export interface SnowSurfaceMaterialParams extends THREE.MeshStandardMaterialParameters {
@@ -50,6 +54,10 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
             uSnowColor: { value: new THREE.Color(snowColor ?? '#ffffff') },
             uMaxSnowHeight: { value: maxSnowHeight ?? 1.5 },
             uCarveDepth: { value: carveDepth ?? 1.0 },
+            uImpactHillCount: { value: 0 },
+            uImpactHillCenterRadius: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
+            uImpactHillParams: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
+            uImpactHillColor: { value: new THREE.Color('#bdd2e2') },
         };
 
         // 행성과 동일 깊이면 행성이 덮도록 strict less
@@ -61,6 +69,10 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
             shader.uniforms.uSnowColor = this.snowUniforms.uSnowColor;
             shader.uniforms.uMaxSnowHeight = this.snowUniforms.uMaxSnowHeight;
             shader.uniforms.uCarveDepth = this.snowUniforms.uCarveDepth;
+            shader.uniforms.uImpactHillCount = this.snowUniforms.uImpactHillCount;
+            shader.uniforms.uImpactHillCenterRadius = this.snowUniforms.uImpactHillCenterRadius;
+            shader.uniforms.uImpactHillParams = this.snowUniforms.uImpactHillParams;
+            shader.uniforms.uImpactHillColor = this.snowUniforms.uImpactHillColor;
 
             shader.vertexShader = shader.vertexShader
                 .replace('#include <common>', `#include <common>\n${VERTEX_PARS}`)
