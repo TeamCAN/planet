@@ -10,10 +10,17 @@ import { sampleSnowSurfaceRadius, useSnowImpactHillStore } from '@/features/plan
 export const useSnowImpactHillLeva = () => {
   const world = useWorld();
   const localPeerId = useNetworkStore((s) => s.peerId);
+  const syncSnowImpactHill = useNetworkStore((s) => s.syncSnowImpactHill);
   const remotePlayers = useRemotePlayerStore((s) => s.remotePlayers);
   const selectedRef = useRef('local');
   const radiusRef = useRef(8);
   const heightRef = useRef(useSnowImpactHillStore.getState().height);
+  const localPeerIdRef = useRef(localPeerId);
+  const syncSnowImpactHillRef = useRef(syncSnowImpactHill);
+  const remotePlayersRef = useRef(remotePlayers);
+  localPeerIdRef.current = localPeerId;
+  syncSnowImpactHillRef.current = syncSnowImpactHill;
+  remotePlayersRef.current = remotePlayers;
   const options = useMemo(() => Object.fromEntries([
     ['local', `Local${localPeerId ? `: ${localPeerId.slice(0, 8)}` : ''}`],
     ...Object.keys(remotePlayers).map((id) => [id, `Remote: ${id.slice(0, 8)}`]),
@@ -35,11 +42,19 @@ export const useSnowImpactHillLeva = () => {
     create: button(() => {
       const id = selectedRef.current || 'local';
       if (!id) return;
-      const remote = remotePlayers[id];
+      const remote = remotePlayersRef.current[id];
       const playerPosition = remote ? new THREE.Vector3(remote.position.x, remote.position.y, remote.position.z) : getPlayerLocation(world).clone();
       const surfaceDirection = playerPosition.clone().normalize();
       const surfacePosition = surfaceDirection.multiplyScalar(sampleSnowSurfaceRadius(surfaceDirection));
-      useSnowImpactHillStore.getState().addHill(surfacePosition, radiusRef.current);
+      const sourcePeerId = localPeerIdRef.current;
+      const hillId = `${sourcePeerId || 'local'}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+      useSnowImpactHillStore.getState().addHill(surfacePosition, radiusRef.current, hillId);
+      syncSnowImpactHillRef.current?.({
+        id: hillId,
+        position: { x: surfacePosition.x, y: surfacePosition.y, z: surfacePosition.z },
+        radius: radiusRef.current,
+        sourcePeerId,
+      });
     }),
     clear: button(() => useSnowImpactHillStore.getState().clear()),
   }, { render: (get) => get('scene') === 'SNOW' || get('scene') === 'PLANET', collapsed: true });

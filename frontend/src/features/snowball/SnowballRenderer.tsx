@@ -8,6 +8,7 @@ import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField } from "@/features/planet/snow";
+import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import * as THREE from "three";
 
 // 굴림 애니메이션 scratch
@@ -31,6 +32,9 @@ export default function SnowballRenderer() {
     const meshRef = useRef<THREE.Mesh>(null);
     const lastPosRef = useRef<THREE.Vector3 | null>(null);
     const rollQuat = useRef(new THREE.Quaternion());
+    const trailSeqRef = useRef(0);
+    const peerId = useNetworkStore(state => state.peerId);
+    const syncSnowTrail = useNetworkStore(state => state.syncSnowTrail);
 
     // snow carving용 직전 프레임 위치
     const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
@@ -80,6 +84,13 @@ export default function SnowballRenderer() {
             _snowPrev.copy(snowLastPosRef.current);
             if (currentPos.distanceToSquared(_snowPrev) > 1e-6 && SnowDepthField.hasSnowAt(currentPos)) {
                 SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
+                syncSnowTrail?.({
+                    id: `${peerId || 'local'}:${trailSeqRef.current++}`,
+                    from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
+                    to: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
+                    radius: snowball.radius,
+                    sourcePeerId: peerId,
+                });
             }
             snowLastPosRef.current.copy(currentPos);
         } else {
