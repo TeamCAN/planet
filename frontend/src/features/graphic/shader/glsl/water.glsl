@@ -39,8 +39,7 @@ void main() {
 #endif
 
 #ifdef FRAGMENT_SHADER
-vec3 getSceneWorldPosition(vec2 uv) {
-    float rawDepth = texture2D(tDepth, uv).r;
+vec3 getSceneWorldPosition(vec2 uv, float rawDepth) {
     vec4 clipPosition = vec4(uv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
     vec4 viewPosition = uProjectionMatrixInverse * clipPosition;
     viewPosition /= viewPosition.w;
@@ -50,16 +49,21 @@ vec3 getSceneWorldPosition(vec2 uv) {
 void main() {
     vec2 screenUV = (vUvProj.xy / vUvProj.w) * 0.5 + 0.5;
 
-    vec3 sceneWorldPosition = getSceneWorldPosition(screenUV);
+    float rawDepth = texture2D(tDepth, screenUV).r;
+    float hasSceneDepth = 1.0 - step(0.999999, rawDepth);
+    vec3 sceneWorldPosition = getSceneWorldPosition(screenUV, rawDepth);
     float waterRadius = length(vWorldPosition - uPlanetCenter);
     float sceneRadius = length(sceneWorldPosition - uPlanetCenter);
+    float radialDepth = waterRadius - sceneRadius;
+    float hasSubmergedSurface = step(0.0001, radialDepth) * hasSceneDepth;
     // 카메라 각도와 무관하도록 행성 중심 기준의 반지름 차이를 수심으로 사용
-    float depthDiff = max(waterRadius - sceneRadius, 0.0) * uDepthEnabled;
+    float depthDiff = max(radialDepth, 0.0) * uDepthEnabled * hasSubmergedSurface;
     
     float falloff = 25.0; 
     float foam = exp(-pow(max(depthDiff, 0.0) / uFoamThickness, 2.0) * falloff);
     foam = smoothstep(0.01, 0.99, foam);
-    foam *= uDepthEnabled;
+    // 깊이 버퍼가 비어 있는 허공에는 거품을 표시하지 않음
+    foam *= uDepthEnabled * hasSubmergedSurface;
 
     // 광원
     vec3 N = normalize(vNormal);
