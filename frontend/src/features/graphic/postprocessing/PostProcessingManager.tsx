@@ -1,6 +1,8 @@
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { Bloom, ChromaticAberration, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { useMemo } from 'react';
+import DashSpeedLinesEffect from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
+import DashRadialBlurEffect from '@/features/graphic/postprocessing/DashRadialBlurEffect';
 
 // Wraps the R3F EffectComposer with bloom/vignette/chromatic-aberration
 // effects, adjusting intensity by mode (e.g. 'snowy') and camera state.
@@ -19,6 +21,8 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
 
   return (
     <EffectComposer>
+      <DashRadialBlurEffect />
+      <DashSpeedLinesEffect />
       <Bloom 
         intensity={config.bloom * intensity} 
         luminanceThreshold={0.1} 
