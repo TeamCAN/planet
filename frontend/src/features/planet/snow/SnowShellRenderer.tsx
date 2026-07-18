@@ -5,6 +5,7 @@ import { getSnowShellChunks } from './snowGeometry';
 import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMaterial';
 import { planetSettings } from '@/features/planet/constants';
 import { useChunkOcclusionCulling } from '@/features/planet/hooks/useChunkOcclusionCulling';
+import { useSnowImpactHillStore } from './SnowImpactHillStore';
 
 // Visual thickness of the snow shell
 const MAX_SNOW_HEIGHT = 0.25;
@@ -28,6 +29,8 @@ export default function SnowShellRenderer() {
 }
 
 function SnowShellMeshes() {
+    const impactHills = useSnowImpactHillStore((s) => s.hills);
+    const impactHeight = useSnowImpactHillStore((s) => s.height);
     // 20 chunk geometries
     const chunks = useMemo(
         () => getSnowShellChunks({ detail: DETAIL, maxSnowHeight: MAX_SNOW_HEIGHT }),
@@ -64,6 +67,14 @@ function SnowShellMeshes() {
 
     const debugLoggedRef = useRef(0);
     useFrame(({ camera }) => {
+        const uniforms = material.snowUniforms;
+        const count = Math.min(impactHills.length, uniforms.uImpactHillCenterRadius.value.length);
+        uniforms.uImpactHillCount.value = count;
+        for (let i = 0; i < count; i++) {
+            const hill = impactHills[i];
+            uniforms.uImpactHillCenterRadius.value[i].set(hill.position.x, hill.position.y, hill.position.z, hill.radius);
+            uniforms.uImpactHillParams.value[i].set(impactHeight, 0, 0, 0);
+        }
         updateOcclusion(camera);
         if (debugLoggedRef.current < 3) {
             debugLoggedRef.current++;

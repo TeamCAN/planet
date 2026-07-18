@@ -5,10 +5,14 @@
 attribute float aSnowable;
 varying float vSnowable;
 varying float vSnowAmount;
+varying float vImpactHillAmount;
 uniform sampler2D uSnowDepth;
 uniform mat4 uSnowCamVP;
 uniform float uMaxSnowHeight;
 uniform float uCarveDepth;
+uniform int uImpactHillCount;
+uniform vec4 uImpactHillCenterRadius[16];
+uniform vec4 uImpactHillParams[16];
 
 // #pragma SNOW_VERTEX_MAIN
 {
@@ -22,20 +26,44 @@ uniform float uCarveDepth;
                   * step(0.0, sSnowUv.y) * step(sSnowUv.y, 1.0);
     float sDepth = mix(1.0, texture2D(uSnowDepth, sSnowUv).r, sInside);
 
-    vSnowable = aSnowable;
-    vSnowAmount = clamp(sDepth, 0.0, 1.0) * aSnowable;
-
     // 완전 carve 시 = maxHeight(시각 두께) + carveDepth(행성 아래로)
+    float impactHeight = 0.0;
+    float impactAmount = 0.0;
+    for (int i = 0; i < 16; i++) {
+        if (i >= uImpactHillCount) break;
+        vec3 center = uImpactHillCenterRadius[i].xyz;
+        float radius = uImpactHillCenterRadius[i].w;
+        vec3 centerUp = normalize(center);
+        vec3 toVertex = sWorldPos - center;
+        vec3 tangentOffset = toVertex - centerUp * dot(toVertex, centerUp);
+        float dist = length(tangentOffset);
+        float innerR = radius * 0.75;
+        float outerR = radius * 1.35;
+        float ringCenter = (innerR + outerR) * 0.5;
+        float ringHalfWidth = max(0.001, (outerR - innerR) * 0.5);
+        float bandDistance = abs(dist - ringCenter) / ringHalfWidth;
+        float profile = 1.0 - smoothstep(0.62, 1.0, bandDistance);
+        impactHeight += profile * uImpactHillParams[i].x;
+        impactAmount = max(impactAmount, profile);
+    }
+    vSnowable = max(aSnowable, impactAmount);
+    vSnowAmount = clamp(sDepth, 0.0, 1.0) * vSnowable;
+    impactHeight *= clamp(sDepth, 0.0, 1.0);
+    vImpactHillAmount = impactAmount * clamp(sDepth, 0.0, 1.0);
+
+    transformed += sphereUp * impactHeight;
     transformed -= sphereUp * (1.0 - vSnowAmount) * (uMaxSnowHeight + uCarveDepth);
 }
 
 // #pragma SNOW_FRAGMENT_PARS
 varying float vSnowable;
 varying float vSnowAmount;
+varying float vImpactHillAmount;
 uniform vec3 uSnowColor;
+uniform vec3 uImpactHillColor;
 
 // #pragma SNOW_FRAGMENT_MAIN
 {
     if (vSnowable < 0.05) discard;
-    diffuseColor.rgb = uSnowColor;
+    diffuseColor.rgb = mix(uSnowColor, uImpactHillColor, clamp(vImpactHillAmount * 0.65, 0.0, 0.65));
 }
