@@ -20,7 +20,8 @@ const _intendedPos = new THREE.Vector3();
 const _downDirection = new THREE.Vector3();
 const _searchOrigin = new THREE.Vector3();
 
-let isCollidingWithObstacle = false;
+let isCollidingObstacle = false;
+let isCollidingRemotePlayer = false;
 const _localPlayerRbHandle: number | null = null;
 
 let collisionCooldown = 0;
@@ -154,14 +155,15 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             }
         }
 
-        isCollidingWithObstacle = false;
+        isCollidingObstacle = false;
+        isCollidingRemotePlayer = false;
 
         rapierWorld.intersectionsWithShape(targetPos, _playerRotation, _intersectBall, (collider) => {
             if (collider.parent()?.handle === rb.handle) return true;
             if (collider.parent()?.handle === _localPlayerRbHandle) return true;
 
             const membership = (collider.collisionGroups() >> 16) & 0xffff;
-            
+
             const obstacleGroup = (COLLISION_GROUPS.OBSTACLE >> 16) & 0xffff;
             const groundGroup = (COLLISION_GROUPS.GROUND >> 16) & 0xffff;
             const remotePlayerGroup = (COLLISION_GROUPS.REMOTE_PLAYER >> 16) & 0xffff;
@@ -171,14 +173,20 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 return true;
             }
 
-            // 2. 장애물(OBSTACLE)이거나 다른 플레이어(REMOTE_PLAYER)인 경우에만 튕겨나가는 충돌로 인정
-            if ((membership & obstacleGroup) || (membership & remotePlayerGroup)) {
-                isCollidingWithObstacle = true;
-                return false;
+            // 2. 장애물(OBSTACLE)과 다른 플레이어(REMOTE_PLAYER)를 별도로 분류한다.
+            // (대쉬 중엔 REMOTE_PLAYER만 무시해야 하므로 하나로 합치지 않는다)
+            // 조기 종료하지 않고 계속 순회해 둘 다 동시에 닿은 경우도 놓치지 않는다.
+            if (membership & obstacleGroup) {
+                isCollidingObstacle = true;
             }
-            
+            if (membership & remotePlayerGroup) {
+                isCollidingRemotePlayer = true;
+            }
+
             return true;
         });
+
+        const anyCollision = isCollidingObstacle || isCollidingRemotePlayer;
 
         let kineticEnergy = 0;
         let lastDamage = snowball.lastDamage;
@@ -188,11 +196,14 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             collisionCooldown -= delta;
         }
 
-        if (isCollidingWithObstacle) {
+        if (anyCollision) {
             kineticEnergy = calcKineticEnergy(Math.abs(snowball.currentVelocity), currentRadius);
 
             const { isInvincible } = usePlayerStatsStore.getState();
-            if (!isInvincible && collisionCooldown <= 0) {
+            // 장애물 충돌은 무적(대쉬) 여부와 무관하게 항상 대미지 적용.
+            // 원격 플레이어 충돌만 무적(대쉬) 중이면 무시한다.
+            const shouldDamage = isCollidingObstacle || !isInvincible;
+            if (shouldDamage && collisionCooldown <= 0) {
                 const damage = kineticEnergy < snowballSettings.energyThreshold ? 0 :
                     Math.min(snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale, snowballSettings.maxDamage);
 
@@ -215,7 +226,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         snowball.targetPosition.copy(targetPos);
         snowball.targetRotation.copy(_upAlignRotation);
 
-        if (!isCollidingWithObstacle && snowball.lastPosition) {
+        if (!anyCollision && snowball.lastPosition) {
             const dist = targetPos.distanceTo(snowball.lastPosition);
             if (isOnGround && dist > 0.001) {
                 snowball.rollingTime += delta;
@@ -226,7 +237,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             }
         }
 
-        snowball.isColliding = isCollidingWithObstacle;
+        snowball.isCollidingObstacle = isCollidingObstacle;
+        snowball.isCollidingRemotePlayer = isCollidingRemotePlayer;
         snowball.kineticEnergy = kineticEnergy;
         snowball.lastDamage = lastDamage;
         if (updatedRadius !== currentRadius) {
