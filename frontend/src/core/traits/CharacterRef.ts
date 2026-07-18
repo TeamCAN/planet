@@ -4,6 +4,7 @@ import { QueryFilterFlags } from "@react-three/rapier/node_modules/@dimforge/rap
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { playerSettings } from "@/features/player/constants";
+import { COLLISION_GROUPS } from "@/global/constants";
 
 export const CharacterRef = trait(() => ({}) as unknown as Character);
 
@@ -76,7 +77,7 @@ export class Character {
     return movedLen < checkDist * 0.5;
   }
 
-  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
+  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion, ignoreRemotePlayers = false) {
     const currentPos = this.characterRigidBody.translation();
 
     // 현재 위치를 기반으로 up 벡터를 계산 (동기화 지연을 막기 위해 playerUpVector를 사용하지 않음) 
@@ -93,12 +94,14 @@ export class Character {
     const gravityMovement = this.currentUp.clone().multiplyScalar(this.verticalVelocity * delta);
     const finalMovement = movement.clone().add(gravityMovement);
 
+    // 대쉬 중에는 REMOTE_PLAYER만 충돌 판정에서 제외해 캐릭터가 다른 플레이어를 물리적으로 통과하게 한다.
+    // (OBSTACLE/GROUND는 그대로 필터에 남아있어 평소와 동일하게 막힌다)
     this.characterController.computeColliderMovement(
       this.collider,
       finalMovement,
       QueryFilterFlags.EXCLUDE_SENSORS,
-      undefined,
-      () => true
+      ignoreRemotePlayers ? COLLISION_GROUPS.PLAYER_IGNORE_REMOTE : undefined,
+      undefined
     );
 
     const computed = this.characterController.computedMovement();
