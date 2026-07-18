@@ -16,11 +16,27 @@ export interface SnowballSyncPayload {
     rotation?: { x: number; y: number; z: number; w: number };
 }
 
+export interface SnowImpactHillSyncPayload {
+    id: string;
+    position: { x: number; y: number; z: number };
+    radius: number;
+    sourcePeerId?: string;
+}
+
+export interface SnowTrailSyncPayload {
+    id: string;
+    from: { x: number; y: number; z: number };
+    to: { x: number; y: number; z: number };
+    radius: number;
+    sourcePeerId?: string;
+}
+
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
     players: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
     nameTags: Record<string, NameTagSyncPayload>;
+    snowImpactHills?: SnowImpactHillSyncPayload[];
 }
 
 // 호스트가 매 틱 브로드캐스트하는 배치 상태 (transform + snowball 통합)
@@ -40,5 +56,7 @@ export type NetworkMessage =
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
+    | { type: "snowImpactHill"; data: SnowImpactHillSyncPayload; senderId?: string }
+    | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
     | { type: "worldState"; data: WorldStateData; senderId?: string };

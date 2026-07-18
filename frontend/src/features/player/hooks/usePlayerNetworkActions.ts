@@ -6,11 +6,15 @@ import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerSt
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import { SnowDepthField, useSnowImpactHillStore } from '@/features/planet/snow';
+import * as THREE from 'three';
 import type {
     InitialSyncPayload,
     NetworkMessage,
     NetworkRole,
     NetworkTransform,
+    SnowImpactHillSyncPayload,
+    SnowTrailSyncPayload,
     SnowballSyncPayload,
     WorldStateData,
 } from '@/features/network/types';
@@ -30,6 +34,21 @@ const toPlainTransform = (
 const applyRemoteTransform = (peerId: string, transform: NetworkTransform) => {
     if (!transform?.position || !transform?.rotation) return;
     useRemotePlayerStore.getState().updateRemotePlayer(peerId, toPlainTransform(transform.position, transform.rotation));
+};
+
+const applySnowImpactHill = (payload: SnowImpactHillSyncPayload) => {
+    useSnowImpactHillStore.getState().addHill(
+        new THREE.Vector3(payload.position.x, payload.position.y, payload.position.z),
+        payload.radius,
+        payload.id,
+    );
+};
+
+const applySnowTrail = (payload: SnowTrailSyncPayload) => {
+    const from = new THREE.Vector3(payload.from.x, payload.from.y, payload.from.z);
+    const to = new THREE.Vector3(payload.to.x, payload.to.y, payload.to.z);
+    SnowDepthField.update(to);
+    SnowDepthField.stampTrail(from, to, payload.radius);
 };
 
 // Hook encapsulating the P2P sync logic for player transforms, snowballs, chat, and name tags,
@@ -74,6 +93,7 @@ export const usePlayerNetworkActions = (
             Object.values(payload.nameTags).forEach((nameTag) => {
                 useNameTagStore.getState().applySync(nameTag);
             });
+            payload.snowImpactHills?.forEach(applySnowImpactHill);
         } else {
             if (effectivePeerId === myPeerId) return;
 
@@ -84,6 +104,10 @@ export const usePlayerNetworkActions = (
                 useRemoteSnowballStore.getState().removeSnowball(effectivePeerId);
             } else if (msg.type === 'snowballSync') {
                 useRemoteSnowballStore.getState().updateSnowball(msg.data as SnowballSyncPayload);
+            } else if (msg.type === 'snowImpactHill') {
+                applySnowImpactHill(msg.data as SnowImpactHillSyncPayload);
+            } else if (msg.type === 'snowTrail') {
+                applySnowTrail(msg.data as SnowTrailSyncPayload);
             } else if (msg.type === 'chat') {
                 useChatStore.getState().addMessage(msg.data as ChatMessage);
             } else if (msg.type === 'nameTagSync') {
@@ -152,6 +176,16 @@ export const usePlayerNetworkActions = (
         broadcast({ type: 'snowballSync', data: payload });
     }, [connectionsRef, broadcast]);
 
+    const syncSnowImpactHill = useCallback((payload: SnowImpactHillSyncPayload) => {
+        if (connectionsRef.current.size === 0) return;
+        broadcast({ type: 'snowImpactHill', data: payload });
+    }, [connectionsRef, broadcast]);
+
+    const syncSnowTrail = useCallback((payload: SnowTrailSyncPayload) => {
+        if (connectionsRef.current.size === 0) return;
+        broadcast({ type: 'snowTrail', data: payload });
+    }, [connectionsRef, broadcast]);
+
     // Sends a chat message: whispers go directly to the target peer, everything else is broadcast.
     const syncChat = useCallback((message: ChatMessage) => {
         if (connectionsRef.current.size === 0) return;
@@ -204,7 +238,14 @@ export const usePlayerNetworkActions = (
             nameTags[peerId] = { peerId, displayName: meta.displayName, updatedAt: meta.updatedAt };
         });
 
-        const payload: InitialSyncPayload = { players, snowballs, nameTags };
+        const snowImpactHills = useSnowImpactHillStore.getState().hills.map((hill): SnowImpactHillSyncPayload => ({
+            id: hill.id,
+            position: { x: hill.position.x, y: hill.position.y, z: hill.position.z },
+            radius: hill.radius,
+            sourcePeerId: peerIdRef.current,
+        }));
+
+        const payload: InitialSyncPayload = { players, snowballs, nameTags, snowImpactHills };
         try {
             conn.send({ type: 'initialSync', data: payload });
         } catch {
@@ -218,6 +259,8 @@ export const usePlayerNetworkActions = (
         flushWorldState,
         syncTransform,
         syncSnowball,
+        syncSnowImpactHill,
+        syncSnowTrail,
         syncChat,
         syncNameTag,
         broadcastPlayerLeave,
