@@ -17,10 +17,13 @@ import type { RespawnPlayerHandler } from '@/features/player/death';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
+import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 
 const _targetPos = new THREE.Vector3();
+const _playerFramePosition = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
+const MAX_DASH_EFFECT_SPEED = 22;
 
 
 const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
@@ -35,6 +38,8 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const visualRef = useRef<THREE.Group>(null!);
   const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
   const positionRef = useRef(position);
+  const previousFramePositionRef = useRef<THREE.Vector3 | null>(null);
+  const smoothedPlayerSpeedRef = useRef(0);
 
   const localName = useNameTagStore(state => state.localName);
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
@@ -65,7 +70,30 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     positionRef.current = position;
   }, [position]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    if (rbRef.current && delta > 0) {
+      const translation = rbRef.current.translation();
+      _playerFramePosition.set(translation.x, translation.y, translation.z);
+
+      if (previousFramePositionRef.current) {
+        const measuredSpeed = Math.min(
+          _playerFramePosition.distanceTo(previousFramePositionRef.current) / delta,
+          MAX_DASH_EFFECT_SPEED,
+        );
+        smoothedPlayerSpeedRef.current = THREE.MathUtils.damp(
+          smoothedPlayerSpeedRef.current,
+          measuredSpeed,
+          14,
+          delta,
+        );
+        dashSpeedLinesUniforms.playerSpeed.value = smoothedPlayerSpeedRef.current;
+      } else {
+        previousFramePositionRef.current = new THREE.Vector3();
+      }
+
+      previousFramePositionRef.current.copy(_playerFramePosition);
+    }
+
     if (visualRef.current) {
       kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
         const pos = ctrl.visualPosition;
@@ -81,6 +109,10 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
 
     if(!leva.postprocessing) gl.render(scene, camera);
   }, 1);
+
+  useEffect(() => () => {
+    dashSpeedLinesUniforms.playerSpeed.value = 0;
+  }, []);
 
   // Once the rigid body's collider is ready, create the koota Character controller and spawn
   // the ECS player entity; retries across frames since the collider may not exist immediately.
@@ -122,6 +154,9 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
           controller.oldUp.copy(controller.currentUp);
           controller.planarForward.set(0, 0, -1);
+          previousFramePositionRef.current = null;
+          smoothedPlayerSpeedRef.current = 0;
+          dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
 
           return true;

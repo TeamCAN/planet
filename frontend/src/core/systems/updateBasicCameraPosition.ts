@@ -10,6 +10,7 @@ import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { snowballSettings } from "@/features/snowball/constants";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { dashSpeedLinesUniforms } from "@/features/graphic/postprocessing/DashSpeedLinesEffect";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new Three.Vector3(0, 1, 0);
@@ -27,6 +28,7 @@ const _idealTarget = new Three.Vector3();
 const _rayOrigin = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _playerPos = new Three.Vector3();
+let _dashDistanceOffset = 0;
 
 // Resets the cached camera orientation state back to defaults (e.g. when the player is gone/respawns)
 export const resetBasicCameraState = () => {
@@ -34,6 +36,7 @@ export const resetBasicCameraState = () => {
   _oldUp.set(0, 1, 0);
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
+  _dashDistanceOffset = 0;
   const { absolutePitch, setAbsolutePitch } = useCameraStore.getState();
   if (absolutePitch !== 0) setAbsolutePitch(0);
 };
@@ -105,7 +108,21 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
   // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
   _rayOrigin.copy(_playerPos).add(_localUp.clone().multiplyScalar(cameraSettings.yOffset));
-  const dynamicDistance = cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
+  const dashDistanceStrength = Three.MathUtils.smoothstep(
+    dashSpeedLinesUniforms.playerSpeed.value,
+    cameraSettings.dashDistanceSpeedThreshold,
+    cameraSettings.dashDistanceSpeedFullEffect,
+  );
+  _dashDistanceOffset = Three.MathUtils.damp(
+    _dashDistanceOffset,
+    dashDistanceStrength * cameraSettings.dashMaxDistanceOffset,
+    cameraSettings.dashDistanceLerpFactor,
+    delta,
+  );
+  const dynamicDistance =
+    cameraSettings.initialDistance +
+    (snowballRadius * cameraSettings.radiusDistanceMultiplier) +
+    _dashDistanceOffset;
 
   _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
   _idealTarget.copy(_rayOrigin).add(_camOffset);
