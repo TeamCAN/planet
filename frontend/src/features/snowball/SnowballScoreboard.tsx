@@ -8,6 +8,7 @@ import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 // HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
     const radius = useSnowballStore((state) => state.radius);
+    const bonusScore = useSnowballStore((state) => state.bonusScore);
     const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
     const peerId = useNetworkStore((state) => state.peerId);
     const localName = useNameTagStore((state) => state.localName);
@@ -21,21 +22,23 @@ export default function SnowballScoreboard() {
                 id: peerId || "local",
                 name: localName || "Player",
                 radius,
+                bonusScore,
                 isLocal: true,
             },
             ...Object.entries(remoteSnowballs).map(([ownerPeerId, snowball]) => ({
                 id: ownerPeerId,
                 name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
                 radius: snowball.radius,
+                bonusScore: 0,
                 isLocal: false,
             })),
         ];
 
         // Score is derived from radius; sort descending so biggest snowball ranks first
         return players
-            .map((player) => ({ ...player, score: Math.round(player.radius * 100) }))
+            .map((player) => ({ ...player, score: Math.round(player.radius * 100 + player.bonusScore) }))
             .sort((a, b) => b.score - a.score);
-    }, [localName, nameTags, peerId, radius, remoteSnowballs]);
+    }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs]);
 
     return (
         <div

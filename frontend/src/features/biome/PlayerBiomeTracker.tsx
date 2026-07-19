@@ -6,11 +6,19 @@ import { CharacterRef } from '@/core/traits/CharacterRef';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import Geometry from '@/features/planet/Geometry';
 import { getBiomeAtIntersection } from './BiomeQuery';
+import { BiomeId } from './types';
+import { biomeCatalog } from './biomeCatalog';
+import { useSnowImpactHillStore } from '@/features/planet/snow';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 
 const CHECK_INTERVAL_SECONDS = 0.25;
+const IMPACT_HILL_FOOTPRINT_RADIUS = 1.2;
+const IMPACT_HILL_INNER_RADIUS_RATIO = 0.75;
+const IMPACT_HILL_OUTER_RADIUS_RATIO = 1.35;
 const raycaster = new THREE.Raycaster();
 const rayOrigin = new THREE.Vector3();
 const rayDirection = new THREE.Vector3();
+const tangentOffset = new THREE.Vector3();
 
 /**
  * Tracks the biome beneath the local player.
@@ -45,13 +53,42 @@ export default function PlayerBiomeTracker() {
       if (!hit) return;
 
       const biome = getBiomeAtIntersection(hit);
-      if (!biome || biome.key === currentBiomeKey.current) return;
+      const impactHillBiome = biomeCatalog.get(BiomeId.ImpactHill);
+      let enteredImpactHill = false;
+      const hills = useSnowImpactHillStore.getState().hills;
+      for (const hill of hills) {
+        const hillUp = hill.position.clone().normalize();
+        const innerRadius = hill.radius * IMPACT_HILL_INNER_RADIUS_RATIO;
+        const outerRadius = hill.radius * IMPACT_HILL_OUTER_RADIUS_RATIO;
+        tangentOffset.subVectors(hit.point, hill.position);
+        tangentOffset.addScaledVector(hillUp, -tangentOffset.dot(hillUp));
+        const distance = tangentOffset.length();
+        const consumeInnerRadius = Math.max(0, innerRadius - IMPACT_HILL_FOOTPRINT_RADIUS);
+        const consumeOuterRadius = outerRadius + IMPACT_HILL_FOOTPRINT_RADIUS;
+        if (distance < consumeInnerRadius || distance > consumeOuterRadius) continue;
 
-      currentBiomeKey.current = biome.key;
-      console.log(`[Biome] Player entered: ${biome.name}`, {
-        id: biome.id,
-        key: biome.key,
-        snowAmount: biome.snowAmount,
+        const ringCenter = (innerRadius + outerRadius) * 0.5;
+        const ringHalfWidth = Math.max(0.001, (outerRadius - innerRadius) * 0.5);
+        const bandDistance = Math.abs(distance - ringCenter);
+        const pressure = 1 - THREE.MathUtils.smoothstep(
+          ringHalfWidth,
+          ringHalfWidth + IMPACT_HILL_FOOTPRINT_RADIUS,
+          bandDistance,
+        );
+        const score = pressure * (impactHillBiome.scorePerUnit ?? 0) * CHECK_INTERVAL_SECONDS;
+        if (score > 0) useSnowballStore.getState().addBonusScore(score);
+        enteredImpactHill = true;
+      }
+
+      const currentBiome = enteredImpactHill ? impactHillBiome : biome;
+      if (!currentBiome || currentBiome.key === currentBiomeKey.current) return;
+
+      currentBiomeKey.current = currentBiome.key;
+      console.log(`[Biome] Player entered: ${currentBiome.name}`, {
+        id: currentBiome.id,
+        key: currentBiome.key,
+        snowAmount: currentBiome.snowAmount,
+        scorePerUnit: currentBiome.scorePerUnit,
       });
     });
   });

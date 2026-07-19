@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { useSnowImpactHillStore } from './SnowImpactHillStore';
+import { SNOW_IMPACT_HILL_HEIGHT, useSnowImpactHillStore } from './SnowImpactHillStore';
 import { sampleSnowSurfaceRadius } from './snowGeometry';
 
 const RADIAL_SEGMENTS = 9;
@@ -61,6 +61,5 @@ function Hill({ position, radius, height, color }: { position: THREE.Vector3; ra
 
 export default function SnowImpactHillRenderer() {
   const hills = useSnowImpactHillStore((s) => s.hills);
-  const height = useSnowImpactHillStore((s) => s.height);
-  return <>{hills.map((h) => <Hill key={h.id} position={h.position} radius={h.radius} height={height} color={h.color} />)}</>;
+  return <>{hills.map((h) => <Hill key={h.id} position={h.position} radius={h.radius} height={SNOW_IMPACT_HILL_HEIGHT} color={h.color} />)}</>;
 }

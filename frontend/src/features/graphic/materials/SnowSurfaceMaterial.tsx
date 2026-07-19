@@ -57,7 +57,7 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
             uImpactHillCount: { value: 0 },
             uImpactHillCenterRadius: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
             uImpactHillParams: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
-            uImpactHillColor: { value: new THREE.Color('#bdd2e2') },
+            uImpactHillColor: { value: new THREE.Color('#5aa8d8') },
         };
 
         // 행성과 동일 깊이면 행성이 덮도록 strict less
