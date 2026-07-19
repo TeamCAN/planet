@@ -12,8 +12,8 @@ uniform mat4 uSnowCamVP;
 uniform float uMaxSnowHeight;
 uniform float uCarveDepth;
 uniform int uImpactHillCount;
-uniform vec4 uImpactHillCenterRadius[16];
-uniform vec4 uImpactHillParams[16];
+uniform vec4 uImpactHillCenterRadius[128];
+uniform vec4 uImpactHillParams[128];
 
 // #pragma SNOW_VERTEX_MAIN
 {
@@ -31,7 +31,7 @@ uniform vec4 uImpactHillParams[16];
     float impactHeight = 0.0;
     float impactAmount = 0.0;
     float impactScore = 0.0;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 128; i++) {
         if (i >= uImpactHillCount) break;
         vec3 center = uImpactHillCenterRadius[i].xyz;
         float radius = uImpactHillCenterRadius[i].w;

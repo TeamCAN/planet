@@ -55,9 +55,12 @@ class SnowDepthFieldImpl {
 
     // snow depth RT (R 채널, 0=erased ~ 255=full)
     private _rt: THREE.WebGLRenderTarget | null = null;
+    private _impactRt: THREE.WebGLRenderTarget | null = null;
     private _cpuMirror: Uint8Array | null = null;
+    private _impactCpuMirror: Uint8Array | null = null;
     // recenter 시 이전 window 보존용 mirror (sharp 유지)
     private _cpuMirrorPrev: Uint8Array | null = null;
+    private _impactCpuMirrorPrev: Uint8Array | null = null;
 
     // Snow cam
     private _snowCam: THREE.OrthographicCamera | null = null;
@@ -79,6 +82,7 @@ class SnowDepthFieldImpl {
 
     // material이 by-reference로 보유하는 공유 uniform들
     public readonly snowDepthUniform: { value: THREE.Texture };
+    public readonly impactDepthUniform: { value: THREE.Texture };
     public readonly snowCamVPUniform: { value: THREE.Matrix4 };
     public readonly snowCamRightUniform: { value: THREE.Vector3 };
     public readonly snowCamUpUniform: { value: THREE.Vector3 };
@@ -100,6 +104,7 @@ class SnowDepthFieldImpl {
         const fallback = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
         fallback.needsUpdate = true;
         this.snowDepthUniform = { value: fallback };
+        this.impactDepthUniform = { value: fallback };
         this.snowCamVPUniform = { value: new THREE.Matrix4() };
         this.snowCamRightUniform = { value: new THREE.Vector3(1, 0, 0) };
         this.snowCamUpUniform = { value: new THREE.Vector3(0, 1, 0) };
@@ -123,7 +128,9 @@ class SnowDepthFieldImpl {
         this._gl = gl;
         if (config) Object.assign(this._config, config);
         this._rt?.dispose();
+        this._impactRt?.dispose();
         this._rt = null;
+        this._impactRt = null;
         this._snowCamCentered = false;
         this._setupResources();
         this._initialized = true;
@@ -142,15 +149,20 @@ class SnowDepthFieldImpl {
             depthBuffer: false,
             stencilBuffer: false,
         });
+        this._impactRt = this._rt.clone();
         this._clearRT();
         this.snowDepthUniform.value = this._rt.texture;
+        this.impactDepthUniform.value = this._impactRt.texture;
         this.snowWorldPerTexelUniform.value = (2 * cfg.orthoHalfSize) / cfg.rtSize;
         this.snowRtTexelSizeUniform.value = 1 / cfg.rtSize;
         this.snowOrthoHalfSizeUniform.value = cfg.orthoHalfSize;
 
         this._cpuMirror = new Uint8Array(cfg.rtSize * cfg.rtSize);
         this._cpuMirror.fill(255);
+        this._impactCpuMirror = new Uint8Array(cfg.rtSize * cfg.rtSize);
+        this._impactCpuMirror.fill(255);
         this._cpuMirrorPrev = new Uint8Array(cfg.rtSize * cfg.rtSize);
+        this._impactCpuMirrorPrev = new Uint8Array(cfg.rtSize * cfg.rtSize);
 
         this._snowCam = new THREE.OrthographicCamera(
             -cfg.orthoHalfSize, cfg.orthoHalfSize,
@@ -211,6 +223,7 @@ class SnowDepthFieldImpl {
             this._prevCamRight.copy(this.snowCamRightUniform.value);
             this._prevCamUp.copy(this.snowCamUpUniform.value);
             this._cpuMirrorPrev.set(this._cpuMirror);
+            this._impactCpuMirrorPrev?.set(this._impactCpuMirror ?? this._cpuMirror);
         }
 
         const sphereUp = this._tmpV1.copy(snowballPos).sub(PLANET_CENTER).normalize();
@@ -261,7 +274,9 @@ class SnowDepthFieldImpl {
         const invFullExtent = 1 / fullExtent;
 
         const cm = this._cpuMirror;
+        const impactCm = this._impactCpuMirror;
         const prev = hadPrev && this._cpuMirrorPrev ? this._cpuMirrorPrev : null;
+        const impactPrev = hadPrev && this._impactCpuMirrorPrev ? this._impactCpuMirrorPrev : null;
 
         // 이전 cam frame (prev가 있을 때만 사용)
         const pCx = this._prevCamCenter.x, pCy = this._prevCamCenter.y, pCz = this._prevCamCenter.z;
@@ -303,12 +318,23 @@ class SnowDepthFieldImpl {
                                      + tx * (1 - ty) * i10
                                      + (1 - tx) * ty * i01
                                      + tx * ty * i11) | 0;
+                        if (impactCm && impactPrev) {
+                            const p00 = impactPrev[y0 * size + x0];
+                            const p10 = impactPrev[y0 * size + x0 + 1];
+                            const p01 = impactPrev[(y0 + 1) * size + x0];
+                            const p11 = impactPrev[(y0 + 1) * size + x0 + 1];
+                            impactCm[row + x] = ((1 - tx) * (1 - ty) * p00
+                                             + tx * (1 - ty) * p10
+                                             + (1 - tx) * ty * p01
+                                             + tx * ty * p11) | 0;
+                        }
                         continue;
                     }
                 }
                 // window 밖이거나 prev 없음 → chunk store
                 const s = SnowChunkStore.sample(wx, wy, wz);
                 cm[row + x] = (s * 255) | 0;
+                if (impactCm) impactCm[row + x] = 255;
             }
         }
 
@@ -323,6 +349,17 @@ class SnowDepthFieldImpl {
         }
         this._refillTex.needsUpdate = true;
         this._gl.copyTextureToTexture(this._refillTex, this._rt.texture);
+        if (this._impactRt && impactCm) {
+            const impactRefillTex = new THREE.DataTexture(
+                impactCm, size, size, THREE.RedFormat, THREE.UnsignedByteType,
+            );
+            impactRefillTex.minFilter = THREE.LinearFilter;
+            impactRefillTex.magFilter = THREE.LinearFilter;
+            impactRefillTex.generateMipmaps = false;
+            impactRefillTex.needsUpdate = true;
+            this._gl.copyTextureToTexture(impactRefillTex, this._impactRt.texture);
+            impactRefillTex.dispose();
+        }
     }
 
     // RT를 흰색(full snow)으로 clear
@@ -336,6 +373,10 @@ class SnowDepthFieldImpl {
         this._gl.setRenderTarget(this._rt);
         this._gl.setClearColor(0xffffff, 1);
         this._gl.clear(true, false, false);
+        if (this._impactRt) {
+            this._gl.setRenderTarget(this._impactRt);
+            this._gl.clear(true, false, false);
+        }
 
         this._gl.setRenderTarget(prevTarget);
         this._gl.setClearColor(prevClear, prevAlpha);
@@ -382,9 +423,117 @@ class SnowDepthFieldImpl {
         );
     }
 
+    stampImpactTrail(fromWorld: THREE.Vector3, toWorld: THREE.Vector3, radius: number): void {
+        if (!this._initialized || !this._gl || !this._snowCam || !this._brushMesh || !this._brushScene || !this._impactRt) return;
+        if (radius <= 0) return;
+
+        const dist = fromWorld.distanceTo(toWorld);
+        const stepSize = Math.max(0.001, radius * this._config.trailSubdivisionRatio);
+        const steps = Math.max(1, Math.ceil(dist / stepSize));
+
+        const prevTarget = this._gl.getRenderTarget();
+        this._gl.setRenderTarget(this._impactRt);
+
+        for (let i = 0; i <= steps; i++) {
+            const t = steps === 0 ? 1 : i / steps;
+            const pos = this._tmpV1.lerpVectors(fromWorld, toWorld, t);
+            const sphereUp = this._tmpV2.copy(pos).sub(PLANET_CENTER).normalize();
+
+            this._brushMesh.position.copy(pos);
+            this._tmpQuat.setFromUnitVectors(this._tmpPlaneAxis, sphereUp);
+            this._brushMesh.quaternion.copy(this._tmpQuat);
+            this._brushMesh.scale.set(radius * 2, radius * 2, 1);
+            this._brushMesh.updateMatrixWorld(true);
+
+            this._gl.render(this._brushScene, this._snowCam);
+            this._stampImpactCpu(pos, radius);
+        }
+
+        this._gl.setRenderTarget(prevTarget);
+    }
+
+    clearImpactArea(centerWorld: THREE.Vector3, radius: number): void {
+        if (!this._initialized || !this._gl || !this._impactRt || !this._impactCpuMirror) return;
+        this.update(centerWorld);
+        this._clearImpactCpu(centerWorld, radius * 1.35);
+
+        const size = this._config.rtSize;
+        const tex = new THREE.DataTexture(
+            this._impactCpuMirror, size, size, THREE.RedFormat, THREE.UnsignedByteType,
+        );
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        tex.needsUpdate = true;
+        this._gl.copyTextureToTexture(tex, this._impactRt.texture);
+        tex.dispose();
+    }
+
+    clearSnowArea(centerWorld: THREE.Vector3, radius: number): void {
+        if (!this._initialized || !this._gl || !this._rt || !this._cpuMirror) return;
+        this.update(centerWorld);
+        const clearRadius = radius * 1.35;
+        this._clearSnowCpu(centerWorld, clearRadius);
+        SnowChunkStore.restorePoint(centerWorld.x, centerWorld.y, centerWorld.z, clearRadius);
+
+        const size = this._config.rtSize;
+        const tex = new THREE.DataTexture(
+            this._cpuMirror, size, size, THREE.RedFormat, THREE.UnsignedByteType,
+        );
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        tex.needsUpdate = true;
+        this._gl.copyTextureToTexture(tex, this._rt.texture);
+        tex.dispose();
+    }
+
     // CPU mirror에 brush stamp
     private _stampCpu(worldPos: THREE.Vector3, radius: number): void {
-        if (!this._cpuMirror) return;
+        this._stampMirror(this._cpuMirror, worldPos, radius);
+    }
+
+    private _clearSnowCpu(worldPos: THREE.Vector3, radius: number): void {
+        this._clearMirror(this._cpuMirror, worldPos, radius);
+    }
+
+    private _stampImpactCpu(worldPos: THREE.Vector3, radius: number): void {
+        this._stampMirror(this._impactCpuMirror, worldPos, radius);
+    }
+
+    private _clearImpactCpu(worldPos: THREE.Vector3, radius: number): void {
+        this._clearMirror(this._impactCpuMirror, worldPos, radius);
+    }
+
+    private _clearMirror(mirror: Uint8Array | null, worldPos: THREE.Vector3, radius: number): void {
+        if (!mirror) return;
+        const cfg = this._config;
+        const size = cfg.rtSize;
+        const ndc = this._tmpV3.copy(worldPos).applyMatrix4(this.snowCamVPUniform.value);
+        const cx = (ndc.x * 0.5 + 0.5) * size;
+        const cy = (ndc.y * 0.5 + 0.5) * size;
+        const pxRadius = (radius / cfg.orthoHalfSize) * (size * 0.5);
+        if (pxRadius < 0.5) return;
+
+        const rSq = pxRadius * pxRadius;
+        const xMin = Math.max(0, Math.floor(cx - pxRadius));
+        const xMax = Math.min(size - 1, Math.ceil(cx + pxRadius));
+        const yMin = Math.max(0, Math.floor(cy - pxRadius));
+        const yMax = Math.min(size - 1, Math.ceil(cy + pxRadius));
+
+        for (let y = yMin; y <= yMax; y++) {
+            const dy = y + 0.5 - cy;
+            for (let x = xMin; x <= xMax; x++) {
+                const dx = x + 0.5 - cx;
+                if (dx * dx + dy * dy <= rSq) {
+                    mirror[y * size + x] = 255;
+                }
+            }
+        }
+    }
+
+    private _stampMirror(mirror: Uint8Array | null, worldPos: THREE.Vector3, radius: number): void {
+        if (!mirror) return;
         const cfg = this._config;
         const size = cfg.rtSize;
 
@@ -419,8 +568,8 @@ class SnowDepthFieldImpl {
                 }
                 const eraseByte = (erase * 255) | 0;
                 const idx = y * size + x;
-                if (eraseByte < this._cpuMirror[idx]) {
-                    this._cpuMirror[idx] = eraseByte;
+                if (eraseByte < mirror[idx]) {
+                    mirror[idx] = eraseByte;
                 }
             }
         }
@@ -439,15 +588,19 @@ class SnowDepthFieldImpl {
     // Releases GPU resources (RT, brush material/mesh) and resets internal state
     dispose(): void {
         this._rt?.dispose();
+        this._impactRt?.dispose();
         this._brushMaterial?.dispose();
         this._brushMesh?.geometry.dispose();
         this._rt = null;
+        this._impactRt = null;
         this._brushMaterial = null;
         this._brushMesh = null;
         this._brushScene = null;
         this._snowCam = null;
         this._cpuMirror = null;
+        this._impactCpuMirror = null;
         this._cpuMirrorPrev = null;
+        this._impactCpuMirrorPrev = null;
         this._snowCamCentered = false;
         this._initialized = false;
     }

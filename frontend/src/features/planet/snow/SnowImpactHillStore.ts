@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { create } from 'zustand';
 import { biomeCatalog } from '@/features/biome';
 import { BiomeId } from '@/features/biome/types';
+import { SnowDepthField } from './SnowDepthField';
 
 export interface SnowImpactHill {
   id: string;
@@ -42,6 +43,7 @@ export const useSnowImpactHillStore = create<State>((set) => ({
     const score = getSnowImpactHillScore(radius);
     set((state) => {
       if (state.hills.some((hill) => hill.id === hillId)) return state;
+      SnowDepthField.clearSnowArea(position, radius);
       return {
         hills: [...state.hills, {
           id: hillId,
