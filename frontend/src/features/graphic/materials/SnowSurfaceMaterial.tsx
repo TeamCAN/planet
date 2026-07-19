@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import snowSurfaceGlsl from '@/features/graphic/shader/glsl/snowSurface.glsl?raw';
 import { SnowDepthField } from '@/features/planet/snow/snowDepthField';
 
+export const MAX_IMPACT_HILLS = 128;
+
 // GLSL #pragma 섹션 추출
 function extractPragma(src: string, name: string): string {
     const re = new RegExp(`//\\s*#pragma\\s+${name}\\s*\\n([\\s\\S]*?)(?=//\\s*#pragma|$)`);
@@ -55,8 +57,8 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
             uMaxSnowHeight: { value: maxSnowHeight ?? 1.5 },
             uCarveDepth: { value: carveDepth ?? 1.0 },
             uImpactHillCount: { value: 0 },
-            uImpactHillCenterRadius: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
-            uImpactHillParams: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
+            uImpactHillCenterRadius: { value: Array.from({ length: MAX_IMPACT_HILLS }, () => new THREE.Vector4()) },
+            uImpactHillParams: { value: Array.from({ length: MAX_IMPACT_HILLS }, () => new THREE.Vector4()) },
             uImpactHillColor: { value: new THREE.Color('#5aa8d8') },
         };
 
