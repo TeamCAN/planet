@@ -12,8 +12,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -27,507 +25,180 @@ import com.google.firebase.cloud.FirestoreClient;
 
 @Service
 public class GameSessionService {
-
-	private static final Logger log = LoggerFactory.getLogger(GameSessionService.class);
 	private static final String COLLECTION_NAME = "gameSessions";
 	private static final int DEFAULT_MAX_PLAYERS = 8;
 	private static final long MEMBER_HEARTBEAT_TIMEOUT_MS = 45_000L;
-
 	private final FirebaseAdminProvider firebaseAdminProvider;
 
 	public GameSessionService(FirebaseAdminProvider firebaseAdminProvider) {
 		this.firebaseAdminProvider = firebaseAdminProvider;
 	}
 
-	public GameSession createSession(String ownerUid, CreateGameSessionRequest request) {
+	public GameSession createSession(String uid, CreateGameSessionRequest request) {
+		requireUid(uid);
 		String sessionId = UUID.randomUUID().toString();
 		long now = System.currentTimeMillis();
 		int maxPlayers = request.maxPlayers() == null ? DEFAULT_MAX_PLAYERS : request.maxPlayers();
-		String sessionName = request.sessionName() == null || request.sessionName().isBlank()
-				? "New Session"
-				: request.sessionName().trim();
+		String sessionName = request.sessionName() == null || request.sessionName().isBlank() ? "New Session" : request.sessionName().trim();
 		boolean autoMatch = Boolean.TRUE.equals(request.autoMatch());
 		boolean inviteOnly = Boolean.TRUE.equals(request.inviteOnly());
-		if (autoMatch && inviteOnly) {
-			throw new AuthApiException(HttpStatus.BAD_REQUEST, "Automatic sessions cannot be invite-only.");
-		}
-		String invitePassword = request.invitePassword() == null ? "" : request.invitePassword().trim();
-		if (inviteOnly && invitePassword.isBlank()) {
-			throw new AuthApiException(HttpStatus.BAD_REQUEST, "Invite-only sessions require a password.");
-		}
+		if (autoMatch && inviteOnly) throw api(HttpStatus.BAD_REQUEST, "Automatic sessions cannot be invite-only.");
+		String password = request.invitePassword() == null ? "" : request.invitePassword().trim();
+		if (inviteOnly && password.isBlank()) throw api(HttpStatus.BAD_REQUEST, "Invite-only sessions require a password.");
 
 		Map<String, Object> data = new HashMap<>();
+		data.put("schemaVersion", 2);
 		data.put("sessionId", sessionId);
 		data.put("sessionName", sessionName);
-		data.put("hostPeerId", request.hostPeerId());
-		data.put("members", List.of(request.hostPeerId()));
-		data.put("memberHeartbeats", Map.of(request.hostPeerId(), now));
+		data.put("members", List.of(uid));
+		data.put("memberHeartbeats", Map.of(uid, now));
 		data.put("maxPlayers", maxPlayers);
-		data.put("ownerUid", ownerUid == null ? "" : ownerUid);
+		data.put("ownerUid", uid);
 		data.put("autoMatch", autoMatch);
 		data.put("inviteOnly", inviteOnly);
 		if (inviteOnly) {
 			String salt = UUID.randomUUID().toString();
 			data.put("invitePasswordSalt", salt);
-			data.put("invitePasswordHash", hashInvitePassword(salt, invitePassword));
+			data.put("invitePasswordHash", hash(salt, password));
 		}
 		data.put("createdAt", now);
 		data.put("updatedAt", now);
-
-		try {
-			sessions().document(sessionId).set(data).get();
-			GameSession session = getSession(sessionId);
-			log.info("[GameSession] CREATED id={} name=\"{}\" hostPeerId={} ownerUid={} members={}/{}",
-					session.sessionId(),
-					session.sessionName(),
-					session.hostPeerId(),
-					ownerUid == null ? "guest" : ownerUid,
-					session.members().size(),
-					session.maxPlayers());
-			return session;
-		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unavailable(error);
-		}
+		await(sessions().document(sessionId).set(data));
+		return getSession(sessionId);
 	}
 
 	public List<GameSession> listSessions() {
 		try {
 			var documents = sessions().get().get().getDocuments();
 			for (DocumentSnapshot document : documents) {
-				pruneInactiveMembers(document);
+				if (isCurrent(document)) pruneInactiveMembers(document);
 			}
-			return sessions().get().get().getDocuments().stream()
-					.map(this::fromDocument)
-					.sorted(Comparator.comparingLong(GameSession::updatedAt).reversed())
-					.toList();
+			return sessions().get().get().getDocuments().stream().filter(this::isCurrent).map(this::fromDocument)
+					.sorted(Comparator.comparingLong(GameSession::updatedAt).reversed()).toList();
 		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unavailable(error);
-		}
+			Thread.currentThread().interrupt(); throw unavailable(error);
+		} catch (ExecutionException error) { throw unavailable(error); }
 	}
 
 	public GameSession getSession(String sessionId) {
 		try {
 			DocumentSnapshot snapshot = sessions().document(sessionId).get().get();
-			if (!snapshot.exists()) {
-				throw new AuthApiException(HttpStatus.NOT_FOUND, "Session not found.");
-			}
+			if (!snapshot.exists() || !isCurrent(snapshot)) throw api(HttpStatus.NOT_FOUND, "Session not found.");
 			return fromDocument(snapshot);
 		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unavailable(error);
-		}
+			Thread.currentThread().interrupt(); throw unavailable(error);
+		} catch (ExecutionException error) { throw unavailable(error); }
 	}
 
-	public GameSession joinSession(String uid, String sessionId, String peerId, String invitePassword) {
-		try {
-			DocumentReference sessionRef = sessions().document(sessionId);
-			GameSession joinedSession = firestore().runTransaction(transaction -> {
-				DocumentSnapshot snapshot = transaction.get(sessionRef).get();
-				if (!snapshot.exists()) {
-					throw new AuthApiException(HttpStatus.NOT_FOUND, "Session not found.");
-				}
+	public boolean isMember(String sessionId, String uid) {
+		return getSession(sessionId).members().contains(uid);
+	}
 
+	public GameSession joinSession(String uid, String sessionId, String invitePassword) {
+		requireUid(uid);
+		try {
+			DocumentReference ref = sessions().document(sessionId);
+			return firestore().runTransaction(tx -> {
+				DocumentSnapshot snapshot = tx.get(ref).get();
+				if (!snapshot.exists() || !isCurrent(snapshot)) throw api(HttpStatus.NOT_FOUND, "Session not found.");
 				GameSession session = fromDocument(snapshot);
 				List<String> members = new ArrayList<>(session.members());
-				Map<String, Object> heartbeats = heartbeatMap(snapshot);
-				long now = System.currentTimeMillis();
-				if (!members.contains(peerId)) {
-					requireInvitePassword(snapshot, invitePassword);
-					if (members.size() >= session.maxPlayers()) {
-						throw new AuthApiException(HttpStatus.CONFLICT, "Session is full.");
-					}
-					members.add(peerId);
+				if (!members.contains(uid)) {
+					requirePassword(snapshot, invitePassword);
+					if (members.size() >= session.maxPlayers()) throw api(HttpStatus.CONFLICT, "Session is full.");
+					members.add(uid);
 				}
-				heartbeats.put(peerId, now);
-
-				transaction.update(sessionRef, Map.of(
-						"members", members,
-						"memberHeartbeats", heartbeats,
-						"lastJoinedUid", uid == null ? "" : uid,
-						"updatedAt", now));
-				return new GameSession(
-						session.sessionId(),
-						session.sessionName(),
-						session.hostPeerId(),
-						members,
-						session.maxPlayers(),
-						session.autoMatch(),
-						session.inviteOnly(),
-						session.createdAt(),
-						now);
+				long now = System.currentTimeMillis();
+				Map<String, Object> heartbeats = heartbeatMap(snapshot); heartbeats.put(uid, now);
+				tx.update(ref, Map.of("members", members, "memberHeartbeats", heartbeats, "updatedAt", now));
+				return copy(session, members, now);
 			}).get();
-			log.info("[GameSession] JOINED id={} name=\"{}\" peerId={} uid={} hostPeerId={} members={}/{}",
-					joinedSession.sessionId(),
-					joinedSession.sessionName(),
-					peerId,
-					uid == null ? "guest" : uid,
-					joinedSession.hostPeerId(),
-					joinedSession.members().size(),
-					joinedSession.maxPlayers());
-			return joinedSession;
 		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unwrap(error);
-		}
+			Thread.currentThread().interrupt(); throw unavailable(error);
+		} catch (ExecutionException error) { throw unwrap(error); }
 	}
 
-	public void leaveSession(String sessionId, String peerId) {
+	public void leaveSession(String sessionId, String uid) {
+		requireUid(uid);
 		try {
-			DocumentReference sessionRef = sessions().document(sessionId);
-			LeaveSessionLogResult result = firestore().runTransaction(transaction -> {
-				DocumentSnapshot snapshot = transaction.get(sessionRef).get();
-				if (!snapshot.exists()) {
-					return new LeaveSessionLogResult(sessionId, "", peerId, "", List.of(), 0, false, true);
+			DocumentReference ref = sessions().document(sessionId);
+			firestore().runTransaction(tx -> {
+				DocumentSnapshot snapshot = tx.get(ref).get();
+				if (!snapshot.exists() || !isCurrent(snapshot)) return null;
+				List<String> members = new ArrayList<>(fromDocument(snapshot).members()); members.remove(uid);
+				if (members.isEmpty()) tx.delete(ref);
+				else {
+					Map<String, Object> heartbeats = heartbeatMap(snapshot); heartbeats.remove(uid);
+					tx.update(ref, Map.of("members", members, "memberHeartbeats", heartbeats, "updatedAt", System.currentTimeMillis()));
 				}
+				return null;
+			}).get();
+		} catch (InterruptedException error) {
+			Thread.currentThread().interrupt(); throw unavailable(error);
+		} catch (ExecutionException error) { throw unwrap(error); }
+	}
 
+	public GameSession heartbeatSession(String sessionId, String uid) {
+		requireUid(uid);
+		try {
+			DocumentReference ref = sessions().document(sessionId);
+			return firestore().runTransaction(tx -> {
+				DocumentSnapshot snapshot = tx.get(ref).get();
+				if (!snapshot.exists() || !isCurrent(snapshot)) throw api(HttpStatus.NOT_FOUND, "Session not found.");
 				GameSession session = fromDocument(snapshot);
-				List<String> members = new ArrayList<>(session.members());
-				members.remove(peerId);
-				if (members.isEmpty()) {
-					transaction.delete(sessionRef);
-					return new LeaveSessionLogResult(
-							session.sessionId(),
-							session.sessionName(),
-							peerId,
-							session.hostPeerId(),
-							members,
-							session.maxPlayers(),
-							true,
-							false);
-				}
-
-				Map<String, Object> updates = new HashMap<>();
-				Map<String, Object> heartbeats = heartbeatMap(snapshot);
-				heartbeats.remove(peerId);
-				updates.put("members", members);
-				updates.put("memberHeartbeats", heartbeats);
-				updates.put("updatedAt", System.currentTimeMillis());
-				String nextHostPeerId = session.hostPeerId();
-				if (peerId.equals(session.hostPeerId())) {
-					nextHostPeerId = members.get(0);
-					updates.put("hostPeerId", nextHostPeerId);
-				}
-				transaction.update(sessionRef, updates);
-				return new LeaveSessionLogResult(
-						session.sessionId(),
-						session.sessionName(),
-						peerId,
-						nextHostPeerId,
-						members,
-						session.maxPlayers(),
-						false,
-						false);
+				if (!session.members().contains(uid)) throw api(HttpStatus.NOT_FOUND, "Player is not in this session.");
+				long now = System.currentTimeMillis(); Map<String, Object> heartbeats = heartbeatMap(snapshot); heartbeats.put(uid, now);
+				tx.update(ref, Map.of("memberHeartbeats", heartbeats, "updatedAt", now));
+				return copy(session, session.members(), now);
 			}).get();
-			if (result.notFound()) {
-				log.info("[GameSession] LEAVE_SKIPPED id={} peerId={} reason=session-not-found",
-						result.sessionId(),
-						result.peerId());
-			} else if (result.deleted()) {
-				log.info("[GameSession] DELETED id={} name=\"{}\" lastPeerId={} reason=empty-session",
-						result.sessionId(),
-						result.sessionName(),
-						result.peerId());
-			} else {
-				log.info("[GameSession] LEFT id={} name=\"{}\" peerId={} hostPeerId={} members={}/{}",
-						result.sessionId(),
-						result.sessionName(),
-						result.peerId(),
-						result.hostPeerId(),
-						result.members().size(),
-						result.maxPlayers());
-			}
 		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unwrap(error);
-		}
+			Thread.currentThread().interrupt(); throw unavailable(error);
+		} catch (ExecutionException error) { throw unwrap(error); }
 	}
 
-	public GameSession heartbeatSession(String sessionId, String peerId) {
-		try {
-			DocumentReference sessionRef = sessions().document(sessionId);
-			GameSession session = firestore().runTransaction(transaction -> {
-				DocumentSnapshot snapshot = transaction.get(sessionRef).get();
-				if (!snapshot.exists()) {
-					throw new AuthApiException(HttpStatus.NOT_FOUND, "Session not found.");
-				}
-
-				GameSession current = fromDocument(snapshot);
-				if (!current.members().contains(peerId)) {
-					throw new AuthApiException(HttpStatus.NOT_FOUND, "Peer is not in this session.");
-				}
-
-				long now = System.currentTimeMillis();
-				Map<String, Object> heartbeats = heartbeatMap(snapshot);
-				heartbeats.put(peerId, now);
-				transaction.update(sessionRef, Map.of(
-						"memberHeartbeats", heartbeats,
-						"updatedAt", now));
-				return new GameSession(
-						current.sessionId(),
-						current.sessionName(),
-						current.hostPeerId(),
-						current.members(),
-						current.maxPlayers(),
-						current.autoMatch(),
-						current.inviteOnly(),
-						current.createdAt(),
-						now);
-			}).get();
-			log.debug("[GameSession] HEARTBEAT id={} peerId={} members={}/{}",
-					session.sessionId(),
-					peerId,
-					session.members().size(),
-					session.maxPlayers());
-			return session;
-		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unwrap(error);
-		}
-	}
-
-	public PromoteHostResponse promoteHost(String sessionId, String oldHostPeerId, String peerId) {
-		try {
-			DocumentReference sessionRef = sessions().document(sessionId);
-			PromoteHostResponse response = firestore().runTransaction(transaction -> {
-				DocumentSnapshot snapshot = transaction.get(sessionRef).get();
-				if (!snapshot.exists()) {
-					return new PromoteHostResponse(false, null);
-				}
-
-				GameSession session = fromDocument(snapshot);
-				if (!oldHostPeerId.equals(session.hostPeerId())) {
-					return new PromoteHostResponse(false, session);
-				}
-
-				List<String> members = new ArrayList<>(session.members());
-				members.remove(oldHostPeerId);
-				if (members.isEmpty() || !peerId.equals(members.get(0))) {
-					return new PromoteHostResponse(false, session);
-				}
-
-				long now = System.currentTimeMillis();
-				transaction.update(sessionRef, Map.of(
-						"members", members,
-						"hostPeerId", peerId,
-						"updatedAt", now));
-				GameSession promotedSession = new GameSession(
-						session.sessionId(),
-						session.sessionName(),
-						peerId,
-						members,
-						session.maxPlayers(),
-						session.autoMatch(),
-						session.inviteOnly(),
-						session.createdAt(),
-						now);
-				return new PromoteHostResponse(true, promotedSession);
-			}).get();
-			if (response.promoted()) {
-				log.info("[GameSession] HOST_PROMOTED id={} oldHostPeerId={} newHostPeerId={} members={}/{}",
-						response.session().sessionId(),
-						oldHostPeerId,
-						peerId,
-						response.session().members().size(),
-						response.session().maxPlayers());
-			} else {
-				log.info("[GameSession] HOST_PROMOTE_SKIPPED id={} oldHostPeerId={} requestedPeerId={} reason=not-eligible",
-						sessionId,
-						oldHostPeerId,
-						peerId);
-			}
-			return response;
-		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unwrap(error);
-		}
-	}
-
-	public void deleteSession(String sessionId) {
-		try {
-			sessions().document(sessionId).delete().get();
-			log.info("[GameSession] DELETED id={} reason=manual-delete", sessionId);
-		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unavailable(error);
-		}
-	}
-
-	private CollectionReference sessions() {
-		firebaseAdminProvider.getAuth();
-		return firestore().collection(COLLECTION_NAME);
-	}
-
-	private Firestore firestore() {
-		return FirestoreClient.getFirestore();
-	}
+	public void deleteSession(String sessionId) { await(sessions().document(sessionId).delete()); }
 
 	private void pruneInactiveMembers(DocumentSnapshot document) {
-		Map<String, Object> heartbeats = heartbeatMap(document);
-		long now = System.currentTimeMillis();
-		long updatedAt = longValue(document, "updatedAt");
-
-		if (heartbeats.isEmpty()) {
-			if (updatedAt == 0 || now - updatedAt > MEMBER_HEARTBEAT_TIMEOUT_MS) {
-				deleteExpiredSession(document.getId(), "expired-without-heartbeat");
-			}
-			return;
-		}
-
-		GameSession session = fromDocument(document);
-		List<String> activeMembers = session.members().stream()
-				.filter(member -> isActiveHeartbeat(heartbeats.get(member), now))
-				.toList();
-		if (activeMembers.size() == session.members().size()) {
-			return;
-		}
-
-		if (activeMembers.isEmpty()) {
-			deleteExpiredSession(session.sessionId(), "no-active-members");
-			return;
-		}
-
-		Map<String, Object> activeHeartbeats = new HashMap<>();
-		for (String member : activeMembers) {
-			activeHeartbeats.put(member, heartbeats.get(member));
-		}
-		String hostPeerId = activeMembers.contains(session.hostPeerId()) ? session.hostPeerId() : activeMembers.get(0);
-
-		try {
-			sessions().document(session.sessionId()).update(Map.of(
-					"members", activeMembers,
-					"memberHeartbeats", activeHeartbeats,
-					"hostPeerId", hostPeerId,
-					"updatedAt", now)).get();
-			log.info("[GameSession] PRUNED id={} removed={} hostPeerId={} members={}/{}",
-					session.sessionId(),
-					session.members().size() - activeMembers.size(),
-					hostPeerId,
-					activeMembers.size(),
-					session.maxPlayers());
-		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unavailable(error);
-		}
+		Map<String, Object> heartbeats = heartbeatMap(document); long now = System.currentTimeMillis();
+		List<String> active = fromDocument(document).members().stream()
+				.filter(uid -> heartbeats.get(uid) instanceof Number n && now - n.longValue() <= MEMBER_HEARTBEAT_TIMEOUT_MS).toList();
+		if (active.size() == fromDocument(document).members().size()) return;
+		if (active.isEmpty()) { await(sessions().document(document.getId()).delete()); return; }
+		Map<String, Object> activeHeartbeats = new HashMap<>(); active.forEach(uid -> activeHeartbeats.put(uid, heartbeats.get(uid)));
+		await(sessions().document(document.getId()).update(Map.of("members", active, "memberHeartbeats", activeHeartbeats, "updatedAt", now)));
 	}
 
-	private boolean isActiveHeartbeat(Object value, long now) {
-		if (!(value instanceof Number heartbeatAt)) {
-			return false;
-		}
-		return now - heartbeatAt.longValue() <= MEMBER_HEARTBEAT_TIMEOUT_MS;
+	private boolean isCurrent(DocumentSnapshot document) { return Long.valueOf(2).equals(document.getLong("schemaVersion")); }
+	@SuppressWarnings("unchecked") private Map<String, Object> heartbeatMap(DocumentSnapshot d) {
+		Map<String, Object> value = (Map<String, Object>) d.get("memberHeartbeats"); return value == null ? new HashMap<>() : new HashMap<>(value);
 	}
-
-	@SuppressWarnings("unchecked")
-	private Map<String, Object> heartbeatMap(DocumentSnapshot document) {
-		Map<String, Object> heartbeats = (Map<String, Object>) document.get("memberHeartbeats");
-		return heartbeats == null ? new HashMap<>() : new HashMap<>(heartbeats);
+	@SuppressWarnings("unchecked") private GameSession fromDocument(DocumentSnapshot d) {
+		List<String> members = (List<String>) d.get("members");
+		return new GameSession(value(d.getString("sessionId"), d.getId()), value(d.getString("sessionName"), "New Session"),
+				members == null ? List.of() : members, integer(d, "maxPlayers", DEFAULT_MAX_PLAYERS),
+				Boolean.TRUE.equals(d.getBoolean("autoMatch")), Boolean.TRUE.equals(d.getBoolean("inviteOnly")), number(d, "createdAt"), number(d, "updatedAt"));
 	}
-
-	private void deleteExpiredSession(String sessionId, String reason) {
-		try {
-			sessions().document(sessionId).delete().get();
-			log.info("[GameSession] DELETED id={} reason={}", sessionId, reason);
-		} catch (InterruptedException error) {
-			Thread.currentThread().interrupt();
-			throw unavailable(error);
-		} catch (ExecutionException error) {
-			throw unavailable(error);
-		}
+	private GameSession copy(GameSession s, List<String> members, long updatedAt) {
+		return new GameSession(s.sessionId(), s.sessionName(), members, s.maxPlayers(), s.autoMatch(), s.inviteOnly(), s.createdAt(), updatedAt);
 	}
-
-	@SuppressWarnings("unchecked")
-	private GameSession fromDocument(DocumentSnapshot document) {
-		List<String> members = (List<String>) document.get("members");
-		return new GameSession(
-				valueOrDefault(document.getString("sessionId"), document.getId()),
-				valueOrDefault(document.getString("sessionName"), "New Session"),
-				valueOrDefault(document.getString("hostPeerId"), ""),
-				members == null ? List.of() : members,
-				intValue(document, "maxPlayers", DEFAULT_MAX_PLAYERS),
-				Boolean.TRUE.equals(document.getBoolean("autoMatch")),
-				Boolean.TRUE.equals(document.getBoolean("inviteOnly")),
-				longValue(document, "createdAt"),
-				longValue(document, "updatedAt"));
+	private void requirePassword(DocumentSnapshot d, String password) {
+		if (!Boolean.TRUE.equals(d.getBoolean("inviteOnly"))) return;
+		String salt = d.getString("invitePasswordSalt"), expected = d.getString("invitePasswordHash");
+		if (salt == null || expected == null || !expected.equals(hash(salt, password == null ? "" : password.trim())))
+			throw api(HttpStatus.FORBIDDEN, "Invalid session password.");
 	}
-
-	private void requireInvitePassword(DocumentSnapshot document, String invitePassword) {
-		if (!Boolean.TRUE.equals(document.getBoolean("inviteOnly"))) {
-			return;
-		}
-
-		String salt = document.getString("invitePasswordSalt");
-		String expectedHash = document.getString("invitePasswordHash");
-		String providedPassword = invitePassword == null ? "" : invitePassword.trim();
-		if (salt == null || expectedHash == null || providedPassword.isBlank()
-				|| !expectedHash.equals(hashInvitePassword(salt, providedPassword))) {
-			throw new AuthApiException(HttpStatus.FORBIDDEN, "Invalid session password.");
-		}
+	private String hash(String salt, String password) {
+		try { return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest((salt + ":" + password).getBytes(StandardCharsets.UTF_8))); }
+		catch (NoSuchAlgorithmException error) { throw unavailable(error); }
 	}
-
-	private String hashInvitePassword(String salt, String invitePassword) {
-		try {
-			MessageDigest digest = MessageDigest.getInstance("SHA-256");
-			byte[] hashed = digest.digest((salt + ":" + invitePassword).getBytes(StandardCharsets.UTF_8));
-			return Base64.getEncoder().encodeToString(hashed);
-		} catch (NoSuchAlgorithmException error) {
-			throw unavailable(error);
-		}
-	}
-
-	private int intValue(DocumentSnapshot document, String field, int defaultValue) {
-		Long value = document.getLong(field);
-		return value == null ? defaultValue : value.intValue();
-	}
-
-	private long longValue(DocumentSnapshot document, String field) {
-		Long value = document.getLong(field);
-		return value == null ? 0L : value;
-	}
-
-	private String valueOrDefault(String value, String defaultValue) {
-		return value == null || value.isBlank() ? defaultValue : value;
-	}
-
-	private RuntimeException unwrap(ExecutionException error) {
-		Throwable cause = error.getCause();
-		if (cause instanceof AuthApiException apiError) {
-			return apiError;
-		}
-		return unavailable(error);
-	}
-
-	private AuthApiException unavailable(Exception error) {
-		return new AuthApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to access game sessions.");
-	}
-
-	private record LeaveSessionLogResult(
-			String sessionId,
-			String sessionName,
-			String peerId,
-			String hostPeerId,
-			List<String> members,
-			int maxPlayers,
-			boolean deleted,
-			boolean notFound) {
-	}
+	private CollectionReference sessions() { firebaseAdminProvider.getAuth(); return firestore().collection(COLLECTION_NAME); }
+	private Firestore firestore() { return FirestoreClient.getFirestore(); }
+	private void requireUid(String uid) { if (uid == null || uid.isBlank()) throw api(HttpStatus.UNAUTHORIZED, "Authentication required."); }
+	private int integer(DocumentSnapshot d, String f, int fallback) { Long n = d.getLong(f); return n == null ? fallback : n.intValue(); }
+	private long number(DocumentSnapshot d, String f) { Long n = d.getLong(f); return n == null ? 0 : n; }
+	private String value(String v, String fallback) { return v == null || v.isBlank() ? fallback : v; }
+	private void await(com.google.api.core.ApiFuture<?> future) { try { future.get(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw unavailable(e); } catch (ExecutionException e) { throw unavailable(e); } }
+	private RuntimeException unwrap(ExecutionException error) { return error.getCause() instanceof AuthApiException apiError ? apiError : unavailable(error); }
+	private AuthApiException api(HttpStatus status, String message) { return new AuthApiException(status, message); }
+	private AuthApiException unavailable(Exception ignored) { return api(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to access game sessions."); }
 }
