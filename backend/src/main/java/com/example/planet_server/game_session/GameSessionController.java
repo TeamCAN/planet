@@ -30,7 +30,7 @@ public class GameSessionController {
 	GameSession createSession(
 			Principal principal,
 			@Valid @RequestBody CreateGameSessionRequest request) {
-		return gameSessionService.createSession(principalName(principal), request);
+		return gameSessionService.createSession(principal.getName(), request);
 	}
 
 	@GetMapping
@@ -44,38 +44,29 @@ public class GameSessionController {
 	}
 
 	@PostMapping("/{sessionId}/join")
-	JoinGameSessionResponse joinSession(
+GameSession joinSession(
 			Principal principal,
 			@PathVariable String sessionId,
-			@Valid @RequestBody PeerSessionRequest request) {
-		GameSession session = gameSessionService.joinSession(
-				principalName(principal),
-				sessionId,
-				request.peerId(),
-				request.invitePassword());
-		return new JoinGameSessionResponse(session, session.hostPeerId());
+			@RequestBody(required = false) JoinSessionRequest request) {
+		return gameSessionService.joinSession(principal.getName(), sessionId,
+				request == null ? null : request.invitePassword());
 	}
 
 	@PostMapping("/{sessionId}/leave")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void leaveSession(
+			Principal principal,
 			@PathVariable String sessionId,
-			@Valid @RequestBody PeerSessionRequest request) {
-		gameSessionService.leaveSession(sessionId, request.peerId());
+			@RequestBody(required = false) Object ignored) {
+		gameSessionService.leaveSession(sessionId, principal.getName());
 	}
 
 	@PostMapping("/{sessionId}/heartbeat")
 	GameSession heartbeatSession(
+			Principal principal,
 			@PathVariable String sessionId,
-			@Valid @RequestBody PeerSessionRequest request) {
-		return gameSessionService.heartbeatSession(sessionId, request.peerId());
-	}
-
-	@PostMapping("/{sessionId}/promote")
-	PromoteHostResponse promoteHost(
-			@PathVariable String sessionId,
-			@Valid @RequestBody PromoteHostRequest request) {
-		return gameSessionService.promoteHost(sessionId, request.oldHostPeerId(), request.peerId());
+			@RequestBody(required = false) Object ignored) {
+		return gameSessionService.heartbeatSession(sessionId, principal.getName());
 	}
 
 	@DeleteMapping("/{sessionId}")
@@ -84,7 +75,4 @@ public class GameSessionController {
 		gameSessionService.deleteSession(sessionId);
 	}
 
-	private String principalName(Principal principal) {
-		return principal == null ? null : principal.getName();
-	}
 }

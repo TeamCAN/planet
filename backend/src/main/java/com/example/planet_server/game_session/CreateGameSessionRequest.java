@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Size;
 
 public record CreateGameSessionRequest(
 		@Size(max = 40) String sessionName,
-		@NotBlank String hostPeerId,
 		@Min(2) @Max(32) Integer maxPlayers,
 		Boolean autoMatch,
 		Boolean inviteOnly,

@@ -9,6 +9,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -17,7 +18,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, FirebaseTokenAuthenticationFilter firebaseFilter) throws Exception {
 		return http
 				.csrf(AbstractHttpConfigurer::disable)
 				.cors(cors -> {
@@ -26,9 +27,9 @@ public class SecurityConfig {
 				.httpBasic(AbstractHttpConfigurer::disable)
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login", "/api/auth/logout", "/api/auth/reset-password").permitAll()
-						.requestMatchers("/api/sessions/**").permitAll()
 						.requestMatchers("/error").permitAll()
 						.anyRequest().authenticated())
+				.addFilterBefore(firebaseFilter, UsernamePasswordAuthenticationFilter.class)
 				.build();
 	}
 

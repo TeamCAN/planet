@@ -5,7 +5,6 @@ import java.util.List;
 public record GameSession(
 		String sessionId,
 		String sessionName,
-		String hostPeerId,
 		List<String> members,
 		int maxPlayers,
 		boolean autoMatch,
