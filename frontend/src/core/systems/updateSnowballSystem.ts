@@ -167,19 +167,20 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             const obstacleGroup = (COLLISION_GROUPS.OBSTACLE >> 16) & 0xffff;
             const groundGroup = (COLLISION_GROUPS.GROUND >> 16) & 0xffff;
             const remotePlayerGroup = (COLLISION_GROUPS.REMOTE_PLAYER >> 16) & 0xffff;
+            const remoteSnowballGroup = (COLLISION_GROUPS.REMOTE_SNOWBALL >> 16) & 0xffff;
 
             // 1. GROUND(지형)는 가파른 경사에서 장애물로 인식되는 것을 막기 위해 명시적으로 충돌 검사에서 제외
             if (membership & groundGroup) {
                 return true;
             }
 
-            // 2. 장애물(OBSTACLE)과 다른 플레이어(REMOTE_PLAYER)를 별도로 분류한다.
-            // (대쉬 중엔 REMOTE_PLAYER만 무시해야 하므로 하나로 합치지 않는다)
+            // 2. 장애물(OBSTACLE)과 다른 플레이어(REMOTE_PLAYER, REMOTE_SNOWBALL 포함)를 별도로 분류한다.
+            // (대쉬 중엔 REMOTE_PLAYER/REMOTE_SNOWBALL만 무시해야 하므로 하나로 합치지 않는다)
             // 조기 종료하지 않고 계속 순회해 둘 다 동시에 닿은 경우도 놓치지 않는다.
             if (membership & obstacleGroup) {
                 isCollidingObstacle = true;
             }
-            if (membership & remotePlayerGroup) {
+            if (membership & (remotePlayerGroup | remoteSnowballGroup)) {
                 isCollidingRemotePlayer = true;
             }
 
