@@ -12,6 +12,7 @@ import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { CameraSound } from "@/features/audio/CameraSound";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
@@ -22,6 +23,7 @@ export default function PlanetTestScene() {
   const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
+    <CameraSound soundName="wind" volume={1} />
     <color attach="background" args={["black"]} />
     <SphericalGravitySystem gravityStrength={9.81} />
     <WorldTick />

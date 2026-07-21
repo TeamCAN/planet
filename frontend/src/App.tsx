@@ -24,6 +24,7 @@ import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
 import type { SceneType } from "@/scenes/types";
+import { AudioManager } from "@/features/audio/AudioManager";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -106,12 +107,13 @@ function GameCanvas() {
           resize={{ scroll: false }}
         >
           {leva.sceneMonitor && <SceneMonitor />}
+          <AudioManager />
           <Suspense>
             {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
             <PhysicsWrapper>
               <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
               {leva.debugCamera && <DebugCameraRenderer initialPosition={debugInitialPosition} />}
-              <CSMProvider lightIntensity={1.5} />
+              {currentScene !== "SOUND" && <CSMProvider lightIntensity={1.5} />}
               <SceneManager current={currentScene} />
             </PhysicsWrapper>
           </Suspense>
