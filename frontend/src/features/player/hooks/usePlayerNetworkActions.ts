@@ -40,6 +40,9 @@ const applySnowImpactHill = (payload: SnowImpactHillSyncPayload) => {
     useSnowImpactHillStore.getState().addHill(
         new THREE.Vector3(payload.position.x, payload.position.y, payload.position.z),
         payload.radius,
+        payload.height,
+        payload.thickness,
+        payload.score,
         payload.id,
     );
 };
@@ -242,6 +245,9 @@ export const usePlayerNetworkActions = (
             id: hill.id,
             position: { x: hill.position.x, y: hill.position.y, z: hill.position.z },
             radius: hill.radius,
+            height: hill.height,
+            thickness: hill.thickness,
+            score: hill.score,
             sourcePeerId: peerIdRef.current,
         }));
 

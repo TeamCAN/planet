@@ -1,6 +1,16 @@
 import type { World } from 'koota';
+import * as THREE from 'three';
 import { SnowballHit } from '@/core/events/SnowballHit';
 import { IsPlayer } from '@/core/traits/IsPlayer';
+import { useNetworkStore } from '@/features/network/usePeerNetwork';
+import {
+    getSnowImpactHillHeight,
+    getSnowImpactHillRadiusFromScore,
+    getSnowImpactHillScore,
+    getSnowImpactHillThickness,
+    useSnowImpactHillStore,
+} from '@/features/planet/snow';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 
 /**
  * 눈덩이 충돌 — 공격자(owner) 측 처리 시스템
@@ -24,7 +34,31 @@ export function processOffensiveHit(world: World) {
                     `| 위치:`, hit.hitPosition,
                 );
             } else {
-                // TODO: 지형 충돌 효과 적용
+                const score = getSnowImpactHillScore(hit.impactRadius);
+                const height = getSnowImpactHillHeight(score);
+                const radius = getSnowImpactHillRadiusFromScore(score);
+                const thickness = getSnowImpactHillThickness(score);
+                const position = new THREE.Vector3(hit.hitPosition.x, hit.hitPosition.y, hit.hitPosition.z);
+                const sourcePeerId = useNetworkStore.getState().peerId;
+                const hillId = `${sourcePeerId || 'local'}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+                useSnowImpactHillStore.getState().addHill(
+                    position,
+                    radius,
+                    height,
+                    thickness,
+                    score,
+                    hillId,
+                );
+                useSnowballStore.getState().addBonusScore(score);
+                useNetworkStore.getState().syncSnowImpactHill?.({
+                    id: hillId,
+                    position: { x: position.x, y: position.y, z: position.z },
+                    radius,
+                    height,
+                    thickness,
+                    score,
+                    sourcePeerId,
+                });
                 console.log(
                     '[OffensiveHit] 지형 충돌',
                     `| 크기: ${hit.impactRadius.toFixed(2)}`,

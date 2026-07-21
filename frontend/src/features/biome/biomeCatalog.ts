@@ -6,15 +6,6 @@ const BIOMES = [
   { id: BiomeId.Snow, key: 'snow', name: 'Snow', color: new THREE.Color('#f1f5f8'), snowAmount: 1 },
   { id: BiomeId.Rock, key: 'rock', name: 'Rock', color: new THREE.Color('#51504f'), snowAmount: 0 },
   { id: BiomeId.Ice, key: 'ice', name: 'Ice', color: new THREE.Color('#67b1c6'), snowAmount: 0 },
-  {
-    id: BiomeId.ImpactHill,
-    key: 'impact-hill',
-    name: 'Impact Hill',
-    color: new THREE.Color('#b7dcf3'),
-    snowAmount: 1,
-    scorePerUnit: 10,
-    scoreColorRange: [new THREE.Color('#ffffff'), new THREE.Color('#5aa8d8')],
-  },
 ] as const satisfies readonly BiomeDefinition[];
 
 // Index BIOMES by id for O(1) lookups.

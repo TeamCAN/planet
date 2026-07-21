@@ -8,7 +8,7 @@ import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnow
 import getPlayerLocation from '@/core/systems/getPlayerLocation';
 import { SnowballRef } from '@/core/traits/SnowballRef';
 import { snowballSettings } from '@/features/snowball/constants';
-import { getSnowImpactHillRadius, sampleSnowSurfaceRadius, useSnowImpactHillStore } from '@/features/planet/snow';
+import { getSnowImpactHillHeight, getSnowImpactHillRadiusFromScore, getSnowImpactHillScore, getSnowImpactHillThickness, sampleSnowSurfaceRadius, useSnowImpactHillStore } from '@/features/planet/snow';
 
 export const useSnowImpactHillLeva = () => {
   const world = useWorld();
@@ -44,17 +44,23 @@ export const useSnowImpactHillLeva = () => {
           snowballRadius = snowball.radius;
         });
       }
-      const hillRadius = getSnowImpactHillRadius(snowballRadius);
+      const score = getSnowImpactHillScore(snowballRadius);
+      const hillRadius = getSnowImpactHillRadiusFromScore(score);
+      const hillHeight = getSnowImpactHillHeight(score);
+      const hillThickness = getSnowImpactHillThickness(score);
       const playerPosition = remote ? new THREE.Vector3(remote.position.x, remote.position.y, remote.position.z) : getPlayerLocation(world).clone();
       const surfaceDirection = playerPosition.clone().normalize();
       const surfacePosition = surfaceDirection.multiplyScalar(sampleSnowSurfaceRadius(surfaceDirection));
       const sourcePeerId = localPeerIdRef.current;
       const hillId = `${sourcePeerId || 'local'}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
-      useSnowImpactHillStore.getState().addHill(surfacePosition, hillRadius, hillId);
+      useSnowImpactHillStore.getState().addHill(surfacePosition, hillRadius, hillHeight, hillThickness, score, hillId);
       syncSnowImpactHillRef.current?.({
         id: hillId,
         position: { x: surfacePosition.x, y: surfacePosition.y, z: surfacePosition.z },
         radius: hillRadius,
+        height: hillHeight,
+        thickness: hillThickness,
+        score,
         sourcePeerId,
       });
     }),
