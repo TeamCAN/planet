@@ -29,7 +29,11 @@ export default function SnowballScoreboard() {
         ];
 
         return players
-            .map((player) => ({ ...player, score: Math.round(player.radius * 100) }))
+            .map((player) => {
+                const effectiveTime = Math.max(0, (player.radius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
+                const logRadius = snowballSettings.initialRadius + Math.log1p(effectiveTime) * snowballSettings.growthFactor;
+                return { ...player, score: Math.round(logRadius * 100) };
+            })
             .sort((a, b) => b.score - a.score);
     }, [localName, nameTags, peerId, radius, remoteSnowballs]);
 
