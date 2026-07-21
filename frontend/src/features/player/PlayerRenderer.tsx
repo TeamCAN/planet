@@ -14,6 +14,7 @@ import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition'
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
 import type { RespawnPlayerHandler } from '@/features/player/death';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
@@ -34,10 +35,10 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
   const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
-  const positionRef = useRef(position);
 
   const localName = useNameTagStore(state => state.localName);
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
+  const requestRespawn = useSpawnStore(state => state.requestRespawn);
   const leva = useContext(LevaContext);
 
   // Player mesh에 반사광 shader 적용
@@ -60,10 +61,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     bodyColliderRef.current?.setEnabled(!isDead);
     sensorColliderRef.current?.setEnabled(!isDead);
   }, [isDead]);
-
-  useEffect(() => {
-    positionRef.current = position;
-  }, [position]);
 
   useFrame(() => {
     if (visualRef.current) {
@@ -111,19 +108,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         resetBasicCameraState();
 
         const respawnHandler = () => {
-          const [x, y, z] = positionRef.current;
-          const nextPosition = { x, y, z };
-
-          rbRef.current.setTranslation(nextPosition, true);
-          rbRef.current.setNextKinematicTranslation(nextPosition);
-          controller.verticalVelocity = 0;
-          controller.targetTranslation = nextPosition;
-          controller.currentUp.set(x, y, z).normalize();
-          if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
-          controller.oldUp.copy(controller.currentUp);
-          controller.planarForward.set(0, 0, -1);
-          resetBasicCameraState();
-
+          requestRespawn();
           return true;
         };
 
@@ -162,7 +147,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       sensorColliderRef.current = null;
       if (playerEntity) playerEntity.destroy();
     };
-  }, [kootaWorld, rapierWorld]);
+  }, [kootaWorld, rapierWorld, requestRespawn]);
 
   return (
     <group ref={groupRef}>
