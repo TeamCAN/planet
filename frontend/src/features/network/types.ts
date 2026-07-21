@@ -20,6 +20,9 @@ export interface SnowImpactHillSyncPayload {
     id: string;
     position: { x: number; y: number; z: number };
     radius: number;
+    height: number;
+    thickness: number;
+    score: number;
     sourcePeerId?: string;
 }
 

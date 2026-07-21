@@ -1,14 +1,13 @@
 import * as THREE from 'three';
-import { SNOW_IMPACT_HILL_HEIGHT, useSnowImpactHillStore } from './SnowImpactHillStore';
+import { useMemo } from 'react';
+import { useSnowImpactHillStore } from './SnowImpactHillStore';
 import { sampleSnowSurfaceRadius } from './snowGeometry';
 
 const RADIAL_SEGMENTS = 9;
 const ANGULAR_SEGMENTS = 56;
-const INNER_RADIUS_RATIO = 0.75;
-const OUTER_RADIUS_RATIO = 1.35;
 const RIDGE_WIDTH = 0.42;
 
-function geometry(position: THREE.Vector3, radius: number, maxHeight: number) {
+function geometry(position: THREE.Vector3, radius: number, maxHeight: number, thickness: number) {
   const up = position.clone().normalize();
   const ref = Math.abs(up.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
   const tangent = new THREE.Vector3().crossVectors(ref, up).normalize();
@@ -16,8 +15,8 @@ function geometry(position: THREE.Vector3, radius: number, maxHeight: number) {
   const centerRadius = sampleSnowSurfaceRadius(position) + 0.15;
   const v: number[] = [];
   const indices: number[] = [];
-  const innerRadius = radius * INNER_RADIUS_RATIO;
-  const outerRadius = radius * OUTER_RADIUS_RATIO;
+  const innerRadius = Math.max(0.05, radius - thickness * 0.5);
+  const outerRadius = radius + thickness * 0.5;
   for (let i = 0; i <= ANGULAR_SEGMENTS; i++) {
     const a = (i / ANGULAR_SEGMENTS) * Math.PI * 2;
     const noise = 1 + 0.12 * Math.sin(a * 3.0 + position.x * 0.017)
@@ -54,12 +53,14 @@ function geometry(position: THREE.Vector3, radius: number, maxHeight: number) {
   return g;
 }
 
-function Hill({ position, radius, height, color }: { position: THREE.Vector3; radius: number; height: number; color: string }) {
-  const g = geometry(position, radius, height);
+function Hill({ position, radius, height, thickness, color }: { position: THREE.Vector3; radius: number; height: number; thickness: number; color: string }) {
+  // position/radius/height/thickness are stable per hill entry (see SnowImpactHillStore.addHill),
+  // so this only recomputes when a hill's own values change, not when other hills are added/removed.
+  const g = useMemo(() => geometry(position, radius, height, thickness), [position, radius, height, thickness]);
   return <mesh geometry={g} renderOrder={2}><meshStandardMaterial color={color} roughness={1} flatShading side={THREE.DoubleSide} /></mesh>;
 }
 
 export default function SnowImpactHillRenderer() {
   const hills = useSnowImpactHillStore((s) => s.hills);
-  return <>{hills.map((h) => <Hill key={h.id} position={h.position} radius={h.radius} height={SNOW_IMPACT_HILL_HEIGHT} color={h.color} />)}</>;
+  return <>{hills.map((h) => <Hill key={h.id} position={h.position} radius={h.radius} height={h.height} thickness={h.thickness} color={h.color} />)}</>;
 }

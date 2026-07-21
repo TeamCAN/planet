@@ -7,7 +7,7 @@ import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
-import { SnowDepthField } from "@/features/planet/snow";
+import { getImpactHillCarveScore, SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import * as THREE from "three";
 
@@ -83,6 +83,11 @@ export default function SnowballRenderer() {
         if (snowLastPosRef.current) {
             _snowPrev.copy(snowLastPosRef.current);
             if (currentPos.distanceToSquared(_snowPrev) > 1e-6 && SnowDepthField.hasSnowAt(currentPos)) {
+                const hills = useSnowImpactHillStore.getState().hills;
+                const carveScore = getImpactHillCarveScore(_snowPrev, currentPos, snowball.radius, hills);
+                if (carveScore > 0) {
+                    useSnowballStore.getState().addBonusScore(carveScore);
+                }
                 SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
                 syncSnowTrail?.({
                     id: `${peerId || 'local'}:${trailSeqRef.current++}`,
