@@ -8,7 +8,7 @@ import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
-import { getDefaultPlayerSpawnPosition, getRandomPlayerSpawnPosition } from "@/features/player/playerSpawn";
+import { getDefaultPlayerSpawnPosition, getRandomPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
 import { CameraSound } from "@/features/audio/CameraSound";
 
 export default function Game() {
