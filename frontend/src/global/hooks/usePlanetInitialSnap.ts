@@ -11,10 +11,12 @@ export function usePlanetInitialSnap(
 ) {
     const initialized = useRef(false);
 
+    // Wait one frame (so other components can render/position themselves) before
+    // capturing the initial sourcePosition if it hasn't been set yet
     useLayoutEffect(() => {
       const handle = requestAnimationFrame(() => {
         if (!rapierWorld || !groupRef.current?.children[0]) return;
-        
+
         const target = groupRef.current.children[0] as any;
         if (!target.sourcePosition) {
           target.sourcePosition = target.position.clone();

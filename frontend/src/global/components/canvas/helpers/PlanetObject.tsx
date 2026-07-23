@@ -17,6 +17,7 @@ export interface PlanetProps {
 const DEFAULT_POSITION: [number, number, number] = [0, 0, 0];
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
+// Renders a planet with physics-driven snapping/rotation and light bounce shader, providing PlanetContext to children.
 function PhysicsPlanetObject({ position, altitude = 0, children }: { children: ReactNode } & PlanetProps) {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
@@ -36,9 +37,11 @@ function PhysicsPlanetObject({ position, altitude = 0, children }: { children: R
   );
 }
 
+// Renders a non-physics (preview) planet, computing its snapped position/orientation directly from the input position.
 function PreviewPlanetObject({ position, altitude = 0, children }: { children: ReactNode } & PlanetProps) {
   const world = useWorld();
   const groupRef = useRef<THREE.Group>(null!);
+  // Compute the surface-snapped position and orientation aligned to the "up" direction from origin.
   const transform = useMemo(() => {
     const source = new THREE.Vector3(...(position ?? DEFAULT_POSITION));
     const up = source.lengthSq() > 0 ? source.clone().normalize() : WORLD_UP.clone();
@@ -60,6 +63,7 @@ function PreviewPlanetObject({ position, altitude = 0, children }: { children: R
   );
 }
 
+// Public entry point that picks between the physics-enabled or preview planet implementation.
 export function PlanetObject({ physics = true, ...props }: { children: ReactNode } & PlanetProps) {
   if (!physics) {
     return <PreviewPlanetObject {...props} />;

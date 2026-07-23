@@ -2,6 +2,8 @@ import { World, Ray } from "@react-three/rapier/node_modules/@dimforge/rapier3d-
 import * as THREE from "three";
 
 export const PhysicsService = {
+  // Casts a ray from origin toward idealTarget; if an obstacle is hit, clamps
+  // the returned position just before the obstacle instead of the ideal target.
   clampDistanceByObstacles: (
     world: World,
     origin: THREE.Vector3,
@@ -23,6 +25,7 @@ export const PhysicsService = {
     return idealTarget;
   },
 
+  // Basic wrapper around the physics world's raycast, returning the raw hit result.
   castRay: (
     world: World,
     origin: THREE.Vector3,
@@ -36,6 +39,8 @@ export const PhysicsService = {
   },
 
   // 추후 getSurfaceInfo와 findPlanetSurfaceFromPosition을 하나의 함수로 통합할 필요가 있음. (같은 역할의 함수)
+  // Casts a ray downward from searchPos and returns the hit point, surface
+  // normal, and distance if it lands on a collider within searchDistance.
   getSurfaceInfo: (
     world: World,
     searchPos: THREE.Vector3,
@@ -63,6 +68,8 @@ export const PhysicsService = {
     return null;
   },
 
+  // Casts a ray from objectPosition toward the planet center to find the
+  // surface point, then offsets it outward by altitude along the surface normal.
   findPlanetSurfaceFromPosition: (
     world: World,
     objectPosition: THREE.Vector3,

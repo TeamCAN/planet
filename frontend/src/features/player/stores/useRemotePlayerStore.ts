@@ -16,6 +16,7 @@ export const useRemotePlayerStore = create<RemotePlayersStore>((set) => ({
             remotePlayers: { ...state.remotePlayers, [id]: transform }
         })),
 
+    // Drop the given peer's transform entry from the map (e.g. on disconnect).
     removeRemotePlayer: (id) =>
         set((state) => {
             const { [id]: removed, ...rest } = state.remotePlayers;

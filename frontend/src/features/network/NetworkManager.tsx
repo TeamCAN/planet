@@ -2,40 +2,68 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePeerNetwork } from './usePeerNetwork';
 import { NetworkUI } from './NetworkUI';
+import { SessionSelectScreen } from './SessionSelectScreen';
 
-/**
- * 네트워크 초기화 및 UI 관리 컴포넌트
- * - PeerJS 네트워크 초기화
- * - NetworkUI를 createPortal로 DOM에 렌더링 (최적화됨)
- */
 interface NetworkManagerProps {
     sceneName?: string;
 }
 
 export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     const networkState = usePeerNetwork();
-    const [container, setContainer] = useState<HTMLElement | null>(null);
-    const prevSceneNameRef = useRef(sceneName);
-
-    // DOM 컨테이너 한 번만 생성
-    useEffect(() => {
+    const { autoJoinRoom, disconnectAll, peerId, role, roomId } = networkState;
+    const [container] = useState(() => {
         const uiContainer = document.createElement('div');
         uiContainer.id = 'network-ui-container';
-        document.body.appendChild(uiContainer);
-        setContainer(uiContainer);
+        return uiContainer;
+    });
+    const [showSessionSelect, setShowSessionSelect] = useState(false);
+    const prevSceneNameRef = useRef(sceneName);
+
+    useEffect(() => {
+        document.body.appendChild(container);
 
         return () => {
-            document.body.removeChild(uiContainer);
+            document.body.removeChild(container);
         };
-    }, []);
+    }, [container]);
 
-    // createPortal로 렌더링 (의존성 변경 시 re-render만 발생, root 재생성 없음)
     useEffect(() => {
         if (prevSceneNameRef.current === sceneName) return;
+        if (prevSceneNameRef.current === 'SESSION_SELECT' || sceneName === 'SESSION_SELECT') {
+            prevSceneNameRef.current = sceneName;
+            return;
+        }
 
-        void networkState.disconnectAll();
+        void disconnectAll();
         prevSceneNameRef.current = sceneName;
-    }, [networkState.disconnectAll, sceneName]);
+    }, [disconnectAll, sceneName]);
 
-    return container ? createPortal(<NetworkUI {...networkState} />, container) : null;
+    useEffect(() => {
+        if (!peerId || roomId || role !== 'solo') return;
+        if (sceneName === 'ENTRY' || sceneName === 'PLANET_SELECT' || sceneName === 'SESSION_SELECT') return;
+
+        void autoJoinRoom().catch((error) => {
+            console.error('[Room] 자동 세션 배정 실패:', error);
+        });
+    }, [autoJoinRoom, peerId, role, roomId, sceneName]);
+
+    return createPortal(
+        <>
+            {sceneName === 'SESSION_SELECT' ? (
+                <SessionSelectScreen {...networkState} />
+            ) : (
+                <NetworkUI
+                    {...networkState}
+                    onOpenSessionSelect={() => setShowSessionSelect(true)}
+                />
+            )}
+            {sceneName !== 'SESSION_SELECT' && showSessionSelect && (
+                <SessionSelectScreen
+                    {...networkState}
+                    onClose={() => setShowSessionSelect(false)}
+                />
+            )}
+        </>,
+        container,
+    );
 }

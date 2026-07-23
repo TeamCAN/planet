@@ -13,13 +13,16 @@ export interface NametagProps {
 const _targetPos = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 
+// Renders a floating text label above a moving target (e.g. a player/NPC) that always faces the camera.
 export function Nametag({ target, label, offset = [0, 2, 0] }: NametagProps) {
   const groupRef = useRef<THREE.Group>(null);
   const { camera } = useThree();
 
+  // Every frame, follow the target's position (offset above it) and rotate to face the camera (billboard effect).
   useFrame(() => {
     if (!groupRef.current || !target.current) return;
 
+    // Support both rapier rigid bodies (translation()) and plain Object3D (position).
     const pos = target.current.translation
       ? target.current.translation()
       : target.current.position;

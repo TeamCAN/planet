@@ -9,6 +9,8 @@ export type DissolveUniforms = {
   uEdgeIntensity: { value: number };
 };
 
+// Builds the uniform set used by the dissolve shader, applying defaults for
+// any values not provided in overrides.
 export const createDissolveUniforms = (overrides?: Partial<{
   progress: number;
   freq: number;
@@ -23,6 +25,8 @@ export const createDissolveUniforms = (overrides?: Partial<{
   uEdgeIntensity: { value: overrides?.edgeIntensity ?? 2.0 },
 });
 
+// Extracts a tagged block (delimited by `// ---TAG---` markers) from the raw
+// dissolve shader source, used to splice custom GLSL into the built-in chunks.
 const getSection = (tag: string): string => {
   const startTag = `// ---${tag}---`;
   const startIdx = dissolveShader.indexOf(startTag);
@@ -33,6 +37,9 @@ const getSection = (tag: string): string => {
   return dissolveShader.substring(contentStart, contentEnd).trim();
 };
 
+// Patches a material's onBeforeCompile to wire up dissolve uniforms and splice
+// the dissolve GLSL sections into its vertex/fragment shaders, without
+// clobbering any previously chained onBeforeCompile callback.
 export const injectDissolveShader = (
   material: THREE.Material,
   uniforms: DissolveUniforms,
@@ -40,6 +47,7 @@ export const injectDissolveShader = (
   const previous = material.onBeforeCompile;
 
   material.onBeforeCompile = (shader, renderer) => {
+    // Preserve any shader injection already registered on this material.
     if (previous) previous(shader, renderer);
 
     shader.uniforms.uProgress = uniforms.uProgress;

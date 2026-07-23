@@ -19,16 +19,20 @@ export interface PanelProps {
 const _worldPos = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 
+// A 3D UI panel (a flat colored plane with children rendered on top) whose visibility is controlled
+// via useUiStore, and which can optionally billboard to always face the camera.
 export function Panel({ id, position, size, rotation = [0, 0, 0], rotateMode = "fixed", color = "#1a1a2e", children }: PanelProps) {
   const registerPanel = useUiStore((state) => state.registerPanel);
   const visible = useUiStore((state) => state.panels[id]?.visible ?? true);
   const billboardRef = useRef<THREE.Group>(null);
   const { camera } = useThree();
 
+  // Register this panel with the UI store on mount so its visibility can be toggled elsewhere.
   useEffect(() => {
     registerPanel(id);
   }, [id, registerPanel]);
 
+  // In billboard mode, rotate the panel each frame so it always faces the camera.
   useFrame(() => {
     if (rotateMode !== "billboard" || !billboardRef.current) return;
 
@@ -39,6 +43,7 @@ export function Panel({ id, position, size, rotation = [0, 0, 0], rotateMode = "
 
   if (!visible) return null;
 
+  // Shared visual content: background plane plus any children layered slightly in front.
   const content = (
     <group>
       <mesh>

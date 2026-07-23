@@ -1,5 +1,6 @@
 import { RigidBody } from '@react-three/rapier';
 
+// A fixed spherical collider (e.g. planet body) using a trimesh collider for accurate surface shape.
 function Sphere({radius} : {radius: number}) {
   return (
     <RigidBody type="fixed" position={[0, 0, 0]} colliders={"trimesh"}>
@@ -11,6 +12,7 @@ function Sphere({radius} : {radius: number}) {
   );
 }
 
+// Public wrapper that renders the sphere with the given radius.
 export default function SphereRenderer({radius} : {radius: number}) {
   return <Sphere radius={radius}/>;
 }

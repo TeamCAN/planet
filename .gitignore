@@ -19,8 +19,9 @@ dist-ssr
 firebase-service-account*.json
 *-firebase-adminsdk-*.json
 
-# Claude Code
+# AI
 .claude/
+.agents/
 
 # Gradle build cache
 backend/.gradle/
@@ -37,5 +38,4 @@ backend/build/tmp/
 *.sln
 *.sw?
 
-# 개인적으로 만들어놓은 파일 (나민혁)
-frontend/.agents
+.gradle

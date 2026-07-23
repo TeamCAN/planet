@@ -2,55 +2,33 @@ import * as THREE from "three";
 import { createNoise3D } from "simplex-noise";
 import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
-import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import {
+  BIOME_ATTRIBUTE,
+  biomeCatalog,
+  classifyBiome,
+  type BiomeId,
+} from '@/features/biome';
+import { splitGeometryIntoSphericalSubchunks } from './sphericalSubchunkGeometry';
 
 export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
   private static _waterChunks: THREE.BufferGeometry[] = [];
-  private _chunkSize = 60;
+  private _subchunkDivisions = 2;
 
+  // Builds (and caches) the water sphere as a set of chunked BufferGeometries for efficient rendering/culling
   get waterGeometry(): THREE.BufferGeometry[] {
     if (Geometry._waterChunks.length === 0) {
       const radius = planetSettings.radius + planetSettings.seaLevel;
       const detail = planetSettings.detail;
       const sphere = new THREE.IcosahedronGeometry(radius, detail);
 
-      const nonIndexed = sphere.index ? sphere.toNonIndexed() : sphere;
-      const posAttr = nonIndexed.attributes.position;
-      const normalAttr = nonIndexed.attributes.normal;
-      const uvAttr = nonIndexed.attributes.uv as THREE.BufferAttribute | undefined;
-      const totalVertices = posAttr.count;
-
-      const totalTriangles = totalVertices / 3;
-      const trianglesPerChunk = Math.ceil(totalTriangles / this._chunkSize);
-      const verticesPerChunk = trianglesPerChunk * 3;
-
-      for (let i = 0; i < this._chunkSize; i++) {
-        const start = i * verticesPerChunk;
-        const end = Math.min(start + verticesPerChunk, totalVertices);
-        if (start >= end) continue;
-
-        const chunkGeo = new THREE.BufferGeometry();
-        const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
-        const normals = (normalAttr.array as Float32Array).slice(start * 3, end * 3);
-
-        chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        chunkGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-
-        if (uvAttr) {
-          const uvs = (uvAttr.array as Float32Array).slice(start * 2, end * 2);
-          chunkGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-        }
-
-        chunkGeo.computeBoundingSphere();
-        BufferGeometryUtils.mergeVertices(chunkGeo);
-
-        Geometry._waterChunks.push(chunkGeo);
-      }
+      Geometry._waterChunks.push(...splitGeometryIntoSphericalSubchunks(sphere, this._subchunkDivisions));
     }
     return Geometry._waterChunks;
   }
 
+  // Builds (and caches) the terrain planet mesh: dedups shared vertices, applies noise-based terrain
+  // displacement and biome colors, then splits the result into chunked BufferGeometries
   get snowyPlanetGeometry(): THREE.BufferGeometry[] {
     if (Geometry._planetChunks.length === 0) {
       const detail = planetSettings.detail;
@@ -73,32 +51,7 @@ export default class Geometry {
       geo.computeVertexNormals();
       this.applyColors(geo, vertexIds);
 
-      const posAttr = geo.attributes.position;
-      const normalAttr = geo.attributes.normal;
-      const colorAttr = geo.attributes.color;
-      const totalVertices = posAttr.count;
-
-      const verticesPerChunk = Math.ceil(totalVertices / this._chunkSize);
-
-      for (let i = 0; i < this._chunkSize; i++) {
-        const start = i * verticesPerChunk;
-        const end = Math.min(start + verticesPerChunk, totalVertices);
-        if (start >= end) continue;
-
-        const chunkGeo = new THREE.BufferGeometry();
-        const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
-        const normals = (normalAttr.array as Float32Array).slice(start * 3, end * 3);
-        const colors = (colorAttr.array as Float32Array).slice(start * 3, end * 3);
-
-        chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        chunkGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-        chunkGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-        chunkGeo.computeBoundingSphere();
-        BufferGeometryUtils.mergeVertices(chunkGeo);
-
-        Geometry._planetChunks.push(chunkGeo);
-      }
+      Geometry._planetChunks.push(...splitGeometryIntoSphericalSubchunks(geo, this._subchunkDivisions));
 
     }
     return Geometry._planetChunks;
@@ -180,6 +133,7 @@ export default class Geometry {
     }
   }
 
+  // Assigns per-face biome colors to the geometry based on elevation/slope/noise
   private applyColors(geo: THREE.BufferGeometry, vertexIds: Uint32Array) {
     const noise3D = createNoise3D(alea("seed"));
     assignFaceColors(geo, noise3D, planetSettings.radius, vertexIds);
@@ -233,6 +187,7 @@ function applyTangentialJitter(
     .normalize();
 }
 
+// Sums up mountain peak contributions at a vertex based on angular distance to each mountain center
 function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.Vector3) {
   let totalMountainHeight = 0;
   mountainCenters.forEach(peakCenter => {
@@ -244,6 +199,7 @@ function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.V
   return totalMountainHeight;
 }
 
+// Deepens underwater terrain non-linearly (via a noise-varied exponent) so ocean floors aren't flat
 function getAdjustedWaterDepth(
   baseElevation: number,
   seaLevel: number,
@@ -256,16 +212,6 @@ function getAdjustedWaterDepth(
   return seaLevel - Math.pow(depth, steepness) * 2.0;
 }
 
-const SNOW_COLOR = new THREE.Color('#f1f5f8');
-const ROCK_COLOR = new THREE.Color('#51504f');
-const ICE_COLOR = new THREE.Color('#67b1c6');
-// const SAND_COLOR = new THREE.Color('#c8b485');
-
-const SNOW = 0;
-const ROCK = 1;
-const ICE = 2;
-const PALETTE = [SNOW_COLOR, ROCK_COLOR, ICE_COLOR];
-
 function assignFaceColors(
   geo: THREE.BufferGeometry,
   noise3D: (x: number, y: number, z: number) => number,
@@ -276,6 +222,7 @@ function assignFaceColors(
   const normalAttr = geo.attributes.normal;
   const numFaces = pos.count / 3;
   const colors = new Float32Array(pos.count * 3);
+  const biomeIds = new Uint8Array(pos.count);
 
   const va = new THREE.Vector3();
   const vb = new THREE.Vector3();
@@ -302,15 +249,7 @@ function assignFaceColors(
     const slope = 1 - Math.max(0, normal.dot(upUnit)); // 0: 평지, 1: 수직 절벽
     const patch = noise3D(upUnit.x * 2.5, upUnit.y * 2.5, upUnit.z * 2.5);
 
-    if (patch > 0.6 && elevation < 20) {
-      faceType[f] = ICE;
-    } else if (elevation < planetSettings.seaLevel + 3) {
-      faceType[f] = SNOW;
-    } else if (slope > 0.2) {
-      faceType[f] = ROCK;
-    } else {
-      faceType[f] = SNOW;
-    }
+    faceType[f] = classifyBiome({ elevation, slope, patch });
 
     faceJitter[f] = patch * 0.04;
   }
@@ -348,12 +287,10 @@ function assignFaceColors(
 
   // 인접 face color 보정
   const smoothedType = new Uint8Array(faceType);
-  const counts = [0, 0, 0];
+  const counts = new Uint8Array(biomeCatalog.all.length);
 
   for (let f = 0; f < numFaces; f++) {
-    counts[0] = 0;
-    counts[1] = 0;
-    counts[2] = 0;
+    counts.fill(0);
     let neighbors = 0;
     let matchesSelf = false;
     const myType = faceType[f];
@@ -376,7 +313,7 @@ function assignFaceColors(
 
     let dominant = 0;
     let maxCount = counts[0];
-    for (let c = 1; c < 3; c++) {
+    for (let c = 1; c < counts.length; c++) {
       if (counts[c] > maxCount) {
         maxCount = counts[c];
         dominant = c;
@@ -388,7 +325,8 @@ function assignFaceColors(
   // 최종 color 할당
   for (let f = 0; f < numFaces; f++) {
     const i = f * 3;
-    const c = PALETTE[smoothedType[f]];
+    const biomeId = smoothedType[f] as BiomeId;
+    const c = biomeCatalog.get(biomeId).color;
     const jitter = faceJitter[f];
     const r = c.r + jitter;
     const g = c.g + jitter;
@@ -397,8 +335,10 @@ function assignFaceColors(
       colors[(i + j) * 3 + 0] = r;
       colors[(i + j) * 3 + 1] = g;
       colors[(i + j) * 3 + 2] = b;
+      biomeIds[i + j] = biomeId;
     }
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute(BIOME_ATTRIBUTE, new THREE.BufferAttribute(biomeIds, 1));
 }

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import planetBounceShader from '@/features/graphic/shader/glsl/planetLightBounce.glsl?raw';
 import { planetSettings } from '@/global/constants';
 
+// Injects the planet light-bounce uniforms and GLSL sections into a material's
+// shader via onBeforeCompile, so nearby surfaces appear lit by bounced planet light.
 export const injectPlanetShader = (material: THREE.Material) => {
   material.onBeforeCompile = (shader) => {
     // 행성의 반지름

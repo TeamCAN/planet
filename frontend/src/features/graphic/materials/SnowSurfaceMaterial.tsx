@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import snowSurfaceGlsl from '@/features/graphic/shader/glsl/snowSurface.glsl?raw';
-import { SnowDepthField } from '@/features/planet/snow/SnowDepthField';
+import { SnowDepthField } from '@/features/planet/snow/snowDepthField';
+import { snowShellSettings } from '@/features/planet/snow/constants';
 
 // GLSL #pragma 섹션 추출
 function extractPragma(src: string, name: string): string {
@@ -38,6 +39,8 @@ export interface SnowSurfaceMaterialParams extends THREE.MeshStandardMaterialPar
 export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
     public readonly snowUniforms: SnowSurfaceUniforms;
 
+    // Sets up snow-related uniforms and hooks onBeforeCompile to inject the
+    // snow displacement/color GLSL sections into the standard material shader.
     constructor(params: SnowSurfaceMaterialParams = {}) {
         const { snowColor, maxSnowHeight, carveDepth, ...rest } = params;
         super(rest);
@@ -46,7 +49,7 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
             uSnowDepth: SnowDepthField.snowDepthUniform,
             uSnowCamVP: SnowDepthField.snowCamVPUniform,
             uSnowColor: { value: new THREE.Color(snowColor ?? '#ffffff') },
-            uMaxSnowHeight: { value: maxSnowHeight ?? 1.5 },
+            uMaxSnowHeight: { value: maxSnowHeight ?? snowShellSettings.maxSnowHeight },
             uCarveDepth: { value: carveDepth ?? 1.0 },
         };
 
@@ -70,5 +73,6 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
         };
     }
 
+    // Convenience accessor for the current snow color uniform value.
     get snowColor(): THREE.Color { return this.snowUniforms.uSnowColor.value; }
 }

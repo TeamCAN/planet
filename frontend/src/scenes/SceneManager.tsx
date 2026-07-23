@@ -10,10 +10,12 @@ import IntegratedTestScene from "@/scenes/test/integratedTestScene";
 import NameTagTestScene from "@/scenes/test/NameTagTestScene";
 import SnowPeerSyncTestScene from "@/scenes/test/SnowPeerSyncTestScene";
 import type { SceneType } from "./types";
+import SoundTestScene from "@/scenes/test/SoundTestScene";
 
 export const SCENES = {
   ENTRY: EntryScreen,
   PLANET_SELECT: PlanetSelectScreen,
+  SESSION_SELECT: Game,
   GAME: Game,
   PLANET: PlanetTestScene,
   SNOW: SnowTestScene,
@@ -23,11 +25,13 @@ export const SCENES = {
   INTEGRATED: IntegratedTestScene,
   NAMETAG_TEST: NameTagTestScene,
   SNOW_PEER_SYNC: SnowPeerSyncTestScene,
+  SOUND: SoundTestScene,
 } as const;
 
 export type SceneKey = keyof typeof SCENES;
 
 export function SceneManager({ current }: { current: string }) {
+  // Fall back to the main GAME scene if the requested scene key is unknown.
   const SceneComponent = SCENES[current as SceneType] ?? SCENES.GAME;
 
   return <SceneComponent />;

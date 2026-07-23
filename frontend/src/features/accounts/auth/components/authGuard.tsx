@@ -6,6 +6,7 @@ interface AuthGuardProps {
   fallback: ReactNode;
 }
 
+// Renders children only when authenticated, a loading state while auth status is resolving, or a fallback otherwise.
 export default function AuthGuard({ children, fallback }: AuthGuardProps) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);

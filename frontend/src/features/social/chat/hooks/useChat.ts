@@ -11,6 +11,8 @@ import {
 import { MAX_MESSAGE_LENGTH } from "@/features/social/chat/constants";
 import type { ChatChannel, ChatMessage } from "@/features/social/chat/types";
 
+// Hook that wires up chat state (global/team/whisper) with DM subscriptions,
+// P2P sync, and message sending for the local user
 export const useChat = () => {
   const messages = useChatStore((state) => state.messages);
   const activeChannel = useChatStore((state) => state.activeChannel);
@@ -86,6 +88,8 @@ export const useChat = () => {
     };
   }, []);
 
+  // Sends a chat message: validates length, builds the message object,
+  // then either syncs it over P2P or persists it as a DM, and appends it locally
   const sendMessage = useCallback(
     (content: string, channel?: ChatChannel, targetId?: string) => {
       const trimmed = content.trim();
@@ -121,6 +125,7 @@ export const useChat = () => {
     [user],
   );
 
+  // Sends a direct message to a specific friend, bypassing the general channel logic
   const sendDM = useCallback(
     (friendUid: string, content: string) => {
       const trimmed = content.trim();
