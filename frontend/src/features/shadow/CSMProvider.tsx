@@ -7,6 +7,7 @@ type Props = {
   /** 광원 방향 (정규화 안 해도 됨). default: 위쪽-비스듬한 햇빛. */
   lightDirection?: [number, number, number]
   lightIntensity?: number
+  lightColor?: THREE.ColorRepresentation
   /** Cascade 개수. 많을수록 품질↑ 비용↑. 기본 4. */
   cascades?: number
   /** Cascade별 shadow map 해상도. 기본 4096. */
@@ -28,6 +29,7 @@ const DEFAULT_CASCADE_SHADOW_MAP_SIZES = [4096, 2048, 2048]
 export function CSMProvider({
   lightDirection = [-1, -2, -0.8],
   lightIntensity = 1.2,
+  lightColor = '#ffffff',
   cascades = 3,
   shadowMapSize = 4096,
   cascadeShadowMapSizes = DEFAULT_CASCADE_SHADOW_MAP_SIZES,
@@ -77,6 +79,7 @@ export function CSMProvider({
     csm.fade = fade
 
     csm.lights.forEach((l, index) => {
+      l.color.set(lightColor)
       const cascadeSize = cascadeShadowMapSizes[index] ?? shadowMapSize
       l.shadow.mapSize.set(cascadeSize, cascadeSize)
       l.shadow.bias = shadowBias
@@ -95,7 +98,7 @@ export function CSMProvider({
       gl.shadowMap.needsUpdate = true
     }
   }, [
-    scene, gl, cascades, shadowMapSize, cascadeShadowMapSizes, maxFar, lightIntensity, mode, fade,
+    scene, gl, cascades, shadowMapSize, cascadeShadowMapSizes, maxFar, lightIntensity, lightColor, mode, fade,
     lightX, lightY, lightZ,
     shadowBias, shadowNormalBias,
   ])

@@ -19,6 +19,7 @@ import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 const _targetPos = new THREE.Vector3();
 const _playerFramePosition = new THREE.Vector3();
@@ -223,7 +224,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         </group>
         <mesh castShadow ref={meshRef}>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
-          <meshStandardMaterial color="orange" />
+          <meshStandardMaterial color={snowGlobePalette.coral} />
         </mesh>
       </RigidBody>
       {children}

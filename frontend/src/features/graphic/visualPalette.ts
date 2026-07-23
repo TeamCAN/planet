@@ -1,0 +1,15 @@
+export const snowGlobePalette = {
+  space: '#12172b',
+  snow: '#edf4f7',
+  foam: '#f8fbfc',
+  rock: '#5d6678',
+  ice: '#55d6d0',
+  water: '#3fc4c6',
+  deepWater: '#19556c',
+  underwaterFog: '#277f91',
+  sunlight: '#f7fbff',
+  skyLight: '#9eafd2',
+  groundBounce: '#65739b',
+  coral: '#ff684d',
+  magenta: '#d94a96',
+} as const;

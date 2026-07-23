@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import planetBounceShader from '@/features/graphic/shader/glsl/planetLightBounce.glsl?raw';
 import { planetSettings } from '@/global/constants';
+import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 // Injects the planet light-bounce uniforms and GLSL sections into a material's
 // shader via onBeforeCompile, so nearby surfaces appear lit by bounced planet light.
@@ -9,7 +10,7 @@ export const injectPlanetShader = (material: THREE.Material) => {
     // 행성의 반지름
     shader.uniforms.uPlanetRadius = { value: planetSettings.radius }
     // 행성 표면의 색상
-    shader.uniforms.uBounceColor = { value: new THREE.Color('#ffffff') };
+    shader.uniforms.uBounceColor = { value: new THREE.Color(snowGlobePalette.snow) };
     // 반사광이 미치는 거리
     shader.uniforms.uFalloff = { value: 50.0 };
     // 반사광의 강도
