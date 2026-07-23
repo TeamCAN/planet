@@ -13,6 +13,7 @@ import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { snowGlobePalette } from "@/features/graphic/visualPalette";
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
 export default function PlanetTestScene() {
@@ -21,7 +22,7 @@ export default function PlanetTestScene() {
   const myPeerId = useNetworkStore(state => state.peerId);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>
-    <color attach="background" args={["black"]} />
+    <color attach="background" args={[snowGlobePalette.space]} />
     <SphericalGravitySystem gravityStrength={9.81} />
     <WorldTick />
     <PhysicsTick />
@@ -40,6 +41,10 @@ export default function PlanetTestScene() {
       />
     ))}
     {/* <ambientLight color={"white"} intensity={0.6} /> */}
-    <hemisphereLight groundColor={"#c0c0c0"} intensity={0.6} />
+    <hemisphereLight
+      color={snowGlobePalette.skyLight}
+      groundColor={snowGlobePalette.groundBounce}
+      intensity={0.75}
+    />
   </>
 }

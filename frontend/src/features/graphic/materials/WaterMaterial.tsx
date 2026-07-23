@@ -3,6 +3,7 @@ import * as THREE from "three";
 import rawShader from "@/features/graphic/shader/glsl/water.glsl?raw";
 import { extend, type ThreeElement } from "@react-three/fiber";
 import { forwardRef } from "react";
+import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 // Custom drei shaderMaterial defining default uniforms (color, wave motion,
 // depth texture, foam) and reusing the same raw GLSL source for both stages
@@ -10,8 +11,9 @@ import { forwardRef } from "react";
 const WaterMaterialImpl = shaderMaterial(
   {
     uTime: 0,
-    uColor: new THREE.Color('#15476b'),
-    uDeepColor: new THREE.Color('#071c2b'),
+    uColor: new THREE.Color(snowGlobePalette.water),
+    uDeepColor: new THREE.Color(snowGlobePalette.deepWater),
+    uFoamColor: new THREE.Color(snowGlobePalette.foam),
     uDepthColorDistance: 12.0,
     uWaveSpeed: 0.6,
     uWaveStrength: 0.2,

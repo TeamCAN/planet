@@ -7,6 +7,7 @@ varying vec3 vWorldPosition;
 uniform float uTime;
 uniform vec3 uColor;
 uniform vec3 uDeepColor;
+uniform vec3 uFoamColor;
 uniform float uDepthColorDistance;
 uniform float uWaveSpeed;
 uniform float uWaveStrength;
@@ -75,7 +76,7 @@ void main() {
     vec3 waterColor = mix(uColor, uDeepColor, depthColorFactor);
     vec3 litWaterColor = waterColor * diffuse;
     
-    vec3 finalColor = mix(litWaterColor, vec3(1.0), foam);
+    vec3 finalColor = mix(litWaterColor, uFoamColor, foam);
     
     gl_FragColor = vec4(finalColor, 0.98);
 }
