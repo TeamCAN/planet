@@ -49,6 +49,7 @@ const PLANETS: PlanetOption[] = [
 
 const PLANET_PREVIEW_SCALE = 0.82;
 
+// Procedurally generates a canvas-based planet surface texture (gradient + random bands/spots) per theme.
 function createPlanetTexture(theme: PlanetOption["theme"]) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
@@ -106,12 +107,14 @@ function createPlanetTexture(theme: PlanetOption["theme"]) {
   return texture;
 }
 
+// Renders a starfield background as a point cloud distributed on random spherical shells.
 function Stars() {
   const geometry = useMemo(() => {
     const count = 1400;
     const positions = new Float32Array(count * 3);
 
     for (let i = 0; i < count; i += 1) {
+      // Uniformly sample a random direction on the sphere and a random radius band.
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
       const radius = 2800 + Math.random() * 5200;
@@ -133,6 +136,8 @@ function Stars() {
   );
 }
 
+// Renders one selectable planet preview and animates its rotation/scale/position across selection,
+// launch, and arrive/leave transitions.
 function SelectablePlanet({
   planet,
   launching,
@@ -230,6 +235,7 @@ function SelectablePlanet({
   );
 }
 
+// Sets up the 3D canvas (camera, lights, starfield) wrapping the selected planet preview.
 function PlanetPreview({
   planet,
   launching,
@@ -241,6 +247,7 @@ function PlanetPreview({
   arriving: boolean;
   leaving: boolean;
 }) {
+  // Pick an accent light color matching the planet's theme.
   const lightColor = planet.theme === "snow" ? "#dffaff" : planet.theme === "ember" ? "#ffd194" : "#e9dcff";
 
   return (
@@ -283,11 +290,13 @@ export default function PlanetSelectScreen() {
 
   const busy = isLaunching || isLeaving;
 
+  // Cycle the selected planet index, wrapping around the list; ignored while a transition is in progress.
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
     setSelectedIndex((current) => (current + direction + PLANETS.length) % PLANETS.length);
   };
 
+  // Begin the launch animation and switch to the chosen planet's scene once it completes.
   const handleSelect = () => {
     if (selectedPlanet.locked || busy) return;
     setIsLaunching(true);

@@ -4,6 +4,7 @@ export interface PositionDisplayProps {
   position: [number, number, number];
 }
 
+// Displays the player's X/Y/Z world coordinates rounded to 2 decimals, typically shown in a HUD corner.
 export function PositionDisplay({ position }: PositionDisplayProps) {
   const [x, y, z] = position;
 

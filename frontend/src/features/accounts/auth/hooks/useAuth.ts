@@ -6,6 +6,7 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 
+// Exposes email/password and social auth actions, wiring results into the auth store and app scene state.
 export const useAuth = () => {
   const { loading, error, execute, reset } = useAsyncAction<AuthUser | void>();
   const setUser = useAuthStore((state) => state.setUser);
@@ -31,6 +32,7 @@ export const useAuth = () => {
     [execute, setUser],
   );
 
+  // Clears local auth/game state immediately, then tells the server to end the session.
   const logout = useCallback(
     () =>
       execute(async () => {

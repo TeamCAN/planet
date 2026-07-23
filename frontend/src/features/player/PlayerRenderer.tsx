@@ -12,24 +12,33 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
+import { usePlayerDeathStore } from '@/features/player/death';
+import type { RespawnPlayerHandler } from '@/features/player/death';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 
 const _targetPos = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
+const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 
 
-const Player = ({ position = [0, 5, 0], children }: { position?: [number, number, number], children?: ReactNode }) => {
+const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const { gl, scene, camera } = useThree();
   const rbRef = useRef<RapierRigidBody>(null!);
+  const bodyColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
+  const sensorColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const meshRef = useRef<THREE.Group>(null!);
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
+  const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
 
   const localName = useNameTagStore(state => state.localName);
+  const isDead = usePlayerDeathStore(state => state.status === 'dead');
+  const requestRespawn = useSpawnStore(state => state.requestRespawn);
   const leva = useContext(LevaContext);
 
   // Player mesh에 반사광 shader 적용
@@ -44,6 +53,14 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     edgeIntensity: 2.0,
     enabled: isTransitionComplete,
   });
+
+  useEffect(() => {
+    if (!groupRef.current) return;
+    groupRef.current.visible = !isDead;
+
+    bodyColliderRef.current?.setEnabled(!isDead);
+    sensorColliderRef.current?.setEnabled(!isDead);
+  }, [isDead]);
 
   useFrame(() => {
     if (visualRef.current) {
@@ -62,6 +79,8 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     if(!leva.postprocessing) gl.render(scene, camera);
   }, 1);
 
+  // Once the rigid body's collider is ready, create the koota Character controller and spawn
+  // the ECS player entity; retries across frames since the collider may not exist immediately.
   useEffect(() => {
     if (!rbRef.current || !rapierWorld) return;
 
@@ -70,11 +89,14 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     let setupFrameId = 0;
     let setupAttempts = 0;
 
+    // Attempts to create the controller + ECS entity once; returns true on success or when already done.
     const setupPlayer = () => {
       try {
         if (disposed || playerEntity) return true;
         const rawCollider = rbRef.current.collider(0);
         if (!rawCollider) return false;
+        bodyColliderRef.current = rawCollider;
+        sensorColliderRef.current = rbRef.current.collider(1);
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
         controller.visualObject = meshRef.current ?? null;
@@ -84,6 +106,14 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
           CharacterRef(controller)
         );
         resetBasicCameraState();
+
+        const respawnHandler = () => {
+          requestRespawn();
+          return true;
+        };
+
+        respawnHandlerRef.current = respawnHandler;
+        usePlayerDeathStore.getState().setRespawnHandler(respawnHandler);
         return true;
       } catch (e) {
         console.error("물리 엔진 초기화 중 오류:", e);
@@ -91,6 +121,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
       }
     };
 
+    // Keeps retrying setupPlayer on successive animation frames until it succeeds or the attempt cap is hit.
     const retrySetupPlayer = () => {
       if (setupPlayer()) return;
 
@@ -108,9 +139,15 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
     return () => {
       disposed = true;
       cancelAnimationFrame(setupFrameId);
+      if (respawnHandlerRef.current) {
+        usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
+        respawnHandlerRef.current = null;
+      }
+      bodyColliderRef.current = null;
+      sensorColliderRef.current = null;
       if (playerEntity) playerEntity.destroy();
     };
-  }, [kootaWorld, rapierWorld]);
+  }, [kootaWorld, rapierWorld, requestRespawn]);
 
   return (
     <group ref={groupRef}>
@@ -138,6 +175,7 @@ const Player = ({ position = [0, 5, 0], children }: { position?: [number, number
   );
 };
 
+// Thin public wrapper around the local Player component.
 export default function PlayerRenderer({ position, children }: { position?: [number, number, number], children?: ReactNode }) {
   return <Player position={position}>{children}</Player>;
 }

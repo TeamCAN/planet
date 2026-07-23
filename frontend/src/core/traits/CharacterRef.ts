@@ -6,8 +6,11 @@ import * as THREE from "three";
 import { playerSettings } from "@/features/player/constants";
 import { COLLISION_GROUPS } from "@/global/constants";
 
+// Koota trait wrapping a Character instance so it can be attached to an ECS entity
 export const CharacterRef = trait(() => ({}) as unknown as Character);
 
+// Wraps a Rapier kinematic character controller with planet-surface-aware movement
+// (gravity toward the local up vector, ground snapping/autostep, steering yaw).
 export class Character {
   world: World;
   characterCollider: Collider;
@@ -30,6 +33,7 @@ export class Character {
     this.world = world;
     this.characterCollider = characterCollider;
     this.characterRigidBody = characterRigidBody;
+    // Configure Rapier's kinematic character controller with slope/step/ground-snap behavior from settings
     this.characterController = world.createCharacterController(playerSettings.controller.offset);
     this.characterController.setUp({ x: 0, y: 1, z: 0 });
     this.characterController.setMaxSlopeClimbAngle(playerSettings.controller.maxSlopeClimbAngle);
@@ -50,6 +54,7 @@ export class Character {
     return this.characterRigidBody.translation();
   }
 
+  // Prefers the visual object's world position (which may be smoothed/interpolated) over the raw physics position
   get visualPosition(): THREE.Vector3 {
     if (this.visualObject) {
       return this.visualObject.getWorldPosition(this._visualPos);
@@ -66,6 +71,7 @@ export class Character {
     return this.currentUp;
   }
 
+  // Grounded check: cast a small downward movement and see if the controller actually moved that far
   get isGrounded() {
     const checkDist = 0.05;
     const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 1.5);
@@ -85,6 +91,7 @@ export class Character {
 
     this.characterController.setUp(this.currentUp);
 
+    // Reset small downward velocity while grounded (avoids drifting below the surface); otherwise accumulate gravity
     if (this.isGrounded && this.verticalVelocity < 0) {
       this.verticalVelocity = -0.1;
     } else {
@@ -118,6 +125,7 @@ export class Character {
       this.targetRotation = targetRotation.clone();
       this.characterRigidBody.setNextKinematicRotation(targetRotation);
     } else {
+      // No explicit rotation given: default to upright orientation aligned with local up
       const targetQuat = new THREE.Quaternion().setFromUnitVectors(
         new THREE.Vector3(0, 1, 0),
         this.currentUp

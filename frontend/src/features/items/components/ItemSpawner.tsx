@@ -29,6 +29,8 @@ const _playerPos = new THREE.Vector3();
 const _snowballPos = new THREE.Vector3();
 const _itemPos = new THREE.Vector3();
 
+// Computes a random spawn point on the planet's surface within a ring around the player,
+// raycasting down onto the ground to place the item at the correct height with its surface normal.
 function generateSpawnPosition(
   playerPos: THREE.Vector3,
   rapierWorld: RapierWorld,
@@ -72,12 +74,15 @@ function generateSpawnPosition(
   };
 }
 
+// Builds a new SpawnedItem with a random type and a generated spawn position/orientation.
 function createItem(id: string, playerPos: THREE.Vector3, rapierWorld: RapierWorld): SpawnedItem {
   const type = ITEM_TYPES[Math.floor(Math.random() * ITEM_TYPES.length)];
   const { position, up } = generateSpawnPosition(playerPos, rapierWorld);
   return { id, type, position, up, active: true, respawnAt: null };
 }
 
+// Manages the lifecycle of world items: initial spawn, per-frame pickup detection
+// (by player or snowball proximity), effect application, and delayed respawning.
 export function ItemSpawner() {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
@@ -131,9 +136,8 @@ export function ItemSpawner() {
 
         if (item.type === 'SNOWBALL_GROW') {
           const bonusTime = ITEM_EFFECTS.SNOWBALL_GROW / snowballSettings.growthFactor;
-          const maxTime = (snowballSettings.maxRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor;
           kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
-            snowball.rollingTime = Math.min(snowball.rollingTime + bonusTime, maxTime);
+            snowball.rollingTime += bonusTime;
           });
         }
 
@@ -155,6 +159,7 @@ export function ItemSpawner() {
     });
   });
 
+  // Render only currently active (not picked-up) items.
   return (
     <>
       {items.filter(item => item.active).map(item => (

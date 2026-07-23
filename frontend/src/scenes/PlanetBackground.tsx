@@ -7,16 +7,16 @@ import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRen
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 
 /**
- * 메인 행성 입장 확대 강도.
- * 카메라(z=1720)가 행성 안으로 들어가 행성이 사라지지 않도록,
- * 화면을 가득 채울 정도로만 키운다. (확대 후에도 카메라는 행성 바깥에 머문다)
+ * Entry zoom intensity for the main planet.
+ * Sized just enough to fill the screen so the planet doesn't disappear
+ * as the camera (z=1720) moves toward it. (camera still stays outside the planet after zooming)
  */
 const LAUNCH_GROW = 1.7;
 const LAUNCH_DIST = 300;
-/** Back 도착 시 선택씬 행성과 이어받는 시작 확대량(0~1) */
+/** Starting zoom (0-1) handed off from the select-scene planet when arriving via Back */
 const ARRIVE_HANDOFF = 0.42;
-const easeIn = (t: number) => t * t * t; // 천천히 시작해 빨려들 듯 가속
-const easeOut = (t: number) => 1 - Math.pow(1 - t, 3); // 빠르게 들어왔다 부드럽게 안착
+const easeIn = (t: number) => t * t * t; // starts slow, then accelerates as if being pulled in
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3); // enters fast, then settles smoothly
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 type PlanetBodyConfig = {
@@ -29,9 +29,9 @@ type PlanetBodyConfig = {
   rotationSpeed: number;
   tilt?: [number, number, number];
   ring?: boolean;
-  /** 로그인/회원가입 탭 전환에 맞춰 부드럽게 좌우 반전(180° 회전)할지 여부 */
+  /** Whether to smoothly flip left/right (180° rotation) in sync with the login/signup tab switch */
   reactToTab?: boolean;
-  /** 탭 전환 시 반대편으로 미끄러지듯 좌우 스와이프할지 여부 (뒤쪽 행성용) */
+  /** Whether to swipe left/right to the opposite side on tab switch (for background planets) */
   swipeOnTab?: boolean;
   useSnowyRenderer?: boolean;
 };
@@ -292,14 +292,14 @@ function PlanetBody({ config }: { config: PlanetBodyConfig }) {
   const baseZ = config.position[2];
   const swipeRef = useRef(baseX);
 
-  // 메인 행성의 전환 변형 계산. (scale / z / x가중치 / 자전가속)
+  // Compute the main planet's transition transform (scale / z / x-mix / spin acceleration).
   const computeTransform = () => {
     const idle = { scale: config.scale, z: baseZ, xMix: 1, spin: 0 };
     if (!config.reactToTab) return idle;
     const now = performance.now();
 
     if (transition === "enterToSelect") {
-      // Entry에서 입장: 카메라로 가속 확대하며 화면을 채운다 (PlanetSelect로 연결).
+      // Entering from Entry: accelerate zoom toward the camera to fill the screen (leads into PlanetSelect).
       const t = clamp01((now - transitionStart) / TRANSITION_MS.enterToSelect);
       const z = easeIn(t);
       return {
@@ -310,12 +310,12 @@ function PlanetBody({ config }: { config: PlanetBodyConfig }) {
       };
     }
     if (transition === "selectToEnter") {
-      // Back으로 도착: 선택씬에서 멀어지던 큰 행성을 이어받아 배경 위치로 수렴한다.
-      // 배경 Canvas는 App에 상주(언마운트되지 않음)하므로, 마운트 시각이 아니라
-      // PlanetSelect가 사라지며 Entry가 드러나는 시점(전환 시작 + selectLeave)을 기준으로 진행한다.
+      // Arriving via Back: pick up the large planet receding from the select scene and converge it to the background position.
+      // Since the background Canvas stays mounted in App (never unmounts), this runs off the moment
+      // PlanetSelect disappears and Entry is revealed (transition start + selectLeave), not the mount time.
       const revealStart = transitionStart + TRANSITION_MS.selectLeave;
       const t = clamp01((now - revealStart) / TRANSITION_MS.entryArrive);
-      const z = ARRIVE_HANDOFF * (1 - easeOut(t)); // 핸드오프 크기 → 0(idle)
+      const z = ARRIVE_HANDOFF * (1 - easeOut(t)); // handoff size -> 0 (idle)
       return {
         scale: config.scale * (1 + z * LAUNCH_GROW),
         z: baseZ + z * LAUNCH_DIST,
@@ -330,23 +330,23 @@ function PlanetBody({ config }: { config: PlanetBodyConfig }) {
     if (groupRef.current) {
       const tf = computeTransform();
 
-      // 연출 중에는 자전을 살짝 가속한다.
+      // Slightly accelerate rotation during the transition animation.
       spinRef.current += delta * config.rotationSpeed * (1 + tf.spin * 5);
 
-      // 탭이 바뀌면 목표 각도(0 ↔ π)로 부드럽게 이동해 좌우 반전 느낌을 준다.
+      // When the tab changes, smoothly move toward the target angle (0 <-> π) for a left/right flip feel.
       if (config.reactToTab) {
         const target = authTab === "signup" ? Math.PI : 0;
         flipRef.current = THREE.MathUtils.lerp(flipRef.current, target, 1 - Math.pow(0.0001, delta));
       }
 
-      // 뒤쪽 행성은 탭 전환 시 반대편 X 위치로 미끄러지듯 이동한다.
+      // Background planets slide to the opposite X position on tab switch.
       if (config.swipeOnTab) {
         const targetX = authTab === "signup" ? -baseX : baseX;
         swipeRef.current = THREE.MathUtils.lerp(swipeRef.current, targetX, 1 - Math.pow(0.0009, delta));
         groupRef.current.position.x = swipeRef.current;
       }
 
-      // 메인 행성: 입장 시 확대, Back 복귀 시 배경으로 떠오르는 변형 적용.
+      // Main planet: apply the zoom-in-on-entry / rise-to-background-on-Back transform.
       if (config.reactToTab) {
         groupRef.current.scale.setScalar(tf.scale);
         groupRef.current.position.z = tf.z;

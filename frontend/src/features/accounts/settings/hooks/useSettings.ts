@@ -4,6 +4,7 @@ import * as settingsService from "@/features/accounts/settings/services/settings
 import { useSettingsStore } from "@/features/accounts/settings/stores/useSettingsStore";
 import type { UserSettings } from "@/features/accounts/settings/types";
 
+// Loads/saves/updates a user's settings via the backend and keeps the settings store in sync.
 export const useSettings = () => {
   const { loading, error, execute } = useAsyncAction<UserSettings>();
   const setStoreSettings = useSettingsStore((state) => state.setSettings);

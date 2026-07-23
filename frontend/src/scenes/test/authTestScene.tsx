@@ -5,6 +5,7 @@ import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/global/constants";
 
+// Minimal scene used to manually exercise the auth flow without full game systems loaded.
 export default function AuthTestScene() {
   return (
     <Physics gravity={[0, 0, 0]} interpolate={true}>

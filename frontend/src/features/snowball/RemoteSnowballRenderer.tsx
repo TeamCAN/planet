@@ -34,6 +34,7 @@ const _invRot = new THREE.Quaternion();
 const _rollPos = new THREE.Vector3();
 const _rollBasisRot = new THREE.Quaternion();
 
+// Shallow equality check used by memo() to skip re-renders when position is unchanged
 const sameVec3 = (
     a?: { x: number; y: number; z: number },
     b?: { x: number; y: number; z: number },
@@ -43,6 +44,7 @@ const sameVec3 = (
     a?.z === b?.z
 );
 
+// Shallow equality check used by memo() to skip re-renders when rotation is unchanged
 const sameQuat = (
     a?: { x: number; y: number; z: number; w: number },
     b?: { x: number; y: number; z: number; w: number },
@@ -58,6 +60,9 @@ interface RemoteSnowballRendererProps {
     parented?: boolean;
 }
 
+// Renders another peer's snowball purely from synced network data: reconstructs its
+// ground-snapped position/rotation each frame and locally detects overlap with the
+// local player to raise a SnowballHit event (no physics body of its own).
 function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRendererProps) {
     const { ownerPeerId, radius } = snowball;
     const kootaWorld = useWorld();
@@ -70,6 +75,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     const isOverlappingLocalPlayerRef = useRef(false);
     const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
 
+    // Play a dissolve-in shader effect when this remote snowball first appears
     useDissolveEntry(visualRef, {
       duration: 3.0,
       freq: 4.0,
@@ -164,6 +170,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             }
         }
 
+        // Look up the local player's current entity/position to test for a hit below
         const localPlayerHit: { entity: Entity | null; position: THREE.Vector3 | null } = {
             entity: null,
             position: null,
@@ -177,6 +184,8 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
 
         if (!localPlayerHit.entity || !localPlayerHit.position) return;
 
+        // Distance-based overlap test against the local player, gated by a "was already
+        // overlapping" flag so a single collision only spawns one SnowballHit event
         const hitDistance = radius + 0.75;
         const isOverlapping = localPlayerHit.position.distanceTo(_worldSnowballPos) <= hitDistance;
         if (!isOverlapping) {
@@ -187,6 +196,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
         if (isOverlappingLocalPlayerRef.current) return;
         isOverlappingLocalPlayerRef.current = true;
 
+        // Emit a hit event to be picked up by the defensive-hit processing system
         kootaWorld.spawn(
             SnowballHit({
                 ownerEntity: null,
@@ -216,6 +226,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     );
 }
 
+// Custom equality: only re-render when the synced payload's identity/transform actually changed
 export default memo(RemoteSnowballRenderer, (prev, next) => (
     prev.snowball.snowballId === next.snowball.snowballId &&
     prev.snowball.ownerPeerId === next.snowball.ownerPeerId &&

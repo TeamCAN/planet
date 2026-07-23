@@ -43,6 +43,7 @@ function DummyRemotePlayer() {
     );
 }
 
+// Test scene for snowball throwing/collision against fixed obstacle spheres on the planet.
 export default function SnowTestScene() {
     const lightRef = useRef(null!);
     useHelper(lightRef, THREE.DirectionalLightHelper, 1);
