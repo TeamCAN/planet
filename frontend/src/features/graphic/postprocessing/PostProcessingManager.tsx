@@ -7,7 +7,7 @@ import DashRadialBlurEffect from '@/features/graphic/postprocessing/DashRadialBl
 // Wraps the R3F EffectComposer with bloom/vignette/chromatic-aberration
 // effects, adjusting intensity by mode (e.g. 'snowy') and camera state.
 export default function PostProcessingManager({mode = 'default', intensity = 1}) {
-  const cameraStore = useCameraStore();
+  const isUnderWater = useCameraStore((state) => state.isUnderWater);
 
   // Effect parameters per visual mode; recomputed only when mode changes.
   const config = useMemo(() => {
@@ -32,7 +32,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
 
       {/* Underwater-only effects: vignette + chromatic aberration for a submerged look */}
       <>
-        {cameraStore.isUnderWater && (
+        {isUnderWater && (
           <>
             <Vignette eskil={false} offset={config.vignette} darkness={0.4} />
             <ChromaticAberration offset={[0.002, 0.002]} />

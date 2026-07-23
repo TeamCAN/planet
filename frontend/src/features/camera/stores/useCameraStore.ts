@@ -3,19 +3,7 @@ import { type CameraState } from "@/features/camera/types";
 import { Vector3 } from "three";
 import * as THREE from "three";
 
-// Default (all-false) key state used to initialize the debug camera's movement input.
-const defaultDebugKeys = {
-  forward: false,
-  backward: false,
-  left: false,
-  right: false,
-  up: false,
-  down: false,
-  shift: false,
-};
-
-// Zustand store holding shared camera state: refs to the active cameras, input
-// deltas (mouse/keys), rotation, and persisted debug camera position.
+// 카메라 참조와 화면 설정만 저장하며 고빈도 마우스 입력은 별도 버퍼에서 처리한다.
 export const useCameraStore = create<CameraState>((set) => ({
   debugCameraRef: null,
   setDebugCameraRef: (ref: THREE.PerspectiveCamera | null) => set(() => ({ debugCameraRef: ref })),
@@ -35,31 +23,7 @@ export const useCameraStore = create<CameraState>((set) => ({
   debugCameraInitialPosition: new Vector3(0, 0, 0),
   setDebugCameraInitialPosition: (pos) => set(() => ({debugCameraInitialPosition: pos})),
 
-  
-  mouseDelta: { dx: 0, dy: 0 },
-  addMouseDelta: (dx: number, dy: number) =>
-    set((state) => ({
-      mouseDelta: {
-        dx: state.mouseDelta.dx + dx,
-        dy: state.mouseDelta.dy + dy,
-      },
-    })),
-  // Reads the accumulated mouse delta and resets it to zero, so each consumer
-  // only processes movement that happened since the last read.
-  consumeMouseDelta: () => {
-    let delta = { dx: 0, dy: 0 };
-    set((state) => {
-      delta = { ...state.mouseDelta };
-      return { mouseDelta: { dx: 0, dy: 0 } };
-    });
-    return delta;
-  },
-  absolutePitch: 0,
-  setAbsolutePitch: (pitch: number) => set(() => ({ absolutePitch: pitch })),
   rotation: { yaw: 0, pitch: 0 },
   setRotation: (yaw: number, pitch: number) =>
     set(() => ({ rotation: { yaw, pitch } })),
-  debugKeys: defaultDebugKeys,
-  setDebugKeys: (keys: Partial<typeof defaultDebugKeys>) =>
-    set((state) => ({ debugKeys: { ...state.debugKeys, ...keys } })),
 }));
