@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { ItemType } from '../types';
 import { ITEM_DURATION, ITEM_EFFECTS } from '../constants';
 
+// Zustand store shape for tracking currently-active item effects and their remaining durations.
 interface ItemEffectState {
   speedBonus: number;
   speedBonusTimer: number;
@@ -21,6 +22,7 @@ export const useItemEffectStore = create<ItemEffectState>((set, get) => ({
   freeTurnActive: false,
   freeTurnTimer: 0,
 
+  // Activate the effect corresponding to a picked-up item's type, (re)starting its timer.
   applyEffect: (type) => {
     if (type === 'SPEED_BOOST') {
       set({ speedBonus: ITEM_EFFECTS.SPEED_BOOST, speedBonusTimer: ITEM_DURATION.SPEED_BOOST });
@@ -33,6 +35,7 @@ export const useItemEffectStore = create<ItemEffectState>((set, get) => ({
     }
   },
 
+  // Advance all active effect timers by delta, clearing an effect once its timer hits 0.
   tick: (delta) => {
     const s = get();
     const updates: Partial<ItemEffectState> = {};
@@ -56,6 +59,7 @@ export const useItemEffectStore = create<ItemEffectState>((set, get) => ({
     if (Object.keys(updates).length > 0) set(updates);
   },
 
+  // Clear all active effects back to their default (inactive) state.
   reset: () => set({
     speedBonus: 0,
     speedBonusTimer: 0,

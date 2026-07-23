@@ -11,10 +11,12 @@ void main() {
 // #pragma BRUSH_FRAGMENT
 varying vec2 vBrushUv;
 uniform float uHardness;
+uniform float uAspect;
+uniform float uHalfSegment;
 void main() {
-    // 중심 0, 가장자리 1
-    vec2 d = vBrushUv - vec2(0.5);
-    float dist = length(d) * 2.0;
+    vec2 p = (vBrushUv - vec2(0.5)) * vec2(uAspect * 2.0, 2.0);
+    vec2 nearest = vec2(clamp(p.x, -uHalfSegment, uHalfSegment), 0.0);
+    float dist = length(p - nearest);
     float erase = smoothstep(uHardness, 1.0, dist);
     gl_FragColor = vec4(erase, 0.0, 0.0, 1.0);
 }

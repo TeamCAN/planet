@@ -12,8 +12,6 @@ import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 
 
 const _moveVec = new THREE.Vector3();
-const _camGaze = new THREE.Vector3();
-const _rotationEuler = new THREE.Euler();
 const _forward = new THREE.Vector3();
 const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
@@ -37,7 +35,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   if (dashTimer > 0) dashTimer -= delta;
   if (dashCooldownTimer > 0) dashCooldownTimer -= delta;
 
-  // 대쉬가 방금 종료되었다면 대쉬 전 속도로 복구
+  // If the dash just ended, restore the pre-dash velocity
   if (wasDashing && dashTimer <= 0) {
     currentVelocity = preDashVelocity;
   }
@@ -47,9 +45,9 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   if (shiftJustPressed && canDash) {
     dashTimer = playerSettings.dash.duration;
     dashCooldownTimer = playerSettings.dash.cooldown;
-    // 대쉬 시작 전 속도 저장
+    // Save the velocity before the dash starts
     preDashVelocity = currentVelocity;
-    // 즉각적인 속도 부스트
+    // Instant speed boost
     currentVelocity = playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier;
   }
 
@@ -75,7 +73,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
   const radiusProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
 
-  // FREE_TURN 아이템: 반지름·속도 패널티 없이 즉각 반응
+  // FREE_TURN item: instant response with no radius/speed penalty
   let turnMultiplier: number;
   if (freeTurnActive) {
     turnMultiplier = 1.0;
@@ -94,9 +92,9 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
 
     if (freeTurnActive) {
-      // 가속/감속 없이 즉각 반응 (updateDefaultPlayerMovement 방식)
+      // Instant response with no acceleration/deceleration (same approach as updateDefaultPlayerMovement)
       currentTurnVelocity = 0;
-      ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
+      ctrl.planarForward.applyAxisAngle(ctrl.up, turnInput * playerSettings.turnSpeed * delta).normalize();
     } else {
       const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
 
@@ -116,9 +114,13 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
         }
       }
 
-      ctrl.steeringYaw += currentTurnVelocity * delta;
+      ctrl.planarForward.applyAxisAngle(ctrl.up, currentTurnVelocity * delta).normalize();
     }
-    _rotationEuler.set(0, ctrl.steeringYaw, 0, 'YXZ');
+
+    ctrl.planarForward.projectOnPlane(ctrl.up).normalize();
+    if (ctrl.planarForward.lengthSq() < 0.000001) {
+      ctrl.planarForward.set(0, 0, -1).projectOnPlane(ctrl.up).normalize();
+    }
 
     const maxSpeed = (isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
@@ -128,7 +130,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const deceleration = 20.0;
     const brakeForce = 40.0;
 
-    // 대쉬 중 충돌은 무시 (무적이므로 튕기지 않음)
+    // Ignore collisions while dashing (invincible, so no bounce-back)
     if (!isDashing && isColliding && currentVelocity > 0.1) {
       currentVelocity = -2.0;
     }
@@ -137,7 +139,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     let isDecelerating = false;
 
     if (isDashing) {
-      // 대쉬 중에는 현재 속도를 maxSpeed 한도로 유지 (입력 없어도 감속 안 함)
+      // While dashing, cap the current velocity at maxSpeed (no deceleration even without input)
       if (currentVelocity < maxSpeed) {
         currentVelocity += acceleration * delta;
       }
@@ -168,14 +170,14 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     frameIsAccelerating = isAccelerating;
     frameIsDecelerating = isDecelerating && currentVelocity > 0.5;
 
-    _moveVec.set(0, 0, -1).applyEuler(_rotationEuler);
-    _moveVec.projectOnPlane(ctrl.up).normalize();
+    _moveVec.copy(ctrl.planarForward);
 
     const targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
 
-    _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
-    _forward.copy(_camGaze);
-    _forward.projectOnPlane(ctrl.up).normalize();
+    _forward.copy(ctrl.planarForward).projectOnPlane(ctrl.up).normalize();
+    if (_forward.lengthSq() < 0.000001) {
+      _forward.set(0, 0, -1).projectOnPlane(ctrl.up).normalize();
+    }
 
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);

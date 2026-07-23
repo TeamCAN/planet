@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { classifyVertexAsSnowable } from './SnowableBiomes';
+import { BIOME_ATTRIBUTE, biomeCatalog, type BiomeId } from '@/features/biome';
 
 const ATTR_NAME = 'aSnowable';
 
@@ -7,21 +7,17 @@ const ATTR_NAME = 'aSnowable';
 export function attachSnowableAttribute(geo: THREE.BufferGeometry): void {
     if (geo.getAttribute(ATTR_NAME)) return;
 
-    const colorAttr = geo.getAttribute('color') as THREE.BufferAttribute | undefined;
-    if (!colorAttr) {
-        console.warn('[Snow] attachSnowableAttribute: geometry has no color attribute');
+    const biomeAttr = geo.getAttribute(BIOME_ATTRIBUTE) as THREE.BufferAttribute | undefined;
+    if (!biomeAttr) {
+        console.warn(`[Snow] attachSnowableAttribute: geometry has no ${BIOME_ATTRIBUTE} attribute`);
         return;
     }
 
-    const colors = colorAttr.array as Float32Array;
-    const count = colorAttr.count;
+    const count = biomeAttr.count;
     const snowable = new Float32Array(count);
 
     for (let i = 0; i < count; i++) {
-        const r = colors[i * 3];
-        const g = colors[i * 3 + 1];
-        const b = colors[i * 3 + 2];
-        snowable[i] = classifyVertexAsSnowable(r, g, b);
+        snowable[i] = biomeCatalog.get(biomeAttr.getX(i) as BiomeId).snowAmount;
     }
 
     geo.setAttribute(ATTR_NAME, new THREE.BufferAttribute(snowable, 1));

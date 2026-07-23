@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { type CharacterInputState } from "@/features/player/types";
 
+// Zustand store holding the current keyboard input state for the local player character.
 export const useCharacterInputStore = create<CharacterInputState>((set) => ({
   forward: false,
   backward: false,

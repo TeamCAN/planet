@@ -1,92 +1,133 @@
-import { arrayUnion, doc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/db/firebase/config';
-import { firestoreService } from '@/global/services/firestoreService';
 
-interface RoomDocument {
-    roomId: string;
-    roomName: string;
+export interface RoomDocument {
+    sessionId: string;
+    sessionName: string;
     hostPeerId: string;
-    members: string[]; // 참가 순서 유지 (index 0 = 가장 오래된 멤버)
+    members: string[];
+    maxPlayers: number;
+    autoMatch: boolean;
+    inviteOnly: boolean;
     createdAt: number;
     updatedAt: number;
 }
 
-const roomDb = firestoreService<RoomDocument>('rooms');
+interface JoinSessionResponse {
+    session: RoomDocument;
+    hostPeerId: string;
+}
 
+interface PromoteHostResponse {
+    promoted: boolean;
+    session: RoomDocument | null;
+}
+
+interface RoomOptions {
+    autoMatch?: boolean;
+    inviteOnly?: boolean;
+    invitePassword?: string;
+}
+
+const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
+
+const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
+    const response = await fetch(`${apiBaseUrl}${path}`, {
+        credentials: 'include',
+        ...init,
+        headers: {
+            'Content-Type': 'application/json',
+            ...init?.headers,
+        },
+    });
+
+    if (response.status === 204) {
+        return undefined as T;
+    }
+
+    const body = (await response.json().catch(() => null)) as (T & { message?: string }) | null;
+    if (!response.ok) {
+        throw new Error(body?.message ?? '세션 요청에 실패했습니다.');
+    }
+    return body as T;
+};
+
+// 방 생성/참가/퇴장 및 호스트 승격을 위한 서비스 인터페이스
 export interface IRoomService {
-    createRoom(roomName: string, myPeerId: string): Promise<string>;
-    joinRoom(roomId: string, myPeerId: string): Promise<string>;
-    leaveRoom(roomId: string, myPeerId: string): Promise<void>;
+    listRooms(): Promise<RoomDocument[]>;
+    getRoom(roomId: string): Promise<RoomDocument>;
+    createRoom(roomName: string, myPeerId: string, options?: RoomOptions): Promise<string>;
+    joinRoom(roomId: string, myPeerId: string, invitePassword?: string): Promise<string>;
+    leaveRoom(roomId: string, myPeerId: string, keepalive?: boolean): Promise<void>;
+    heartbeatRoom(roomId: string, myPeerId: string): Promise<void>;
     listenToRoomChanges(roomId: string, onHostChange: (newHostPeerId: string) => void): () => void;
     promoteToHost(roomId: string, myPeerId: string): Promise<void>;
     checkAndPromote(roomId: string, oldHostPeerId: string, myPeerId: string): Promise<boolean>;
 }
 
-export class FirebaseRoomService implements IRoomService {
-    async createRoom(roomName: string, myPeerId: string): Promise<string> {
-        const roomId = crypto.randomUUID();
-        await roomDb.create(roomId, {
-            roomId,
-            roomName: roomName || '내 방',
-            hostPeerId: myPeerId,
-            members: [myPeerId],
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-        });
-        return roomId;
+export class BackendRoomService implements IRoomService {
+    async listRooms(): Promise<RoomDocument[]> {
+        return request<RoomDocument[]>('/api/sessions');
     }
 
-    async joinRoom(roomId: string, myPeerId: string): Promise<string> {
-        const roomRef = doc(db, 'rooms', roomId);
-        return runTransaction(db, async (transaction) => {
-            const snapshot = await transaction.get(roomRef);
-            if (!snapshot.exists()) throw new Error(`방을 찾을 수 없습니다: ${roomId}`);
-
-            const room = snapshot.data() as RoomDocument;
-            transaction.update(roomRef, {
-                members: arrayUnion(myPeerId),
-                updatedAt: Date.now(),
-            });
-
-            return room.hostPeerId;
-        });
+    async getRoom(roomId: string): Promise<RoomDocument> {
+        return request<RoomDocument>(`/api/sessions/${roomId}`);
     }
 
-    async leaveRoom(roomId: string, myPeerId: string): Promise<void> {
-        const roomRef = doc(db, 'rooms', roomId);
-        await runTransaction(db, async (transaction) => {
-            const snapshot = await transaction.get(roomRef);
-            if (!snapshot.exists()) return;
+    async createRoom(roomName: string, myPeerId: string, options: RoomOptions = {}): Promise<string> {
+        const session = await request<RoomDocument>('/api/sessions', {
+            method: 'POST',
+            body: JSON.stringify({
+                sessionName: roomName || '새 세션',
+                hostPeerId: myPeerId,
+                maxPlayers: 8,
+                autoMatch: Boolean(options.autoMatch),
+                inviteOnly: Boolean(options.inviteOnly),
+                invitePassword: options.invitePassword,
+            }),
+        });
+        return session.sessionId;
+    }
 
-            const room = snapshot.data() as RoomDocument;
-            const members = room.members.filter((id) => id !== myPeerId);
-            if (members.length === 0) {
-                transaction.delete(roomRef);
-                return;
-            }
+    async joinRoom(roomId: string, myPeerId: string, invitePassword?: string): Promise<string> {
+        const response = await request<JoinSessionResponse>(`/api/sessions/${roomId}/join`, {
+            method: 'POST',
+            body: JSON.stringify({ peerId: myPeerId, invitePassword }),
+        });
+        return response.hostPeerId;
+    }
 
-            const updatePayload: Partial<RoomDocument> = { members, updatedAt: Date.now() };
-            // 호스트가 나가면 가장 오래된 멤버가 새 호스트
-            if (room.hostPeerId === myPeerId) {
-                updatePayload.hostPeerId = members[0];
-            }
-
-            transaction.update(roomRef, updatePayload);
+    async leaveRoom(roomId: string, myPeerId: string, keepalive = false): Promise<void> {
+        await request<void>(`/api/sessions/${roomId}/leave`, {
+            method: 'POST',
+            keepalive,
+            body: JSON.stringify({ peerId: myPeerId }),
         });
     }
 
+    async heartbeatRoom(roomId: string, myPeerId: string): Promise<void> {
+        await request<void>(`/api/sessions/${roomId}/heartbeat`, {
+            method: 'POST',
+            body: JSON.stringify({ peerId: myPeerId }),
+        });
+    }
+
+    // 방 문서를 구독하여 hostPeerId 변경 시 콜백을 호출한다 (구독 해제 함수를 반환)
     listenToRoomChanges(roomId: string, onHostChange: (newHostPeerId: string) => void): () => void {
-        const roomRef = doc(db, 'rooms', roomId);
+        const roomRef = doc(db, 'gameSessions', roomId);
         let initialized = false;
         let lastHostPeerId = '';
+
         return onSnapshot(roomRef, (snapshot) => {
             if (!snapshot.exists()) return;
+
             const data = snapshot.data() as RoomDocument;
             if (!initialized) {
                 initialized = true;
                 lastHostPeerId = data.hostPeerId;
                 return;
             }
+
             if (data.hostPeerId !== lastHostPeerId) {
                 lastHostPeerId = data.hostPeerId;
                 onHostChange(data.hostPeerId);
@@ -94,37 +135,33 @@ export class FirebaseRoomService implements IRoomService {
         });
     }
 
+    // 방 문서의 hostPeerId를 강제로 갱신한다
     async promoteToHost(roomId: string, myPeerId: string): Promise<void> {
-        await roomDb.update(roomId, { hostPeerId: myPeerId, updatedAt: Date.now() });
+        const snapshot = await getDoc(doc(db, 'gameSessions', roomId));
+        if (!snapshot.exists()) {
+            throw new Error('세션을 찾을 수 없습니다.');
+        }
+
+        const room = snapshot.data() as RoomDocument;
+        await request<PromoteHostResponse>(`/api/sessions/${roomId}/promote`, {
+            method: 'POST',
+            body: JSON.stringify({
+                oldHostPeerId: room.hostPeerId,
+                peerId: myPeerId,
+            }),
+        });
     }
 
-    // 구 호스트 이탈 시 가장 오래된 클라이언트를 새 호스트로 승격
-    // 동시 호출 시 members[0]인 클라이언트만 실제로 업데이트
     async checkAndPromote(roomId: string, oldHostPeerId: string, myPeerId: string): Promise<boolean> {
-        const roomRef = doc(db, 'rooms', roomId);
-        return runTransaction(db, async (transaction) => {
-            const snapshot = await transaction.get(roomRef);
-            if (!snapshot.exists()) return false;
-
-            const room = snapshot.data() as RoomDocument;
-            if (room.hostPeerId !== oldHostPeerId) return false;
-
-            const members = room.members.filter((id) => id !== oldHostPeerId);
-            if (members.length === 0) {
-                transaction.delete(roomRef);
-                return false;
-            }
-            if (members[0] !== myPeerId) return false;
-
-            transaction.update(roomRef, {
-                members,
-                hostPeerId: myPeerId,
-                updatedAt: Date.now(),
-            });
-
-            return true;
+        const response = await request<PromoteHostResponse>(`/api/sessions/${roomId}/promote`, {
+            method: 'POST',
+            body: JSON.stringify({
+                oldHostPeerId,
+                peerId: myPeerId,
+            }),
         });
+        return response.promoted;
     }
 }
 
-export const roomService = new FirebaseRoomService();
+export const roomService = new BackendRoomService();

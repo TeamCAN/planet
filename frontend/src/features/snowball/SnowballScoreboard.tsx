@@ -5,6 +5,7 @@ import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 
+// HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
     const radius = useSnowballStore((state) => state.radius);
     const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
@@ -12,6 +13,8 @@ export default function SnowballScoreboard() {
     const localName = useNameTagStore((state) => state.localName);
     const nameTags = useNameTagStore((state) => state.nameTags);
 
+    // Combine the local player with all known remote players into one ranked list,
+    // recomputed only when the underlying data changes
     const rankings = useMemo(() => {
         const players = [
             {
@@ -28,6 +31,7 @@ export default function SnowballScoreboard() {
             })),
         ];
 
+        // Score is derived from radius; sort descending so biggest snowball ranks first
         return players
             .map((player) => {
                 const effectiveTime = Math.max(0, (player.radius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
@@ -68,6 +72,7 @@ export default function SnowballScoreboard() {
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {rankings.map((player, index) => {
+                    // Progress bar fill percentage relative to the maximum allowed snowball radius
                     const progress = Math.min(player.radius / snowballSettings.maxRadius, 1) * 100;
 
                     return (

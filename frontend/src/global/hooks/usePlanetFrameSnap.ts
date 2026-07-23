@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import * as THREE from 'three';
 
+// Updates the target's sourcePosition whenever the given position prop changes
 export function usePlanetFrameSnap(
   groupRef: RefObject<THREE.Group>,
   position: [number, number, number] | undefined,
