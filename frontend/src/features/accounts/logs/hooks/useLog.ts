@@ -3,6 +3,7 @@ import { useAsyncAction } from "@/global/hooks/useAsyncAction";
 import * as logService from "@/features/accounts/logs/services/logService";
 import type { LogEntry, LogLevel, LogCategory } from "@/features/accounts/logs/types";
 
+// Provides fetch/filter/write operations over a user's activity logs stored in Firestore.
 export const useLog = () => {
   const { data: logs, loading, error, execute, reset } = useAsyncAction<LogEntry[]>();
 

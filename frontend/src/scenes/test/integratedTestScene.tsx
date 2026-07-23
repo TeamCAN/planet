@@ -16,6 +16,7 @@ import ChatTestUI from "@/features/social/chat/components/chatTestUI";
 import FriendTestUI from "@/features/social/friends/components/friendTestUI";
 import { Html } from "@react-three/drei";
 
+// Combines auth, networking, chat, and friends UI in one scene for end-to-end manual testing.
 export default function IntegratedTestScene() {
   const lightRef = useRef(null!);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);

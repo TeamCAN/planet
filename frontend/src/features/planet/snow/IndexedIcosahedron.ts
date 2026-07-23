@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
-// Indexed icosphere 빌더.
+// Indexed icosphere builder.
 
-// 12개 base corner (단위 구 위로 정규화)
+// 12 base corners (normalized onto the unit sphere)
 const BASE_CORNERS: ReadonlyArray<[number, number, number]> = (() => {
     const t = (1 + Math.sqrt(5)) / 2;
     const raw: Array<[number, number, number]> = [
@@ -14,7 +14,7 @@ const BASE_CORNERS: ReadonlyArray<[number, number, number]> = (() => {
     return raw.map(([x, y, z]) => [x * inv, y * inv, z * inv]);
 })();
 
-// 20개 base face (CCW)
+// 20 base faces (CCW)
 const BASE_FACES: ReadonlyArray<[number, number, number]> = [
     [0, 11,  5], [0,  5,  1], [0,  1,  7], [0,  7, 10], [0, 10, 11],
     [1,  5,  9], [5, 11,  4], [11,10,  2], [10, 7,  6], [7,  1,  8],
@@ -22,14 +22,14 @@ const BASE_FACES: ReadonlyArray<[number, number, number]> = [
     [4,  9,  5], [2,  4, 11], [6,  2, 10], [8,  6,  7], [9,  8,  1],
 ];
 
-// face → edge 인덱스/방향 매핑
+// face → edge index/direction mapping
 interface EdgeTable {
     faceEdges: Int32Array;
     faceEdgeDir: Int8Array;
     edgeCount: number;
 }
 
-// 30개 unique edge를 face별 slot에 매핑
+// Maps the 30 unique edges to per-face slots
 function buildEdgeTable(): EdgeTable {
     const edgeMap = new Map<number, number>();
     const faceEdges = new Int32Array(20 * 3);
@@ -55,7 +55,7 @@ function buildEdgeTable(): EdgeTable {
     return { faceEdges, faceEdgeDir, edgeCount };
 }
 
-// 각 edge의 (A, B) endpoint corner 인덱스 테이블
+// Table of (A, B) endpoint corner indices for each edge
 function buildEdgeEndpoints(faceEdges: Int32Array, faceEdgeDir: Int8Array, edgeCount: number): Int32Array {
     const out = new Int32Array(edgeCount * 2);
     for (let f = 0; f < 20; f++) {
@@ -74,7 +74,7 @@ function buildEdgeEndpoints(faceEdges: Int32Array, faceEdgeDir: Int8Array, edgeC
     return out;
 }
 
-// 전체 구를 detail 단위로 세분화한 indexed BufferGeometry 생성
+// Builds an indexed BufferGeometry subdividing the whole sphere by detail level
 export function buildIndexedIcosphere(radius: number, detail: number): THREE.BufferGeometry {
     const N = detail;
     if (N < 1) throw new Error('IndexedIcosahedron: detail must be ≥ 1');
@@ -94,7 +94,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
     if (edgeCount !== 30) throw new Error('IndexedIcosahedron: edge count mismatch');
     const edgeEndpoints = buildEdgeEndpoints(faceEdges, faceEdgeDir, edgeCount);
 
-    // 12개 corner 정점 배치
+    // Place the 12 corner vertices
     for (let c = 0; c < 12; c++) {
         const [x, y, z] = BASE_CORNERS[c];
         positions[c * 3] = x * radius;
@@ -102,7 +102,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
         positions[c * 3 + 2] = z * radius;
     }
 
-    // 각 edge interior 정점 배치 (A→B 방향, 1~N-1번째)
+    // Place each edge's interior vertices (A→B direction, indices 1 to N-1)
     if (vertsPerEdge > 0) {
         for (let e = 0; e < 30; e++) {
             const a = edgeEndpoints[e * 2];
@@ -123,7 +123,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
         }
     }
 
-    // 각 face interior 정점 배치 (barycentric scan)
+    // Place each face's interior vertices (barycentric scan)
     if (vertsPerFaceInt > 0) {
         for (let f = 0; f < 20; f++) {
             const [c0, c1, c2] = BASE_FACES[f];
@@ -151,7 +151,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
         }
     }
 
-    // 삼각형 인덱스 생성
+    // Generate triangle indices
     let ti = 0;
     for (let f = 0; f < 20; f++) {
         const c0 = BASE_FACES[f][0];
@@ -161,7 +161,7 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
         const eC1C2 = faceEdges[f * 3 + 1];  const dC1C2 = faceEdgeDir[f * 3 + 1];
         const eC2C0 = faceEdges[f * 3 + 2];  const dC2C0 = faceEdgeDir[f * 3 + 2];
 
-        // (i, j) barycentric 좌표를 전역 정점 인덱스로 변환
+        // Convert (i, j) barycentric coordinates into a global vertex index
         const vIdx = (i: number, j: number): number => {
             const k = N - i - j;
             if (i === N) return c0;
@@ -217,10 +217,10 @@ export function buildIndexedIcosphere(radius: number, detail: number): THREE.Buf
     return geo;
 }
 
-// base face 개수 (= chunk 개수)
+// Number of base faces (= number of chunks)
 export const ICOSAHEDRON_FACE_COUNT = 20;
 
-// chunk의 3개 corner 단위 벡터 반환
+// Returns the chunk's 3 corner unit vectors
 export function getChunkCorners(chunkId: number): [
     readonly [number, number, number],
     readonly [number, number, number],
@@ -230,7 +230,22 @@ export function getChunkCorners(chunkId: number): [
     return [BASE_CORNERS[c0], BASE_CORNERS[c1], BASE_CORNERS[c2]];
 }
 
-// 각 face의 M⁻¹ 행렬 사전 계산 (sphereUp → barycentric 변환용)
+export interface IcosphereSubchunkCoord {
+    subJ: number;
+    subK: number;
+}
+
+export function getIcosphereSubchunkCoords(subdivisions: number): IcosphereSubchunkCoord[] {
+    const out: IcosphereSubchunkCoord[] = [];
+    for (let subK = 0; subK < subdivisions; subK++) {
+        for (let subJ = 0; subJ < subdivisions - subK; subJ++) {
+            out.push({ subJ, subK });
+        }
+    }
+    return out;
+}
+
+// Precompute each face's M⁻¹ matrix (for sphereUp → barycentric conversion)
 const _faceInverseM: Float64Array = (() => {
     const out = new Float64Array(20 * 9);
     for (let f = 0; f < 20; f++) {
@@ -239,7 +254,7 @@ const _faceInverseM: Float64Array = (() => {
         const b = BASE_CORNERS[ci1];
         const c = BASE_CORNERS[ci2];
 
-        // cross product (M⁻¹의 3개 row, det로 나누기 전)
+        // cross product (the 3 rows of M⁻¹, before dividing by det)
         const bcx = b[1] * c[2] - b[2] * c[1];
         const bcy = b[2] * c[0] - b[0] * c[2];
         const bcz = b[0] * c[1] - b[1] * c[0];
@@ -262,7 +277,7 @@ const _faceInverseM: Float64Array = (() => {
     return out;
 })();
 
-// sphereUp 방향이 속한 chunkId와 그 chunk 내 barycentric (i, j, k) 반환
+// Returns the chunkId that the sphereUp direction belongs to, and its barycentric (i, j, k) within that chunk
 export function findChunkForSphereUp(
     sx: number, sy: number, sz: number,
     outBary: Float32Array | number[],
@@ -285,7 +300,7 @@ export function findChunkForSphereUp(
     return -1;
 }
 
-// 단일 base face의 indexed BufferGeometry 생성
+// Builds an indexed BufferGeometry for a single base face
 export function buildIndexedIcosphereChunk(
     radius: number,
     detail: number,
@@ -314,7 +329,7 @@ export function buildIndexedIcosphereChunk(
     const edgeBase = 3;
     const faceBase = 3 + 3 * (N - 1);
 
-    // 3개 corner 정점
+    // 3 corner vertices
     for (let c = 0; c < 3; c++) {
         const [x, y, z] = cornerVecs[c];
         positions[c * 3] = x * radius;
@@ -322,7 +337,7 @@ export function buildIndexedIcosphereChunk(
         positions[c * 3 + 2] = z * radius;
     }
 
-    // 3개 edge interior 정점
+    // 3 edges' interior vertices
     if (N > 1) {
         const edgePairs: ReadonlyArray<readonly [number, number]> = [[0, 1], [1, 2], [2, 0]];
         for (let slot = 0; slot < 3; slot++) {
@@ -343,7 +358,7 @@ export function buildIndexedIcosphereChunk(
         }
     }
 
-    // face interior 정점
+    // face interior vertices
     if (vFaceInt > 0) {
         let scan = 0;
         const [ax, ay, az] = cornerVecs[0];
@@ -366,7 +381,7 @@ export function buildIndexedIcosphereChunk(
         }
     }
 
-    // (i, j) → chunk-local 정점 인덱스
+    // (i, j) → chunk-local vertex index
     const vIdx = (i: number, j: number): number => {
         const k = N - i - j;
         if (i === N) return 0;
@@ -378,7 +393,7 @@ export function buildIndexedIcosphereChunk(
         return faceBase + ((i - 1) * (2 * N - 2 - i)) / 2 + (j - 1);
     };
 
-    // 삼각형 인덱스 생성
+    // Generate triangle indices
     let ti = 0;
     for (let i = 0; i < N; i++) {
         for (let j = 0; j < N - i; j++) {
@@ -398,4 +413,132 @@ export function buildIndexedIcosphereChunk(
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     geo.computeBoundingSphere();
     return geo;
+}
+
+export function buildIndexedIcosphereSubchunk(
+    radius: number,
+    detail: number,
+    chunkId: number,
+    subdivisions: number,
+    subJ: number,
+    subK: number,
+): THREE.BufferGeometry {
+    const N = detail;
+    if (N < 1) throw new Error('IndexedIcosahedron: detail must be ≥ 1');
+    if (subdivisions < 1) throw new Error('IndexedIcosahedron: subdivisions must be ≥ 1');
+    if (chunkId < 0 || chunkId >= 20) {
+        throw new Error(`IndexedIcosahedron: chunkId out of range [0, 19]: ${chunkId}`);
+    }
+    if (subJ < 0 || subK < 0 || subJ + subK >= subdivisions) {
+        throw new Error(`IndexedIcosahedron: invalid subchunk (${subJ}, ${subK})/${subdivisions}`);
+    }
+
+    const face = BASE_FACES[chunkId];
+    const cornerVecs: ReadonlyArray<readonly [number, number, number]> = [
+        BASE_CORNERS[face[0]], BASE_CORNERS[face[1]], BASE_CORNERS[face[2]],
+    ];
+
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const vertexIndices = new Map<string, number>();
+
+    const getVertexIndex = (i: number, j: number): number => {
+        const key = `${i}:${j}`;
+        const cached = vertexIndices.get(key);
+        if (cached !== undefined) return cached;
+
+        const k = N - i - j;
+        const wA = i / N;
+        const wB = j / N;
+        const wC = k / N;
+        const [ax, ay, az] = cornerVecs[0];
+        const [bx, by, bz] = cornerVecs[1];
+        const [cx, cy, cz] = cornerVecs[2];
+        const x = ax * wA + bx * wB + cx * wC;
+        const y = ay * wA + by * wB + cy * wC;
+        const z = az * wA + bz * wB + cz * wC;
+        const inv = radius / Math.hypot(x, y, z);
+        const index = positions.length / 3;
+        positions.push(x * inv, y * inv, z * inv);
+        vertexIndices.set(key, index);
+        return index;
+    };
+
+    const shouldInclude = (vertices: ReadonlyArray<readonly [number, number]>) => {
+        let jSum = 0;
+        let kSum = 0;
+        for (const [i, j] of vertices) {
+            jSum += j / N;
+            kSum += (N - i - j) / N;
+        }
+
+        const cell = getSubchunkCell(jSum / vertices.length, kSum / vertices.length, subdivisions);
+        return cell.subJ === subJ && cell.subK === subK;
+    };
+
+    const pushTriangle = (
+        a: readonly [number, number],
+        b: readonly [number, number],
+        c: readonly [number, number],
+    ) => {
+        indices.push(
+            getVertexIndex(a[0], a[1]),
+            getVertexIndex(b[0], b[1]),
+            getVertexIndex(c[0], c[1]),
+        );
+    };
+
+    const padding = 2;
+    const jMin = Math.max(0, Math.floor((subJ / subdivisions) * N) - padding);
+    const jMax = Math.min(N, Math.ceil((Math.min(subdivisions, subJ + 2) / subdivisions) * N) + padding);
+    const kMin = Math.max(0, Math.floor((subK / subdivisions) * N) - padding);
+    const kMax = Math.min(N, Math.ceil((Math.min(subdivisions, subK + 2) / subdivisions) * N) + padding);
+
+    for (let j = jMin; j <= jMax; j++) {
+        for (let k = kMin; k <= kMax; k++) {
+            const i = N - j - k;
+            if (i < 0) continue;
+
+            const t0: readonly [number, number] = [i, j];
+            const t1: readonly [number, number] = [i + 1, j];
+            const t2: readonly [number, number] = [i, j + 1];
+            if (k >= 1 && shouldInclude([t0, t1, t2])) {
+                pushTriangle(t0, t1, t2);
+            }
+
+            if (k >= 2) {
+                const t3: readonly [number, number] = [i + 1, j + 1];
+                if (shouldInclude([t3, t2, t1])) {
+                    pushTriangle(t3, t2, t1);
+                }
+            }
+        }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(positions), 3));
+    const indexArray = positions.length / 3 <= 65_535
+        ? Uint16Array.from(indices)
+        : Uint32Array.from(indices);
+    geo.setIndex(new THREE.BufferAttribute(indexArray, 1));
+    geo.computeBoundingSphere();
+    return geo;
+}
+
+function getSubchunkCell(
+    baryJ: number,
+    baryK: number,
+    subdivisions: number,
+): IcosphereSubchunkCoord {
+    let subJ = Math.min(subdivisions - 1, Math.max(0, Math.floor(baryJ * subdivisions)));
+    let subK = Math.min(subdivisions - 1, Math.max(0, Math.floor(baryK * subdivisions)));
+
+    while (subJ + subK >= subdivisions) {
+        const jFrac = baryJ * subdivisions - subJ;
+        const kFrac = baryK * subdivisions - subK;
+        if (jFrac < kFrac) subJ--;
+        else subK--;
+    }
+
+    return { subJ, subK };
 }

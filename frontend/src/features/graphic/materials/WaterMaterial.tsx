@@ -4,6 +4,9 @@ import rawShader from "@/features/graphic/shader/glsl/water.glsl?raw";
 import { extend, type ThreeElement } from "@react-three/fiber";
 import { forwardRef } from "react";
 
+// Custom drei shaderMaterial defining default uniforms (color, wave motion,
+// depth texture, foam) and reusing the same raw GLSL source for both stages
+// via VERTEX_SHADER/FRAGMENT_SHADER defines.
 const WaterMaterialImpl = shaderMaterial(
   {
     uTime: 0,
@@ -20,8 +23,10 @@ const WaterMaterialImpl = shaderMaterial(
   '#define FRAGMENT_SHADER\n' + rawShader,
 );
 
+// Registers WaterMaterialImpl as a JSX intrinsic (<waterMaterialImpl />) usable in R3F.
 extend({ WaterMaterialImpl });
 
+// React wrapper exposing the extended water material as a component with ref forwarding.
 export const WaterMaterial = forwardRef<THREE.ShaderMaterial, ThreeElement<typeof WaterMaterialImpl>>(
   (props, ref) => {
     // @ts-expect-error: JSX intrinsic for extended material

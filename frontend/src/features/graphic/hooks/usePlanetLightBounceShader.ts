@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { useEffect, useRef } from "react";
 import { injectPlanetShader } from "@/features/graphic/modifiers/injectPlanetLightBounceShader";
 
+// Injects the planet light-bounce shader into all meshes under groupRef,
+// retrying on the next frame until the meshes actually exist in the scene.
 export const usePlanetLightBounceShader = (
   groupRef: React.RefObject<THREE.Group>,
   altitude: number
@@ -9,6 +11,8 @@ export const usePlanetLightBounceShader = (
   const hasApplied = useRef(false);
 
   useEffect(() => {
+    // Traverses the group looking for meshes; applies the shader once found,
+    // otherwise schedules another attempt via requestAnimationFrame.
     const checkAndApply = () => {
       if (hasApplied.current || !groupRef.current) return;
 

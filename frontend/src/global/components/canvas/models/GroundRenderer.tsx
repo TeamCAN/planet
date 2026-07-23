@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RigidBody } from '@react-three/rapier';
 import { COLLISION_GROUPS } from '@/global/constants';
 
+// A fixed, flat ground plane collider rotated to lie horizontally.
 function Ground() {
   const rotation = new THREE.Euler(-Math.PI / 2, 0, 0);
 
@@ -15,6 +16,7 @@ function Ground() {
   );
 }
 
+// Public wrapper that renders the ground.
 export default function GroundRenderer() {
   return <Ground />;
 }

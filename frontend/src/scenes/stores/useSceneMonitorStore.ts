@@ -6,6 +6,7 @@ interface SceneMonitorState {
   setIsActive: (isActive: boolean) => void;
 }
 
+// Persists whether the scene monitor/debug overlay is toggled on, so it survives page reloads.
 export const useSceneMonitorStore = create<SceneMonitorState>()(
   persist(
     (set) => ({

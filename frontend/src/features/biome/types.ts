@@ -6,6 +6,7 @@ export const BiomeId = {
   Snow: 0,
   Rock: 1,
   Ice: 2,
+  Underwater: 3,
 } as const;
 
 export type BiomeId = (typeof BiomeId)[keyof typeof BiomeId];

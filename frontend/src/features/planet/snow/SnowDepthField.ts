@@ -32,6 +32,8 @@ export interface SnowDepthFieldConfig {
     brushHardness: number;
     // recenter 트리거 비율 (orthoHalfSize * ratio 이상 멀어지면)
     recenterRatio: number;
+    // recenter refill을 한 프레임에 처리할 행 수
+    recenterRowsPerFrame: number;
     // trail step size = radius * ratio
     trailSubdivisionRatio: number;
 }
@@ -43,6 +45,7 @@ const DEFAULTS: SnowDepthFieldConfig = {
     threshold: 0.5,
     brushHardness: 0.92,
     recenterRatio: 0.75,
+    recenterRowsPerFrame: 64,
     trailSubdivisionRatio: 0.25,
 };
 
@@ -57,17 +60,20 @@ class SnowDepthFieldImpl {
     private _rt: THREE.WebGLRenderTarget | null = null;
     private _cpuMirror: Uint8Array | null = null;
     // recenter 시 이전 window 보존용 mirror (sharp 유지)
-    private _cpuMirrorPrev: Uint8Array | null = null;
+    private _pendingCpuMirror: Uint8Array | null = null;
 
     // Snow cam
     private _snowCam: THREE.OrthographicCamera | null = null;
+    private _pendingSnowCam: THREE.OrthographicCamera | null = null;
     private _snowCamCenter = new THREE.Vector3();
     private _snowCamCentered = false;
 
     // 이전 cam frame (recenter 시 window 영역 재투영용)
-    private _prevCamCenter = new THREE.Vector3();
-    private _prevCamRight = new THREE.Vector3();
-    private _prevCamUp = new THREE.Vector3();
+    private _pendingCamCenter = new THREE.Vector3();
+    private _pendingCamRight = new THREE.Vector3();
+    private _pendingCamUp = new THREE.Vector3();
+    private _pendingCamVP = new THREE.Matrix4();
+    private _pendingRefillRow = -1;
 
     // Brush rendering
     private _brushScene: THREE.Scene | null = null;
@@ -91,9 +97,9 @@ class SnowDepthFieldImpl {
     private _tmpV2 = new THREE.Vector3();
     private _tmpV3 = new THREE.Vector3();
     private _tmpV4 = new THREE.Vector3();
-    private _tmpQuat = new THREE.Quaternion();
-    private _tmpPlaneAxis = new THREE.Vector3(0, 0, 1);
+    private _tmpMatrix = new THREE.Matrix4();
 
+    // Sets up placeholder uniforms so materials referencing this singleton have valid values before init()
     constructor() {
         // RT 생성 전 임시 fallback (full snow)
         const fallback = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
@@ -123,7 +129,15 @@ class SnowDepthFieldImpl {
         if (config) Object.assign(this._config, config);
         this._rt?.dispose();
         this._rt = null;
+        this._refillTex?.dispose();
+        this._refillTex = null;
+        this._brushMaterial?.dispose();
+        this._brushMesh?.geometry.dispose();
+        this._brushMaterial = null;
+        this._brushMesh = null;
+        this._brushScene = null;
         this._snowCamCentered = false;
+        this._pendingRefillRow = -1;
         this._setupResources();
         this._initialized = true;
     }
@@ -149,13 +163,14 @@ class SnowDepthFieldImpl {
 
         this._cpuMirror = new Uint8Array(cfg.rtSize * cfg.rtSize);
         this._cpuMirror.fill(255);
-        this._cpuMirrorPrev = new Uint8Array(cfg.rtSize * cfg.rtSize);
+        this._pendingCpuMirror = new Uint8Array(cfg.rtSize * cfg.rtSize);
 
         this._snowCam = new THREE.OrthographicCamera(
             -cfg.orthoHalfSize, cfg.orthoHalfSize,
             cfg.orthoHalfSize, -cfg.orthoHalfSize,
             0.1, cfg.camHeight * 2,
         );
+        this._pendingSnowCam = this._snowCam.clone();
 
         // brush material (min-blend으로 carving)
         this._brushMaterial = new THREE.ShaderMaterial({
@@ -163,6 +178,8 @@ class SnowDepthFieldImpl {
             fragmentShader: brushFragment,
             uniforms: {
                 uHardness: { value: cfg.brushHardness },
+                uAspect: { value: 1 },
+                uHalfSegment: { value: 0 },
             },
             blending: THREE.CustomBlending,
             blendEquation: THREE.MinEquation,
@@ -181,9 +198,15 @@ class SnowDepthFieldImpl {
     // snowball 위치 기반 frame 단위 update (필요 시 recenter)
     update(snowballPos: THREE.Vector3): void {
         if (!this._initialized || !this._snowCam) return;
+        if (snowballPos.lengthSq() < 1e-8) return;
 
         if (!this._snowCamCentered) {
-            this._recenter(snowballPos);
+            this._activateCamera(snowballPos);
+            return;
+        }
+
+        if (this._pendingRefillRow >= 0) {
+            this._processPendingRefill();
             return;
         }
 
@@ -194,131 +217,148 @@ class SnowDepthFieldImpl {
         const tangentDist = Math.sqrt(Math.max(0, toBall.lengthSq() - alongUp * alongUp));
 
         if (tangentDist > this._config.orthoHalfSize * this._config.recenterRatio) {
-            this._recenter(snowballPos);
+            this._beginRecenter(snowballPos);
         }
     }
 
-    // snow cam을 snowball 위치 위로 재배치하고 RT 재충전
-    private _recenter(snowballPos: THREE.Vector3): void {
-        if (!this._snowCam || !this._gl) return;
-        const cfg = this._config;
-
-        // 이전 window 있으면 frame + mirror 백업 (sharp 영역 보존)
-        const hadPrev = this._snowCamCentered;
-        if (hadPrev && this._cpuMirror && this._cpuMirrorPrev) {
-            this._prevCamCenter.copy(this._snowCamCenter);
-            this._prevCamRight.copy(this.snowCamRightUniform.value);
-            this._prevCamUp.copy(this.snowCamUpUniform.value);
-            this._cpuMirrorPrev.set(this._cpuMirror);
-        }
-
-        const sphereUp = this._tmpV1.copy(snowballPos).sub(PLANET_CENTER).normalize();
+    private _activateCamera(snowballPos: THREE.Vector3): void {
+        if (!this._snowCam) return;
         this._snowCamCenter.copy(snowballPos);
-
-        this._snowCam.position.copy(snowballPos).addScaledVector(sphereUp, cfg.camHeight);
-
-        // sphereUp과 가장 안 겹치는 world axis로 안정적인 tangent 생성
-        const ref = this._tmpV2.set(0, 1, 0);
-        if (Math.abs(sphereUp.dot(ref)) > 0.99) ref.set(0, 0, 1);
-        const right = this._tmpV3.crossVectors(ref, sphereUp).normalize();
-        this._snowCam.up.crossVectors(sphereUp, right).normalize();
-
-        this._snowCam.lookAt(snowballPos);
-        this._snowCam.updateMatrixWorld(true);
-        this._snowCam.updateProjectionMatrix();
-
-        this.snowCamVPUniform.value.multiplyMatrices(
-            this._snowCam.projectionMatrix,
-            this._snowCam.matrixWorldInverse,
-        );
-
-        // snow cam world basis (planet shader가 UV gradient → normal 변환에 사용)
-        this._snowCam.matrixWorld.extractBasis(
+        this._configureCamera(
+            this._snowCam,
+            this._snowCamCenter,
             this.snowCamRightUniform.value,
             this.snowCamUpUniform.value,
-            this._tmpV4,
+            this.snowCamVPUniform.value,
         );
-
-        // 이전 window 안은 prev mirror에서, 밖은 chunk store에서 재충전
-        this._refillWindow(hadPrev);
         this._snowCamCentered = true;
     }
 
-    // 새 cam window를 채움: 이전 window 영역은 prev mirror에서 bilinear sample (sharp 유지),
-    // 밖은 chunk store에서 sample (저해상도지만 영구 데이터)
-    private _refillWindow(hadPrev: boolean): void {
-        if (!this._gl || !this._rt || !this._cpuMirror) return;
+    private _beginRecenter(snowballPos: THREE.Vector3): void {
+        if (!this._pendingSnowCam || !this._pendingCpuMirror) return;
+        this._pendingCamCenter.copy(snowballPos);
+        this._configureCamera(
+            this._pendingSnowCam,
+            this._pendingCamCenter,
+            this._pendingCamRight,
+            this._pendingCamUp,
+            this._pendingCamVP,
+        );
+        this._pendingRefillRow = 0;
+    }
+
+    private _configureCamera(
+        camera: THREE.OrthographicCamera,
+        center: THREE.Vector3,
+        rightOut: THREE.Vector3,
+        upOut: THREE.Vector3,
+        vpOut: THREE.Matrix4,
+    ): void {
+        const sphereUp = this._tmpV1.copy(center).sub(PLANET_CENTER).normalize();
+        camera.position.copy(center).addScaledVector(sphereUp, this._config.camHeight);
+
+        const ref = this._tmpV2.set(0, 1, 0);
+        if (Math.abs(sphereUp.dot(ref)) > 0.99) ref.set(0, 0, 1);
+        const right = this._tmpV3.crossVectors(ref, sphereUp).normalize();
+        camera.up.crossVectors(sphereUp, right).normalize();
+        camera.lookAt(center);
+        camera.updateMatrixWorld(true);
+        camera.updateProjectionMatrix();
+        camera.matrixWorld.extractBasis(rightOut, upOut, this._tmpV4);
+        vpOut.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    }
+
+    private _processPendingRefill(): void {
+        if (!this._cpuMirror || !this._pendingCpuMirror || this._pendingRefillRow < 0) return;
         const cfg = this._config;
         const size = cfg.rtSize;
-
-        const center = this._snowCamCenter;
-        const camR = this.snowCamRightUniform.value;
-        const camU = this.snowCamUpUniform.value;
-        const halfSize = cfg.orthoHalfSize;
+        const endRow = Math.min(
+            size,
+            this._pendingRefillRow + Math.max(1, Math.floor(cfg.recenterRowsPerFrame)),
+        );
+        const center = this._pendingCamCenter;
+        const camR = this._pendingCamRight;
+        const camU = this._pendingCamUp;
         const invSize = 1 / size;
-        const fullExtent = 2 * halfSize;
+        const fullExtent = cfg.orthoHalfSize * 2;
         const invFullExtent = 1 / fullExtent;
+        const active = this._cpuMirror;
+        const activeCenter = this._snowCamCenter;
+        const activeRight = this.snowCamRightUniform.value;
+        const activeUp = this.snowCamUpUniform.value;
 
-        const cm = this._cpuMirror;
-        const prev = hadPrev && this._cpuMirrorPrev ? this._cpuMirrorPrev : null;
-
-        // 이전 cam frame (prev가 있을 때만 사용)
-        const pCx = this._prevCamCenter.x, pCy = this._prevCamCenter.y, pCz = this._prevCamCenter.z;
-        const pRx = this._prevCamRight.x, pRy = this._prevCamRight.y, pRz = this._prevCamRight.z;
-        const pUx = this._prevCamUp.x, pUy = this._prevCamUp.y, pUz = this._prevCamUp.z;
-
-        for (let y = 0; y < size; y++) {
+        for (let y = this._pendingRefillRow; y < endRow; y++) {
             const ly = ((y + 0.5) * invSize - 0.5) * fullExtent;
             const offUx = ly * camU.x;
             const offUy = ly * camU.y;
             const offUz = ly * camU.z;
             const row = y * size;
+
             for (let x = 0; x < size; x++) {
                 const lx = ((x + 0.5) * invSize - 0.5) * fullExtent;
                 const wx = center.x + lx * camR.x + offUx;
                 const wy = center.y + lx * camR.y + offUy;
                 const wz = center.z + lx * camR.z + offUz;
+                const dx = wx - activeCenter.x;
+                const dy = wy - activeCenter.y;
+                const dz = wz - activeCenter.z;
+                const u = (dx * activeRight.x + dy * activeRight.y + dz * activeRight.z)
+                    * invFullExtent + 0.5;
+                const v = (dx * activeUp.x + dy * activeUp.y + dz * activeUp.z)
+                    * invFullExtent + 0.5;
 
-                // 이전 window UV 계산
-                if (prev) {
-                    const dx = wx - pCx, dy = wy - pCy, dz = wz - pCz;
-                    const lpx = dx * pRx + dy * pRy + dz * pRz;
-                    const lpy = dx * pUx + dy * pUy + dz * pUz;
-                    const u = lpx * invFullExtent + 0.5;
-                    const v = lpy * invFullExtent + 0.5;
-                    // 이전 window 내부면 bilinear sample (sharp 유지)
-                    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
-                        const fx = u * size - 0.5;
-                        const fy = v * size - 0.5;
-                        const x0 = Math.max(0, Math.min(size - 2, Math.floor(fx)));
-                        const y0 = Math.max(0, Math.min(size - 2, Math.floor(fy)));
-                        const tx = fx - x0;
-                        const ty = fy - y0;
-                        const i00 = prev[y0 * size + x0];
-                        const i10 = prev[y0 * size + x0 + 1];
-                        const i01 = prev[(y0 + 1) * size + x0];
-                        const i11 = prev[(y0 + 1) * size + x0 + 1];
-                        cm[row + x] = ((1 - tx) * (1 - ty) * i00
-                                     + tx * (1 - ty) * i10
-                                     + (1 - tx) * ty * i01
-                                     + tx * ty * i11) | 0;
-                        continue;
-                    }
+                if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+                    const fx = u * size - 0.5;
+                    const fy = v * size - 0.5;
+                    const x0 = Math.max(0, Math.min(size - 2, Math.floor(fx)));
+                    const y0 = Math.max(0, Math.min(size - 2, Math.floor(fy)));
+                    const tx = fx - x0;
+                    const ty = fy - y0;
+                    const i00 = active[y0 * size + x0];
+                    const i10 = active[y0 * size + x0 + 1];
+                    const i01 = active[(y0 + 1) * size + x0];
+                    const i11 = active[(y0 + 1) * size + x0 + 1];
+                    this._pendingCpuMirror[row + x] = (
+                        (1 - tx) * (1 - ty) * i00
+                        + tx * (1 - ty) * i10
+                        + (1 - tx) * ty * i01
+                        + tx * ty * i11
+                    ) | 0;
+                } else {
+                    this._pendingCpuMirror[row + x] = (
+                        SnowChunkStore.sample(wx, wy, wz) * 255
+                    ) | 0;
                 }
-                // window 밖이거나 prev 없음 → chunk store
-                const s = SnowChunkStore.sample(wx, wy, wz);
-                cm[row + x] = (s * 255) | 0;
             }
         }
 
-        // CPU mirror → DataTexture → RT 복사
+        this._pendingRefillRow = endRow;
+        if (endRow >= size) this._commitPendingRecenter();
+    }
+
+    private _commitPendingRecenter(): void {
+        if (!this._cpuMirror || !this._pendingCpuMirror) return;
+        const previousMirror = this._cpuMirror;
+        this._cpuMirror = this._pendingCpuMirror;
+        this._pendingCpuMirror = previousMirror;
+        this._snowCamCenter.copy(this._pendingCamCenter);
+        this._pendingRefillRow = -1;
+        this._activateCamera(this._snowCamCenter);
+        this._uploadCpuMirror();
+    }
+
+    private _uploadCpuMirror(): void {
+        if (!this._gl || !this._rt || !this._cpuMirror) return;
+        const size = this._config.rtSize;
         if (!this._refillTex) {
             this._refillTex = new THREE.DataTexture(
-                cm, size, size, THREE.RedFormat, THREE.UnsignedByteType,
+                this._cpuMirror, size, size, THREE.RedFormat, THREE.UnsignedByteType,
             );
             this._refillTex.minFilter = THREE.LinearFilter;
             this._refillTex.magFilter = THREE.LinearFilter;
             this._refillTex.generateMipmaps = false;
+        } else {
+            this._refillTex.image.data = this._cpuMirror;
         }
         this._refillTex.needsUpdate = true;
         this._gl.copyTextureToTexture(this._refillTex, this._rt.texture);
@@ -342,34 +382,51 @@ class SnowDepthFieldImpl {
 
     // 두 월드 좌표 사이를 부드러운 원형 brush로 carve (GPU + CPU + chunk store)
     stampTrail(fromWorld: THREE.Vector3, toWorld: THREE.Vector3, radius: number): void {
-        if (!this._initialized || !this._gl || !this._snowCam || !this._brushMesh || !this._brushScene) return;
+        if (!this._initialized || !this._gl || !this._snowCam || !this._brushMesh
+            || !this._brushScene || !this._brushMaterial) return;
         if (radius <= 0) return;
 
-        const dist = fromWorld.distanceTo(toWorld);
-        const stepSize = Math.max(0.001, radius * this._config.trailSubdivisionRatio);
-        const steps = Math.max(1, Math.ceil(dist / stepSize));
+        const segmentLength = fromWorld.distanceTo(toWorld);
+        const totalLength = segmentLength + radius * 2;
+        const midpoint = this._tmpV1.lerpVectors(fromWorld, toWorld, 0.5);
+        const sphereUp = this._tmpV2.copy(midpoint).sub(PLANET_CENTER).normalize();
+        const tangent = this._tmpV3.subVectors(toWorld, fromWorld)
+            .addScaledVector(sphereUp, -sphereUp.dot(this._tmpV3));
+        if (tangent.lengthSq() < 1e-8) tangent.copy(this.snowCamRightUniform.value);
+        else tangent.normalize();
+        const bitangent = this._tmpV4.crossVectors(sphereUp, tangent).normalize();
 
         const prevTarget = this._gl.getRenderTarget();
         this._gl.setRenderTarget(this._rt);
 
-        for (let i = 0; i <= steps; i++) {
-            const t = steps === 0 ? 1 : i / steps;
-            const pos = this._tmpV1.lerpVectors(fromWorld, toWorld, t);
-
-            const sphereUp = this._tmpV2.copy(pos).sub(PLANET_CENTER).normalize();
-
-            this._brushMesh.position.copy(pos);
-            this._tmpQuat.setFromUnitVectors(this._tmpPlaneAxis, sphereUp);
-            this._brushMesh.quaternion.copy(this._tmpQuat);
-            this._brushMesh.scale.set(radius * 2, radius * 2, 1);
-            this._brushMesh.updateMatrixWorld(true);
-
-            this._gl.render(this._brushScene, this._snowCam);
-
-            this._stampCpu(pos, radius);
-        }
+        this._brushMesh.position.copy(midpoint);
+        this._tmpMatrix.makeBasis(tangent, bitangent, sphereUp);
+        this._brushMesh.quaternion.setFromRotationMatrix(this._tmpMatrix);
+        this._brushMesh.scale.set(totalLength, radius * 2, 1);
+        this._brushMesh.updateMatrixWorld(true);
+        this._brushMaterial.uniforms.uAspect.value = totalLength / (radius * 2);
+        this._brushMaterial.uniforms.uHalfSegment.value = segmentLength / (radius * 2);
+        this._gl.render(this._brushScene, this._snowCam);
 
         this._gl.setRenderTarget(prevTarget);
+        if (this._cpuMirror) {
+            this._stampCpuTrailInto(
+                this._cpuMirror,
+                this.snowCamVPUniform.value,
+                fromWorld,
+                toWorld,
+                radius,
+            );
+        }
+        if (this._pendingCpuMirror && this._pendingRefillRow >= 0) {
+            this._stampCpuTrailInto(
+                this._pendingCpuMirror,
+                this._pendingCamVP,
+                fromWorld,
+                toWorld,
+                radius,
+            );
+        }
 
         // 영구 저장소(chunk store)에도 동일 carve 적용 (GPU와 동일한 sharp brush)
         SnowChunkStore.stampLine(
@@ -381,32 +438,47 @@ class SnowDepthFieldImpl {
         );
     }
 
-    // CPU mirror에 brush stamp
-    private _stampCpu(worldPos: THREE.Vector3, radius: number): void {
-        if (!this._cpuMirror) return;
+    // 활성/pending mirror에 같은 capsule trail을 기록한다.
+    private _stampCpuTrailInto(
+        target: Uint8Array,
+        cameraVP: THREE.Matrix4,
+        fromWorld: THREE.Vector3,
+        toWorld: THREE.Vector3,
+        radius: number,
+    ): void {
         const cfg = this._config;
         const size = cfg.rtSize;
 
-        // VP matrix로 RT 픽셀 좌표 투영
-        const ndc = this._tmpV3.copy(worldPos).applyMatrix4(this.snowCamVPUniform.value);
-        const cx = (ndc.x * 0.5 + 0.5) * size;
-        const cy = (ndc.y * 0.5 + 0.5) * size;
+        const fromNdc = this._tmpV1.copy(fromWorld).applyMatrix4(cameraVP);
+        const toNdc = this._tmpV2.copy(toWorld).applyMatrix4(cameraVP);
+        const ax = (fromNdc.x * 0.5 + 0.5) * size;
+        const ay = (fromNdc.y * 0.5 + 0.5) * size;
+        const bx = (toNdc.x * 0.5 + 0.5) * size;
+        const by = (toNdc.y * 0.5 + 0.5) * size;
         const pxRadius = (radius / cfg.orthoHalfSize) * (size * 0.5);
         if (pxRadius < 0.5) return;
 
         const rSq = pxRadius * pxRadius;
+        const abx = bx - ax;
+        const aby = by - ay;
+        const abLenSq = abx * abx + aby * aby;
         const hardness = cfg.brushHardness;
         const invFalloff = 1 / Math.max(1e-4, 1 - hardness);
 
-        const xMin = Math.max(0, Math.floor(cx - pxRadius));
-        const xMax = Math.min(size - 1, Math.ceil(cx + pxRadius));
-        const yMin = Math.max(0, Math.floor(cy - pxRadius));
-        const yMax = Math.min(size - 1, Math.ceil(cy + pxRadius));
+        const xMin = Math.max(0, Math.floor(Math.min(ax, bx) - pxRadius));
+        const xMax = Math.min(size - 1, Math.ceil(Math.max(ax, bx) + pxRadius));
+        const yMin = Math.max(0, Math.floor(Math.min(ay, by) - pxRadius));
+        const yMax = Math.min(size - 1, Math.ceil(Math.max(ay, by) + pxRadius));
 
         for (let y = yMin; y <= yMax; y++) {
-            const dy = y + 0.5 - cy;
             for (let x = xMin; x <= xMax; x++) {
-                const dx = x + 0.5 - cx;
+                const px = x + 0.5;
+                const py = y + 0.5;
+                const t = abLenSq > 1e-8
+                    ? THREE.MathUtils.clamp(((px - ax) * abx + (py - ay) * aby) / abLenSq, 0, 1)
+                    : 0;
+                const dx = px - (ax + abx * t);
+                const dy = py - (ay + aby * t);
                 const d2 = dx * dx + dy * dy;
                 if (d2 > rSq) continue;
                 const distNorm = Math.sqrt(d2) / pxRadius;
@@ -418,8 +490,8 @@ class SnowDepthFieldImpl {
                 }
                 const eraseByte = (erase * 255) | 0;
                 const idx = y * size + x;
-                if (eraseByte < this._cpuMirror[idx]) {
-                    this._cpuMirror[idx] = eraseByte;
+                if (eraseByte < target[idx]) {
+                    target[idx] = eraseByte;
                 }
             }
         }
@@ -435,8 +507,10 @@ class SnowDepthFieldImpl {
         return SnowChunkStore.sample(worldPos.x, worldPos.y, worldPos.z);
     }
 
+    // Releases GPU resources (RT, brush material/mesh) and resets internal state
     dispose(): void {
         this._rt?.dispose();
+        this._refillTex?.dispose();
         this._brushMaterial?.dispose();
         this._brushMesh?.geometry.dispose();
         this._rt = null;
@@ -444,8 +518,11 @@ class SnowDepthFieldImpl {
         this._brushMesh = null;
         this._brushScene = null;
         this._snowCam = null;
+        this._pendingSnowCam = null;
         this._cpuMirror = null;
-        this._cpuMirrorPrev = null;
+        this._pendingCpuMirror = null;
+        this._refillTex = null;
+        this._pendingRefillRow = -1;
         this._snowCamCentered = false;
         this._initialized = false;
     }

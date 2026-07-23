@@ -4,8 +4,10 @@ import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { getSession } from "@/features/accounts/auth/services/authService";
 
+// Skip forcing the entry scene in dev builds so hot-reload doesn't kick devs back to the entry flow.
 const shouldUseEntryFlow = !import.meta.env.DEV;
 
+// On mount, restores an existing session (if any) into the auth store, or resets to the entry flow if none exists.
 export const useAuthStateListener = () => {
   const setUser = useAuthStore((state) => state.setUser);
   const clearUser = useAuthStore((state) => state.clearUser);
