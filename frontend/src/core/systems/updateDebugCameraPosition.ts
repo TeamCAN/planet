@@ -4,6 +4,12 @@ import { debugCameraSettings } from "@/features/camera/constants";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import type { World } from "koota";
 import { IsDebugCamera } from "@/core/traits/IsDebugCamera";
+import {
+  consumeCameraMouseDelta,
+  getDebugCameraKeys,
+  getCameraAbsolutePitch,
+  setCameraAbsolutePitch,
+} from "@/features/camera/cameraInputBuffer";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new THREE.Vector3(0, 1, 0);
@@ -17,6 +23,8 @@ const _camUp = new THREE.Vector3();
 const _pitchQuat = new THREE.Quaternion();
 const _moveDir = new THREE.Vector3();
 const _rotationMat = new THREE.Matrix4();
+const _currentPosDir = new THREE.Vector3();
+const _negCamForward = new THREE.Vector3();
 
 // removed global _initialized to prevent state contamination between mounts
 // Free-fly debug camera: detects planet-hop teleports to reset its local frame,
@@ -24,13 +32,15 @@ const _rotationMat = new THREE.Matrix4();
 export const updateDebugCameraPosition = (world: World, delta: number) => {
   world.query(IsDebugCamera, ThreeRef).updateEach(([, camera]) => {
     const cam = camera as THREE.PerspectiveCamera;
-    const { consumeMouseDelta, absolutePitch, setAbsolutePitch, debugKeys, debugCameraSpeed } = useCameraStore.getState();
+    const debugKeys = getDebugCameraKeys();
+    const { debugCameraSpeed } = useCameraStore.getState();
+    const absolutePitch = getCameraAbsolutePitch();
 
     // 0. 점프 감지: 카메라가 완전히 다른 행성/반구로 텔레포트(켜짐) 했는지 판단해 로컬축 강제 재초기화
     // 이전 로컬 업 벡터와 현재 카메라 위치의 방향이 확연히 다르다면(각도 차이가 크면) 강제 갱신
-    const currentPosDir = cam.position.clone().normalize();
-    if (_localUp.dot(currentPosDir) < 0.99) {
-      _localUp.copy(currentPosDir);
+    _currentPosDir.copy(cam.position).normalize();
+    if (_localUp.dot(_currentPosDir) < 0.99) {
+      _localUp.copy(_currentPosDir);
       if (_localUp.lengthSq() < 0.000001) _localUp.set(0, 1, 0);
 
       _planarForward.set(0, 0, -1).applyQuaternion(cam.quaternion);
@@ -57,7 +67,7 @@ export const updateDebugCameraPosition = (world: World, delta: number) => {
     _planarForward.applyQuaternion(_transportQuat).normalize();
 
     // 2. Consume Input Delta (dx, dy)
-    const { dx, dy } = consumeMouseDelta();
+    const { dx, dy } = consumeCameraMouseDelta();
     const yawDelta = -dx * debugCameraSettings.mouseSensitivity;
     const pitchDelta = -dy * debugCameraSettings.mouseSensitivity;
 
@@ -77,7 +87,7 @@ export const updateDebugCameraPosition = (world: World, delta: number) => {
 
     // Update state if pitch changed
     if (pitchDelta !== 0) {
-      setAbsolutePitch(newAbsolutePitch);
+      setCameraAbsolutePitch(newAbsolutePitch);
     }
 
     // 5. Construct Orthogonal Basis (Gram-Schmidt implementation for Precision)
@@ -92,7 +102,8 @@ export const updateDebugCameraPosition = (world: World, delta: number) => {
     _camUp.crossVectors(_right, _camForward).normalize();
 
     // 6. Apply to Camera Matrix
-    _rotationMat.makeBasis(_right, _camUp, _camForward.clone().negate());
+    _negCamForward.copy(_camForward).negate();
+    _rotationMat.makeBasis(_right, _camUp, _negCamForward);
     cam.quaternion.setFromRotationMatrix(_rotationMat);
 
     // 7. Apply Movement Limits (handling Vector Collinearity gracefully)

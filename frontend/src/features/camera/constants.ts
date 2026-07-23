@@ -12,7 +12,7 @@ export const cameraSettings = {
 
 // Tuning parameters for the free-fly debug camera.
 export const debugCameraSettings = {
-  moveSpeed: 10,
+  moveSpeed: 50,
   sprintMultiplier: 3,
   mouseSensitivity: 0.002,
 }
