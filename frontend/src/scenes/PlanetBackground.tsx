@@ -1,8 +1,9 @@
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import Geometry from "@/features/planet/Geometry";
+import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import { planetSettings } from "@/features/planet/constants";
 import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
@@ -522,7 +523,11 @@ export default function PlanetBackground() {
         zIndex: 0,
       }}
     >
-      <Scene />
+      <Suspense fallback={null}>
+        <PlanetGeometryBoundary>
+          <Scene />
+        </PlanetGeometryBoundary>
+      </Suspense>
     </Canvas>
   );
 }

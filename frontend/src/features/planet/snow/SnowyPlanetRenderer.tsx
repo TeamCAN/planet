@@ -4,10 +4,11 @@ import React from 'react';
 import Geometry from '../Geometry';
 import WaterRenderer from '../WaterRenderer';
 import * as THREE from 'three';
-import { useRef, useMemo } from 'react';
+import { useEffect, useRef, useMemo, useState } from 'react';
 import { planetSettings } from '../constants';
 import { useChunkOcclusionCulling } from '../hooks/useChunkOcclusionCulling';
 import { SnowSurfaceProvider, SnowShellRenderer } from '@/features/planet/snow';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 
 const PLANET_MIN_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -23,8 +24,35 @@ interface SnowyPlanetRendererProps {
 const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps) => {
   const geo = useMemo(() => new Geometry(), []);
   const chunks = geo.snowyPlanetGeometry;
+  const [visibleChunkCount, setVisibleChunkCount] = useState(physics ? 0 : chunks.length);
 
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
+
+  useEffect(() => {
+    if (!physics) return;
+
+    const loading = useLoadingStore.getState();
+    loading.beginScenePreparation();
+    let frame = 0;
+    let nextCount = 0;
+
+    const mountNextChunk = () => {
+      nextCount = Math.min(chunks.length, nextCount + 1);
+      setVisibleChunkCount(nextCount);
+      useLoadingStore.getState().setSceneProgress(nextCount / chunks.length * 100);
+
+      if (nextCount < chunks.length) {
+        frame = requestAnimationFrame(mountNextChunk);
+      } else {
+        frame = requestAnimationFrame(() => {
+          useLoadingStore.getState().completeScenePreparation();
+        });
+      }
+    };
+
+    frame = requestAnimationFrame(mountNextChunk);
+    return () => cancelAnimationFrame(frame);
+  }, [chunks, physics]);
 
   const updateOcclusion = useChunkOcclusionCulling({
     chunks,
@@ -60,7 +88,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
     <>
       {physics && <SnowSurfaceProvider />}
       <group>
-        {chunks.map((chunkGeo, index) =>
+        {chunks.slice(0, visibleChunkCount).map((chunkGeo, index) =>
           physics ? (
             <RigidBody key={index} type="fixed" colliders="trimesh">
               {chunkMesh(chunkGeo, index)}
