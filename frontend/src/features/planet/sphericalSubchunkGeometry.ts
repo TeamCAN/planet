@@ -26,6 +26,7 @@ const _centroid = new THREE.Vector3();
 export function splitGeometryIntoSphericalSubchunks(
   geometry: THREE.BufferGeometry,
   subdivisions: number,
+  onProgress?: (progress: number) => void,
 ): THREE.BufferGeometry[] {
   if (subdivisions < 1) {
     throw new Error(`[SphericalSubchunk] subdivisions must be >= 1, got ${subdivisions}`);
@@ -84,7 +85,10 @@ export function splitGeometryIntoSphericalSubchunks(
         }
       }
     }
+    if ((tri & 4095) === 0) onProgress?.(tri / triangleCount);
   }
+
+  onProgress?.(1);
 
   if (source !== geometry) source.dispose();
 

@@ -70,6 +70,22 @@ export class Character {
     return this.currentUp;
   }
 
+  holdPosition(targetRotation?: THREE.Quaternion) {
+    const currentPos = this.characterRigidBody.translation();
+    this.verticalVelocity = 0;
+    this.targetTranslation = {
+      x: currentPos.x,
+      y: currentPos.y,
+      z: currentPos.z,
+    };
+    this.characterRigidBody.setNextKinematicTranslation(this.targetTranslation);
+
+    if (targetRotation) {
+      this.targetRotation = targetRotation.clone();
+      this.characterRigidBody.setNextKinematicRotation(targetRotation);
+    }
+  }
+
   // Grounded check: cast a small downward movement and see if the controller actually moved that far
   get isGrounded() {
     const checkDist = 0.05;

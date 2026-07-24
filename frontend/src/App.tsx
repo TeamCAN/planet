@@ -25,6 +25,9 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
 import type { SceneType } from "@/scenes/types";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
+import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
+import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
+import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -108,13 +111,17 @@ function GameCanvas() {
         >
           {leva.sceneMonitor && <SceneMonitor />}
           <Suspense>
-            {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
-            <PhysicsWrapper>
-              <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
-              {leva.debugCamera && <DebugCameraRenderer initialPosition={debugInitialPosition} />}
-              <CSMProvider lightIntensity={1.5} lightColor={snowGlobePalette.sunlight} />
-              <SceneManager current={currentScene} />
-            </PhysicsWrapper>
+            <PlanetGeometryBoundary>
+              {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
+              <PhysicsWrapper>
+                <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
+                {leva.debugCamera && <DebugCameraRenderer initialPosition={debugInitialPosition} />}
+                <CSMProvider lightIntensity={1.5} lightColor={snowGlobePalette.sunlight} />
+                <SceneManager current={currentScene} />
+                <ScenePreparationTracker />
+                <ShaderCompileTracker />
+              </PhysicsWrapper>
+            </PlanetGeometryBoundary>
           </Suspense>
         </Canvas>
       </KeyboardControls>

@@ -1,5 +1,5 @@
 import { CuboidCollider, CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
-import { useContext, useEffect, useRef } from 'react';
+import { useCallback, useContext, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
@@ -26,6 +26,7 @@ const _playerFramePosition = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
+const PLAYER_ENTRY_FREEZE_MS = 1000;
 
 
 const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
@@ -51,6 +52,21 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   usePlanetLightBounceShader(meshRef, 2.0);
 
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
+  const releasePlayerPhysics = useCallback(() => {
+    kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {
+      const currentPosition = controller.characterRigidBody.translation();
+      const frozenPosition = {
+        x: currentPosition.x,
+        y: currentPosition.y,
+        z: currentPosition.z,
+      };
+
+      controller.verticalVelocity = 0;
+      controller.targetTranslation = frozenPosition;
+      controller.characterRigidBody.setNextKinematicTranslation(frozenPosition);
+    });
+    useLoadingStore.getState().setPlayerPhysicsFrozen(false);
+  }, [kootaWorld]);
   // 플레이어 입장 시 dissolve 효과로 등장
   useDissolveEntry(groupRef, {
     duration: 3.0,
@@ -59,6 +75,12 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     edgeIntensity: 2.0,
     enabled: isTransitionComplete,
   });
+
+  useEffect(() => {
+    if (!isTransitionComplete) return;
+    const releaseTimer = window.setTimeout(releasePlayerPhysics, PLAYER_ENTRY_FREEZE_MS);
+    return () => window.clearTimeout(releaseTimer);
+  }, [isTransitionComplete, releasePlayerPhysics]);
 
   useEffect(() => {
     if (!groupRef.current) return;

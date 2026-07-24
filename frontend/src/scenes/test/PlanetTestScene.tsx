@@ -28,7 +28,7 @@ export default function PlanetTestScene() {
     <PhysicsTick />
     <NetworkTick />
     <NetworkEventDrainer />
-    <PlayerRenderer position={[0, planetSettings.radius + 5, 0]}>
+    <PlayerRenderer position={[0, planetSettings.radius + 4, 0]}>
       <SnowballRenderer />
     </PlayerRenderer>
     <SnowyPlanetWorldRenderer />

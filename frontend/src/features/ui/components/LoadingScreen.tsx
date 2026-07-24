@@ -1,92 +1,143 @@
-import { useEffect, useRef, useState } from "react";
-import { useProgress } from "@react-three/drei";
-import "@/features/ui/styles/loading-screen.css";
-import { useLoadingStore } from "../stores/useLoadingStore";
+import { useEffect, useRef, useState } from 'react';
+import { useProgress } from '@react-three/drei';
+import '@/features/ui/styles/loading-screen.css';
+import { useLoadingStore } from '../stores/useLoadingStore';
 
-interface LoadingScreenProps {
-  /** active=false 인 상태가 이 시간(ms) 이상 유지되어야 화면을 닫음 (LoadingManager 깜빡임 방지) */
-  settleMs?: number;
-  /** 페이드아웃 길이 — CSS transition과 맞춰야 함 */
-  fadeMs?: number;
-  /** 최소 노출 시간 — 너무 짧게 끝나면 의도가 안 보이므로 */
-  minVisibleMs?: number;
-}
+type LoadingPhase = 'resources' | 'scene' | 'shaders' | 'finalizing';
 
-/**
- * R3F의 useProgress(@react-three/drei)는 THREE.LoadingManager의 글로벌 상태를 구독함.
- * Canvas 외부의 HTML 오버레이에서도 안전하게 사용 가능.
- *
- * 표시 조건:
- *   - 최초 렌더 시 노출
- *   - active 또는 0 < progress < 100 일 때 유지
- *   - 표시된 로딩이 끝난 뒤 settleMs ms 이상 유지되면 페이드아웃
- *   - 에셋이 없는 씬은 total=0을 완료 상태로 취급해 무한 대기하지 않음
- *
- * 자산 추가 로딩(중간 합류)도 지원: 이미 닫혔다가 새 로딩이 시작되면 다시 표시.
- */
-export default function LoadingScreen({
-  settleMs = 250,
-  fadeMs = 600,
-  minVisibleMs = 600,
-}: LoadingScreenProps) {
+const PHASE_LABEL: Record<LoadingPhase, string> = {
+  resources: 'Loading resources',
+  scene: 'Preparing scene',
+  shaders: 'Compiling shaders',
+  finalizing: 'Finalizing',
+};
+
+const PHASE_ORDER: Record<LoadingPhase, number> = {
+  resources: 0,
+  scene: 1,
+  shaders: 2,
+  finalizing: 3,
+};
+
+const SETTLE_MS = 250;
+const FADE_MS = 600;
+const MIN_VISIBLE_MS = 600;
+
+export default function LoadingScreen() {
   const { active, progress, item, loaded, total } = useProgress();
+  const shaderStatus = useLoadingStore((state) => state.shaderStatus);
+  const geometryProgress = useLoadingStore((state) => state.geometryProgress);
+  const sceneProgress = useLoadingStore((state) => state.sceneProgress);
+  const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
   const [visible, setVisible] = useState(true);
   const [fading, setFading] = useState(false);
-  const mountedAt = useRef<number>(performance.now());
-  const settleTimer = useRef<number | null>(null);
-  const removeTimer = useRef<number | null>(null);
-  const wasShown = useRef(true);
+  const [displayedProgress, setDisplayedProgress] = useState(0);
+  const [displayedPhase, setDisplayedPhase] = useState<LoadingPhase>('resources');
+  const displayedProgressRef = useRef(0);
+  const targetProgressRef = useRef(0);
+  const mountedAt = useRef(0);
 
-  const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
+  const resourceProgress = total === 0
+    ? geometryProgress > 0 ? 100 : 0
+    : Math.min(100, Math.max(0, progress));
+  const resourcesComplete = !active && resourceProgress >= 100;
+  const geometryComplete = geometryProgress >= 100;
+  const sceneComplete = sceneProgress >= 100;
+  const shadersComplete = shaderStatus === 'complete';
+  const isLoading = !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete;
+
+  const actualProgress =
+    resourceProgress * 0.2 +
+    geometryProgress * 0.4 +
+    sceneProgress * 0.3 +
+    (shadersComplete ? 10 : 0);
+  const nextProgress = Math.min(100, Math.max(0, Math.round(actualProgress)));
+  const nextPhase: LoadingPhase = shadersComplete
+    ? 'finalizing'
+    : shaderStatus === 'compiling'
+      ? 'shaders'
+      : resourcesComplete && (!geometryComplete || !sceneComplete)
+        ? 'scene'
+        : 'resources';
 
   useEffect(() => {
-    if (active || (progress > 0 && progress < 100)) {
-      wasShown.current = true;
-      mountedAt.current = performance.now();
-      if (settleTimer.current) {
-        window.clearTimeout(settleTimer.current);
-        settleTimer.current = null;
-      }
-      if (removeTimer.current) {
-        window.clearTimeout(removeTimer.current);
-        removeTimer.current = null;
-      }
-      setVisible(true);
-      setFading(false);
+    if (mountedAt.current === 0) mountedAt.current = performance.now();
+
+    if (isLoading) {
       setTransitionComplete(false);
       return;
     }
 
-    // The initial splash also closes when a scene has no tracked assets.
-    if (!wasShown.current) return;
+    if (!visible) return;
 
-    settleTimer.current = window.setTimeout(() => {
-      const elapsed = performance.now() - mountedAt.current;
-      const wait = Math.max(0, minVisibleMs - elapsed);
-      window.setTimeout(() => {
-        setFading(true);
-        
-        removeTimer.current = window.setTimeout(() => {
-          setTransitionComplete(true); 
-          setVisible(false);
-          wasShown.current = false;
-        }, fadeMs);
-      }, wait);
-    }, settleMs);
+    const elapsed = performance.now() - mountedAt.current;
+    const closeDelay = SETTLE_MS + Math.max(0, MIN_VISIBLE_MS - elapsed);
+    let removeTimer = 0;
+    const settleTimer = window.setTimeout(() => {
+      setFading(true);
+      removeTimer = window.setTimeout(() => {
+        setTransitionComplete(true);
+        setVisible(false);
+      }, FADE_MS);
+    }, closeDelay);
 
     return () => {
-      if (settleTimer.current) window.clearTimeout(settleTimer.current);
+      window.clearTimeout(settleTimer);
+      window.clearTimeout(removeTimer);
     };
-  }, [active, progress, settleMs, fadeMs, minVisibleMs]);
+  }, [isLoading, setTransitionComplete, visible]);
+
+  useEffect(() => {
+    targetProgressRef.current = Math.max(targetProgressRef.current, nextProgress);
+  }, [nextProgress]);
+
+  useEffect(() => {
+    if (!visible) return;
+
+    let frame = 0;
+    let previousTime = performance.now();
+
+    const update = (time: number) => {
+      const elapsedSeconds = Math.min(0.1, (time - previousTime) / 1000);
+      previousTime = time;
+      const current = displayedProgressRef.current;
+      const target = targetProgressRef.current;
+      const next = Math.min(target, current + elapsedSeconds * 120);
+
+      displayedProgressRef.current = Math.max(displayedProgressRef.current, next);
+      setDisplayedProgress((displayed) => Math.max(displayed, next));
+      frame = requestAnimationFrame(update);
+    };
+
+    frame = requestAnimationFrame(update);
+    return () => cancelAnimationFrame(frame);
+  }, [visible]);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      setDisplayedPhase((current) => PHASE_ORDER[nextPhase] > PHASE_ORDER[current]
+        ? nextPhase
+        : current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [nextPhase]);
 
   if (!visible) return null;
 
-  const hasNoAssets = !active && total === 0;
-  const pct = hasNoAssets ? 100 : Math.min(100, Math.max(0, Math.round(progress)));
-  const lastSegment = item ? item.split(/[\\/]/).pop() : "";
+  const pct = Math.round(displayedProgress);
+  const lastSegment = item ? item.split(/[\\/]/).pop() : '';
+  const phaseDetail = displayedPhase === 'resources'
+    ? lastSegment || (total > 0 ? `${loaded} / ${total}` : 'Discovering resources')
+    : displayedPhase === 'scene'
+      ? !geometryComplete
+        ? `${Math.round(geometryProgress)}% · Generating planet terrain`
+        : `${Math.round(sceneProgress)}% · Building physics scene`
+      : displayedPhase === 'shaders'
+        ? 'Warming up GPU programs'
+        : 'Ready to enter';
 
   return (
-    <div className={`loading-screen${fading ? " loading-screen--fade" : ""}`}>
+    <div className={`loading-screen${fading ? ' loading-screen--fade' : ''}`}>
       <div className="loading-screen__center">
         <div className="loading-screen__brand">
           <span className="loading-screen__dot" />
@@ -101,20 +152,18 @@ export default function LoadingScreen({
           aria-valuenow={pct}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="에셋 로딩 진행률"
+          aria-label="전체 로딩 진행률"
         >
-          <div className="loading-screen__bar-fill" style={{ width: `${pct}%` }} />
+          <div className="loading-screen__bar-fill" style={{ width: `${displayedProgress}%` }} />
         </div>
 
         <div className="loading-screen__meta">
           <span className="loading-screen__pct">{pct}%</span>
-          <span className="loading-screen__count">
-            {loaded} / {total}
-          </span>
+          <span className="loading-screen__count">{PHASE_LABEL[displayedPhase]}</span>
         </div>
 
-        <p className="loading-screen__item" title={item}>
-          {lastSegment || " "}
+        <p className="loading-screen__item" title={phaseDetail}>
+          {phaseDetail}
         </p>
 
         <p className="loading-screen__hint">Stabilizing orbit</p>
