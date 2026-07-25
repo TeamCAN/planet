@@ -10,7 +10,6 @@ import {
     getSnowImpactHillThickness,
     useSnowImpactHillStore,
 } from '@/features/planet/snow';
-import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 
 /**
  * 눈덩이 충돌 — 공격자(owner) 측 처리 시스템
@@ -49,7 +48,6 @@ export function processOffensiveHit(world: World) {
                     score,
                     hillId,
                 );
-                useSnowballStore.getState().addBonusScore(score);
                 useNetworkStore.getState().syncSnowImpactHill?.({
                     id: hillId,
                     position: { x: position.x, y: position.y, z: position.z },
