@@ -29,14 +29,20 @@ export default function SnowballScoreboard() {
                 id: ownerPeerId,
                 name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
                 radius: snowball.radius,
-                bonusScore: 0,
+                bonusScore: snowball.bonusScore ?? 0,
+                syncedTotalScore: snowball.totalScore,
                 isLocal: false,
             })),
         ];
 
         // Score is derived from radius; sort descending so biggest snowball ranks first
         return players
-            .map((player) => ({ ...player, score: Math.round(player.radius * 100 + player.bonusScore) }))
+            .map((player) => ({
+                ...player,
+                score: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
+                    ? player.syncedTotalScore
+                    : Math.round(player.radius * 100 + player.bonusScore),
+            }))
             .sort((a, b) => b.score - a.score);
     }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs]);
 
