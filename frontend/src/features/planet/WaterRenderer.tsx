@@ -14,7 +14,7 @@ import { getTimeLightState } from '@/features/time/timeRuntime';
 
 const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
 const _waterSensorBias = 0.6;
-const _depthPassScale = 0.5;
+const _depthPassScale = 1.0;
 const _depthOnlyMaterial = new THREE.MeshDepthMaterial();
 const _viewLightDirection = new THREE.Vector3();
 
@@ -115,7 +115,6 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
       m.uniforms.cameraFar.value = camera.far;
       m.uniforms.tDepth.value = physics ? renderTarget.depthTexture : null;
       m.uniforms.uDepthEnabled.value = physics ? 1 : 0;
-      m.uniforms.uFoamThickness.value = 0.2;
       m.uniforms.uProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
       m.uniforms.uCameraMatrixWorld.value.copy(camera.matrixWorld);
       m.uniforms.uLightDirection.value.copy(_viewLightDirection);
