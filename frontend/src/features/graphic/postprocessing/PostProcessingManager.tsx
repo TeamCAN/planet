@@ -33,7 +33,7 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
       <>{!isDebugCamera && 
         (<DepthOfField
           worldFocusDistance={DEFAULT_FOCUS_DISTANCE}
-          worldFocusRange={250}
+          worldFocusRange={300}
           bokehScale={2.5}
         />)}
       </>
