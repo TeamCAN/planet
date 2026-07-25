@@ -9,6 +9,10 @@ import {
   type BiomeId,
 } from '@/features/biome';
 import { splitGeometryIntoSphericalSubchunks } from './sphericalSubchunkGeometry';
+import {
+  bakePlanetBounceMap,
+  type PlanetBounceMapData,
+} from './planetBounceMapData';
 
 export type PlanetGeometryProgress = (
   kind: 'terrain' | 'water',
@@ -18,6 +22,7 @@ export type PlanetGeometryProgress = (
 export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
   private static _waterChunks: THREE.BufferGeometry[] = [];
+  private static _bounceMapData: PlanetBounceMapData | null = null;
   private _subchunkDivisions = 2;
   private readonly onProgress?: PlanetGeometryProgress;
 
@@ -28,9 +33,19 @@ export default class Geometry {
   static hydrate(
     planetChunks: THREE.BufferGeometry[],
     waterChunks: THREE.BufferGeometry[],
+    bounceMapData: PlanetBounceMapData,
   ): void {
     Geometry._planetChunks = planetChunks;
     Geometry._waterChunks = waterChunks;
+    Geometry._bounceMapData = bounceMapData;
+  }
+
+  get planetBounceMapData(): PlanetBounceMapData {
+    void this.snowyPlanetGeometry;
+    if (!Geometry._bounceMapData) {
+      throw new Error('[PlanetBounceMap] map data was not generated');
+    }
+    return Geometry._bounceMapData;
   }
 
   // Builds (and caches) the water sphere as a set of chunked BufferGeometries for efficient rendering/culling
@@ -79,6 +94,7 @@ export default class Geometry {
       this.applyColors(geo, vertexIds, (progress) => {
         this.onProgress?.('terrain', 0.6 + progress * 0.25);
       });
+      Geometry._bounceMapData = bakePlanetBounceMap(geo);
 
       Geometry._planetChunks.push(...splitGeometryIntoSphericalSubchunks(
         geo,

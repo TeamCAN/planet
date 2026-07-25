@@ -6,6 +6,7 @@ import type {
   PlanetGeometryWorkerResponse,
 } from './planetGeometry.worker';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTexture';
 
 type ResourceState =
   | { status: 'idle' }
@@ -51,7 +52,9 @@ function loadPlanetGeometry(): Promise<void> {
       Geometry.hydrate(
         response.terrain.map(deserializeGeometry),
         response.water.map(deserializeGeometry),
+        response.bounceMap,
       );
+      updatePlanetBounceTexture(response.bounceMap);
       useLoadingStore.getState().setGeometryProgress(100);
       resourceState = { status: 'complete' };
       worker.terminate();

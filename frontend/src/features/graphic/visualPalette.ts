@@ -12,4 +12,17 @@ export const snowGlobePalette = {
   groundBounce: '#65739b',
   coral: '#ff684d',
   magenta: '#d94a96',
+  timeLighting: {
+    sunNight: '#91a9e8',
+    sunHorizon: '#ff9b61',
+    sunDay: '#fffaf0',
+    skyNight: '#30446f',
+    skyDawn: '#a66f83',
+    skyDay: '#b9a8c4',
+    groundNight: '#17213b',
+    groundDay: '#7181a2',
+    backgroundNight: '#121a33',
+    backgroundDawn: '#9a7184',
+    backgroundDay: '#7fb5de',
+  },
 } as const;

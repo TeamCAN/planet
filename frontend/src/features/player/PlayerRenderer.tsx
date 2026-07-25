@@ -9,7 +9,8 @@ import type { ReactNode } from "react";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
-import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
+import { ThreeRef } from '@/core/traits/ThreeRef';
+import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
@@ -51,9 +52,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const leva = useContext(LevaContext);
-
-  // Player mesh에 반사광 shader 적용
-  usePlanetLightBounceShader(meshRef, 2.0);
 
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
   const releasePlayerPhysics = useCallback(() => {
@@ -180,7 +178,9 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
 
         playerEntity = kootaWorld.spawn(
           IsPlayer(),
-          CharacterRef(controller)
+          CharacterRef(controller),
+          ThreeRef(meshRef.current),
+          ReceivesPlanetLightBounce(),
         );
         resetBasicCameraState();
 

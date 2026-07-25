@@ -1,4 +1,5 @@
 import type { TimeSystemConfig } from "./types";
+import { snowGlobePalette } from "@/features/graphic/visualPalette";
 
 export const DEFAULT_TIME_CONFIG: TimeSystemConfig = {
   dayDuration: 240,
@@ -10,15 +11,15 @@ export const DEFAULT_TIME_CONFIG: TimeSystemConfig = {
 };
 
 export const TIME_LIGHT_COLORS = {
-  night: "#91a9e8",
-  horizon: "#ff9b61",
-  day: "#fffaf0",
-  skyNight: "#30446f",
-  skyDawn: "#a66f83",
-  skyDay: "#c7ddf3",
-  groundNight: "#17213b",
-  groundDay: "#7181a2",
-  backgroundNight: "#121a33",
-  backgroundDawn: "#9a7184",
-  backgroundDay: "#7fb5de",
+  night: snowGlobePalette.timeLighting.sunNight,
+  horizon: snowGlobePalette.timeLighting.sunHorizon,
+  day: snowGlobePalette.timeLighting.sunDay,
+  skyNight: snowGlobePalette.timeLighting.skyNight,
+  skyDawn: snowGlobePalette.timeLighting.skyDawn,
+  skyDay: snowGlobePalette.timeLighting.skyDay,
+  groundNight: snowGlobePalette.timeLighting.groundNight,
+  groundDay: snowGlobePalette.timeLighting.groundDay,
+  backgroundNight: snowGlobePalette.timeLighting.backgroundNight,
+  backgroundDawn: snowGlobePalette.timeLighting.backgroundDawn,
+  backgroundDay: snowGlobePalette.timeLighting.backgroundDay,
 } as const;

@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import Geometry from './Geometry';
+import type { PlanetBounceMapData } from './planetBounceMapData';
 
 type GeometryArray = Float32Array | Uint8Array | Uint16Array | Uint32Array;
 
@@ -22,6 +23,7 @@ export type PlanetGeometryWorkerResponse =
       type: 'complete';
       terrain: GeometryChunkPayload[];
       water: GeometryChunkPayload[];
+      bounceMap: PlanetBounceMapData;
     }
   | { type: 'error'; error: string };
 
@@ -43,9 +45,16 @@ worker.onmessage = () => {
   try {
     const terrain = geometry.snowyPlanetGeometry.map(serializeGeometry);
     const water = geometry.waterGeometry.map(serializeGeometry);
-    const response: PlanetGeometryWorkerResponse = { type: 'complete', terrain, water };
+    const bounceMap = geometry.planetBounceMapData;
+    const response: PlanetGeometryWorkerResponse = {
+      type: 'complete',
+      terrain,
+      water,
+      bounceMap,
+    };
     const transfers = [...terrain, ...water]
       .flatMap((chunk) => chunk.attributes.map((attribute) => attribute.array.buffer));
+    transfers.push(...bounceMap.faces.map((face) => face.buffer));
     worker.postMessage(response, transfers);
   } catch (error) {
     const response: PlanetGeometryWorkerResponse = {
