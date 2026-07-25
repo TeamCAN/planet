@@ -22,6 +22,13 @@ type Props = {
   mode?: 'uniform' | 'logarithmic' | 'practical'
   /** Cascade 경계에서 그림자 fade. 경계가 보이는 현상 완화. 기본 true. */
   fade?: boolean
+  /** 매 프레임 광원 위치, 목표점, 색상과 세기를 제공하는 함수 */
+  getLightState?: () => {
+    position: THREE.Vector3Like
+    target: THREE.Vector3Like
+    color?: THREE.ColorRepresentation
+    intensity?: number
+  }
 }
 
 const DEFAULT_CASCADE_SHADOW_MAP_SIZES = [4096, 2048, 2048]
@@ -38,6 +45,7 @@ export function CSMProvider({
   shadowNormalBias = 0,
   mode = 'practical',
   fade = false,
+  getLightState,
 }: Props) {
   const { scene, camera, gl } = useThree()
   const csmRef = useRef<CSM | null>(null)
@@ -45,6 +53,8 @@ export function CSMProvider({
   const wrappedOBCRef = useRef<WeakMap<THREE.Material, (s: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void>>(new WeakMap())
   const frameRef = useRef(0)
   const initialCameraRef = useRef(camera)
+  const dynamicDirectionRef = useRef(new THREE.Vector3())
+  const dynamicPositionRef = useRef(new THREE.Vector3())
   const [lightX, lightY, lightZ] = lightDirection
 
   // Creates the CSM instance on mount/dependency change, and tears it down (restoring
@@ -145,6 +155,22 @@ export function CSMProvider({
     // Keep CSM tracking whichever camera r3f is currently rendering with.
     if (csm.camera !== currentCamera && (currentCamera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       csm.camera = currentCamera as THREE.PerspectiveCamera
+    }
+    const lightState = getLightState?.()
+    if (lightState) {
+      dynamicDirectionRef.current
+        .set(lightState.target.x, lightState.target.y, lightState.target.z)
+        .sub(dynamicPositionRef.current.set(
+          lightState.position.x,
+          lightState.position.y,
+          lightState.position.z,
+        ))
+        .normalize()
+      csm.lightDirection.copy(dynamicDirectionRef.current)
+      csm.lights.forEach((light) => {
+        if (lightState.color !== undefined) light.color.set(lightState.color)
+        if (lightState.intensity !== undefined) light.intensity = lightState.intensity
+      })
     }
     csm.update()
     frameRef.current++

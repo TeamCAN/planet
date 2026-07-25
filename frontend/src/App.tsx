@@ -28,6 +28,7 @@ import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
 import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
+import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -115,9 +116,17 @@ function GameCanvas() {
               {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
               <PhysicsWrapper>
                 <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
-                {leva.debugCamera && <DebugCameraRenderer initialPosition={debugInitialPosition} />}
-                <CSMProvider lightIntensity={1.5} lightColor={snowGlobePalette.sunlight} />
+                {leva.debugCamera && (
+                  <DebugCameraRenderer initialPosition={debugInitialPosition} far={10000} />
+                )}
                 <SceneManager current={currentScene} />
+                <TimeSystem />
+                {leva.debugCamera && <SunPositionGizmo />}
+                <CSMProvider
+                  lightIntensity={1.5}
+                  lightColor={snowGlobePalette.sunlight}
+                  getLightState={getTimeLightState}
+                />
                 <ScenePreparationTracker />
                 <ShaderCompileTracker />
               </PhysicsWrapper>

@@ -71,6 +71,5 @@ export default function Game() {
         <meshStandardMaterial color={"#ddd"} side={2}/>
       </mesh>
     </RigidBody>
-    <ambientLight color={"white"} intensity={1}/>
   </>
 }
