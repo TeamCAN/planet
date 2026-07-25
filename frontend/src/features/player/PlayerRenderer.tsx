@@ -20,6 +20,8 @@ import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
+import { useTimeStore } from '@/features/time';
+import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 
 const _targetPos = new THREE.Vector3();
 const _playerFramePosition = new THREE.Vector3();
@@ -37,6 +39,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const bodyColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const sensorColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const meshRef = useRef<THREE.Group>(null!);
+  const playerMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
   const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
@@ -45,6 +48,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const smoothedPlayerSpeedRef = useRef(0);
 
   const localName = useNameTagStore(state => state.localName);
+  const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const leva = useContext(LevaContext);
 
@@ -95,6 +99,15 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   }, [position]);
 
   useFrame((_, delta) => {
+    if (playerMaterialRef.current) {
+      playerMaterialRef.current.emissiveIntensity = THREE.MathUtils.damp(
+        playerMaterialRef.current.emissiveIntensity,
+        hasPlayerLight ? 0.12 : 0,
+        2.5,
+        delta,
+      );
+    }
+
     if (rbRef.current && delta > 0) {
       const translation = rbRef.current.translation();
       _playerFramePosition.set(translation.x, translation.y, translation.z);
@@ -237,6 +250,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         position={position}
         colliders={false}
       >
+        <PlayerNightLight />
         {/* userData: RemoteSnowballRenderer 충돌 핸들러에서 로컬 플레이어를 식별할 때 사용 */}
         <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.PLAYER} />
         <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
@@ -246,7 +260,12 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         </group>
         <mesh castShadow ref={meshRef}>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
-          <meshStandardMaterial color={snowGlobePalette.coral} />
+          <meshStandardMaterial
+            ref={playerMaterialRef}
+            color={snowGlobePalette.coral}
+            emissive={snowGlobePalette.coral}
+            emissiveIntensity={0}
+          />
         </mesh>
       </RigidBody>
       {children}
