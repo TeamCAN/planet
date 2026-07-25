@@ -1,13 +1,20 @@
 import * as THREE from 'three';
 import { useMemo } from 'react';
-import { useSnowImpactHillStore } from './SnowImpactHillStore';
+import {
+  IMPACT_HILL_ANGULAR_SEGMENTS,
+  IMPACT_HILL_RADIAL_CELLS,
+  getSnowImpactHillRadialNoise,
+  isSnowImpactHillCellCarved,
+  type SnowImpactHill,
+  useSnowImpactHillStore,
+} from './SnowImpactHillStore';
 import { sampleSnowSurfaceRadius } from './snowGeometry';
 
-const RADIAL_SEGMENTS = 9;
-const ANGULAR_SEGMENTS = 56;
+const RADIAL_SEGMENTS = IMPACT_HILL_RADIAL_CELLS + 1;
 const RIDGE_WIDTH = 0.42;
 
-function geometry(position: THREE.Vector3, radius: number, maxHeight: number, thickness: number) {
+function geometry(hill: SnowImpactHill) {
+  const { position, radius, height: maxHeight, thickness } = hill;
   const up = position.clone().normalize();
   const ref = Math.abs(up.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
   const tangent = new THREE.Vector3().crossVectors(ref, up).normalize();
@@ -17,10 +24,9 @@ function geometry(position: THREE.Vector3, radius: number, maxHeight: number, th
   const indices: number[] = [];
   const innerRadius = Math.max(0.05, radius - thickness * 0.5);
   const outerRadius = radius + thickness * 0.5;
-  for (let i = 0; i <= ANGULAR_SEGMENTS; i++) {
-    const a = (i / ANGULAR_SEGMENTS) * Math.PI * 2;
-    const noise = 1 + 0.12 * Math.sin(a * 3.0 + position.x * 0.017)
-      + 0.06 * Math.sin(a * 7.0 + position.z * 0.023);
+  for (let i = 0; i <= IMPACT_HILL_ANGULAR_SEGMENTS; i++) {
+    const a = (i / IMPACT_HILL_ANGULAR_SEGMENTS) * Math.PI * 2;
+    const noise = getSnowImpactHillRadialNoise(position, a);
     for (let ring = 0; ring < RADIAL_SEGMENTS; ring++) {
       const t = ring / (RADIAL_SEGMENTS - 1);
       const baseDistance = THREE.MathUtils.lerp(innerRadius, outerRadius, t);
@@ -38,10 +44,11 @@ function geometry(position: THREE.Vector3, radius: number, maxHeight: number, th
       v.push(p.x, p.y, p.z);
     }
   }
-  for (let i = 0; i < ANGULAR_SEGMENTS; i++) {
+  for (let i = 0; i < IMPACT_HILL_ANGULAR_SEGMENTS; i++) {
     const row = i * RADIAL_SEGMENTS;
     const next = (i + 1) * RADIAL_SEGMENTS;
     for (let ring = 0; ring < RADIAL_SEGMENTS - 1; ring++) {
+      if (isSnowImpactHillCellCarved(hill, i, ring)) continue;
       indices.push(row + ring, row + ring + 1, next + ring,
         row + ring + 1, next + ring + 1, next + ring);
     }
@@ -53,14 +60,12 @@ function geometry(position: THREE.Vector3, radius: number, maxHeight: number, th
   return g;
 }
 
-function Hill({ position, radius, height, thickness, color }: { position: THREE.Vector3; radius: number; height: number; thickness: number; color: string }) {
-  // position/radius/height/thickness are stable per hill entry (see SnowImpactHillStore.addHill),
-  // so this only recomputes when a hill's own values change, not when other hills are added/removed.
-  const g = useMemo(() => geometry(position, radius, height, thickness), [position, radius, height, thickness]);
-  return <mesh geometry={g} renderOrder={2}><meshStandardMaterial color={color} roughness={1} flatShading side={THREE.DoubleSide} /></mesh>;
+function Hill({ hill }: { hill: SnowImpactHill }) {
+  const g = useMemo(() => geometry(hill), [hill]);
+  return <mesh geometry={g} renderOrder={2}><meshStandardMaterial color={hill.color} roughness={1} flatShading side={THREE.DoubleSide} /></mesh>;
 }
 
 export default function SnowImpactHillRenderer() {
   const hills = useSnowImpactHillStore((s) => s.hills);
-  return <>{hills.map((h) => <Hill key={h.id} position={h.position} radius={h.radius} height={h.height} thickness={h.thickness} color={h.color} />)}</>;
+  return <>{hills.map((hill) => <Hill key={hill.id} hill={hill} />)}</>;
 }

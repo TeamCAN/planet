@@ -1,5 +1,6 @@
 import type { ChatMessage } from "@/features/social/chat/types";
 import type { NameTagSyncPayload } from "@/features/nameTag/types";
+import type { SnowImpactHillData } from "@/features/planet/snow";
 
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
@@ -14,16 +15,33 @@ export interface SnowballSyncPayload {
     radius: number;
     position?: { x: number; y: number; z: number };
     rotation?: { x: number; y: number; z: number; w: number };
+    bonusScore?: number;
+    totalScore?: number;
 }
 
-export interface SnowImpactHillSyncPayload {
+export type SnowImpactHillSyncPayload = SnowImpactHillData;
+
+export interface SnowImpactHillCreateRequest {
     id: string;
     position: { x: number; y: number; z: number };
-    radius: number;
-    height: number;
-    thickness: number;
-    score: number;
-    sourcePeerId?: string;
+    createdAt?: number;
+}
+
+export interface SnowImpactHillCarveRequest {
+    from: { x: number; y: number; z: number };
+    to: { x: number; y: number; z: number };
+    snowballRadius: number;
+}
+
+export interface SnowImpactHillCarveResult {
+    hills: SnowImpactHillData[];
+    removedHillIds: string[];
+    awardedPeerId: string;
+    awardedScore: number;
+}
+
+export interface SnowImpactHillRemovePayload {
+    id: string;
 }
 
 export interface SnowTrailSyncPayload {
@@ -60,6 +78,10 @@ export type NetworkMessage =
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
     | { type: "snowImpactHill"; data: SnowImpactHillSyncPayload; senderId?: string }
+    | { type: "snowImpactHillCreateRequest"; data: SnowImpactHillCreateRequest; senderId?: string }
+    | { type: "snowImpactHillCarveRequest"; data: SnowImpactHillCarveRequest; senderId?: string }
+    | { type: "snowImpactHillCarveResult"; data: SnowImpactHillCarveResult; senderId?: string }
+    | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
     | { type: "worldState"; data: WorldStateData; senderId?: string };

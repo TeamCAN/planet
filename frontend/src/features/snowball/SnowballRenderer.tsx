@@ -7,7 +7,7 @@ import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
-import { getImpactHillCarveScore, SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
+import { SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import * as THREE from "three";
 
@@ -35,6 +35,7 @@ export default function SnowballRenderer() {
     const trailSeqRef = useRef(0);
     const peerId = useNetworkStore(state => state.peerId);
     const syncSnowTrail = useNetworkStore(state => state.syncSnowTrail);
+    const requestSnowImpactHillCarve = useNetworkStore(state => state.requestSnowImpactHillCarve);
 
     // snow carving용 직전 프레임 위치
     const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
@@ -82,20 +83,25 @@ export default function SnowballRenderer() {
 
         if (snowLastPosRef.current) {
             _snowPrev.copy(snowLastPosRef.current);
-            if (currentPos.distanceToSquared(_snowPrev) > 1e-6 && SnowDepthField.hasSnowAt(currentPos)) {
-                const hills = useSnowImpactHillStore.getState().hills;
-                const carveScore = getImpactHillCarveScore(_snowPrev, currentPos, snowball.radius, hills);
-                if (carveScore > 0) {
-                    useSnowballStore.getState().addBonusScore(carveScore);
+            if (currentPos.distanceToSquared(_snowPrev) > 1e-6) {
+                if (useSnowImpactHillStore.getState().hills.length > 0) {
+                    requestSnowImpactHillCarve?.({
+                        from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
+                        to: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
+                        snowballRadius: snowball.radius,
+                    });
                 }
-                SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
-                syncSnowTrail?.({
-                    id: `${peerId || 'local'}:${trailSeqRef.current++}`,
-                    from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
-                    to: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
-                    radius: snowball.radius,
-                    sourcePeerId: peerId,
-                });
+
+                if (SnowDepthField.hasSnowAt(currentPos)) {
+                    SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
+                    syncSnowTrail?.({
+                        id: `${peerId || 'local'}:${trailSeqRef.current++}`,
+                        from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
+                        to: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
+                        radius: snowball.radius,
+                        sourcePeerId: peerId,
+                    });
+                }
             }
             snowLastPosRef.current.copy(currentPos);
         } else {
