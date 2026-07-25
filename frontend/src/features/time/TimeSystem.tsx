@@ -6,6 +6,7 @@ import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "./time
 import { getSharedTimeSeconds, getTimeLightState } from "./timeRuntime";
 import { useTimeStore } from "./stores/useTimeStore";
 import type { TimeSystemConfig } from "./types";
+import { updatePlanetBounceLighting } from '@/features/graphic/planetBounceTexture';
 
 interface TimeSystemProps {
   config?: Partial<TimeSystemConfig>;
@@ -71,11 +72,19 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
     const skyDaylight = THREE.MathUtils.smoothstep(elevation, -0.2, 0.3);
     _skyColor.copy(_skyNight).lerp(_skyDay, skyDaylight).lerp(_skyDawn, horizon * 0.55);
     _groundColor.copy(_groundNight).lerp(_groundDay, skyDaylight);
+    const skyIntensity = THREE.MathUtils.lerp(0.32, 1, skyDaylight);
     if (hemisphereRef.current) {
       hemisphereRef.current.color.copy(_skyColor);
       hemisphereRef.current.groundColor.copy(_groundColor);
-      hemisphereRef.current.intensity = THREE.MathUtils.lerp(0.32, 1, skyDaylight);
+      hemisphereRef.current.intensity = skyIntensity;
     }
+    updatePlanetBounceLighting(
+      _toSun,
+      light.color,
+      light.intensity,
+      _skyColor,
+      skyIntensity,
+    );
     state.scene.environmentIntensity = THREE.MathUtils.lerp(0.28, 1.15, skyDaylight);
     if (state.scene.background instanceof THREE.Color) {
       _backgroundColor
