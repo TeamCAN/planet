@@ -1,13 +1,20 @@
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
-import { Bloom, ChromaticAberration, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { Bloom, ChromaticAberration, EffectComposer, ToneMapping, Vignette, DepthOfField } from '@react-three/postprocessing';
 import { useMemo } from 'react';
 import DashSpeedLinesEffect from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import DashRadialBlurEffect from '@/features/graphic/postprocessing/DashRadialBlurEffect';
+import { cameraSettings } from '@/features/camera/constants';
+import { snowballSettings } from '@/features/snowball/constants';
+
+const DEFAULT_FOCUS_DISTANCE =
+  cameraSettings.initialDistance +
+  snowballSettings.initialRadius * cameraSettings.radiusDistanceMultiplier;
 
 // Wraps the R3F EffectComposer with bloom/vignette/chromatic-aberration
 // effects, adjusting intensity by mode (e.g. 'snowy') and camera state.
 export default function PostProcessingManager({mode = 'default', intensity = 1}) {
   const isUnderWater = useCameraStore((state) => state.isUnderWater);
+  const isDebugCamera = useCameraStore((state) => state.isDebugCamera);
 
   // Effect parameters per visual mode; recomputed only when mode changes.
   const config = useMemo(() => {
@@ -23,6 +30,13 @@ export default function PostProcessingManager({mode = 'default', intensity = 1})
     <EffectComposer>
       <DashRadialBlurEffect />
       <DashSpeedLinesEffect />
+      <>{!isDebugCamera && 
+        (<DepthOfField
+          worldFocusDistance={DEFAULT_FOCUS_DISTANCE}
+          worldFocusRange={250}
+          bokehScale={2.5}
+        />)}
+      </>
       <Bloom 
         intensity={config.bloom * intensity} 
         luminanceThreshold={0.1} 
