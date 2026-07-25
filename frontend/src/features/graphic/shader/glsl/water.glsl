@@ -20,6 +20,9 @@ uniform float uFoamThickness;
 uniform mat4 uProjectionMatrixInverse;
 uniform mat4 uCameraMatrixWorld;
 uniform vec3 uPlanetCenter;
+uniform vec3 uLightDirection;
+uniform vec3 uLightColor;
+uniform float uLightIntensity;
 varying vec4 vUvProj;
 
 #ifdef VERTEX_SHADER
@@ -66,17 +69,17 @@ void main() {
     // 깊이 버퍼가 비어 있는 허공에는 거품을 표시하지 않음
     foam *= uDepthEnabled * hasSubmergedSurface;
 
-    // 광원
+    // 메인 조명
     vec3 N = normalize(vNormal);
-    vec3 L = normalize(vec3(0.0, 1.0, 1.0)); 
-    float diffuse = max(dot(N, L), 0.0) * 0.5 + 0.4; // 너무 어둡지 않게 보정
+    vec3 L = normalize(uLightDirection);
+    float diffuse = max(dot(N, L), 0.0);
 
     // 수심이 깊어질수록 밝은 표면색에서 짙은 심해색으로 전환
     float depthColorFactor = smoothstep(0.0, uDepthColorDistance, max(depthDiff, 0.0));
     vec3 waterColor = mix(uColor, uDeepColor, depthColorFactor);
-    vec3 litWaterColor = waterColor * diffuse;
-    
-    vec3 finalColor = mix(litWaterColor, uFoamColor, foam);
+    vec3 lighting = uLightColor * diffuse * 0.5 * uLightIntensity;
+    vec3 surfaceColor = mix(waterColor, uFoamColor, foam);
+    vec3 finalColor = surfaceColor * lighting;
     
     gl_FragColor = vec4(finalColor, 0.98);
 }
