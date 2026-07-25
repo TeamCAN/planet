@@ -1,4 +1,4 @@
-import { buttonGroup, folder, useControls } from "leva";
+import { button, folder, useControls } from "leva";
 import * as THREE from "three";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { DEFAULT_TIME_CONFIG } from "@/features/time/constants";
@@ -117,15 +117,10 @@ export function useTimeLeva() {
         label: "Speed",
         onChange: (value: number) => setTimeScale(value),
       },
-      phase: buttonGroup({
-        label: "Phase",
-        opts: {
-          Day: () => moveToTimeOfDay("day"),
-          Dawn: () => moveToTimeOfDay("dawn"),
-          Dusk: () => moveToTimeOfDay("dusk"),
-          Night: () => moveToTimeOfDay("night"),
-        },
-      }),
+      Day: button(() => moveToTimeOfDay("day"), { disabled: false }),
+      Dawn: button(() => moveToTimeOfDay("dawn"), { disabled: false }),
+      Dusk: button(() => moveToTimeOfDay("dusk"), { disabled: false }),
+      Night: button(() => moveToTimeOfDay("night"), { disabled: false }),
     }, {
       render: (get) => TIME_DEBUG_SCENES.has(get("scene")),
       collapsed: true,
