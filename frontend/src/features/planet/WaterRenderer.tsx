@@ -10,11 +10,13 @@ import { useFBO } from '@react-three/drei';
 import { COLLISION_GROUPS } from '@/global/constants';
 import Geometry from './Geometry';
 import { useChunkOcclusionCulling } from './hooks/useChunkOcclusionCulling';
+import { getTimeLightState } from '@/features/time/timeRuntime';
 
 const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
 const _waterSensorBias = 0.6;
 const _depthPassScale = 0.5;
 const _depthOnlyMaterial = new THREE.MeshDepthMaterial();
+const _viewLightDirection = new THREE.Vector3();
 
 interface WaterRendererProps {
   physics?: boolean;
@@ -99,6 +101,11 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
 
     // 모든 청크가 동일한 유니폼을 공유하도록 일괄 업데이트
     const time = state.clock.getElapsedTime();
+    const light = getTimeLightState();
+    _viewLightDirection
+      .copy(light.direction)
+      .negate()
+      .transformDirection(camera.matrixWorldInverse);
     for (let i = 0; i < materialRefs.current.length; i++) {
       const m = materialRefs.current[i];
       if (!m) continue;
@@ -111,6 +118,9 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
       m.uniforms.uFoamThickness.value = 0.2;
       m.uniforms.uProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
       m.uniforms.uCameraMatrixWorld.value.copy(camera.matrixWorld);
+      m.uniforms.uLightDirection.value.copy(_viewLightDirection);
+      m.uniforms.uLightColor.value.copy(light.color);
+      m.uniforms.uLightIntensity.value = light.intensity;
 
       const mesh = chunkRefs.current[i];
       if (mesh) mesh.getWorldPosition(m.uniforms.uPlanetCenter.value);
