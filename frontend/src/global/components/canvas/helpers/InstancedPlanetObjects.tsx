@@ -3,6 +3,7 @@ import * as THREE from 'three';
 
 export interface PlanetInstanceTransform {
   readonly position: readonly [number, number, number];
+  readonly normal?: readonly [number, number, number];
 }
 
 export interface InstancedPlanetMesh {
@@ -18,6 +19,7 @@ interface InstancedPlanetObjectsProps {
   altitude?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
+  alignToSurfaceNormal?: boolean;
   name?: string;
 }
 
@@ -30,6 +32,7 @@ export function InstancedPlanetObjects({
   altitude = 0,
   castShadow = true,
   receiveShadow = true,
+  alignToSurfaceNormal = false,
   name = 'instanced-planet-objects',
 }: InstancedPlanetObjectsProps) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
@@ -37,6 +40,7 @@ export function InstancedPlanetObjects({
   useLayoutEffect(() => {
     const position = new THREE.Vector3();
     const radialUp = new THREE.Vector3();
+    const placementUp = new THREE.Vector3();
     const quaternion = new THREE.Quaternion();
     const matrix = new THREE.Matrix4();
     const instanceScale = typeof scale === 'number'
@@ -46,8 +50,14 @@ export function InstancedPlanetObjects({
     instances.forEach((instance, instanceIndex) => {
       position.fromArray(instance.position);
       radialUp.copy(position).normalize();
-      position.addScaledVector(radialUp, altitude);
-      quaternion.setFromUnitVectors(WORLD_UP, radialUp);
+      placementUp.copy(radialUp);
+      if (alignToSurfaceNormal && instance.normal) {
+        placementUp.fromArray(instance.normal).normalize();
+        if (placementUp.dot(radialUp) < 0) placementUp.negate();
+        placementUp.lerp(radialUp, 0.35).normalize();
+      }
+      position.addScaledVector(placementUp, altitude);
+      quaternion.setFromUnitVectors(WORLD_UP, placementUp);
       matrix.compose(position, quaternion, instanceScale);
 
       refs.current.forEach((mesh) => mesh?.setMatrixAt(instanceIndex, matrix));
@@ -58,7 +68,7 @@ export function InstancedPlanetObjects({
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     });
-  }, [instances, scale, altitude]);
+  }, [instances, scale, altitude, alignToSurfaceNormal]);
 
   return (
     <group name={name}>
