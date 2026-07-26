@@ -7,7 +7,7 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 /**
  * 피어 이탈 이벤트를 physics step 이후에 처리하는 Lifecycle 컴포넌트
  *
- * PeerJS close 콜백이 pendingPeerRemovals에 적재한 peerId를
+ * Socket 이탈 이벤트가 pendingPeerRemovals에 적재한 playerId를
  * priority 1 useFrame에서 소비해 Rapier panic을 방지한다.
  *
  * 실행 순서 (동일 rAF 내):

@@ -7,6 +7,7 @@ import { socketEvents } from '../client/socketEvents';
 import { roomService } from '../services/RoomService';
 import { useNetworkStore } from '../stores/useNetworkStore';
 import { clearRemoteNetworkState } from '../clearRemoteNetworkState';
+import { pendingPeerRemovals } from '../networkEventQueue';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
@@ -43,7 +44,7 @@ export const useServerNetwork = () => {
     else if (message.type === 'snowTrail') applyTrail(message.data);
     else if (message.type === 'chat') useChatStore.getState().addMessage(message.data);
     else if (message.type === 'nameTagSync') useNameTagStore.getState().applySync({ ...message.data, peerId: message.senderId });
-    else if (message.type === 'playerLeave') useRemotePlayerStore.getState().removeRemotePlayer(message.senderId);
+    else if (message.type === 'playerLeave') pendingPeerRemovals.add(message.senderId);
   }, []);
   const handleInitial = useCallback((payload: InitialSyncPayload) => {
     const mine = auth.currentUser?.uid;
@@ -69,7 +70,7 @@ export const useServerNetwork = () => {
       socket.on(socketEvents.worldState, handleWorld);
       socket.on(socketEvents.networkMessage, handleMessage);
       socket.on(socketEvents.playerLeave, ({ playerId: leftId }) => {
-        useRemotePlayerStore.getState().removeRemotePlayer(leftId); useRemoteSnowballStore.getState().removeSnowball(leftId);
+        pendingPeerRemovals.add(leftId);
         setConnectedPlayers(current => current.filter(id => id !== leftId));
       });
       socket.connect();
@@ -95,7 +96,7 @@ export const useServerNetwork = () => {
       const uid = auth.currentUser?.uid;
       if (uid && localName) emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName: localName, updatedAt: Date.now() } });
       const room = await roomService.getRoom(targetRoomId); setConnectedPlayers(room.members.filter(id => id !== auth.currentUser?.uid));
-      useNetworkStore.setState(state => ({ roomId: targetRoomId, spawnRequestId: state.spawnRequestId + 1 }));
+      useNetworkStore.setState(state => ({ roomId: targetRoomId, role: 'client', spawnRequestId: state.spawnRequestId + 1 }));
     } catch (error) { await roomService.leaveRoom(targetRoomId).catch(() => undefined); throw error; }
   }, [emitMessage, joinSocketRoom]);
   const createRoom = useCallback(async (name: string, options?: {autoMatch?:boolean;inviteOnly?:boolean;invitePassword?:string}) => {
@@ -105,7 +106,7 @@ export const useServerNetwork = () => {
   const leaveRoom = useCallback(async () => {
     const id = roomIdRef.current; if (!id) return;
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; setRoomId(''); setConnectedPlayers([]);
-    useNetworkStore.setState({ roomId: '' }); clearRemoteNetworkState(); await roomService.leaveRoom(id);
+    useNetworkStore.setState({ roomId: '', role: 'solo' }); clearRemoteNetworkState(); await roomService.leaveRoom(id);
   }, []);
   const disconnectAll = leaveRoom;
   const autoJoinRoom = useCallback(async () => {
@@ -119,13 +120,13 @@ export const useServerNetwork = () => {
     const uid = auth.currentUser?.uid ?? '';
     const syncTransform = (position: {x:number;y:number;z:number}, rotation: {x:number;y:number;z:number;w:number}) => emitMessage({ type: 'transform', data: { position: {...position}, rotation: {...rotation} } });
     const syncNameTag = (displayName: string) => uid && emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName, updatedAt: Date.now() } });
-    useNetworkStore.setState({ playerId: uid, connectionState, syncTransform,
+    useNetworkStore.setState({ playerId: uid, role: roomId ? 'client' : 'solo', connectionState, syncTransform,
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
       syncSnowball: data => emitMessage({type:'snowballSync', data}), syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
       syncSnowTrail: data => emitMessage({type:'snowTrail', data}), broadcastPlayerLeave: () => emitMessage({type:'playerLeave', data:null}), disconnectAll });
-  }, [connectionState, disconnectAll, emitMessage]);
+  }, [connectionState, disconnectAll, emitMessage, roomId]);
 
   useEffect(() => { if (!roomId || !playerId) return; const heartbeat = () => void roomService.heartbeatRoom(roomId).catch(console.error); heartbeat(); const id = window.setInterval(heartbeat, 15000); return () => clearInterval(id); }, [playerId, roomId]);
-  return { playerId, peerId: playerId, roomId, role: roomId ? 'client' as const : 'solo' as const, connectionState,
+  return { playerId, roomId, role: roomId ? 'client' as const : 'solo' as const, connectionState,
     connectedPlayers, connectedPeers: connectedPlayers, createRoom, joinRoom, leaveRoom, disconnectAll, autoJoinRoom };
 };

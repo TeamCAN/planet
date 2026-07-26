@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { button, useControls } from 'leva';
 import { useMemo, useRef } from 'react';
 import { useWorld } from 'koota/react';
-import { useNetworkStore } from '@/features/network/usePeerNetwork';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import getPlayerLocation from '@/core/systems/getPlayerLocation';
@@ -12,7 +12,7 @@ import { getSnowImpactHillRadius, sampleSnowSurfaceRadius, useSnowImpactHillStor
 
 export const useSnowImpactHillLeva = () => {
   const world = useWorld();
-  const localPeerId = useNetworkStore((s) => s.peerId);
+  const localPeerId = useNetworkStore((s) => s.playerId);
   const syncSnowImpactHill = useNetworkStore((s) => s.syncSnowImpactHill);
   const remotePlayers = useRemotePlayerStore((s) => s.remotePlayers);
   const remoteSnowballs = useRemoteSnowballStore((s) => s.snowballs);

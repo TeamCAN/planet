@@ -8,7 +8,7 @@ import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField } from "@/features/planet/snow";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import * as THREE from "three";
 
 // 굴림 애니메이션 scratch
@@ -33,7 +33,7 @@ export default function SnowballRenderer() {
     const lastPosRef = useRef<THREE.Vector3 | null>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const trailSeqRef = useRef(0);
-    const peerId = useNetworkStore(state => state.peerId);
+    const peerId = useNetworkStore(state => state.playerId);
     const syncSnowTrail = useNetworkStore(state => state.syncSnowTrail);
 
     // snow carving용 직전 프레임 위치

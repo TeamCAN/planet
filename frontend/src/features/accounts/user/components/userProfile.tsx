@@ -3,14 +3,14 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useUserProfile } from "@/features/accounts/user/hooks/useUserProfile";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import HtmlButton from "@/features/ui/components/HtmlButton";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 
 // Shows the logged-in user's avatar/name/email, their peer code (copyable), and a logout button.
 export default function UserProfile() {
   const user = useAuthStore((state) => state.user);
   const { profile, loading, fetchProfile } = useUserProfile();
   const { logout } = useAuth();
-  const peerId = useNetworkStore((state) => state.peerId);
+  const playerId = useNetworkStore((state) => state.playerId);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -21,8 +21,8 @@ export default function UserProfile() {
 
   // Copies the peer id to the clipboard and briefly shows a "copied" confirmation.
   const handleCopy = () => {
-    if (!peerId) return;
-    navigator.clipboard.writeText(peerId).then(() => {
+    if (!playerId) return;
+    navigator.clipboard.writeText(playerId).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
@@ -51,8 +51,8 @@ export default function UserProfile() {
       <div className="user-profile__code">
         <span className="user-profile__code-label">내 코드</span>
         <div className="user-profile__code-row">
-          <span className="user-profile__code-value">{peerId || "생성 중..."}</span>
-          <button className="user-profile__code-copy" onClick={handleCopy} disabled={!peerId}>
+          <span className="user-profile__code-value">{playerId || "생성 중..."}</span>
+          <button className="user-profile__code-copy" onClick={handleCopy} disabled={!playerId}>
             {copied ? "✓" : "복사"}
           </button>
         </div>

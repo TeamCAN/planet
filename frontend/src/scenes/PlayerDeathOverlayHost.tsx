@@ -1,6 +1,6 @@
 import { PlayerDeathNetworkBridge, PlayerDeathOverlay } from '@/features/player/death';
 import { usePlayerDeathStore } from '@/features/player/death';
-import { useNetworkStore } from '@/features/network/usePeerNetwork';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import type { SceneType } from './types';
 
@@ -8,7 +8,6 @@ const PLAYER_DEATH_OVERLAY_SCENES = new Set<SceneType>([
   'GAME',
   'PLANET',
   'SNOW',
-  'SNOW_PEER_SYNC',
   'INTEGRATED',
 ]);
 

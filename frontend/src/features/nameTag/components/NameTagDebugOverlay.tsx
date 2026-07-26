@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import type { NameTagState } from "@/features/nameTag/types";
 
 // Word lists used to generate random test display names

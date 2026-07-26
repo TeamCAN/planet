@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
@@ -10,7 +10,7 @@ export default function SnowballScoreboard() {
     const radius = useSnowballStore((state) => state.radius);
     const bonusScore = useSnowballStore((state) => state.bonusScore);
     const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
-    const peerId = useNetworkStore((state) => state.peerId);
+    const peerId = useNetworkStore((state) => state.playerId);
     const localName = useNameTagStore((state) => state.localName);
     const nameTags = useNameTagStore((state) => state.nameTags);
 

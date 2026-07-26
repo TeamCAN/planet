@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { usePeerNetwork } from './usePeerNetwork';
+import { useServerNetwork } from './hooks/useServerNetwork';
 import { NetworkUI } from './NetworkUI';
 import { SessionSelectScreen } from './SessionSelectScreen';
 
@@ -9,8 +9,8 @@ interface NetworkManagerProps {
 }
 
 export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
-    const networkState = usePeerNetwork();
-    const { autoJoinRoom, disconnectAll, peerId, role, roomId } = networkState;
+    const networkState = useServerNetwork();
+    const { autoJoinRoom, disconnectAll, playerId, role, roomId } = networkState;
     const [container] = useState(() => {
         const uiContainer = document.createElement('div');
         uiContainer.id = 'network-ui-container';
@@ -39,13 +39,13 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     }, [disconnectAll, sceneName]);
 
     useEffect(() => {
-        if (!peerId || roomId || role !== 'solo') return;
+        if (!playerId || roomId || role !== 'solo') return;
         if (sceneName === 'ENTRY' || sceneName === 'PLANET_SELECT' || sceneName === 'SESSION_SELECT') return;
 
         void autoJoinRoom().catch((error) => {
             console.error('[Room] 자동 세션 배정 실패:', error);
         });
-    }, [autoJoinRoom, peerId, role, roomId, sceneName]);
+    }, [autoJoinRoom, playerId, role, roomId, sceneName]);
 
     return createPortal(
         <>

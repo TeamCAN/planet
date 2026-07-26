@@ -6,7 +6,7 @@ import { roomService, type RoomDocument } from '@/features/network/services/Room
 import '@/features/ui/styles/session-select-screen.css';
 
 interface SessionSelectScreenProps {
-  peerId: string;
+  playerId: string;
   role: NetworkRole;
   roomId: string;
   connectedPeers: string[];
@@ -25,7 +25,7 @@ const formatTime = (value: number) => {
 };
 
 export function SessionSelectScreen({
-  peerId,
+  playerId,
   role,
   roomId,
   connectedPeers,
@@ -51,15 +51,15 @@ export function SessionSelectScreen({
   );
   const liveMemberCount = useMemo(() => {
     if (role === 'solo') return 1;
-    return new Set([peerId, ...connectedPeers].filter(Boolean)).size;
-  }, [connectedPeers, peerId, role]);
+    return new Set([playerId, ...connectedPeers].filter(Boolean)).size;
+  }, [connectedPeers, playerId, role]);
 
   const refreshSessions = useCallback(async () => {
     setIsLoading(true);
     setError('');
     try {
-      if (roomId && peerId) {
-        await roomService.heartbeatRoom(roomId, peerId).catch(() => undefined);
+      if (roomId && playerId) {
+        await roomService.heartbeatRoom(roomId).catch(() => undefined);
       }
       setSessions(await roomService.listRooms());
     } catch (caught) {
@@ -67,7 +67,7 @@ export function SessionSelectScreen({
     } finally {
       setIsLoading(false);
     }
-  }, [peerId, roomId]);
+  }, [playerId, roomId]);
 
   useEffect(() => {
     void refreshSessions();
@@ -150,7 +150,7 @@ export function SessionSelectScreen({
         <section className="ss__status" aria-label="현재 네트워크 상태">
           <div>
             <span className="ss__label">피어 ID</span>
-            <strong>{peerId || '준비 중'}</strong>
+            <strong>{playerId || '준비 중'}</strong>
           </div>
           <div>
             <span className="ss__label">모드</span>
@@ -175,7 +175,7 @@ export function SessionSelectScreen({
                 placeholder="세션 이름"
                 maxLength={40}
               />
-              <HtmlButton type="button" size="sm" onClick={handleCreate} disabled={isBusy || !peerId}>
+              <HtmlButton type="button" size="sm" onClick={handleCreate} disabled={isBusy || !playerId}>
                 만들기
               </HtmlButton>
             </div>
@@ -212,7 +212,7 @@ export function SessionSelectScreen({
                 size="sm"
                 variant="ghost"
                 onClick={() => handleJoin(joinId.trim())}
-                disabled={isBusy || !joinId.trim() || joinId.trim() === roomId || !peerId}
+                disabled={isBusy || !joinId.trim() || joinId.trim() === roomId || !playerId}
               >
                 {joinId.trim() === roomId ? '참가 중' : '참가'}
               </HtmlButton>
@@ -249,7 +249,7 @@ export function SessionSelectScreen({
             <HtmlButton type="button" size="sm" variant="ghost" onClick={handleSolo} disabled={isBusy}>
               솔로
             </HtmlButton>
-            <HtmlButton type="button" size="sm" onClick={handleEnterPlanet} disabled={isBusy || !peerId}>
+            <HtmlButton type="button" size="sm" onClick={handleEnterPlanet} disabled={isBusy || !playerId}>
               행성 입장
             </HtmlButton>
           </div>
@@ -286,7 +286,7 @@ export function SessionSelectScreen({
                       size="sm"
                       variant={isCurrent ? 'ghost' : 'primary'}
                       onClick={() => handleJoin(session.sessionId)}
-                      disabled={isBusy || !peerId || isCurrent || isFull}
+                      disabled={isBusy || !playerId || isCurrent || isFull}
                     >
                       {isCurrent ? '선택됨' : isFull ? '가득 참' : '참가'}
                     </HtmlButton>
