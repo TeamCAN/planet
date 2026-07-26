@@ -7,6 +7,7 @@ import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRen
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import "@/features/ui/styles/planet-select-screen.css";
+import { snowGlobePalette } from "@/features/graphic/visualPalette";
 
 /** Entry 행성이 화면을 채우는 근접 상태와 연결되는 큰 스케일(핸드오프) */
 const HANDOFF_SCALE = 3.4;
@@ -61,7 +62,7 @@ function createPlanetTexture(theme: PlanetOption["theme"]) {
   }
 
   const palette = {
-    snow: ["#eaffff", "#7ddbed", "#204d86", "#f7feff"],
+    snow: [snowGlobePalette.snow, snowGlobePalette.ice, snowGlobePalette.deepWater, snowGlobePalette.foam],
     ember: ["#2c1410", "#8f3923", "#f2a45a", "#ffd9a1"],
     violet: ["#161328", "#47326f", "#8f75d7", "#d7c8ff"],
   }[theme];
@@ -248,7 +249,7 @@ function PlanetPreview({
   leaving: boolean;
 }) {
   // Pick an accent light color matching the planet's theme.
-  const lightColor = planet.theme === "snow" ? "#dffaff" : planet.theme === "ember" ? "#ffd194" : "#e9dcff";
+  const lightColor = planet.theme === "snow" ? snowGlobePalette.sunlight : planet.theme === "ember" ? "#ffd194" : "#e9dcff";
 
   return (
     <Canvas
@@ -256,11 +257,11 @@ function PlanetPreview({
       gl={{ antialias: true, powerPreference: "high-performance" }}
       className="ps__canvas"
     >
-      <color attach="background" args={["#000000"]} />
-      <ambientLight intensity={0.72} color="#bed3ff" />
+      <color attach="background" args={[snowGlobePalette.space]} />
+      <ambientLight intensity={0.72} color={snowGlobePalette.skyLight} />
       <directionalLight position={[900, 700, 650]} intensity={3.2} color={lightColor} />
-      <pointLight position={[-900, -260, -460]} intensity={1.35} color="#3865ff" />
-      <pointLight position={[360, -520, 420]} intensity={0.86} color="#05c3dd" />
+      <pointLight position={[-900, -260, -460]} intensity={1.35} color={snowGlobePalette.groundBounce} />
+      <pointLight position={[360, -520, 420]} intensity={0.86} color={snowGlobePalette.ice} />
       <Stars />
       <SelectablePlanet planet={planet} launching={launching} arriving={arriving} leaving={leaving} />
     </Canvas>

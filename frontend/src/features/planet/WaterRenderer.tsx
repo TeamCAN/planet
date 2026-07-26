@@ -3,26 +3,22 @@ import { WaterMaterial } from '@/features/graphic/materials/WaterMaterial';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { BallCollider, RigidBody } from '@react-three/rapier';
-import { useCameraStore } from '../camera/stores/useCameraStore';
-import { UnderwaterFog } from './UnderwaterFog';
 import { useFBO } from '@react-three/drei';
-import { COLLISION_GROUPS } from '@/global/constants';
 import Geometry from './Geometry';
 import { useChunkOcclusionCulling } from './hooks/useChunkOcclusionCulling';
+import { getTimeLightState } from '@/features/time/timeRuntime';
 
 const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
-const _waterSensorBias = 0.6;
+const _depthPassScale = 1.0;
+const _depthOnlyMaterial = new THREE.MeshDepthMaterial();
+const _viewLightDirection = new THREE.Vector3();
 
 interface WaterRendererProps {
   physics?: boolean;
-  fog?: boolean;
 }
 
-// Renders the planet's ocean surface as chunked meshes with a refraction/depth-based water shader,
-// plus an optional physics sensor collider and underwater fog effect
-const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
-  const cameraStore = useCameraStore();
+// 굴절 및 깊이 기반 물 셰이더로 행성의 해수면 청크 렌더링
+const Water = ({ physics = true }: WaterRendererProps) => {
   const { size, camera, gl, scene } = useThree();
 
   const geo = useMemo(() => new Geometry(), []);
@@ -31,12 +27,14 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const materialRefs = useRef<(THREE.ShaderMaterial | null)[]>([]);
 
+  const depthWidth = Math.max(1, Math.floor(size.width * _depthPassScale));
+  const depthHeight = Math.max(1, Math.floor(size.height * _depthPassScale));
   const depthTexture = useMemo(
-    () => new THREE.DepthTexture(size.width, size.height),
-    [size.width, size.height],
+    () => new THREE.DepthTexture(depthWidth, depthHeight),
+    [depthWidth, depthHeight],
   );
 
-  const renderTarget = useFBO(size.width, size.height, {
+  const renderTarget = useFBO(depthWidth, depthHeight, {
     depthBuffer: true,
     depthTexture,
   });
@@ -64,25 +62,25 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
         if (mesh) mesh.visible = false;
       }
 
-      const originalLayer = Number.isInteger(Math.log2(camera.layers.mask))
-        ? Math.log2(camera.layers.mask)
-        : 0;
+      const originalLayerMask = camera.layers.mask;
+      const originalOverrideMaterial = scene.overrideMaterial;
+      const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
       camera.layers.set(0);
+      scene.overrideMaterial = _depthOnlyMaterial;
+      gl.shadowMap.autoUpdate = false;
 
       const oldTarget = gl.getRenderTarget();
       gl.setRenderTarget(renderTarget);
       gl.clear(true, true, true);
 
-      scene.traverse((obj) => {
-      if (obj) {
-        obj.updateMatrixWorld();
+      try {
+        gl.render(scene, camera);
+      } finally {
+        gl.setRenderTarget(oldTarget);
+        camera.layers.mask = originalLayerMask;
+        scene.overrideMaterial = originalOverrideMaterial;
+        gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
       }
-    });
-
-      gl.render(scene, camera);
-
-      gl.setRenderTarget(oldTarget);
-      camera.layers.set(originalLayer);
 
       for (let i = 0; i < chunkRefs.current.length; i++) {
         const mesh = chunkRefs.current[i];
@@ -94,15 +92,28 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
 
     // 모든 청크가 동일한 유니폼을 공유하도록 일괄 업데이트
     const time = state.clock.getElapsedTime();
+    const light = getTimeLightState();
+    _viewLightDirection
+      .copy(light.direction)
+      .negate()
+      .transformDirection(camera.matrixWorldInverse);
     for (let i = 0; i < materialRefs.current.length; i++) {
       const m = materialRefs.current[i];
       if (!m) continue;
       m.uniforms.uTime.value = time;
-      m.uniforms.uResolution.value.set(size.width, size.height);
+      m.uniforms.uResolution.value.set(depthWidth, depthHeight);
       m.uniforms.cameraNear.value = camera.near;
       m.uniforms.cameraFar.value = camera.far;
       m.uniforms.tDepth.value = physics ? renderTarget.depthTexture : null;
-      m.uniforms.uFoamThickness.value = 1.0;
+      m.uniforms.uDepthEnabled.value = physics ? 1 : 0;
+      m.uniforms.uProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+      m.uniforms.uCameraMatrixWorld.value.copy(camera.matrixWorld);
+      m.uniforms.uLightDirection.value.copy(_viewLightDirection);
+      m.uniforms.uLightColor.value.copy(light.color);
+      m.uniforms.uLightIntensity.value = light.intensity;
+
+      const mesh = chunkRefs.current[i];
+      if (mesh) mesh.getWorldPosition(m.uniforms.uPlanetCenter.value);
     }
   });
 
@@ -133,21 +144,6 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
 
   return (
     <>
-      {fog && <UnderwaterFog isUnderwater={cameraStore.isUnderWater} />}
-      <RigidBody
-        type="dynamic"
-        gravityScale={0}
-        name="waterCollider"
-        colliders={false}
-        onIntersectionEnter={(e) => {
-          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(true);
-        }}
-        onIntersectionExit={(e) => {
-          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(false);
-        }}
-      >
-        <BallCollider args={[_waterRadius - _waterSensorBias]} sensor={true} collisionGroups={COLLISION_GROUPS.WATER} />
-      </RigidBody>
       {waterChunks}
     </>
   );

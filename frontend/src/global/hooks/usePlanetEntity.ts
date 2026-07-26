@@ -1,5 +1,6 @@
 import { PlanetTransform } from '@/core/traits/PlanetTransform';
 import { ThreeRef } from '@/core/traits/ThreeRef';
+import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
@@ -21,7 +22,8 @@ export function usePlanetEntity(
 
     entityRef.current = world.spawn(
       ThreeRef(target),
-      PlanetTransform({ altitude })
+      PlanetTransform({ altitude }),
+      ReceivesPlanetLightBounce(),
     );
 
     // Remove the spawned entity from the world when the component unmounts

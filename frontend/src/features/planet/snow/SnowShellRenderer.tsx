@@ -14,6 +14,7 @@ import { snowShellSettings } from './constants';
 import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMaterial';
 import { planetSettings } from '@/features/planet/constants';
 import { useChunkOcclusionCulling } from '@/features/planet/hooks/useChunkOcclusionCulling';
+import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -91,7 +92,7 @@ function SnowShellMeshes() {
 
     const material = useMemo(
         () => new SnowSurfaceMaterial({
-            snowColor: '#ebf3fa',
+            snowColor: snowGlobePalette.snow,
             roughness: 0.95,
             metalness: 0.0,
             flatShading: true,

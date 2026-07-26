@@ -10,6 +10,8 @@ import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry
 import { SnowDepthField } from "@/features/planet/snow";
 import { planetSettings } from "@/features/planet/constants";
 import * as THREE from "three";
+import { ThreeRef } from '@/core/traits/ThreeRef';
+import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -123,7 +125,12 @@ export default function SnowballRenderer() {
 
         const snowball = new Snowball(rbRef.current);
         snowballRef.current = snowball;
-        const entity = kootaWorld.spawn(SnowballRef(snowball));
+        if (!visualRef.current) return;
+        const entity = kootaWorld.spawn(
+          SnowballRef(snowball),
+          ThreeRef(visualRef.current),
+          ReceivesPlanetLightBounce(),
+        );
 
         return () => {
             entity.destroy();

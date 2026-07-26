@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import snowSurfaceGlsl from '@/features/graphic/shader/glsl/snowSurface.glsl?raw';
 import { SnowDepthField } from '@/features/planet/snow/snowDepthField';
 import { snowShellSettings } from '@/features/planet/snow/constants';
+import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 // GLSL #pragma 섹션 추출
 function extractPragma(src: string, name: string): string {
@@ -48,7 +49,7 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
         this.snowUniforms = {
             uSnowDepth: SnowDepthField.snowDepthUniform,
             uSnowCamVP: SnowDepthField.snowCamVPUniform,
-            uSnowColor: { value: new THREE.Color(snowColor ?? '#ffffff') },
+            uSnowColor: { value: new THREE.Color(snowColor ?? snowGlobePalette.snow) },
             uMaxSnowHeight: { value: maxSnowHeight ?? snowShellSettings.maxSnowHeight },
             uCarveDepth: { value: carveDepth ?? 1.0 },
         };
