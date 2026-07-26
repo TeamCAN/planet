@@ -4,6 +4,7 @@ import { getBiomeAtIntersection, type BiomeId } from '@/features/biome';
 export interface PlanetObjectPlacement {
   readonly id: string;
   readonly position: [number, number, number];
+  readonly normal: [number, number, number];
   readonly random: number;
   readonly variantRandom: number;
 }
@@ -66,6 +67,11 @@ export function createPlanetObjectPlacements(
     placements.push({
       id: `${seed}-${index}`,
       position: hit.point.toArray(),
+      normal: hit.face
+        ? hit.face.normal.clone()
+            .transformDirection(hit.object.matrixWorld)
+            .toArray()
+        : direction.toArray(),
       random,
       variantRandom: random01(index, seed ^ 0x9e3779b9),
     });
