@@ -156,7 +156,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
         )}
       </group>
       {physics && <SnowShellRenderer />}
-      {water && <WaterRenderer physics={physics} fog={physics} />}
+      {water && <WaterRenderer physics={physics} />}
     </>
   );
 };

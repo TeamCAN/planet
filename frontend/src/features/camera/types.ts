@@ -7,8 +7,6 @@ export interface CameraState {
   setDebugCameraRef: (ref: THREE.PerspectiveCamera | null) => void;
   basicCameraRef: THREE.PerspectiveCamera | null;
   setBasicCameraRef: (ref: THREE.PerspectiveCamera | null) => void;
-  isUnderWater: boolean;
-  setIsUnderWater: (isUnderWater: boolean) => void;
   isDebugCamera: boolean;
   setIsDebugCamera: (isDebug: boolean) => void;
   debugCameraSpeed: number;
