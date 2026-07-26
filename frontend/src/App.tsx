@@ -124,12 +124,13 @@ function GameCanvas() {
                 <SceneManager current={currentScene} />
                 <TimeSystem />
                 {leva.debugCamera && <SunPositionGizmo />}
-                {currentScene !== "SOUND" && <CSMProvider lightIntensity={1.5} />}
-                <CSMProvider
-                  lightIntensity={1.5}
-                  lightColor={snowGlobePalette.sunlight}
-                  getLightState={getTimeLightState}
-                />
+                {currentScene !== "SOUND" &&
+                  <CSMProvider
+                    lightIntensity={1.5}
+                    lightColor={snowGlobePalette.sunlight}
+                    getLightState={getTimeLightState}
+                  />
+                }
                 <ScenePreparationTracker />
                 <ShaderCompileTracker />
               </PhysicsWrapper>

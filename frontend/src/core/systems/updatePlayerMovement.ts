@@ -12,7 +12,6 @@ import * as THREE from "three";
 
 const _frozenForward = new THREE.Vector3();
 const _frozenZero = new THREE.Vector3();
-const _frozenEuler = new THREE.Euler();
 const _frozenRotationMatrix = new THREE.Matrix4();
 const _frozenRotation = new THREE.Quaternion();
 
@@ -41,12 +40,12 @@ function updateFrozenPlayerRotation(world: World, delta: number) {
   const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
 
   world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {
-    controller.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
-    _frozenEuler.set(0, controller.steeringYaw, 0, 'YXZ');
-    _frozenForward.set(0, 0, -1)
-      .applyEuler(_frozenEuler)
+    // freeze 중에도 현재 spawn 지점의 로컬 up 축을 기준으로 회전
+    controller.planarForward
+      .applyAxisAngle(controller.up, turnInput * playerSettings.turnSpeed * delta)
       .projectOnPlane(controller.up)
       .normalize();
+    _frozenForward.copy(controller.planarForward);
     _frozenRotationMatrix.lookAt(_frozenForward, _frozenZero, controller.up);
     _frozenRotation.setFromRotationMatrix(_frozenRotationMatrix);
     controller.holdPosition(_frozenRotation);
