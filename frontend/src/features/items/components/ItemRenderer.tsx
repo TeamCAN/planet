@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { SpawnedItem } from '../types';
 import { ITEM_COLORS } from '../constants';
+import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 
 const FLOAT_SPEED = 1.8;
 const FLOAT_AMP = 0.25;
@@ -13,6 +14,7 @@ const _floatOffset = new THREE.Vector3();
 // Renders a single spawned item as a floating, spinning glowing cube above the planet surface.
 export function ItemRenderer({ item }: { item: SpawnedItem }) {
   const groupRef = useRef<THREE.Group>(null!);
+  usePlanetLightBounceEntity(groupRef);
   const phaseRef = useRef(Math.random() * Math.PI * 2);
   const timeRef = useRef(0);
 

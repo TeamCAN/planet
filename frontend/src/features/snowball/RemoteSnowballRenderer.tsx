@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useRapier, RigidBody, RapierRigidBody, BallCollider } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
+import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballHit } from '@/core/events/SnowballHit';
@@ -69,6 +70,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null);
     const visualRef = useRef<THREE.Group>(null);
+    usePlanetLightBounceEntity(visualRef);
     const meshRef = useRef<THREE.Mesh>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
