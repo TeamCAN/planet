@@ -9,6 +9,8 @@ import { COLLISION_GROUPS } from "@/global/constants";
 // Koota trait wrapping a Character instance so it can be attached to an ECS entity
 export const CharacterRef = trait(() => ({}) as unknown as Character);
 
+const _transportQuat = new THREE.Quaternion();
+
 // Wraps a Rapier kinematic character controller with planet-surface-aware movement
 // (gravity toward the local up vector, ground snapping/autostep, steering yaw).
 export class Character {
@@ -44,6 +46,19 @@ export class Character {
     );
     this.characterController.enableSnapToGround(playerSettings.controller.snapToGround);
     this.characterController.setApplyImpulsesToDynamicBodies(true);
+
+    // 구면의 임의 spawn 지점에서도 첫 프레임부터 올바른 로컬 좌표계 사용
+    const spawnPosition = characterRigidBody.translation();
+    this.currentUp.set(spawnPosition.x, spawnPosition.y, spawnPosition.z).normalize();
+    if (this.currentUp.lengthSq() < 0.000001) this.currentUp.set(0, 1, 0);
+    this.oldUp.copy(this.currentUp);
+
+    this.planarForward.set(0, 0, -1).projectOnPlane(this.currentUp).normalize();
+    if (this.planarForward.lengthSq() < 0.000001) {
+      this.planarForward.set(1, 0, 0).projectOnPlane(this.currentUp).normalize();
+    }
+
+    this.characterController.setUp(this.currentUp);
   }
 
   get collider() {
@@ -102,8 +117,22 @@ export class Character {
   move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion, ignoreRemotePlayers = false) {
     const currentPos = this.characterRigidBody.translation();
 
+    this.oldUp.copy(this.currentUp);
+
     // 현재 위치를 기반으로 up 벡터를 계산 (동기화 지연을 막기 위해 playerUpVector를 사용하지 않음) 
     this.currentUp.set(currentPos.x, currentPos.y, currentPos.z).normalize();
+
+    // 구면 이동 시 이전 접선 방향을 새 up 벡터 기준으로 평행 이동
+    const upDot = this.oldUp.dot(this.currentUp);
+    if (upDot < -0.999) {
+      this.planarForward.projectOnPlane(this.currentUp).normalize();
+      if (this.planarForward.lengthSq() < 0.000001) {
+        this.planarForward.set(1, 0, 0).projectOnPlane(this.currentUp).normalize();
+      }
+    } else if (upDot < 0.999999) {
+      _transportQuat.setFromUnitVectors(this.oldUp, this.currentUp);
+      this.planarForward.applyQuaternion(_transportQuat).normalize();
+    }
 
     this.characterController.setUp(this.currentUp);
 

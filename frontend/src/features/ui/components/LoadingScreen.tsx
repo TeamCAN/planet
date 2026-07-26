@@ -64,6 +64,8 @@ export default function LoadingScreen() {
     if (mountedAt.current === 0) mountedAt.current = performance.now();
 
     if (isLoading) {
+      // 이미 입장이 끝난 뒤 시작된 지연 로딩은 플레이어 물리를 다시 동결하지 않음
+      if (!visible) return;
       setTransitionComplete(false);
       return;
     }
