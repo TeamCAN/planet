@@ -15,6 +15,7 @@ import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition'
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
 import type { RespawnPlayerHandler } from '@/features/player/death';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
@@ -51,6 +52,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const localName = useNameTagStore(state => state.localName);
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
+  const requestRespawn = useSpawnStore(state => state.requestRespawn);
   const leva = useContext(LevaContext);
 
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
@@ -201,6 +203,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
 
+          requestRespawn();
           return true;
         };
 
@@ -239,7 +242,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       sensorColliderRef.current = null;
       if (playerEntity) playerEntity.destroy();
     };
-  }, [kootaWorld, rapierWorld]);
+  }, [kootaWorld, rapierWorld, requestRespawn]);
 
   return (
     <group ref={groupRef}>

@@ -12,8 +12,6 @@ import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 
 
 const _moveVec = new THREE.Vector3();
-const _camGaze = new THREE.Vector3();
-const _rotationEuler = new THREE.Euler();
 const _forward = new THREE.Vector3();
 const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
@@ -63,12 +61,17 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   // ────────────────────────────────────────────────────────────────────────
 
   let currentRadius = snowballSettings.initialRadius;
-  let isColliding = false;
+  let isCollidingObstacle = false;
+  let isCollidingRemotePlayer = false;
 
   world.query(SnowballRef).updateEach(([snowball]) => {
     currentRadius = snowball.radius;
-    isColliding = snowball.isColliding;
+    isCollidingObstacle = snowball.isCollidingObstacle;
+    isCollidingRemotePlayer = snowball.isCollidingRemotePlayer;
   });
+
+  // 장애물 충돌은 대쉬 여부와 무관하게 항상 막힘. 원격 플레이어 충돌은 대쉬 중일 때만 무시(통과)한다.
+  const isBlocked = isCollidingObstacle || (isCollidingRemotePlayer && !isDashing);
 
   const { speedBonus, freeTurnActive } = useItemEffectStore.getState();
 
@@ -96,7 +99,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     if (freeTurnActive) {
       // Instant response with no acceleration/deceleration (same approach as updateDefaultPlayerMovement)
       currentTurnVelocity = 0;
-      ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
+      ctrl.planarForward.applyAxisAngle(ctrl.up, turnInput * playerSettings.turnSpeed * delta).normalize();
     } else {
       const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
 
@@ -116,9 +119,13 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
         }
       }
 
-      ctrl.steeringYaw += currentTurnVelocity * delta;
+      ctrl.planarForward.applyAxisAngle(ctrl.up, currentTurnVelocity * delta).normalize();
     }
-    _rotationEuler.set(0, ctrl.steeringYaw, 0, 'YXZ');
+
+    ctrl.planarForward.projectOnPlane(ctrl.up).normalize();
+    if (ctrl.planarForward.lengthSq() < 0.000001) {
+      ctrl.planarForward.set(0, 0, -1).projectOnPlane(ctrl.up).normalize();
+    }
 
     const maxSpeed = (isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
@@ -128,22 +135,23 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const deceleration = 20.0;
     const brakeForce = 40.0;
 
-    // Ignore collisions while dashing (invincible, so no bounce-back)
-    if (!isDashing && isColliding && currentVelocity > 0.1) {
+    // 장애물 충돌은 대쉬 여부와 무관하게 항상 넉백 적용.
+    // 원격 플레이어 충돌은 isBlocked에 이미 대쉬 예외가 반영되어 있어 별도 분기가 필요 없다.
+    if (isBlocked && currentVelocity > 0.1) {
       currentVelocity = -2.0;
     }
 
-    let isAccelerating = moveInput > 0 && !isColliding;
+    let isAccelerating = moveInput > 0 && !isBlocked;
     let isDecelerating = false;
 
-    if (isDashing) {
-      // While dashing, cap the current velocity at maxSpeed (no deceleration even without input)
+    if (isDashing && !isBlocked) {
+      // 대쉬 중에는 현재 속도를 maxSpeed 한도로 유지 (입력 없어도 감속 안 함)
       if (currentVelocity < maxSpeed) {
         currentVelocity += acceleration * delta;
       }
       else currentVelocity = maxSpeed;
       isAccelerating = true;
-    } else if (moveInput > 0 && !isColliding) {
+    } else if (moveInput > 0 && !isBlocked) {
       if (currentVelocity < maxSpeed) {
         currentVelocity += acceleration * delta;
         if (currentVelocity > maxSpeed) currentVelocity = maxSpeed;
@@ -168,19 +176,19 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     frameIsAccelerating = isAccelerating;
     frameIsDecelerating = isDecelerating && currentVelocity > 0.5;
 
-    _moveVec.set(0, 0, -1).applyEuler(_rotationEuler);
-    _moveVec.projectOnPlane(ctrl.up).normalize();
+    _moveVec.copy(ctrl.planarForward);
 
     const targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
 
-    _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
-    _forward.copy(_camGaze);
-    _forward.projectOnPlane(ctrl.up).normalize();
+    _forward.copy(ctrl.planarForward).projectOnPlane(ctrl.up).normalize();
+    if (_forward.lengthSq() < 0.000001) {
+      _forward.set(0, 0, -1).projectOnPlane(ctrl.up).normalize();
+    }
 
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
-    ctrl.move(targetVelocity, delta, _targetQuat);
+    ctrl.move(targetVelocity, delta, _targetQuat, isDashing);
   });
 
   world.query(SnowballRef).updateEach(([snowball]) => {
