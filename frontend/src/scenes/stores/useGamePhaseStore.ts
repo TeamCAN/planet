@@ -22,7 +22,7 @@ interface GamePhaseState {
 export function generateGuestInfo(): GuestInfo {
   const num = Math.floor(1000 + Math.random() * 9000);
   return {
-    guestId: '',  // PeerJS 연결 후 usePeerNetwork에서 채워짐
+    guestId: '',  // 게스트 세션 식별자
     guestName: `Guest_${num}`,
   };
 }

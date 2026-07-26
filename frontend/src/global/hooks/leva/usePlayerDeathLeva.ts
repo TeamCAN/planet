@@ -7,7 +7,6 @@ const PLAYER_DEATH_DEBUG_SCENES = new Set([
   "GAME",
   "PLANET",
   "SNOW",
-  "SNOW_PEER_SYNC",
   "INTEGRATED",
 ]);
 

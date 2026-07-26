@@ -11,14 +11,14 @@ import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
 export default function PlanetTestScene() {
   const lightRef = useRef(null!);
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
-  const myPeerId = useNetworkStore(state => state.peerId);
+  const myPeerId = useNetworkStore(state => state.playerId);
   const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
   return <>

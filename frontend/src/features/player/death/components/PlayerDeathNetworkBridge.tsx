@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useNetworkStore } from '@/features/network/usePeerNetwork';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { usePlayerDeathStore } from '../stores/usePlayerDeathStore';
 
 export function PlayerDeathNetworkBridge() {

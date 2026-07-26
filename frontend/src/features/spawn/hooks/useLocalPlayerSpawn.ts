@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRapier } from "@react-three/rapier";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import {
@@ -19,7 +19,7 @@ export function useLocalPlayerSpawn(): {
 } {
   const { world: rapierWorld } = useRapier();
   const role = useNetworkStore(state => state.role);
-  const peerId = useNetworkStore(state => state.peerId);
+  const peerId = useNetworkStore(state => state.playerId);
   const spawnRequestId = useNetworkStore(state => state.spawnRequestId);
   const respawnRequestId = useSpawnStore(state => state.respawnRequestId);
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);

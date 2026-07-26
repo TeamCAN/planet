@@ -1,3 +1,5 @@
+import { signInWithEmailAndPassword, signOut as firebaseSignOut } from "firebase/auth";
+import { auth } from "@/db/firebase/config";
 import type { AuthProviderType, AuthUser } from "@/features/accounts/auth/types";
 
 interface AuthResponse {
@@ -6,6 +8,12 @@ interface AuthResponse {
 }
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
+
+export const getIdToken = async (): Promise<string> => {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Firebase 로그인이 필요합니다.");
+  return user.getIdToken();
+};
 
 // Shared fetch wrapper for the auth API: sends cookies, parses JSON, and throws on non-OK responses.
 const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
@@ -35,6 +43,7 @@ export const signIn = async (email: string, password: string): Promise<AuthUser>
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
+  await signInWithEmailAndPassword(auth, email, password);
   return response.user;
 };
 
@@ -44,13 +53,17 @@ export const signUp = async (email: string, password: string): Promise<AuthUser>
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
+  await signInWithEmailAndPassword(auth, email, password);
   return response.user;
 };
 
 // Checks for an existing server session cookie; returns null if unauthenticated instead of throwing.
 export const getSession = async (): Promise<AuthUser | null> => {
+  if (!auth.currentUser) return null;
+  const token = await getIdToken();
   const response = await fetch(`${apiBaseUrl}/api/auth/session`, {
     credentials: "include",
+    headers: { Authorization: `Bearer ${token}` },
   });
   if (response.status === 401 || response.status === 403) {
     return null;
@@ -64,7 +77,11 @@ export const getSession = async (): Promise<AuthUser | null> => {
 
 // Ends the server-side session.
 export const signOut = async (): Promise<void> => {
-  await request<void>("/api/auth/logout", { method: "POST" });
+  try {
+    await request<void>("/api/auth/logout", { method: "POST" });
+  } finally {
+    await firebaseSignOut(auth);
+  }
 };
 
 // Social login is not yet implemented on the backend; always rejects for now.
