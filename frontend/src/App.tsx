@@ -116,7 +116,7 @@ function GameCanvas() {
               {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
               <PhysicsWrapper>
                 <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
-                {leva.debugCamera && (
+                {leva.debugCamera && debugInitialPosition && (
                   <DebugCameraRenderer initialPosition={debugInitialPosition} far={10000} />
                 )}
                 <SceneManager current={currentScene} />

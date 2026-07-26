@@ -3,31 +3,22 @@ import { WaterMaterial } from '@/features/graphic/materials/WaterMaterial';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { BallCollider, RigidBody } from '@react-three/rapier';
-import { useCameraStore } from '../camera/stores/useCameraStore';
-import { UnderwaterFog } from './UnderwaterFog';
 import { useFBO } from '@react-three/drei';
-import { COLLISION_GROUPS } from '@/global/constants';
 import Geometry from './Geometry';
 import { useChunkOcclusionCulling } from './hooks/useChunkOcclusionCulling';
 import { getTimeLightState } from '@/features/time/timeRuntime';
 
 const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
-const _waterSensorBias = 0.6;
 const _depthPassScale = 1.0;
 const _depthOnlyMaterial = new THREE.MeshDepthMaterial();
 const _viewLightDirection = new THREE.Vector3();
 
 interface WaterRendererProps {
   physics?: boolean;
-  fog?: boolean;
 }
 
-// Renders the planet's ocean surface as chunked meshes with a refraction/depth-based water shader,
-// plus an optional physics sensor collider and underwater fog effect
-const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
-  const isUnderWater = useCameraStore((state) => state.isUnderWater);
-  const setIsUnderWater = useCameraStore((state) => state.setIsUnderWater);
+// 굴절 및 깊이 기반 물 셰이더로 행성의 해수면 청크 렌더링
+const Water = ({ physics = true }: WaterRendererProps) => {
   const { size, camera, gl, scene } = useThree();
 
   const geo = useMemo(() => new Geometry(), []);
@@ -153,21 +144,6 @@ const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
 
   return (
     <>
-      {fog && <UnderwaterFog isUnderwater={isUnderWater} />}
-      <RigidBody
-        type="dynamic"
-        gravityScale={0}
-        name="waterCollider"
-        colliders={false}
-        onIntersectionEnter={(e) => {
-          if (e.other.rigidBodyObject?.name === "playerCamera") setIsUnderWater(true);
-        }}
-        onIntersectionExit={(e) => {
-          if (e.other.rigidBodyObject?.name === "playerCamera") setIsUnderWater(false);
-        }}
-      >
-        <BallCollider args={[_waterRadius - _waterSensorBias]} sensor={true} collisionGroups={COLLISION_GROUPS.WATER} />
-      </RigidBody>
       {waterChunks}
     </>
   );

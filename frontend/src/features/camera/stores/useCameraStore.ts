@@ -11,9 +11,6 @@ export const useCameraStore = create<CameraState>((set) => ({
   basicCameraRef: null,
   setBasicCameraRef: (ref: THREE.PerspectiveCamera | null) => set(() => ({ basicCameraRef: ref })),
 
-  isUnderWater: false,
-  setIsUnderWater: (isUnderWater: boolean) => set(() => ({ isUnderWater })),
-
   isDebugCamera: false,
   setIsDebugCamera: (isDebug: boolean) => set(() => ({ isDebugCamera: isDebug })),
 

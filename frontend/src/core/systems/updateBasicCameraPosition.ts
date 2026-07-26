@@ -16,6 +16,7 @@ import {
   resetCameraInput,
   setCameraAbsolutePitch,
 } from "@/features/camera/cameraInputBuffer";
+import { planetSettings } from "@/features/planet/constants";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new Three.Vector3(0, 1, 0);
@@ -35,7 +36,31 @@ const _playerPos = new Three.Vector3();
 const _negCamForward = new Three.Vector3();
 const _cameraYOffset = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
+const _waterCollisionFallback = new Three.Vector3();
 let _dashDistanceOffset = 0;
+
+const MIN_CAMERA_WATER_RADIUS =
+  planetSettings.radius +
+  planetSettings.seaLevel +
+  cameraSettings.waterSurfaceClearance;
+
+export const clampCameraOutsideWater = (
+  position: Three.Vector3,
+  fallbackDirection: Three.Vector3,
+) => {
+  const radiusSq = position.lengthSq();
+  const minRadiusSq = MIN_CAMERA_WATER_RADIUS * MIN_CAMERA_WATER_RADIUS;
+
+  if (radiusSq >= minRadiusSq) return position;
+
+  if (radiusSq > 0.000001) {
+    return position.multiplyScalar(MIN_CAMERA_WATER_RADIUS / Math.sqrt(radiusSq));
+  }
+
+  return position
+    .copy(_waterCollisionFallback.copy(fallbackDirection).normalize())
+    .multiplyScalar(MIN_CAMERA_WATER_RADIUS);
+};
 
 // Resets the cached camera orientation state back to defaults (e.g. when the player is gone/respawns)
 export const resetBasicCameraState = () => {
@@ -146,6 +171,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         activePlayer.rigidBody,
         COLLISION_GROUPS.GROUND_RAY_FILTER
       );
+      clampCameraOutsideWater(finalTarget, _localUp);
 
       const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);
 

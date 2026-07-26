@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PerspectiveCamera } from "@react-three/drei";
 import { useWorld } from "koota/react";
 import { ThreeRef } from "@/core/traits/ThreeRef";
@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { useDebugCameraInput } from "@/features/camera/hooks/useDebugCameraInput";
 import { IsDebugCamera } from "@/core/traits/IsDebugCamera";
 import { useCameraStore } from "./stores/useCameraStore";
+import { planetSettings } from "@/features/planet/constants";
 
 export interface DebugCameraProps {
   initialPosition?: [number, number, number];
@@ -23,12 +24,18 @@ const DebugCamera = ({
   far = 1000,
 }: DebugCameraProps) => {
   const world = useWorld();
-  const savedDebugPosition = useCameraStore.getState().debugCameraInitialPosition;
-  const spawnPosition = initialPosition
-    ? initialPosition
-    : savedDebugPosition.lengthSq() > 0
-      ? [savedDebugPosition.x, savedDebugPosition.y, savedDebugPosition.z] as [number, number, number]
-      : [0, 0, 0] as [number, number, number];
+  const [spawnPosition] = useState<[number, number, number]>(() => {
+    if (initialPosition) return initialPosition;
+
+    const cameraState = useCameraStore.getState();
+    const basicPosition = cameraState.basicCameraRef?.position;
+    if (basicPosition) return basicPosition.toArray();
+
+    const savedPosition = cameraState.debugCameraInitialPosition;
+    if (savedPosition.lengthSq() > 0) return savedPosition.toArray();
+
+    return [0, planetSettings.radius + planetSettings.seaLevel + 10, 0];
+  });
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
   const [initialX, initialY, initialZ] = spawnPosition;
 
