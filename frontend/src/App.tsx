@@ -30,6 +30,7 @@ import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
 import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
+import ToonShadingManager from "@/features/graphic/toon/ToonShadingManager";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -123,6 +124,11 @@ function GameCanvas() {
                 )}
                 <SceneManager current={currentScene} />
                 <TimeSystem />
+                <ToonShadingManager
+                  enabled={leva.toon.enabled}
+                  bands={leva.toon.bands}
+                  softness={leva.toon.softness}
+                />
                 {leva.debugCamera && <SunPositionGizmo />}
                 {currentScene !== "SOUND" &&
                   <CSMProvider
