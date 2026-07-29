@@ -8,6 +8,7 @@ import { useRef, useMemo } from 'react';
 import { planetSettings } from '../constants';
 import { useChunkOcclusionCulling } from '../hooks/useChunkOcclusionCulling';
 import { SnowSurfaceProvider, SnowShellRenderer } from '@/features/planet/snow';
+import { COLLISION_GROUPS } from '@/global/constants';
 
 const PLANET_MIN_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -62,7 +63,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
       <group>
         {chunks.map((chunkGeo, index) =>
           physics ? (
-            <RigidBody key={index} type="fixed" colliders="trimesh">
+            <RigidBody key={index} type="fixed" colliders="trimesh" collisionGroups={COLLISION_GROUPS.GROUND}>
               {chunkMesh(chunkGeo, index)}
             </RigidBody>
           ) : (
