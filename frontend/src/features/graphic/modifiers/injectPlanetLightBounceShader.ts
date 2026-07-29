@@ -1,77 +1,79 @@
 import * as THREE from 'three';
 import planetBounceShader from '@/features/graphic/shader/glsl/planetLightBounce.glsl?raw';
-import { planetSettings } from '@/global/constants';
+import { planetBounceUniforms } from '@/features/graphic/planetBounceTexture';
 
-// Injects the planet light-bounce uniforms and GLSL sections into a material's
-// shader via onBeforeCompile, so nearby surfaces appear lit by bounced planet light.
+const injectedMaterials = new WeakSet<THREE.Material>();
+
 export const injectPlanetShader = (material: THREE.Material) => {
-  material.onBeforeCompile = (shader) => {
-    // 행성의 반지름
-    shader.uniforms.uPlanetRadius = { value: planetSettings.radius }
-    // 행성 표면의 색상
-    shader.uniforms.uBounceColor = { value: new THREE.Color('#ffffff') };
-    // 반사광이 미치는 거리
-    shader.uniforms.uFalloff = { value: 50.0 };
-    // 반사광의 강도
-    shader.uniforms.uStrength = { value: 0.4 };
+  if (injectedMaterials.has(material)) return;
+  injectedMaterials.add(material);
 
-    // 섹션 추출 함수
+  const previous = material.onBeforeCompile;
+  const previousCacheKey = material.customProgramCacheKey.bind(material);
+
+  material.onBeforeCompile = (shader, renderer) => {
+    previous(shader, renderer);
+
+    shader.uniforms.uPlanetBounceMap = planetBounceUniforms.uPlanetBounceMap;
+    shader.uniforms.uPlanetCenter = planetBounceUniforms.uPlanetCenter;
+    shader.uniforms.uSurfaceMinRadius = planetBounceUniforms.uSurfaceMinRadius;
+    shader.uniforms.uSurfaceRadiusRange = planetBounceUniforms.uSurfaceRadiusRange;
+    shader.uniforms.uBounceFalloff = planetBounceUniforms.uBounceFalloff;
+    shader.uniforms.uBounceStrength = planetBounceUniforms.uBounceStrength;
+    shader.uniforms.uBounceWrap = planetBounceUniforms.uBounceWrap;
+    shader.uniforms.uBounceSaturation = planetBounceUniforms.uBounceSaturation;
+    shader.uniforms.uBounceSunDirection = planetBounceUniforms.uBounceSunDirection;
+    shader.uniforms.uBounceSunColor = planetBounceUniforms.uBounceSunColor;
+    shader.uniforms.uBounceSunIntensity = planetBounceUniforms.uBounceSunIntensity;
+    shader.uniforms.uBounceSkyColor = planetBounceUniforms.uBounceSkyColor;
+    shader.uniforms.uBounceSkyIntensity = planetBounceUniforms.uBounceSkyIntensity;
+
     const getSection = (tag: string): string => {
       const startTag = `// ---${tag}---`;
       const startIdx = planetBounceShader.indexOf(startTag);
-      
       if (startIdx === -1) return '';
-      
+
       const contentStart = startIdx + startTag.length;
       const nextTag = planetBounceShader.indexOf('// ---', contentStart);
       const contentEnd = nextTag === -1 ? planetBounceShader.length : nextTag;
-      
       return planetBounceShader.substring(contentStart, contentEnd).trim();
     };
 
-    // Vertex Shader
     const vertexPars = getSection('VERTEX_PARS');
     const vertexMain = getSection('VERTEX_MAIN');
-    
     if (vertexPars) {
-      shader.vertexShader = vertexPars + '\n' + shader.vertexShader;
+      shader.vertexShader = `${vertexPars}\n${shader.vertexShader}`;
     }
     if (vertexMain) {
-      if (shader.vertexShader.includes('#include <color_vertex>')) {
-        shader.vertexShader = shader.vertexShader.replace(
-          '#include <color_vertex>',
-          `#include <color_vertex>\n${vertexMain}`
-        );
-      } else {
-        shader.vertexShader = shader.vertexShader.replace(
-          '#include <worldpos_vertex>',
-          `#include <worldpos_vertex>\n${vertexMain}`
-        );
-      }
+      const anchor = shader.vertexShader.includes('#include <worldpos_vertex>')
+        ? '#include <worldpos_vertex>'
+        : '#include <project_vertex>';
+      shader.vertexShader = shader.vertexShader.replace(
+        anchor,
+        `${anchor}\n${vertexMain}`,
+      );
     }
 
-    // Fragment Shader
     const fragmentPars = getSection('FRAGMENT_PARS');
     const fragmentMain = getSection('FRAGMENT_MAIN');
-    
     if (fragmentPars) {
-      shader.fragmentShader = fragmentPars + '\n' + shader.fragmentShader;
+      shader.fragmentShader = `${fragmentPars}\n${shader.fragmentShader}`;
     }
     if (fragmentMain) {
-      if (shader.fragmentShader.includes('#include <dithering_fragment>')) {
+      if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
         shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <dithering_fragment>',
-          `#include <dithering_fragment>\n${fragmentMain}`
-        );
-      } else if (shader.fragmentShader.includes('gl_FragColor = vec4( outgoingLight, diffuseColor.a );')) {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          'gl_FragColor = vec4( outgoingLight, diffuseColor.a );',
-          `gl_FragColor = vec4( outgoingLight, diffuseColor.a );\n${fragmentMain}`
+          '#include <opaque_fragment>',
+          `${fragmentMain}\n#include <opaque_fragment>`,
         );
       } else {
-        shader.fragmentShader += '\n' + fragmentMain;
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'gl_FragColor = vec4( outgoingLight, diffuseColor.a );',
+          `${fragmentMain}\ngl_FragColor = vec4( outgoingLight, diffuseColor.a );`,
+        );
       }
     }
   };
+
+  material.customProgramCacheKey = () => `${previousCacheKey()}|planet-light-bounce-v5`;
   material.needsUpdate = true;
 };

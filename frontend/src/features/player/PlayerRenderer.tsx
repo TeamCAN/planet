@@ -1,5 +1,5 @@
 import { CuboidCollider, CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
-import { useContext, useEffect, useRef } from 'react';
+import { useCallback, useContext, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
@@ -9,7 +9,8 @@ import type { ReactNode } from "react";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
-import { usePlanetLightBounceShader } from '@/global/hooks/usePlanetLightBounceShader';
+import { ThreeRef } from '@/core/traits/ThreeRef';
+import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
@@ -18,10 +19,18 @@ import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
+import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { snowGlobePalette } from '@/features/graphic/visualPalette';
+import { useTimeStore } from '@/features/time';
+import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 
 const _targetPos = new THREE.Vector3();
+const _playerFramePosition = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
+const MAX_DASH_EFFECT_SPEED = 22;
+const PLAYER_ENTRY_FREEZE_MS = 1000;
 
 
 const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
@@ -32,19 +41,36 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const bodyColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const sensorColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const meshRef = useRef<THREE.Group>(null!);
+  const playerMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
   const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
+  const positionRef = useRef(position);
+  const previousFramePositionRef = useRef<THREE.Vector3 | null>(null);
+  const smoothedPlayerSpeedRef = useRef(0);
 
   const localName = useNameTagStore(state => state.localName);
+  const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const requestRespawn = useSpawnStore(state => state.requestRespawn);
   const leva = useContext(LevaContext);
 
-  // Player mesh에 반사광 shader 적용
-  usePlanetLightBounceShader(meshRef, 2.0);
-
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
+  const releasePlayerPhysics = useCallback(() => {
+    kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {
+      const currentPosition = controller.characterRigidBody.translation();
+      const frozenPosition = {
+        x: currentPosition.x,
+        y: currentPosition.y,
+        z: currentPosition.z,
+      };
+
+      controller.verticalVelocity = 0;
+      controller.targetTranslation = frozenPosition;
+      controller.characterRigidBody.setNextKinematicTranslation(frozenPosition);
+    });
+    useLoadingStore.getState().setPlayerPhysicsFrozen(false);
+  }, [kootaWorld]);
   // 플레이어 입장 시 dissolve 효과로 등장
   useDissolveEntry(groupRef, {
     duration: 3.0,
@@ -55,6 +81,12 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   });
 
   useEffect(() => {
+    if (!isTransitionComplete) return;
+    const releaseTimer = window.setTimeout(releasePlayerPhysics, PLAYER_ENTRY_FREEZE_MS);
+    return () => window.clearTimeout(releaseTimer);
+  }, [isTransitionComplete, releasePlayerPhysics]);
+
+  useEffect(() => {
     if (!groupRef.current) return;
     groupRef.current.visible = !isDead;
 
@@ -62,7 +94,48 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     sensorColliderRef.current?.setEnabled(!isDead);
   }, [isDead]);
 
-  useFrame(() => {
+  useEffect(() => {
+    positionRef.current = position;
+  }, [position]);
+
+  useFrame((_, delta) => {
+    if (playerMaterialRef.current) {
+      playerMaterialRef.current.emissiveIntensity = THREE.MathUtils.damp(
+        playerMaterialRef.current.emissiveIntensity,
+        hasPlayerLight ? 0.12 : 0,
+        2.5,
+        delta,
+      );
+    }
+
+    if (rbRef.current && delta > 0) {
+      const translation = rbRef.current.translation();
+      _playerFramePosition.set(translation.x, translation.y, translation.z);
+      usePlayerStatsStore.getState().setPosition([
+        translation.x,
+        translation.y,
+        translation.z,
+      ]);
+
+      if (previousFramePositionRef.current) {
+        const measuredSpeed = Math.min(
+          _playerFramePosition.distanceTo(previousFramePositionRef.current) / delta,
+          MAX_DASH_EFFECT_SPEED,
+        );
+        smoothedPlayerSpeedRef.current = THREE.MathUtils.damp(
+          smoothedPlayerSpeedRef.current,
+          measuredSpeed,
+          14,
+          delta,
+        );
+        dashSpeedLinesUniforms.playerSpeed.value = smoothedPlayerSpeedRef.current;
+      } else {
+        previousFramePositionRef.current = new THREE.Vector3();
+      }
+
+      previousFramePositionRef.current.copy(_playerFramePosition);
+    }
+
     if (visualRef.current) {
       kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
         const pos = ctrl.visualPosition;
@@ -78,6 +151,10 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
 
     if(!leva.postprocessing) gl.render(scene, camera);
   }, 1);
+
+  useEffect(() => () => {
+    dashSpeedLinesUniforms.playerSpeed.value = 0;
+  }, []);
 
   // Once the rigid body's collider is ready, create the koota Character controller and spawn
   // the ECS player entity; retries across frames since the collider may not exist immediately.
@@ -103,11 +180,29 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
 
         playerEntity = kootaWorld.spawn(
           IsPlayer(),
-          CharacterRef(controller)
+          CharacterRef(controller),
+          ThreeRef(meshRef.current),
+          ReceivesPlanetLightBounce(),
         );
         resetBasicCameraState();
 
         const respawnHandler = () => {
+          const [x, y, z] = positionRef.current;
+          const nextPosition = { x, y, z };
+
+          rbRef.current.setTranslation(nextPosition, true);
+          rbRef.current.setNextKinematicTranslation(nextPosition);
+          controller.verticalVelocity = 0;
+          controller.targetTranslation = nextPosition;
+          controller.currentUp.set(x, y, z).normalize();
+          if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
+          controller.oldUp.copy(controller.currentUp);
+          controller.planarForward.set(0, 0, -1);
+          previousFramePositionRef.current = null;
+          smoothedPlayerSpeedRef.current = 0;
+          dashSpeedLinesUniforms.playerSpeed.value = 0;
+          resetBasicCameraState();
+
           requestRespawn();
           return true;
         };
@@ -158,6 +253,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         position={position}
         colliders={false}
       >
+        <PlayerNightLight />
         {/* userData: RemoteSnowballRenderer 충돌 핸들러에서 로컬 플레이어를 식별할 때 사용 */}
         <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.PLAYER} />
         <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
@@ -167,7 +263,12 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         </group>
         <mesh castShadow ref={meshRef}>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
-          <meshStandardMaterial color="orange" />
+          <meshStandardMaterial
+            ref={playerMaterialRef}
+            color={snowGlobePalette.coral}
+            emissive={snowGlobePalette.coral}
+            emissiveIntensity={0}
+          />
         </mesh>
       </RigidBody>
       {children}

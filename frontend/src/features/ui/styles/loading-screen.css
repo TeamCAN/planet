@@ -114,7 +114,6 @@
   height: 100%;
   background: linear-gradient(90deg, #05C3DD 0%, #7C4DFF 60%, #FF4FA3 100%);
   box-shadow: 0 0 14px rgba(5,195,221,0.55);
-  transition: width 0.22s ease-out;
   border-radius: 4px;
   position: relative;
 }

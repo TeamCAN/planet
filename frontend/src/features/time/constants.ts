@@ -1,0 +1,25 @@
+import type { TimeSystemConfig } from "./types";
+import { snowGlobePalette } from "@/features/graphic/visualPalette";
+
+export const DEFAULT_TIME_CONFIG: TimeSystemConfig = {
+  dayDuration: 240,
+  orbitRadius: 5000,
+  orbitAxis: [0, 0, 1],
+  initialAngle: -Math.PI / 2,
+  dawnStartAngle: -9,
+  dayStartAngle: 15,
+};
+
+export const TIME_LIGHT_COLORS = {
+  night: snowGlobePalette.timeLighting.sunNight,
+  horizon: snowGlobePalette.timeLighting.sunHorizon,
+  day: snowGlobePalette.timeLighting.sunDay,
+  skyNight: snowGlobePalette.timeLighting.skyNight,
+  skyDawn: snowGlobePalette.timeLighting.skyDawn,
+  skyDay: snowGlobePalette.timeLighting.skyDay,
+  groundNight: snowGlobePalette.timeLighting.groundNight,
+  groundDay: snowGlobePalette.timeLighting.groundDay,
+  backgroundNight: snowGlobePalette.timeLighting.backgroundNight,
+  backgroundDawn: snowGlobePalette.timeLighting.backgroundDawn,
+  backgroundDay: snowGlobePalette.timeLighting.backgroundDay,
+} as const;

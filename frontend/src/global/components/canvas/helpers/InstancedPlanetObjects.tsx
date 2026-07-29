@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 
 export interface PlanetInstanceTransform {
   readonly position: readonly [number, number, number];
@@ -33,6 +34,8 @@ export function InstancedPlanetObjects({
   name = 'instanced-planet-objects',
 }: InstancedPlanetObjectsProps) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const groupRef = useRef<THREE.Group>(null);
+  usePlanetLightBounceEntity(groupRef);
 
   useLayoutEffect(() => {
     const position = new THREE.Vector3();
@@ -58,10 +61,11 @@ export function InstancedPlanetObjects({
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     });
-  }, [instances, scale, altitude]);
+
+  }, [instances, meshes, scale, altitude]);
 
   return (
-    <group name={name}>
+    <group ref={groupRef} name={name}>
       {meshes.map((mesh, index) => (
         <instancedMesh
           key={mesh.key}

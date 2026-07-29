@@ -718,8 +718,6 @@ function getTerrainElevation(
         finalElevation = getAdjustedTerrainWaterDepth(
             finalElevation,
             planetSettings.seaLevel,
-            _terrainWarped,
-            noise3D,
         );
     }
 
@@ -742,13 +740,10 @@ function getTerrainMountainHeight(unitV: THREE.Vector3): number {
 function getAdjustedTerrainWaterDepth(
     baseElevation: number,
     seaLevel: number,
-    vertex: THREE.Vector3,
-    noise3D: (x: number, y: number, z: number) => number,
 ): number {
     const depth = seaLevel - baseElevation;
-    const steepnessNoise = noise3D(vertex.x * 0.5, vertex.y * 0.5, vertex.z * 0.5);
-    const steepness = 1.0 + steepnessNoise * 0.5;
-    return seaLevel - Math.pow(depth, steepness) * 2.0;
+    // 렌더 지형과 같은 비율로 해저 높이를 압축해 눈 표면 조회 결과를 일치시킨다.
+    return seaLevel - depth * planetSettings.underwaterDepthScale;
 }
 
 // inline FBM (수백만 회 호출 → 함수 호출 오버헤드 제거)
