@@ -5,6 +5,7 @@ export const planetSettings = {
   baseNoiseScale: 0.004,
   baseNoiseAmplitude: 20,
   seaLevel: -7.5,
+  underwaterDepthScale: 2.0,
 
   mountainScaleFactor: 0.878,
   mountainHeight: 800,
