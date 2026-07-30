@@ -1,17 +1,13 @@
 import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/rapier';
-import { useFrame } from '@react-three/fiber';
 import React from 'react';
 import Geometry from '../Geometry';
 import WaterRenderer from '../WaterRenderer';
 import * as THREE from 'three';
 import { useCallback, useEffect, useRef, useMemo, useState } from 'react';
-import { planetSettings } from '../constants';
-import { useChunkOcclusionCulling } from '../hooks/useChunkOcclusionCulling';
 import { SnowSurfaceProvider, SnowShellRenderer } from '@/features/planet/snow';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-
-const PLANET_MIN_RADIUS = planetSettings.radius + planetSettings.seaLevel;
+import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 
 interface SnowyPlanetRendererProps {
   /** trimesh collider로 RigidBody에 청크를 감쌀지. 배경용으로 쓸 땐 false */
@@ -27,9 +23,15 @@ interface TerrainChunkProps {
 }
 
 function TerrainChunkMesh({ geometry, index, setChunkRef }: TerrainChunkProps) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
+
   return (
     <mesh
-      ref={(element) => setChunkRef(index, element)}
+      ref={(element) => {
+        meshRef.current = element;
+        setChunkRef(index, element);
+      }}
       geometry={geometry}
       receiveShadow
       castShadow
@@ -119,19 +121,6 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
       setVisibleChunkCount(completedCount + 1);
     });
   }, [chunks.length]);
-
-  const updateOcclusion = useChunkOcclusionCulling({
-    chunks,
-    chunkRefs,
-    occluderRadius: PLANET_MIN_RADIUS,
-    insideBehavior: 'show',
-  });
-
-  // Only run occlusion culling when physics is enabled (i.e. this is the "real" active planet, not a background copy)
-  useFrame(({ camera }) => {
-    if(physics)
-      updateOcclusion(camera);
-  });
 
   return (
     <>

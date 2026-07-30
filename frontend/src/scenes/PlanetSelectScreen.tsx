@@ -187,7 +187,7 @@ function SelectablePlanet({
     if (cloudRef.current) {
       cloudRef.current.rotation.y += delta * 0.09;
     }
-  });
+  }, -3);
 
   return (
     <group ref={groupRef} scale={PLANET_PREVIEW_SCALE}>
