@@ -291,7 +291,7 @@ function computeOccludeePoint(points: readonly THREE.Vector3[], radius: number):
       - Math.sqrt(crossSquared) * Math.sqrt(Math.max(0, magnitudeSquared - radiusSquared));
     if (denominator <= 0) continue;
 
-    const magnitude = (radiusSquared * Math.sqrt(magnitudeSquared)) / denominator;
+    const magnitude = (radius * magnitudeSquared) / denominator;
     if (magnitude > maxMagnitude) maxMagnitude = magnitude;
   }
 
@@ -332,7 +332,7 @@ function computeGeometryOccludeePoint(
       - Math.sqrt(crossSquared) * Math.sqrt(Math.max(0, magnitudeSquared - radiusSquared));
     if (denominator <= 0) continue;
 
-    const magnitude = (radiusSquared * Math.sqrt(magnitudeSquared)) / denominator;
+    const magnitude = (radius * magnitudeSquared) / denominator;
     if (magnitude > maxMagnitude) maxMagnitude = magnitude;
   }
 
