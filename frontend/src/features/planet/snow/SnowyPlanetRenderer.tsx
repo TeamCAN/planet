@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useMemo, useState } from 'react';
 import { planetSettings } from '../constants';
 import { useChunkOcclusionCulling } from '../hooks/useChunkOcclusionCulling';
 import { SnowSurfaceProvider, SnowShellRenderer } from '@/features/planet/snow';
+import { COLLISION_GROUPS } from '@/global/constants';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 
 const PLANET_MIN_RADIUS = planetSettings.radius + planetSettings.seaLevel;
@@ -66,7 +67,7 @@ function PhysicsTerrainChunk({
   }, [index, onReady]);
 
   return (
-    <RigidBody type="fixed" colliders={false}>
+    <RigidBody type="fixed" colliders={false} collisionGroups={COLLISION_GROUPS.GROUND}>
       <TrimeshCollider
         ref={handleColliderRef}
         args={[position.array, colliderIndices]}
