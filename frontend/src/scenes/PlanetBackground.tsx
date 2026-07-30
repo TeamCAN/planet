@@ -363,7 +363,7 @@ function PlanetBody({ config }: { config: PlanetBodyConfig }) {
     if (cloudRef.current) {
       cloudRef.current.rotation.y += delta * (config.rotationSpeed + 0.025);
     }
-  });
+  }, -3);
 
   return (
     <group ref={groupRef} position={config.position} scale={config.scale}>

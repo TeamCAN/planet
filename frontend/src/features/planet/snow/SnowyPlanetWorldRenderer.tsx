@@ -1,6 +1,10 @@
 import SnowyPlanetObjects from "./SnowyPlanetObjects";
 import SnowyPlanetRenderer from "./SnowyPlanetRenderer";
 import { Environment } from "@react-three/drei";
+import { planetSettings } from '@/features/planet/constants';
+import { PlanetCullingRoot } from '@/features/planet/culling/PlanetCullingRoot';
+
+const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
 interface SnowyPlanetWorldRendererProps {
   physics?: boolean;
@@ -14,8 +18,10 @@ export default function SnowyPlanetWorldRenderer({
 }: SnowyPlanetWorldRendererProps) {
   return (
     <>
-      <SnowyPlanetRenderer physics={physics} />
-      {objects && <SnowyPlanetObjects physics={physics} />}
+      <PlanetCullingRoot occluderRadius={PLANET_OCCLUDER_RADIUS}>
+        <SnowyPlanetRenderer physics={physics} />
+        {objects && <SnowyPlanetObjects />}
+      </PlanetCullingRoot>
       {physics && <Environment
         files={[
           '/assets/textures/skybox/px.png', // +X (오른쪽)

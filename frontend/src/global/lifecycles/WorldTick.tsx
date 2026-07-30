@@ -49,7 +49,7 @@ export default function WorldTick() {
     }
     processOffensiveHit(world);
     processDefensiveHit(world);
-  });
+  }, -3);
 
 
   return null;
