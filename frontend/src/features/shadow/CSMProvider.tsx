@@ -50,7 +50,7 @@ export function CSMProvider({
   const { scene, camera, gl } = useThree()
   const csmRef = useRef<CSM | null>(null)
   const setupRef = useRef<WeakSet<THREE.Material>>(new WeakSet())
-  const wrappedOBCRef = useRef<WeakMap<THREE.Material, (s: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void>>(new WeakMap())
+  const originalOBCRef = useRef<Map<THREE.Material, THREE.Material['onBeforeCompile']>>(new Map())
   const frameRef = useRef(0)
   const initialCameraRef = useRef(camera)
   const dynamicDirectionRef = useRef(new THREE.Vector3())
@@ -66,9 +66,9 @@ export function CSMProvider({
       return
     }
 
-    // CSM requires soft shadows (PCF) to look correct; remember the old type so it can be restored.
+    // CSM용 shadow map 타입 변경 전 기존 설정 보관
     const prevShadowMapType = gl.shadowMap.type
-    gl.shadowMap.type = THREE.PCFSoftShadowMap
+    gl.shadowMap.type = THREE.BasicShadowMap
     gl.shadowMap.needsUpdate = true
 
     const dir = new THREE.Vector3(
@@ -101,9 +101,14 @@ export function CSMProvider({
     return () => {
       csm.remove()
       csm.dispose()
+      // CSM dispose가 삭제한 기존 material shader hook 복원
+      originalOBCRef.current.forEach((onBeforeCompile, material) => {
+        material.onBeforeCompile = onBeforeCompile
+        material.needsUpdate = true
+      })
       csmRef.current = null
       setupRef.current = new WeakSet()
-      wrappedOBCRef.current = new WeakMap()
+      originalOBCRef.current = new Map()
       gl.shadowMap.type = prevShadowMapType
       gl.shadowMap.needsUpdate = true
     }
@@ -124,6 +129,7 @@ export function CSMProvider({
         if (!mat || setupRef.current.has(mat)) return
         // 기존 onBeforeCompile 백업
         const prevOBC = mat.onBeforeCompile
+        originalOBCRef.current.set(mat, prevOBC)
         csm.setupMaterial(mat)
         const csmOBC = mat.onBeforeCompile
         if (prevOBC && prevOBC !== csmOBC && prevOBC !== THREE.Material.prototype.onBeforeCompile) {
@@ -132,7 +138,6 @@ export function CSMProvider({
             csmOBC.call(this, shader, renderer)
             prevOBC.call(this, shader, renderer)
           }
-          wrappedOBCRef.current.set(mat, mat.onBeforeCompile)
         }
         setupRef.current.add(mat)
         mat.needsUpdate = true
