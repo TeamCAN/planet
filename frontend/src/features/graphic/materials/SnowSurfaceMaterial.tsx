@@ -45,6 +45,7 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
     constructor(params: SnowSurfaceMaterialParams = {}) {
         const { snowColor, maxSnowHeight, carveDepth, ...rest } = params;
         super(rest);
+        const previousCacheKey = this.customProgramCacheKey.bind(this);
 
         this.snowUniforms = {
             uSnowDepth: SnowDepthField.snowDepthUniform,
@@ -72,6 +73,8 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
                 .replace('#include <common>', `#include <common>\n${FRAGMENT_PARS}`)
                 .replace('#include <color_fragment>', `#include <color_fragment>\n${FRAGMENT_MAIN}`);
         };
+
+        this.customProgramCacheKey = () => `${previousCacheKey()}|snow-surface-v7`;
     }
 
     // Convenience accessor for the current snow color uniform value.

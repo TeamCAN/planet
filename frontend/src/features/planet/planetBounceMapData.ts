@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import {
+  BIOME_WEIGHTS_ATTRIBUTE,
+  BiomeId,
+  biomeCatalog,
+} from '@/features/biome';
 
 export interface PlanetBounceMapData {
   readonly size: number;
@@ -15,10 +20,14 @@ export function bakePlanetBounceMap(
   size = 64,
 ): PlanetBounceMapData {
   const position = geometry.getAttribute('position');
-  const color = geometry.getAttribute('color');
-  if (!position || !color) {
-    throw new Error('[PlanetBounceMap] position/color attribute is required');
+  const biomeWeights = geometry.getAttribute(BIOME_WEIGHTS_ATTRIBUTE);
+  if (!position || !biomeWeights) {
+    throw new Error('[PlanetBounceMap] position and biome weights are required');
   }
+
+  const snowColor = biomeCatalog.get(BiomeId.Snow).color;
+  const rockColor = biomeCatalog.get(BiomeId.Rock).color;
+  const underwaterColor = biomeCatalog.get(BiomeId.Underwater).color;
 
   let minRadius = Number.POSITIVE_INFINITY;
   let maxRadius = 0;
@@ -54,9 +63,20 @@ export function bakePlanetBounceMap(
     const y = position.getY(index);
     const z = position.getZ(index);
     const radius = Math.hypot(x, y, z);
-    const r = color.getX(index);
-    const g = color.getY(index);
-    const b = color.getZ(index);
+    const snow = biomeWeights.getX(index);
+    const rock = biomeWeights.getY(index);
+    const ice = biomeWeights.getZ(index);
+    const underwater = biomeWeights.getW(index);
+    const snowAndIce = snow + ice;
+    const r = snowAndIce * snowColor.r
+      + rock * rockColor.r
+      + underwater * underwaterColor.r;
+    const g = snowAndIce * snowColor.g
+      + rock * rockColor.g
+      + underwater * underwaterColor.g;
+    const b = snowAndIce * snowColor.b
+      + rock * rockColor.b
+      + underwater * underwaterColor.b;
 
     resolveCubeTexel(x, y, z, size, texel);
     const face = texel[0];
