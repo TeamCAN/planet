@@ -39,6 +39,7 @@ export class Character {
     this.characterController = world.createCharacterController(playerSettings.controller.offset);
     this.characterController.setUp({ x: 0, y: 1, z: 0 });
     this.characterController.setMaxSlopeClimbAngle(playerSettings.controller.maxSlopeClimbAngle);
+    this.characterController.setMinSlopeSlideAngle(playerSettings.controller.minSlopeSlideAngle);
     this.characterController.enableAutostep(
       playerSettings.controller.autoStep.maxHeight,
       playerSettings.controller.autoStep.minWidth,
