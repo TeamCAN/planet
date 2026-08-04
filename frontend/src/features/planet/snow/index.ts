@@ -11,3 +11,4 @@ export {
 export { default as SnowImpactHillRenderer } from './SnowImpactHillRenderer';
 export { attachSnowableAttribute } from './snowableAttribute';
 export { SnowChunkStore, SNOW_CHUNK_RES } from './snowChunkStore';
+export { snowShellSettings } from './constants';

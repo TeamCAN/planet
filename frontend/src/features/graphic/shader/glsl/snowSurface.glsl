@@ -56,7 +56,14 @@ uniform vec4 uImpactHillParams[128];
     vImpactHillScore = impactScore * clamp(sDepth, 0.0, 1.0);
 
     transformed += sphereUp * impactHeight;
-    transformed -= sphereUp * (1.0 - vSnowAmount) * (uMaxSnowHeight + uCarveDepth);
+    float snowCoverage = aSnowable;
+    float trailAmount = clamp(sDepth, 0.0, 1.0);
+    vSnowable = max(snowCoverage, impactAmount);
+    vSnowAmount = trailAmount * snowCoverage;
+
+    // 눈 군집 가장자리 높이와 trail carve 깊이를 분리한다.
+    float targetSnowHeight = snowCoverage * (trailAmount * uMaxSnowHeight - (1.0 - trailAmount) * uCarveDepth);
+    transformed += sphereUp * targetSnowHeight;
 }
 
 // #pragma SNOW_FRAGMENT_PARS

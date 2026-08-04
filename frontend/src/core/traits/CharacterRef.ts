@@ -4,9 +4,12 @@ import { QueryFilterFlags } from "@react-three/rapier/node_modules/@dimforge/rap
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { playerSettings } from "@/features/player/constants";
+import { COLLISION_GROUPS } from "@/global/constants";
 
 // Koota trait wrapping a Character instance so it can be attached to an ECS entity
 export const CharacterRef = trait(() => ({}) as unknown as Character);
+
+const _transportQuat = new THREE.Quaternion();
 
 // Wraps a Rapier kinematic character controller with planet-surface-aware movement
 // (gravity toward the local up vector, ground snapping/autostep, steering yaw).
@@ -43,6 +46,19 @@ export class Character {
     );
     this.characterController.enableSnapToGround(playerSettings.controller.snapToGround);
     this.characterController.setApplyImpulsesToDynamicBodies(true);
+
+    // 구면의 임의 spawn 지점에서도 첫 프레임부터 올바른 로컬 좌표계 사용
+    const spawnPosition = characterRigidBody.translation();
+    this.currentUp.set(spawnPosition.x, spawnPosition.y, spawnPosition.z).normalize();
+    if (this.currentUp.lengthSq() < 0.000001) this.currentUp.set(0, 1, 0);
+    this.oldUp.copy(this.currentUp);
+
+    this.planarForward.set(0, 0, -1).projectOnPlane(this.currentUp).normalize();
+    if (this.planarForward.lengthSq() < 0.000001) {
+      this.planarForward.set(1, 0, 0).projectOnPlane(this.currentUp).normalize();
+    }
+
+    this.characterController.setUp(this.currentUp);
   }
 
   get collider() {
@@ -70,6 +86,22 @@ export class Character {
     return this.currentUp;
   }
 
+  holdPosition(targetRotation?: THREE.Quaternion) {
+    const currentPos = this.characterRigidBody.translation();
+    this.verticalVelocity = 0;
+    this.targetTranslation = {
+      x: currentPos.x,
+      y: currentPos.y,
+      z: currentPos.z,
+    };
+    this.characterRigidBody.setNextKinematicTranslation(this.targetTranslation);
+
+    if (targetRotation) {
+      this.targetRotation = targetRotation.clone();
+      this.characterRigidBody.setNextKinematicRotation(targetRotation);
+    }
+  }
+
   // Grounded check: cast a small downward movement and see if the controller actually moved that far
   get isGrounded() {
     const checkDist = 0.05;
@@ -82,13 +114,25 @@ export class Character {
     return movedLen < checkDist * 0.5;
   }
 
-  // Advances the character: applies gravity along the local up vector, resolves collisions
-  // via the kinematic controller, and stages the next kinematic translation/rotation.
-  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
+  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion, ignoreRemotePlayers = false) {
     const currentPos = this.characterRigidBody.translation();
+
+    this.oldUp.copy(this.currentUp);
 
     // 현재 위치를 기반으로 up 벡터를 계산 (동기화 지연을 막기 위해 playerUpVector를 사용하지 않음) 
     this.currentUp.set(currentPos.x, currentPos.y, currentPos.z).normalize();
+
+    // 구면 이동 시 이전 접선 방향을 새 up 벡터 기준으로 평행 이동
+    const upDot = this.oldUp.dot(this.currentUp);
+    if (upDot < -0.999) {
+      this.planarForward.projectOnPlane(this.currentUp).normalize();
+      if (this.planarForward.lengthSq() < 0.000001) {
+        this.planarForward.set(1, 0, 0).projectOnPlane(this.currentUp).normalize();
+      }
+    } else if (upDot < 0.999999) {
+      _transportQuat.setFromUnitVectors(this.oldUp, this.currentUp);
+      this.planarForward.applyQuaternion(_transportQuat).normalize();
+    }
 
     this.characterController.setUp(this.currentUp);
 
@@ -102,13 +146,14 @@ export class Character {
     const gravityMovement = this.currentUp.clone().multiplyScalar(this.verticalVelocity * delta);
     const finalMovement = movement.clone().add(gravityMovement);
 
-    // Let Rapier's kinematic controller resolve the desired movement against collisions
+    // 대쉬 중에는 REMOTE_PLAYER만 충돌 판정에서 제외해 캐릭터가 다른 플레이어를 물리적으로 통과하게 한다.
+    // (OBSTACLE/GROUND는 그대로 필터에 남아있어 평소와 동일하게 막힌다)
     this.characterController.computeColliderMovement(
       this.collider,
       finalMovement,
       QueryFilterFlags.EXCLUDE_SENSORS,
-      undefined,
-      () => true
+      ignoreRemotePlayers ? COLLISION_GROUPS.PLAYER_IGNORE_REMOTE : undefined,
+      undefined
     );
 
     const computed = this.characterController.computedMovement();

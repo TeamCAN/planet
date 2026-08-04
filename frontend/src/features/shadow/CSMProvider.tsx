@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import * as THREE from "three"
 import { useFrame, useThree } from "@react-three/fiber"
 import { CSM } from "three/examples/jsm/csm/CSM.js"
@@ -7,10 +7,13 @@ type Props = {
   /** 광원 방향 (정규화 안 해도 됨). default: 위쪽-비스듬한 햇빛. */
   lightDirection?: [number, number, number]
   lightIntensity?: number
+  lightColor?: THREE.ColorRepresentation
   /** Cascade 개수. 많을수록 품질↑ 비용↑. 기본 4. */
   cascades?: number
   /** Cascade별 shadow map 해상도. 기본 4096. */
   shadowMapSize?: number
+  /** 가까운 cascade부터 적용할 shadow map 해상도. */
+  cascadeShadowMapSizes?: number[]
   /** 그림자 적용 최대 거리. 카메라 far보다 작아야 함. 기본 300. */
   maxFar?: number
   shadowBias?: number
@@ -19,31 +22,46 @@ type Props = {
   mode?: 'uniform' | 'logarithmic' | 'practical'
   /** Cascade 경계에서 그림자 fade. 경계가 보이는 현상 완화. 기본 true. */
   fade?: boolean
+  /** 매 프레임 광원 위치, 목표점, 색상과 세기를 제공하는 함수 */
+  getLightState?: () => {
+    position: THREE.Vector3Like
+    target: THREE.Vector3Like
+    color?: THREE.ColorRepresentation
+    intensity?: number
+  }
 }
 
-// Sets up and maintains a Cascaded Shadow Map (CSM) system for the scene,
-// wiring it into the current renderer/camera and keeping materials updated as the scene changes.
+const DEFAULT_CASCADE_SHADOW_MAP_SIZES = [4096, 2048, 2048]
+
 export function CSMProvider({
   lightDirection = [-1, -2, -0.8],
   lightIntensity = 1.2,
-  cascades = 4,
-  shadowMapSize = 8192,
-  maxFar = 300,
-  shadowBias = -0.00001,
+  lightColor = '#ffffff',
+  cascades = 3,
+  shadowMapSize = 4096,
+  cascadeShadowMapSizes = DEFAULT_CASCADE_SHADOW_MAP_SIZES,
+  maxFar = 150,
+  shadowBias = -0.000001,
   shadowNormalBias = 0,
   mode = 'practical',
-  fade = true,
+  fade = false,
+  getLightState,
 }: Props) {
   const { scene, camera, gl } = useThree()
   const csmRef = useRef<CSM | null>(null)
   const setupRef = useRef<WeakSet<THREE.Material>>(new WeakSet())
   const wrappedOBCRef = useRef<WeakMap<THREE.Material, (s: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void>>(new WeakMap())
   const frameRef = useRef(0)
+  const initialCameraRef = useRef(camera)
+  const dynamicDirectionRef = useRef(new THREE.Vector3())
+  const dynamicPositionRef = useRef(new THREE.Vector3())
+  const [lightX, lightY, lightZ] = lightDirection
 
   // Creates the CSM instance on mount/dependency change, and tears it down (restoring
   // the renderer's previous shadow map settings) on unmount.
   useEffect(() => {
-    if (!(camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+    const initialCamera = initialCameraRef.current
+    if (!(initialCamera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       console.warn('[CSMProvider] expects a PerspectiveCamera')
       return
     }
@@ -54,7 +72,7 @@ export function CSMProvider({
     gl.shadowMap.needsUpdate = true
 
     const dir = new THREE.Vector3(
-      lightDirection[0], lightDirection[1], lightDirection[2]
+      lightX, lightY, lightZ
     ).normalize()
 
     const csm = new CSM({
@@ -62,7 +80,7 @@ export function CSMProvider({
       cascades,
       shadowMapSize,
       lightDirection: dir,
-      camera: camera as THREE.PerspectiveCamera,
+      camera: initialCamera as THREE.PerspectiveCamera,
       parent: scene,
       mode,
       lightIntensity,
@@ -70,7 +88,10 @@ export function CSMProvider({
 
     csm.fade = fade
 
-    csm.lights.forEach((l) => {
+    csm.lights.forEach((l, index) => {
+      l.color.set(lightColor)
+      const cascadeSize = cascadeShadowMapSizes[index] ?? shadowMapSize
+      l.shadow.mapSize.set(cascadeSize, cascadeSize)
       l.shadow.bias = shadowBias
       l.shadow.normalBias = shadowNormalBias
     })
@@ -87,14 +108,12 @@ export function CSMProvider({
       gl.shadowMap.needsUpdate = true
     }
   }, [
-    scene, gl, cascades, shadowMapSize, maxFar, lightIntensity, mode, fade,
-    lightDirection[0], lightDirection[1], lightDirection[2],
+    scene, gl, cascades, shadowMapSize, cascadeShadowMapSizes, maxFar, lightIntensity, lightColor, mode, fade,
+    lightX, lightY, lightZ,
     shadowBias, shadowNormalBias,
   ])
 
-  // Applies CSM's shader patch to every mesh material in the scene that hasn't been
-  // set up yet, preserving and chaining any pre-existing onBeforeCompile handler.
-  const setupMaterials = () => {
+  const setupMaterials = useCallback(() => {
     const csm = csmRef.current
     if (!csm) return
     scene.traverse((c) => {
@@ -119,7 +138,7 @@ export function CSMProvider({
         mat.needsUpdate = true
       })
     })
-  }
+  }, [scene])
 
   // Runs material setup once immediately and again after a delay, to catch meshes
   // that mount asynchronously after the initial scene traversal.
@@ -128,7 +147,7 @@ export function CSMProvider({
     setupMaterials()
     const id = setTimeout(setupMaterials, 1500)
     return () => clearTimeout(id)
-  }, [scene])
+  }, [setupMaterials])
 
   useFrame(({ camera: currentCamera }) => {
     const csm = csmRef.current
@@ -136,6 +155,22 @@ export function CSMProvider({
     // Keep CSM tracking whichever camera r3f is currently rendering with.
     if (csm.camera !== currentCamera && (currentCamera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       csm.camera = currentCamera as THREE.PerspectiveCamera
+    }
+    const lightState = getLightState?.()
+    if (lightState) {
+      dynamicDirectionRef.current
+        .set(lightState.target.x, lightState.target.y, lightState.target.z)
+        .sub(dynamicPositionRef.current.set(
+          lightState.position.x,
+          lightState.position.y,
+          lightState.position.z,
+        ))
+        .normalize()
+      csm.lightDirection.copy(dynamicDirectionRef.current)
+      csm.lights.forEach((light) => {
+        if (lightState.color !== undefined) light.color.set(lightState.color)
+        if (lightState.intensity !== undefined) light.intensity = lightState.intensity
+      })
     }
     csm.update()
     frameRef.current++

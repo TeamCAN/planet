@@ -1,5 +1,6 @@
 package com.example.planet_server.config;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -35,9 +36,10 @@ public class SecurityConfig {
 
 	@Bean
 	CorsConfigurationSource corsConfigurationSource(
-			@Value("${app.cors.allowed-origin}") String allowedOrigin) {
+			@Value("${app.cors.allowed-origins}") String allowedOrigins) {
 		CorsConfiguration config = new CorsConfiguration();
-		config.setAllowedOrigins(List.of(allowedOrigin));
+		config.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
+				.map(String::trim).filter(value -> !value.isEmpty()).toList());
 		config.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("Content-Type", "Authorization"));
 		config.setAllowCredentials(true);

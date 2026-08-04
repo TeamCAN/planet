@@ -1,7 +1,9 @@
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import Geometry from "@/features/planet/Geometry";
+import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import { planetSettings } from "@/features/planet/constants";
 import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
@@ -432,10 +434,10 @@ function PlanetSystem() {
       {
         position: [470, -70, -120],
         scale: 0.88,
-        terrainTint: "#ffffff",
-        waterColor: "#06b7d6",
-        cloudColor: "#eefcff",
-        atmosphereColor: "#4de8ff",
+        terrainTint: snowGlobePalette.snow,
+        waterColor: snowGlobePalette.water,
+        cloudColor: snowGlobePalette.foam,
+        atmosphereColor: snowGlobePalette.ice,
         rotationSpeed: 0.035,
         reactToTab: true,
         swipeOnTab: true,
@@ -491,11 +493,11 @@ function PlanetSystem() {
 function Scene() {
   return (
     <>
-      <color attach="background" args={["#020204"]} />
-      <ambientLight intensity={0.48} color="#b8c7ff" />
-      <directionalLight position={[1000, 680, 820]} intensity={3.65} color="#fff8ed" />
-      <pointLight position={[-1200, -260, -700]} color="#536bff" intensity={1.2} />
-      <pointLight position={[0, -620, 520]} color="#05c3dd" intensity={0.76} />
+      <color attach="background" args={[snowGlobePalette.space]} />
+      <ambientLight intensity={0.48} color={snowGlobePalette.skyLight} />
+      <directionalLight position={[1000, 680, 820]} intensity={3.65} color={snowGlobePalette.sunlight} />
+      <pointLight position={[-1200, -260, -700]} color={snowGlobePalette.groundBounce} intensity={1.2} />
+      <pointLight position={[0, -620, 520]} color={snowGlobePalette.ice} intensity={0.76} />
       <Stars />
       <TwinkleStars />
       <NebulaDust />
@@ -521,7 +523,11 @@ export default function PlanetBackground() {
         zIndex: 0,
       }}
     >
-      <Scene />
+      <Suspense fallback={null}>
+        <PlanetGeometryBoundary>
+          <Scene />
+        </PlanetGeometryBoundary>
+      </Suspense>
     </Canvas>
   );
 }

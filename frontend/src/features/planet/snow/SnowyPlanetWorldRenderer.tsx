@@ -17,7 +17,6 @@ export default function SnowyPlanetWorldRenderer({
       <SnowyPlanetRenderer physics={physics} />
       {objects && <SnowyPlanetObjects physics={physics} />}
       {physics && <Environment
-        background
         files={[
           '/assets/textures/skybox/px.png', // +X (오른쪽)
           '/assets/textures/skybox/nx.png', // -X (왼쪽)

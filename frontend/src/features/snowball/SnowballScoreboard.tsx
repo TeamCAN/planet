@@ -36,7 +36,11 @@ export default function SnowballScoreboard() {
 
         // Score is derived from radius; sort descending so biggest snowball ranks first
         return players
-            .map((player) => ({ ...player, score: Math.round(player.radius * 100 + player.bonusScore) }))
+            .map((player) => {
+                const effectiveTime = Math.max(0, (player.radius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
+                const logRadius = snowballSettings.initialRadius + Math.log1p(effectiveTime) * snowballSettings.growthFactor;
+                return { ...player, score: Math.round(logRadius * 100 + player.bonusScore) };
+            })
             .sort((a, b) => b.score - a.score);
     }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs]);
 

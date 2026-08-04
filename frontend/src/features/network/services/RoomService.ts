@@ -1,4 +1,5 @@
 import { getIdToken } from '@/features/accounts/auth/services/authService';
+import { apiBaseUrl } from '@/global/utils/backendOrigin';
 
 export interface RoomDocument {
     sessionId: string;
@@ -16,8 +17,6 @@ export interface RoomOptions {
     inviteOnly?: boolean;
     invitePassword?: string;
 }
-
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
 
 const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
     const token = await getIdToken();

@@ -8,8 +8,8 @@ export const playerSettings = {
   gravity: -30,
 
   dash: {
-    duration: 1.5,
-    speedMultiplier: 2.2,
+    duration: 1.2,
+    speedMultiplier: 3.5,
     cooldown: 3.0,
   },
 
