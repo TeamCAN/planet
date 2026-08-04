@@ -1,6 +1,7 @@
 import { debugCameraSettings } from "@/features/camera/constants";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useControls } from "leva";
+import { useEffect } from "react";
 
 // Leva debug panel controls for toggling and configuring the debug camera
 export const useDebugCameraLeva = () => {
@@ -19,12 +20,17 @@ export const useDebugCameraLeva = () => {
       }
     });
   
-  // Sync the Leva-controlled speed/active state into the camera store
-  const setDebugCamearaSpeed = useCameraStore((state) => state.setDebugCameraSpeed);
-  setDebugCamearaSpeed(speed);
+  const setDebugCameraSpeed = useCameraStore((state) => state.setDebugCameraSpeed);
 
   const setIsDebugCamera = useCameraStore((state) => state.setIsDebugCamera);
-  setIsDebugCamera(isActive);
+
+  useEffect(() => {
+    setDebugCameraSpeed(speed);
+  }, [setDebugCameraSpeed, speed]);
+
+  useEffect(() => {
+    setIsDebugCamera(isActive);
+  }, [isActive, setIsDebugCamera]);
 
   return { isDebugCameraActive: isActive, speed, showCulling };
 }

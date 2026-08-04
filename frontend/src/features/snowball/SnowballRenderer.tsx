@@ -9,7 +9,10 @@ import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField } from "@/features/planet/snow";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { planetSettings } from "@/features/planet/constants";
 import * as THREE from "three";
+import { ThreeRef } from '@/core/traits/ThreeRef';
+import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -20,6 +23,7 @@ const _rDeltaQ = new THREE.Quaternion();
 
 // snow trail scratch
 const _snowPrev = new THREE.Vector3();
+const MIN_VALID_SNOW_POSITION_SQ = Math.pow(planetSettings.radius * 0.5, 2);
 
 // Renders the local player's snowball: physics sensor collider, rolling visual mesh
 // and trail/growth effects, and registers it as a koota entity for other systems.
@@ -78,11 +82,23 @@ export default function SnowballRenderer() {
         if (!snowball) return;
         const currentPos = snowball.targetPosition;
 
+        if (currentPos.lengthSq() < MIN_VALID_SNOW_POSITION_SQ) {
+            snowLastPosRef.current = null;
+            return;
+        }
+
         SnowDepthField.update(currentPos);
 
         if (snowLastPosRef.current) {
             _snowPrev.copy(snowLastPosRef.current);
-            if (currentPos.distanceToSquared(_snowPrev) > 1e-6 && SnowDepthField.hasSnowAt(currentPos)) {
+            const trailDistanceSq = currentPos.distanceToSquared(_snowPrev);
+            const maxContinuousDistance = Math.max(25, snowball.radius * 8);
+            if (trailDistanceSq > maxContinuousDistance * maxContinuousDistance) {
+                snowLastPosRef.current.copy(currentPos);
+                return;
+            }
+
+            if (trailDistanceSq > 1e-6 && SnowDepthField.hasSnowAt(currentPos)) {
                 SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
                 syncSnowTrail?.({
                     id: `${peerId || 'local'}:${trailSeqRef.current++}`,
@@ -120,7 +136,12 @@ export default function SnowballRenderer() {
 
         const snowball = new Snowball(rbRef.current);
         snowballRef.current = snowball;
-        const entity = kootaWorld.spawn(SnowballRef(snowball));
+        if (!visualRef.current) return;
+        const entity = kootaWorld.spawn(
+          SnowballRef(snowball),
+          ThreeRef(visualRef.current),
+          ReceivesPlanetLightBounce(),
+        );
 
         return () => {
             entity.destroy();

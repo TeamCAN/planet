@@ -16,9 +16,11 @@ import com.google.firebase.auth.FirebaseAuthException;
 public class SocketIoConfig {
 	@Bean
 	SocketIOServer socketIOServer(@Value("${app.socket.host}") String host, @Value("${app.socket.port}") int port,
-			@Value("${app.cors.allowed-origin}") String origin, FirebaseAdminProvider firebase) {
+			FirebaseAdminProvider firebase) {
 		com.corundumstudio.socketio.Configuration config = new com.corundumstudio.socketio.Configuration();
-		config.setHostname(host); config.setPort(port); config.setOrigin(origin);
+		config.setHostname(host); config.setPort(port);
+		// Origin is not restricted here (multiple frontend origins are supported); every connection
+		// still must pass Firebase ID token verification below, so this stays authenticated either way.
 		config.setEnableCors(true);
 		config.setTransports(Transport.WEBSOCKET);
 		config.setAuthorizationListener(handshake -> {

@@ -9,7 +9,7 @@ import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
-import { SnowHudManager } from "@/features/ui/components/SnowHudManager";
+import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
 import EntryScreen from "@/scenes/EntryScreen";
 import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import PlanetBackground from "@/scenes/PlanetBackground";
@@ -21,8 +21,15 @@ import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
+import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
 import type { SceneType } from "@/scenes/types";
+import { snowGlobePalette } from "@/features/graphic/visualPalette";
+import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
+import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
+import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
+import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
+import { AudioManager } from "@/features/audio/AudioManager";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -85,6 +92,10 @@ function TransitionVeil() {
 function GameCanvas() {
   const leva = useContext(LevaContext);
   const currentScene = useSceneStore((state) => state.currentScene);
+  const basicCamera = useCameraStore((state) => state.basicCameraRef);
+  const debugInitialPosition = basicCamera
+    ? basicCamera.position.toArray() as [number, number, number]
+    : undefined;
 
   return (
     <>
@@ -101,20 +112,36 @@ function GameCanvas() {
           resize={{ scroll: false }}
         >
           {leva.sceneMonitor && <SceneMonitor />}
+          <AudioManager />
           <Suspense>
-            {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
-            <PhysicsWrapper>
-              {leva.debugCamera ? <DebugCameraRenderer /> : <BasicCameraRenderer />}
-              <CSMProvider lightIntensity={1.5} />
-              <SceneManager current={currentScene} />
-            </PhysicsWrapper>
+            <PlanetGeometryBoundary>
+              {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
+              <PhysicsWrapper>
+                <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
+                {leva.debugCamera && debugInitialPosition && (
+                  <DebugCameraRenderer initialPosition={debugInitialPosition} far={10000} />
+                )}
+                <SceneManager current={currentScene} />
+                <TimeSystem />
+                {leva.debugCamera && <SunPositionGizmo />}
+                {currentScene !== "SOUND" &&
+                  <CSMProvider
+                    lightIntensity={1.5}
+                    lightColor={snowGlobePalette.sunlight}
+                    getLightState={getTimeLightState}
+                  />
+                }
+                <ScenePreparationTracker />
+                <ShaderCompileTracker />
+              </PhysicsWrapper>
+            </PlanetGeometryBoundary>
           </Suspense>
         </Canvas>
       </KeyboardControls>
       {currentScene === "PLANET" && <SnowballScoreboard />}
       <LoadingScreen />
       <AuthManager />
-      <SnowHudManager />
+      <DebugHudManager />
       <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
     </>
   );

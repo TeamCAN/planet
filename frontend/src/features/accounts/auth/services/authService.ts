@@ -1,13 +1,12 @@
 import { signInWithEmailAndPassword, signOut as firebaseSignOut } from "firebase/auth";
 import { auth } from "@/db/firebase/config";
+import { apiBaseUrl } from "@/global/utils/backendOrigin";
 import type { AuthProviderType, AuthUser } from "@/features/accounts/auth/types";
 
 interface AuthResponse {
   user: AuthUser;
   message?: string;
 }
-
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 export const getIdToken = async (): Promise<string> => {
   const user = auth.currentUser;

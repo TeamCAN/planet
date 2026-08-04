@@ -1,6 +1,5 @@
+import { apiBaseUrl } from "@/global/utils/backendOrigin";
 import type { UserProfile } from "@/features/accounts/user/types";
-
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8080";
 
 // Shared fetch wrapper for the user API: sends cookies, parses JSON, and throws on non-OK responses.
 const request = async <T>(path: string, init?: RequestInit): Promise<T> => {

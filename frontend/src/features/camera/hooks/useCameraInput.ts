@@ -1,31 +1,42 @@
 import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
-import { useCameraStore } from "@/features/camera/stores/useCameraStore";
+import {
+  addCameraMouseDelta,
+  clearCameraMouseDelta,
+} from "@/features/camera/cameraInputBuffer";
+import { requestCameraPointerLock } from "@/features/camera/requestCameraPointerLock";
 
-// Hook that captures mouse look input for the basic (gameplay) camera:
-// locks the pointer on canvas click and accumulates mouse movement deltas into the store.
-export const useCameraInput = () => {
+export const useCameraInput = (enabled = true) => {
   const { gl } = useThree();
 
   useEffect(() => {
-    // Only track mouse movement while the pointer is locked to the canvas.
+    if (!enabled) return;
+
     const handleMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement === gl.domElement) {
-        useCameraStore.getState().addMouseDelta(e.movementX, e.movementY);
+        addCameraMouseDelta(e.movementX, e.movementY);
       }
     };
 
     // Request pointer lock when the user clicks the canvas.
     const handleCanvasClick = () => {
-      gl.domElement.requestPointerLock();
+      void requestCameraPointerLock(gl.domElement);
+    };
+
+    const handlePointerLockChange = () => {
+      if (document.pointerLockElement !== gl.domElement) {
+        clearCameraMouseDelta();
+      }
     };
 
     gl.domElement.addEventListener("click", handleCanvasClick);
-    window.addEventListener("mousemove", handleMouseMove);
+    gl.domElement.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("pointerlockchange", handlePointerLockChange);
 
     return () => {
       gl.domElement.removeEventListener("click", handleCanvasClick);
-      window.removeEventListener("mousemove", handleMouseMove);
+      gl.domElement.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("pointerlockchange", handlePointerLockChange);
     };
-  }, [gl]);
+  }, [enabled, gl]);
 };

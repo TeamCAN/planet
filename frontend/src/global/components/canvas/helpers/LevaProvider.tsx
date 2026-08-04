@@ -5,9 +5,11 @@ import { useSnowballLeva } from "@/global/hooks/leva/useSnowballLeva";
 import { useSceneMonitorLeva } from "@/global/hooks/leva/useSceneMonitorLeva";
 import { usePlayerDeathLeva } from "@/global/hooks/leva/usePlayerDeathLeva";
 import { useSnowImpactHillLeva } from "@/global/hooks/leva/useSnowImpactHillLeva";
+import { useTimeLeva } from "@/global/hooks/leva/useTimeLeva";
 import { Leva, useControls } from "leva";
 import {LevaContext} from "./LevaContext";
 import React from "react";
+import { useAudioLeva } from "@/global/hooks/leva/useAudioLeva";
 
 // Scenes where the Leva debug panel should stay hidden.
 const HIDDEN_LEVA_SCENES = new Set(["ENTRY", "PLANET_SELECT"]);
@@ -21,6 +23,8 @@ export default function LevaProvider({ children }: { children: React.ReactNode; 
   useSnowballLeva();
   usePlayerDeathLeva();
   useSnowImpactHillLeva();
+  useTimeLeva();
+  useAudioLeva();
 
   const { collider } = useControls({ collider: false });
   // Hide the Leva panel on scenes listed in HIDDEN_LEVA_SCENES.

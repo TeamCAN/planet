@@ -8,6 +8,7 @@ import AuthTestScene from "@/scenes/test/authTestScene";
 import IntegratedTestScene from "@/scenes/test/integratedTestScene";
 import NameTagTestScene from "@/scenes/test/NameTagTestScene";
 import type { SceneType } from "./types";
+import SoundTestScene from "@/scenes/test/SoundTestScene";
 
 export const SCENES = {
   ENTRY: EntryScreen,
@@ -20,6 +21,7 @@ export const SCENES = {
   AUTH_TEST: AuthTestScene,
   INTEGRATED: IntegratedTestScene,
   NAMETAG_TEST: NameTagTestScene,
+  SOUND: SoundTestScene,
 } as const;
 
 export type SceneKey = keyof typeof SCENES;

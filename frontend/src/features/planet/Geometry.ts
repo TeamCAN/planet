@@ -2,18 +2,51 @@ import * as THREE from "three";
 import { createNoise3D } from "simplex-noise";
 import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
-import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BIOME_ATTRIBUTE,
   biomeCatalog,
   classifyBiome,
   type BiomeId,
 } from '@/features/biome';
+import { splitGeometryIntoSphericalSubchunks } from './sphericalSubchunkGeometry';
+import {
+  bakePlanetBounceMap,
+  type PlanetBounceMapData,
+} from './planetBounceMapData';
+
+export type PlanetGeometryProgress = (
+  kind: 'terrain' | 'water',
+  progress: number,
+) => void;
 
 export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
   private static _waterChunks: THREE.BufferGeometry[] = [];
-  private _chunkSize = 60;
+  private static _bounceMapData: PlanetBounceMapData | null = null;
+  private _subchunkDivisions = 2;
+  private readonly onProgress?: PlanetGeometryProgress;
+
+  constructor(onProgress?: PlanetGeometryProgress) {
+    this.onProgress = onProgress;
+  }
+
+  static hydrate(
+    planetChunks: THREE.BufferGeometry[],
+    waterChunks: THREE.BufferGeometry[],
+    bounceMapData: PlanetBounceMapData,
+  ): void {
+    Geometry._planetChunks = planetChunks;
+    Geometry._waterChunks = waterChunks;
+    Geometry._bounceMapData = bounceMapData;
+  }
+
+  get planetBounceMapData(): PlanetBounceMapData {
+    void this.snowyPlanetGeometry;
+    if (!Geometry._bounceMapData) {
+      throw new Error('[PlanetBounceMap] map data was not generated');
+    }
+    return Geometry._bounceMapData;
+  }
 
   // Builds (and caches) the water sphere as a set of chunked BufferGeometries for efficient rendering/culling
   get waterGeometry(): THREE.BufferGeometry[] {
@@ -22,38 +55,11 @@ export default class Geometry {
       const detail = planetSettings.detail;
       const sphere = new THREE.IcosahedronGeometry(radius, detail);
 
-      const nonIndexed = sphere.index ? sphere.toNonIndexed() : sphere;
-      const posAttr = nonIndexed.attributes.position;
-      const normalAttr = nonIndexed.attributes.normal;
-      const uvAttr = nonIndexed.attributes.uv as THREE.BufferAttribute | undefined;
-      const totalVertices = posAttr.count;
-
-      const totalTriangles = totalVertices / 3;
-      const trianglesPerChunk = Math.ceil(totalTriangles / this._chunkSize);
-      const verticesPerChunk = trianglesPerChunk * 3;
-
-      for (let i = 0; i < this._chunkSize; i++) {
-        const start = i * verticesPerChunk;
-        const end = Math.min(start + verticesPerChunk, totalVertices);
-        if (start >= end) continue;
-
-        const chunkGeo = new THREE.BufferGeometry();
-        const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
-        const normals = (normalAttr.array as Float32Array).slice(start * 3, end * 3);
-
-        chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        chunkGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-
-        if (uvAttr) {
-          const uvs = (uvAttr.array as Float32Array).slice(start * 2, end * 2);
-          chunkGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-        }
-
-        chunkGeo.computeBoundingSphere();
-        BufferGeometryUtils.mergeVertices(chunkGeo);
-
-        Geometry._waterChunks.push(chunkGeo);
-      }
+      Geometry._waterChunks.push(...splitGeometryIntoSphericalSubchunks(
+        sphere,
+        this._subchunkDivisions,
+        (progress) => this.onProgress?.('water', progress),
+      ));
     }
     return Geometry._waterChunks;
   }
@@ -64,6 +70,7 @@ export default class Geometry {
     if (Geometry._planetChunks.length === 0) {
       const detail = planetSettings.detail;
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
+      this.onProgress?.('terrain', 0.05);
       const pos = geo.attributes.position;
       const N = pos.count;
       const posToId = new Map<string, number>();
@@ -76,41 +83,24 @@ export default class Geometry {
           posToId.set(key, id);
         }
         vertexIds[i] = id;
+        if ((i & 8191) === 0) this.onProgress?.('terrain', 0.05 + 0.15 * i / N);
       }
 
-      this.applyPlanetTerrainNoise(geo, vertexIds, posToId.size);
+      this.applyPlanetTerrainNoise(geo, vertexIds, posToId.size, (progress) => {
+        this.onProgress?.('terrain', 0.2 + progress * 0.35);
+      });
       geo.computeVertexNormals();
-      this.applyColors(geo, vertexIds);
+      this.onProgress?.('terrain', 0.6);
+      this.applyColors(geo, vertexIds, (progress) => {
+        this.onProgress?.('terrain', 0.6 + progress * 0.25);
+      });
+      Geometry._bounceMapData = bakePlanetBounceMap(geo);
 
-      const posAttr = geo.attributes.position;
-      const normalAttr = geo.attributes.normal;
-      const colorAttr = geo.attributes.color;
-      const biomeAttr = geo.attributes[BIOME_ATTRIBUTE];
-      const totalVertices = posAttr.count;
-
-      const verticesPerChunk = Math.ceil(totalVertices / this._chunkSize);
-
-      for (let i = 0; i < this._chunkSize; i++) {
-        const start = i * verticesPerChunk;
-        const end = Math.min(start + verticesPerChunk, totalVertices);
-        if (start >= end) continue;
-
-        const chunkGeo = new THREE.BufferGeometry();
-        const positions = (posAttr.array as Float32Array).slice(start * 3, end * 3);
-        const normals = (normalAttr.array as Float32Array).slice(start * 3, end * 3);
-        const colors = (colorAttr.array as Float32Array).slice(start * 3, end * 3);
-        const biomeIds = (biomeAttr.array as Uint8Array).slice(start, end);
-
-        chunkGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        chunkGeo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-        chunkGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        chunkGeo.setAttribute(BIOME_ATTRIBUTE, new THREE.BufferAttribute(biomeIds, 1));
-
-        chunkGeo.computeBoundingSphere();
-        BufferGeometryUtils.mergeVertices(chunkGeo);
-
-        Geometry._planetChunks.push(chunkGeo);
-      }
+      Geometry._planetChunks.push(...splitGeometryIntoSphericalSubchunks(
+        geo,
+        this._subchunkDivisions,
+        (progress) => this.onProgress?.('terrain', 0.85 + progress * 0.15),
+      ));
 
     }
     return Geometry._planetChunks;
@@ -120,6 +110,7 @@ export default class Geometry {
     geo: THREE.BufferGeometry,
     vertexIds: Uint32Array,
     uniqueCount: number,
+    onProgress?: (progress: number) => void,
   ){
     const pos = geo.attributes.position;
     const noise3D = createNoise3D(alea("seed"));
@@ -178,7 +169,7 @@ export default class Geometry {
 
       // 수심 증가 효과
       if (finalElevation < planetSettings.seaLevel) {
-        finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, warpedV, noise3D);
+        finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel);
       }
 
       // ICE 영역
@@ -189,13 +180,19 @@ export default class Geometry {
       v.copy(unitV).multiplyScalar(planetSettings.radius + finalElevation);
 
       pos.setXYZ(i, v.x, v.y, v.z);
+      if ((i & 8191) === 0) onProgress?.(i / pos.count);
     }
+    onProgress?.(1);
   }
 
   // Assigns per-face biome colors to the geometry based on elevation/slope/noise
-  private applyColors(geo: THREE.BufferGeometry, vertexIds: Uint32Array) {
+  private applyColors(
+    geo: THREE.BufferGeometry,
+    vertexIds: Uint32Array,
+    onProgress?: (progress: number) => void,
+  ) {
     const noise3D = createNoise3D(alea("seed"));
-    assignFaceColors(geo, noise3D, planetSettings.radius, vertexIds);
+    assignFaceColors(geo, noise3D, planetSettings.radius, vertexIds, onProgress);
   }
 }
 
@@ -258,17 +255,13 @@ function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.V
   return totalMountainHeight;
 }
 
-// Deepens underwater terrain non-linearly (via a noise-varied exponent) so ocean floors aren't flat
 function getAdjustedWaterDepth(
   baseElevation: number,
   seaLevel: number,
-  vertex: THREE.Vector3,
-  noise3D: (x: number, y: number, z: number) => number
 ) {
   const depth = seaLevel - baseElevation;
-  const steepnessNoise = noise3D(vertex.x * 0.5, vertex.y * 0.5, vertex.z * 0.5);
-  const steepness = 1.0 + steepnessNoise * 0.5;
-  return seaLevel - Math.pow(depth, steepness) * 2.0;
+  // 해저의 고도 차이를 일정하게 압축해 인접 정점 사이의 급격한 봉우리를 줄인다.
+  return seaLevel - depth * planetSettings.underwaterDepthScale;
 }
 
 function assignFaceColors(
@@ -276,6 +269,7 @@ function assignFaceColors(
   noise3D: (x: number, y: number, z: number) => number,
   radius: number,
   vertexIds: Uint32Array,
+  onProgress?: (progress: number) => void,
 ) {
   const pos = geo.attributes.position;
   const normalAttr = geo.attributes.normal;
@@ -311,6 +305,7 @@ function assignFaceColors(
     faceType[f] = classifyBiome({ elevation, slope, patch });
 
     faceJitter[f] = patch * 0.04;
+    if ((f & 4095) === 0) onProgress?.(0.3 * f / numFaces);
   }
 
   // 인접 face 정보
@@ -334,6 +329,7 @@ function assignFaceColors(
     let arr = edgeMap.get(e0);
     if (!arr) { arr = []; edgeMap.set(e0, arr); }
     arr.push(f);
+    if ((f & 4095) === 0) onProgress?.(0.3 + 0.3 * f / numFaces);
 
     arr = edgeMap.get(e1);
     if (!arr) { arr = []; edgeMap.set(e1, arr); }
@@ -379,6 +375,7 @@ function assignFaceColors(
       }
     }
     smoothedType[f] = dominant;
+    if ((f & 4095) === 0) onProgress?.(0.6 + 0.25 * f / numFaces);
   }
 
   // 최종 color 할당
@@ -396,8 +393,10 @@ function assignFaceColors(
       colors[(i + j) * 3 + 2] = b;
       biomeIds[i + j] = biomeId;
     }
+    if ((f & 4095) === 0) onProgress?.(0.85 + 0.15 * f / numFaces);
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute(BIOME_ATTRIBUTE, new THREE.BufferAttribute(biomeIds, 1));
+  onProgress?.(1);
 }

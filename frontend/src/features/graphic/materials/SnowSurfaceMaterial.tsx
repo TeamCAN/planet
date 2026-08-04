@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import snowSurfaceGlsl from '@/features/graphic/shader/glsl/snowSurface.glsl?raw';
 import { SnowDepthField } from '@/features/planet/snow/snowDepthField';
+import { snowShellSettings } from '@/features/planet/snow/constants';
+import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 export const MAX_IMPACT_HILLS = 128;
 
@@ -53,8 +55,8 @@ export class SnowSurfaceMaterial extends THREE.MeshStandardMaterial {
         this.snowUniforms = {
             uSnowDepth: SnowDepthField.snowDepthUniform,
             uSnowCamVP: SnowDepthField.snowCamVPUniform,
-            uSnowColor: { value: new THREE.Color(snowColor ?? '#ffffff') },
-            uMaxSnowHeight: { value: maxSnowHeight ?? 1.5 },
+            uSnowColor: { value: new THREE.Color(snowColor ?? snowGlobePalette.snow) },
+            uMaxSnowHeight: { value: maxSnowHeight ?? snowShellSettings.maxSnowHeight },
             uCarveDepth: { value: carveDepth ?? 1.0 },
             uImpactHillCount: { value: 0 },
             uImpactHillCenterRadius: { value: Array.from({ length: MAX_IMPACT_HILLS }, () => new THREE.Vector4()) },
