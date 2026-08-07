@@ -16,6 +16,7 @@ import {
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { SnowDepthField, useSnowImpactHillStore } from '@/features/planet/snow';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import type {
   InitialSyncPayload,
   NetworkMessage,
@@ -188,7 +189,8 @@ export const useServerNetwork = () => {
     const uid = joined.playerId || auth.currentUser?.uid;
     if (uid && localName) emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName: localName, updatedAt: Date.now() } });
     setConnectedPlayers((joined.session?.members ?? []).filter(id => id !== uid));
-    useNetworkStore.setState({ roomId: targetRoomId, role: 'client' });
+    useSnowballStore.getState().resetLocalSnowball();
+    useNetworkStore.setState(state => ({ roomId: targetRoomId, role: 'client', spawnRequestId: state.spawnRequestId + 1 }));
   }, [emitMessage]);
 
   const createRoom = useCallback(async (name: string, options: RoomOptions = {}) => {
@@ -210,6 +212,7 @@ export const useServerNetwork = () => {
   const leaveRoom = useCallback(async () => {
     const id = roomIdRef.current; if (!id) return;
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; setRoomId(''); setConnectedPlayers([]);
+    useSnowballStore.getState().resetLocalSnowball();
     useNetworkStore.setState({ roomId: '', role: 'solo' }); clearRemoteNetworkState();
   }, []);
   const disconnectAll = leaveRoom;
