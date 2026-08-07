@@ -10,13 +10,15 @@ import { SnowballRef } from '@/core/traits/SnowballRef';
 import { snowballSettings } from '@/features/snowball/constants';
 import { getSnowImpactHillRadius, sampleSnowSurfaceRadius, useSnowImpactHillStore } from '@/features/planet/snow';
 
+const LOCAL_PLAYER_OPTION = '__local__';
+
 export const useSnowImpactHillLeva = () => {
   const world = useWorld();
   const localPeerId = useNetworkStore((s) => s.playerId);
   const syncSnowImpactHill = useNetworkStore((s) => s.syncSnowImpactHill);
   const remotePlayers = useRemotePlayerStore((s) => s.remotePlayers);
   const remoteSnowballs = useRemoteSnowballStore((s) => s.snowballs);
-  const selectedRef = useRef('local');
+  const selectedRef = useRef(LOCAL_PLAYER_OPTION);
   const localPeerIdRef = useRef(localPeerId);
   const syncSnowImpactHillRef = useRef(syncSnowImpactHill);
   const remotePlayersRef = useRef(remotePlayers);
@@ -26,20 +28,22 @@ export const useSnowImpactHillLeva = () => {
   remotePlayersRef.current = remotePlayers;
   remoteSnowballsRef.current = remoteSnowballs;
   const options = useMemo(() => Object.fromEntries([
-    ['local', `Local${localPeerId ? `: ${localPeerId.slice(0, 8)}` : ''}`],
-    ...Object.keys(remotePlayers).map((id) => [id, `Remote: ${id.slice(0, 8)}`]),
+    [`Local${localPeerId ? `: ${localPeerId.slice(0, 8)}` : ''}`, LOCAL_PLAYER_OPTION],
+    ...Object.keys(remotePlayers)
+      .filter((id) => id !== LOCAL_PLAYER_OPTION && id !== 'local' && id !== localPeerId)
+      .map((id, index) => [`Remote ${index + 1}: ${id.slice(0, 8)}`, id]),
   ]), [localPeerId, remotePlayers]);
 
   useControls('Snow Impact Hill', {
-    player: { value: selectedRef.current, options, onChange: (v: string) => { selectedRef.current = v; } },
+    target: { value: selectedRef.current, options, onChange: (v: string) => { selectedRef.current = v; } },
     create: button(() => {
-      const id = selectedRef.current || 'local';
+      const id = selectedRef.current || LOCAL_PLAYER_OPTION;
       if (!id) return;
       const remote = remotePlayersRef.current[id];
-      let snowballRadius = id === 'local'
+      let snowballRadius = id === LOCAL_PLAYER_OPTION
         ? snowballSettings.initialRadius
         : remoteSnowballsRef.current[id]?.radius ?? snowballSettings.initialRadius;
-      if (id === 'local') {
+      if (id === LOCAL_PLAYER_OPTION) {
         world.query(SnowballRef).updateEach(([snowball]) => {
           snowballRadius = snowball.radius;
         });

@@ -86,7 +86,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
 
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const confirmedChunkCount = useRef(0);
-  const nextChunkFrame = useRef(0);
+  const pendingVisibleChunkCount = useRef<number | null>(null);
   const setChunkRef = useCallback((index: number, element: THREE.Mesh | null) => {
     chunkRefs.current[index] = element;
   }, []);
@@ -100,7 +100,6 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
       useLoadingStore.getState().completeScenePreparation();
       return;
     }
-    return () => cancelAnimationFrame(nextChunkFrame.current);
   }, [chunks, physics]);
 
   const handleChunkReady = useCallback((index: number) => {
@@ -115,9 +114,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
       return;
     }
 
-    nextChunkFrame.current = requestAnimationFrame(() => {
-      setVisibleChunkCount(completedCount + 1);
-    });
+    pendingVisibleChunkCount.current = completedCount + 1;
   }, [chunks.length]);
 
   const updateOcclusion = useChunkOcclusionCulling({
@@ -132,6 +129,13 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
     if(physics)
       updateOcclusion(camera);
   });
+
+  useFrame(() => {
+    const nextCount = pendingVisibleChunkCount.current;
+    if (nextCount == null) return;
+    pendingVisibleChunkCount.current = null;
+    setVisibleChunkCount(nextCount);
+  }, 2);
 
   return (
     <>
