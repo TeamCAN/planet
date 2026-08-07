@@ -47,7 +47,7 @@ export default function NetworkTick() {
             });
         }
 
-        // ── 눈덩이 상태 동기화 (radius만 전송 — 위치는 원격에서 플레이어 위치 기반으로 로컬 계산) ──
+        // ── 눈덩이 상태 동기화 (radius + transform 전송) ──
         if (syncSnowball && playerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
                 syncSnowball({
