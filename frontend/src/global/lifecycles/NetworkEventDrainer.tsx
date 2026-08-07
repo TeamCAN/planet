@@ -1,5 +1,10 @@
 import { useFrame } from '@react-three/fiber';
-import { pendingPeerRemovals } from '@/features/network/networkEventQueue';
+import {
+    pendingNameTags,
+    pendingPeerRemovals,
+    pendingRemoteSnowballs,
+    pendingRemoteTransforms,
+} from '@/features/network/networkEventQueue';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
@@ -20,17 +25,35 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
  */
 export default function NetworkEventDrainer() {
     useFrame(() => {
-        if (pendingPeerRemovals.size === 0) return;
+        if (
+            pendingRemoteTransforms.size === 0 &&
+            pendingRemoteSnowballs.size === 0 &&
+            pendingNameTags.size === 0 &&
+            pendingPeerRemovals.size === 0
+        ) return;
 
-        const { removeRemotePlayer } = useRemotePlayerStore.getState();
-        const { removeSnowball } = useRemoteSnowballStore.getState();
-        const { removeNameTag } = useNameTagStore.getState();
+        const { updateRemotePlayer, removeRemotePlayer } = useRemotePlayerStore.getState();
+        const { updateSnowball, removeSnowball } = useRemoteSnowballStore.getState();
+        const { applySync, removeNameTag } = useNameTagStore.getState();
+
+        pendingRemoteTransforms.forEach((transform, peerId) => {
+            updateRemotePlayer(peerId, transform);
+        });
+        pendingRemoteSnowballs.forEach((payload) => {
+            updateSnowball(payload);
+        });
+        pendingNameTags.forEach((payload) => {
+            applySync(payload);
+        });
 
         pendingPeerRemovals.forEach(peerId => {
             removeRemotePlayer(peerId);
             removeSnowball(peerId);
             removeNameTag(peerId);
         });
+        pendingRemoteTransforms.clear();
+        pendingRemoteSnowballs.clear();
+        pendingNameTags.clear();
         pendingPeerRemovals.clear();
     }, 1);
 

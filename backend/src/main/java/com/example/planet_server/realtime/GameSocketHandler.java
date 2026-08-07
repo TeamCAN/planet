@@ -6,11 +6,14 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Component;
+import org.springframework.context.annotation.Profile;
 
 import com.corundumstudio.socketio.SocketIOClient;
 import com.corundumstudio.socketio.SocketIOServer;
 import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.firebase.FirebaseAdminProvider;
+import com.example.planet_server.game_session.CreateGameSessionRequest;
+import com.example.planet_server.game_session.GameSession;
 import com.example.planet_server.game_session.GameSessionService;
 import com.example.planet_server.realtime.GameClientRegistry.ClientState;
 import com.example.planet_server.realtime.dto.JoinSessionPayload;
@@ -23,6 +26,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
 @Component
+@Profile("legacy-session")
 public class GameSocketHandler {
 	private final SocketIOServer server;
 	private final FirebaseAdminProvider firebase;
@@ -40,6 +44,7 @@ public class GameSocketHandler {
 	void register() {
 		server.addConnectListener(this::connect);
 		server.addDisconnectListener(this::disconnect);
+		server.addEventListener(SocketEventNames.CREATE_SESSION, CreateGameSessionRequest.class, (client, payload, ack) -> create(client, payload));
 		server.addEventListener(SocketEventNames.JOIN_SESSION, JoinSessionPayload.class, (client, payload, ack) -> join(client, payload));
 		server.addEventListener(SocketEventNames.LEAVE_SESSION, Object.class, (client, ignored, ack) -> leave(client));
 		server.addEventListener(SocketEventNames.REQUEST_INITIAL_SYNC, Object.class, (client, ignored, ack) -> sendInitialSync(client));
@@ -74,19 +79,43 @@ public class GameSocketHandler {
 		ClientState state = clients.get(client).orElse(null);
 		if (state == null) { error(client, "UNAUTHORIZED", "Authentication is required."); return; }
 		if (payload == null || payload.sessionId() == null || payload.sessionId().isBlank()) { error(client, "INVALID_PAYLOAD", "sessionId is required."); return; }
-		if (state.sessionId() != null && !state.sessionId().equals(payload.sessionId())) { error(client, "ALREADY_JOINED", "Leave the current session first."); return; }
 		try {
-			if (!sessions.isMember(payload.sessionId(), state.playerId())) { error(client, "NOT_A_MEMBER", "Join the session through REST first."); return; }
-			client.joinRoom(payload.sessionId()); clients.join(client, payload.sessionId());
-			client.sendEvent(SocketEventNames.JOINED_SESSION, Map.of("sessionId", payload.sessionId(), "playerId", state.playerId()));
-			client.sendEvent(SocketEventNames.INITIAL_SYNC, runtime.initialSync(payload.sessionId()));
-		} catch (AuthApiException error) { error(client, "SESSION_NOT_FOUND", error.getMessage()); }
+			GameSession session = sessions.joinSession(state.playerId(), payload.sessionId(), payload.invitePassword());
+			enterSession(client, state, session);
+		} catch (AuthApiException error) { error(client, "SESSION_JOIN_FAILED", error.getMessage()); }
+	}
+
+	private void create(SocketIOClient client, CreateGameSessionRequest payload) {
+		ClientState state = clients.get(client).orElse(null);
+		if (state == null) { error(client, "UNAUTHORIZED", "Authentication is required."); return; }
+		try {
+			GameSession session = sessions.createSession(state.playerId(), payload == null
+					? new CreateGameSessionRequest(null, null, null, null, null)
+					: payload);
+			enterSession(client, state, session);
+		} catch (AuthApiException error) { error(client, "SESSION_CREATE_FAILED", error.getMessage()); }
+	}
+
+	private void enterSession(SocketIOClient client, ClientState state, GameSession session) {
+		String previousSessionId = state.sessionId();
+		if (previousSessionId != null && !previousSessionId.equals(session.sessionId())) {
+			removeFromRuntime(client, state);
+			sessions.leaveSession(previousSessionId, state.playerId());
+			clients.leave(client);
+		}
+		client.joinRoom(session.sessionId());
+		clients.join(client, session.sessionId());
+		client.sendEvent(SocketEventNames.JOINED_SESSION, Map.of(
+				"sessionId", session.sessionId(),
+				"playerId", state.playerId(),
+				"session", session));
+		client.sendEvent(SocketEventNames.INITIAL_SYNC, runtime.initialSync(session.sessionId()));
 	}
 
 	private void message(SocketIOClient client, NetworkMessage message) {
 		ClientState state = clients.get(client).orElse(null);
 		if (state == null || state.sessionId() == null) { error(client, "NOT_A_MEMBER", "Join a session first."); return; }
-		if (message == null || message.type() == null || message.data() == null) { error(client, "INVALID_PAYLOAD", "Message type and data are required."); return; }
+		if (message == null || message.type() == null || (message.data() == null && !message.type().equals("playerLeave"))) { error(client, "INVALID_PAYLOAD", "Message type and data are required."); return; }
 		if (!switch (message.type()) { case "transform", "snowballSync", "snowImpactHill", "snowTrail", "chat", "nameTagSync", "playerLeave" -> true; default -> false; }) {
 			error(client, "INVALID_PAYLOAD", "Unsupported message type."); return;
 		}
@@ -117,8 +146,8 @@ public class GameSocketHandler {
 	}
 
 	private void sendInitialSync(SocketIOClient client) { clients.get(client).filter(s -> s.sessionId() != null).ifPresent(s -> client.sendEvent(SocketEventNames.INITIAL_SYNC, runtime.initialSync(s.sessionId()))); }
-	private void leave(SocketIOClient client) { clients.get(client).filter(s -> s.sessionId() != null).ifPresent(s -> { removeFromRuntime(client, s); clients.leave(client); }); }
-	private void disconnect(SocketIOClient client) { clients.remove(client).filter(s -> s.sessionId() != null).ifPresent(s -> removeFromRuntime(client, s)); }
+	private void leave(SocketIOClient client) { clients.get(client).filter(s -> s.sessionId() != null).ifPresent(s -> { removeFromRuntime(client, s); sessions.leaveSession(s.sessionId(), s.playerId()); clients.leave(client); }); }
+	private void disconnect(SocketIOClient client) { clients.remove(client).filter(s -> s.sessionId() != null).ifPresent(s -> { removeFromRuntime(client, s); sessions.leaveSession(s.sessionId(), s.playerId()); }); }
 	private void removeFromRuntime(SocketIOClient client, ClientState state) {
 		client.leaveRoom(state.sessionId()); runtime.removePlayer(state.sessionId(), state.playerId());
 		server.getRoomOperations(state.sessionId()).sendEvent(SocketEventNames.PLAYER_LEAVE, Map.of("playerId", state.playerId()));

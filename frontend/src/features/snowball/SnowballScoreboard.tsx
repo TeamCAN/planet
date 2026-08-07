@@ -25,13 +25,15 @@ export default function SnowballScoreboard() {
                 bonusScore,
                 isLocal: true,
             },
-            ...Object.entries(remoteSnowballs).map(([ownerPeerId, snowball]) => ({
-                id: ownerPeerId,
-                name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
-                radius: snowball.radius,
-                bonusScore: 0,
-                isLocal: false,
-            })),
+            ...Object.entries(remoteSnowballs)
+                .filter(([ownerPeerId]) => ownerPeerId !== peerId && ownerPeerId !== "local")
+                .map(([ownerPeerId, snowball]) => ({
+                    id: ownerPeerId,
+                    name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
+                    radius: snowball.radius,
+                    bonusScore: 0,
+                    isLocal: false,
+                })),
         ];
 
         // Score is derived from radius; sort descending so biggest snowball ranks first
@@ -79,7 +81,7 @@ export default function SnowballScoreboard() {
                     const progress = Math.min(player.radius / snowballSettings.maxRadius, 1) * 100;
 
                     return (
-                        <div key={player.id}>
+                        <div key={`${player.isLocal ? "local" : "remote"}:${player.id}`}>
                             <div
                                 style={{
                                     display: "grid",

@@ -1,16 +1,6 @@
 import { getIdToken } from '@/features/accounts/auth/services/authService';
 import { apiBaseUrl } from '@/global/utils/backendOrigin';
-
-export interface RoomDocument {
-    sessionId: string;
-    sessionName: string;
-    members: string[];
-    maxPlayers: number;
-    autoMatch: boolean;
-    inviteOnly: boolean;
-    createdAt: number;
-    updatedAt: number;
-}
+import type { RoomDocument } from '@/features/network/types';
 
 export interface RoomOptions {
     autoMatch?: boolean;
@@ -41,14 +31,10 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
     return body as T;
 };
 
-// 방 생성/참가/퇴장 및 호스트 승격을 위한 서비스 인터페이스
 export interface IRoomService {
     listRooms(): Promise<RoomDocument[]>;
     getRoom(roomId: string): Promise<RoomDocument>;
-    createRoom(roomName: string, options?: RoomOptions): Promise<string>;
-    joinRoom(roomId: string, invitePassword?: string): Promise<void>;
     leaveRoom(roomId: string): Promise<void>;
-    heartbeatRoom(roomId: string): Promise<void>;
 }
 
 export class BackendRoomService implements IRoomService {
@@ -60,35 +46,8 @@ export class BackendRoomService implements IRoomService {
         return request<RoomDocument>(`/api/sessions/${roomId}`);
     }
 
-    async createRoom(roomName: string, options: RoomOptions = {}): Promise<string> {
-        const session = await request<RoomDocument>('/api/sessions', {
-            method: 'POST',
-            body: JSON.stringify({
-                sessionName: roomName || '새 세션',
-                maxPlayers: 8,
-                autoMatch: Boolean(options.autoMatch),
-                inviteOnly: Boolean(options.inviteOnly),
-                invitePassword: options.invitePassword,
-            }),
-        });
-        return session.sessionId;
-    }
-
-    async joinRoom(roomId: string, invitePassword?: string): Promise<void> {
-        await request<RoomDocument>(`/api/sessions/${roomId}/join`, {
-            method: 'POST',
-            body: JSON.stringify({ invitePassword }),
-        });
-    }
-
     async leaveRoom(roomId: string): Promise<void> {
         await request<void>(`/api/sessions/${roomId}/leave`, {
-            method: 'POST',
-        });
-    }
-
-    async heartbeatRoom(roomId: string): Promise<void> {
-        await request<void>(`/api/sessions/${roomId}/heartbeat`, {
             method: 'POST',
         });
     }

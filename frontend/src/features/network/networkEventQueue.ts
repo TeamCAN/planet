@@ -1,13 +1,19 @@
+import type { NetworkTransform, SnowballSyncPayload } from '@/features/network/types';
+import type { NameTagSyncPayload } from '@/features/nameTag/types';
+
 /**
- * 원격 플레이어 이탈 이벤트 큐
+ * 원격 네트워크 이벤트 큐
  *
  * Socket 이벤트도 rAF 외부의 macrotask에서 실행될 수 있다.
  * 여기서 직접 Zustand를 업데이트하면 React commit이
  * Rapier stepWithEvents와 동일한 rAF 안에서 발생할 수 있어 WASM panic을 유발한다.
  *
- * 해결책: playerId를 이 Set에 적재하고, NetworkEventDrainer의 useFrame(priority 1)에서
+ * 해결책: 네트워크 상태를 큐에 적재하고, NetworkEventDrainer의 useFrame(priority 1)에서
  * physics step 이후에 소비한다.
  * → React commit(MessageChannel task)은 다음 rAF 이전에 완료되므로
  *   다음 프레임의 physics step은 깨끗한 Rapier world에서 실행된다.
  */
+export const pendingRemoteTransforms = new Map<string, NetworkTransform>();
+export const pendingRemoteSnowballs = new Map<string, SnowballSyncPayload>();
+export const pendingNameTags = new Map<string, NameTagSyncPayload>();
 export const pendingPeerRemovals = new Set<string>();

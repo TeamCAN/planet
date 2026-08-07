@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import HtmlButton from '@/features/ui/components/HtmlButton';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
-import type { NetworkRole } from '@/features/network/types';
-import { roomService, type RoomDocument } from '@/features/network/services/RoomService';
+import type { NetworkRole, RoomDocument } from '@/features/network/types';
 import '@/features/ui/styles/session-select-screen.css';
 
 interface SessionSelectScreenProps {
@@ -10,6 +9,8 @@ interface SessionSelectScreenProps {
   role: NetworkRole;
   roomId: string;
   connectedPeers: string[];
+  sessions: RoomDocument[];
+  refreshSessions: () => Promise<RoomDocument[]>;
   createRoom: (roomName: string, options?: { autoMatch?: boolean; inviteOnly?: boolean; invitePassword?: string }) => Promise<string>;
   joinRoom: (roomId: string, invitePassword?: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
@@ -29,13 +30,14 @@ export function SessionSelectScreen({
   role,
   roomId,
   connectedPeers,
+  sessions,
+  refreshSessions,
   createRoom,
   joinRoom,
   leaveRoom,
   onClose,
 }: SessionSelectScreenProps) {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
-  const [sessions, setSessions] = useState<RoomDocument[]>([]);
   const [roomName, setRoomName] = useState('');
   const [inviteOnly, setInviteOnly] = useState(false);
   const [createPassword, setCreatePassword] = useState('');
@@ -54,31 +56,28 @@ export function SessionSelectScreen({
     return new Set([playerId, ...connectedPeers].filter(Boolean)).size;
   }, [connectedPeers, playerId, role]);
 
-  const refreshSessions = useCallback(async () => {
+  const loadSessions = useCallback(async () => {
     setIsLoading(true);
     setError('');
     try {
-      if (roomId && playerId) {
-        await roomService.heartbeatRoom(roomId).catch(() => undefined);
-      }
-      setSessions(await roomService.listRooms());
+      await refreshSessions();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '세션 목록을 불러오지 못했습니다.');
     } finally {
       setIsLoading(false);
     }
-  }, [playerId, roomId]);
+  }, [refreshSessions]);
 
   useEffect(() => {
-    void refreshSessions();
-  }, [refreshSessions]);
+    void loadSessions();
+  }, [loadSessions]);
 
   const runAction = async (action: () => Promise<void>) => {
     setIsBusy(true);
     setError('');
     try {
       await action();
-      await refreshSessions();
+      await loadSessions();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : '세션 작업 중 오류가 발생했습니다.');
     } finally {
@@ -105,9 +104,6 @@ export function SessionSelectScreen({
     if (targetRoomId === roomId) {
       setError('이미 참가 중인 세션입니다.');
       return;
-    }
-    if (role !== 'solo') {
-      await leaveRoom();
     }
     await joinRoom(targetRoomId, joinPassword.trim() || undefined);
     setJoinId('');
@@ -258,7 +254,7 @@ export function SessionSelectScreen({
         <section className="ss__list" aria-label="참가 가능한 세션">
           <div className="ss__list-head">
             <h2>열린 세션</h2>
-            <HtmlButton type="button" size="sm" variant="overlay" onClick={refreshSessions} disabled={isLoading}>
+            <HtmlButton type="button" size="sm" variant="overlay" onClick={loadSessions} disabled={isLoading}>
               {isLoading ? '불러오는 중' : '새로고침'}
             </HtmlButton>
           </div>
