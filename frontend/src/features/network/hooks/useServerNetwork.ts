@@ -179,6 +179,7 @@ export const useServerNetwork = () => {
     const failed = (failedPayload: {message:string}) => { cleanup(); reject(new Error(failedPayload.message)); };
     const cleanup = () => { window.clearTimeout(timer); socket.off(socketEvents.joinedSession, joined); socket.off(socketEvents.sessionError, failed); };
     socket.on(socketEvents.joinedSession, joined); socket.on(socketEvents.sessionError, failed);
+    clearRemoteNetworkState();
     socket.emit(eventName, payload);
   }), []);
 
