@@ -11,6 +11,13 @@ import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 
+const _remoteUp = new THREE.Vector3();
+const _remoteForward = new THREE.Vector3();
+const _remoteProjectedForward = new THREE.Vector3();
+const _remoteTarget = new THREE.Vector3();
+const _remoteLookObject = new THREE.Object3D();
+const MIN_FORWARD_LENGTH_SQ = 0.000001;
+
 // Props for rendering a single remote player, using the latest network transform received.
 interface RemotePlayerProps {
     peerId: string;
@@ -35,6 +42,8 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
     const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const targetRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
     const currentRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
+    const surfaceRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
+    const stableForwardRef = useRef(new THREE.Vector3(0, 0, -1));
     const isInitializedRef = useRef(false);
 
     const meshRef = useRef<THREE.Group>(null);
@@ -56,6 +65,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
         if (!isInitializedRef.current) {
             currentPositionRef.current.copy(targetPositionRef.current);
             currentRotationRef.current.copy(targetRotationRef.current);
+            surfaceRotationRef.current.copy(targetRotationRef.current);
             
             // 초기화 시점에 물리 바디 위치도 즉시 맞춰줍니다.
             if (rbRef.current) {
@@ -80,9 +90,37 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
         currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
         currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);
 
+        _remoteUp.copy(currentPositionRef.current).normalize();
+        if (_remoteUp.lengthSq() < 0.000001) _remoteUp.set(0, 1, 0);
+
+        _remoteProjectedForward
+            .set(0, 0, -1)
+            .applyQuaternion(currentRotationRef.current)
+            .projectOnPlane(_remoteUp);
+
+        if (_remoteProjectedForward.lengthSq() >= MIN_FORWARD_LENGTH_SQ) {
+            stableForwardRef.current.copy(_remoteProjectedForward).normalize();
+        } else {
+            stableForwardRef.current.projectOnPlane(_remoteUp);
+            if (stableForwardRef.current.lengthSq() < MIN_FORWARD_LENGTH_SQ) {
+                stableForwardRef.current.set(0, 0, -1).projectOnPlane(_remoteUp);
+            }
+            if (stableForwardRef.current.lengthSq() < MIN_FORWARD_LENGTH_SQ) {
+                stableForwardRef.current.set(1, 0, 0).projectOnPlane(_remoteUp);
+            }
+            stableForwardRef.current.normalize();
+        }
+
+        _remoteForward.copy(stableForwardRef.current);
+        _remoteTarget.copy(currentPositionRef.current).add(_remoteForward);
+        _remoteLookObject.position.copy(currentPositionRef.current);
+        _remoteLookObject.up.copy(_remoteUp);
+        _remoteLookObject.lookAt(_remoteTarget);
+        surfaceRotationRef.current.copy(_remoteLookObject.quaternion);
+
         if (rbRef.current) {
             rbRef.current.setNextKinematicTranslation(currentPositionRef.current);
-            rbRef.current.setNextKinematicRotation(currentRotationRef.current);
+            rbRef.current.setNextKinematicRotation(surfaceRotationRef.current);
         }
 
         // 레지스트리 업데이트 (다른 ECS 시스템 등에서 참조용)
@@ -98,7 +136,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
             regRot = new THREE.Quaternion();
             remoteInterpolatedRotations.set(peerId, regRot);
         }
-        regRot.copy(currentRotationRef.current);
+        regRot.copy(surfaceRotationRef.current);
     });
 
     return (
