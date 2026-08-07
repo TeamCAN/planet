@@ -1,0 +1,72 @@
+package com.example.planet_server.dedicated;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.springframework.stereotype.Component;
+
+import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
+import com.fasterxml.jackson.databind.JsonNode;
+
+@Component
+public class DedicatedRoomRuntime {
+	private static final class RoomState {
+		final Map<String, JsonNode> players = new ConcurrentHashMap<>();
+		final Map<String, JsonNode> snowballs = new ConcurrentHashMap<>();
+		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
+		final Map<String, JsonNode> snowHills = new ConcurrentHashMap<>();
+		volatile boolean dirty;
+	}
+
+	private final Map<String, RoomState> rooms = new ConcurrentHashMap<>();
+
+	public void apply(String sessionId, String playerId, DedicatedNetworkMessage message) {
+		RoomState room = room(sessionId);
+		switch (message.type()) {
+			case "transform" -> { room.players.put(playerId, message.data()); room.dirty = true; }
+			case "snowballSync" -> { room.snowballs.put(playerId, message.data()); room.dirty = true; }
+			case "nameTagSync" -> room.nameTags.put(playerId, message.data());
+			case "snowImpactHill" -> {
+				JsonNode id = message.data() == null ? null : message.data().get("id");
+				if (id != null) room.snowHills.put(id.asText(), message.data());
+			}
+			default -> { }
+		}
+	}
+
+	public Map<String, Object> initialSync(String sessionId) {
+		RoomState room = room(sessionId);
+		return Map.of("players", Map.copyOf(room.players), "snowballs", Map.copyOf(room.snowballs),
+				"nameTags", Map.copyOf(room.nameTags), "snowImpactHills", List.copyOf(room.snowHills.values()));
+	}
+
+	public Map<String, Object> drainWorldState(String sessionId) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null || !room.dirty) return null;
+		room.dirty = false;
+		return Map.of("transforms", new HashMap<>(room.players), "snowballs", new HashMap<>(room.snowballs));
+	}
+
+	public void removePlayer(String sessionId, String playerId) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null) return;
+		room.players.remove(playerId);
+		room.snowballs.remove(playerId);
+		room.nameTags.remove(playerId);
+		room.dirty = true;
+	}
+
+	public void removeRoom(String sessionId) {
+		rooms.remove(sessionId);
+	}
+
+	public Iterable<String> sessionIds() {
+		return rooms.keySet();
+	}
+
+	private RoomState room(String sessionId) {
+		return rooms.computeIfAbsent(sessionId, ignored -> new RoomState());
+	}
+}

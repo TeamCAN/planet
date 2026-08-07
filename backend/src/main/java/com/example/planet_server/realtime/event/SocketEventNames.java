@@ -2,6 +2,7 @@ package com.example.planet_server.realtime.event;
 
 public final class SocketEventNames {
 	public static final String JOIN_SESSION = "joinSession";
+	public static final String CREATE_SESSION = "createSession";
 	public static final String LEAVE_SESSION = "leaveSession";
 	public static final String NETWORK_MESSAGE = "networkMessage";
 	public static final String REQUEST_INITIAL_SYNC = "requestInitialSync";
