@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import * as THREE from 'three';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/db/firebase/config';
 import { createSocketClient } from '../client/socketClient';
 import { socketEvents } from '../client/socketEvents';
@@ -29,7 +30,9 @@ const applyTrail = (payload: SnowTrailSyncPayload) => {
 export const useServerNetwork = () => {
   const socketRef = useRef<Socket | null>(null);
   const roomIdRef = useRef('');
-  const [playerId] = useState(() => auth.currentUser?.uid ?? '');
+  const [playerId, setPlayerId] = useState(() => auth.currentUser?.uid ?? '');
+
+  useEffect(() => onAuthStateChanged(auth, (user) => setPlayerId(user?.uid ?? '')), []);
   const [roomId, setRoomId] = useState('');
   const [connectionState, setConnectionState] = useState<'disconnected'|'connecting'|'connected'>('disconnected');
   const [connectedPlayers, setConnectedPlayers] = useState<string[]>([]);
@@ -60,6 +63,9 @@ export const useServerNetwork = () => {
   }, []);
 
   useEffect(() => {
+    // Firebase auth restores asynchronously; wait until it resolves (playerId set via the
+    // onAuthStateChanged listener above) instead of racing it, since this effect never retries.
+    if (!playerId) return;
     let disposed = false;
     void createSocketClient().then(socket => {
       if (disposed) { socket.close(); return; }
@@ -76,7 +82,7 @@ export const useServerNetwork = () => {
       socket.connect();
     }).catch(error => { console.error('[Socket.IO] 연결 실패', error); setConnectionState('disconnected'); });
     return () => { disposed = true; socketRef.current?.close(); socketRef.current = null; clearRemoteNetworkState(); };
-  }, [handleInitial, handleMessage, handleWorld]);
+  }, [handleInitial, handleMessage, handleWorld, playerId]);
 
   const joinSocketRoom = useCallback((targetRoomId: string) => new Promise<void>((resolve, reject) => {
     const socket = socketRef.current;
@@ -109,11 +115,29 @@ export const useServerNetwork = () => {
     useNetworkStore.setState({ roomId: '', role: 'solo' }); clearRemoteNetworkState(); await roomService.leaveRoom(id);
   }, []);
   const disconnectAll = leaveRoom;
+  // 기본으로 열려 있는 자동매칭 방 개수의 최소치. 이보다 적으면 새 방을 파서 채운다.
+  const MIN_AUTO_ROOMS = 3;
+
   const autoJoinRoom = useCallback(async () => {
-    const me = auth.currentUser?.uid; const rooms = await roomService.listRooms();
-    const room = rooms.find(r => r.autoMatch && !r.inviteOnly && !r.members.includes(me ?? '') && r.members.length < r.maxPlayers);
-    if (room) { await joinRoom(room.sessionId); return room.sessionId; }
-    return createRoom('자동 세션', { autoMatch: true });
+    const me = auth.currentUser?.uid;
+    const rooms = await roomService.listRooms();
+    const autoRooms = rooms.filter(r => r.autoMatch && !r.inviteOnly && !r.members.includes(me ?? ''));
+
+    // 열려 있는 자동매칭 방이 최소치보다 적으면 새로 만들어 채운다.
+    if (autoRooms.length < MIN_AUTO_ROOMS) {
+      return createRoom('자동 세션', { autoMatch: true });
+    }
+
+    // 참가 가능한(자리 남은) 방 중 빈 자리가 가장 많은 곳으로 분산 배치한다.
+    const joinable = autoRooms.filter(r => r.members.length < r.maxPlayers);
+    if (joinable.length === 0) {
+      return createRoom('자동 세션', { autoMatch: true });
+    }
+
+    const best = joinable.reduce((a, b) =>
+      (b.maxPlayers - b.members.length) > (a.maxPlayers - a.members.length) ? b : a);
+    await joinRoom(best.sessionId);
+    return best.sessionId;
   }, [createRoom, joinRoom]);
 
   useEffect(() => {
