@@ -1,7 +1,5 @@
 package com.example.planet_server.realtime;
 
-import java.util.Map;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,9 +22,11 @@ public class SocketIoConfig {
 		config.setEnableCors(true);
 		config.setTransports(Transport.WEBSOCKET);
 		config.setAuthorizationListener(handshake -> {
-			Object auth = handshake.getAuthToken();
-			String token = auth instanceof Map<?, ?> values && values.get("token") != null
-					? values.get("token").toString() : auth instanceof String value ? value : null;
+			// netty-socketio invokes AuthorizationListener during the initial HTTP handshake, before the
+			// client's CONNECT/auth packet has been received, so handshake.getAuthToken() is always null
+			// at this point. The token must instead be sent as a URL query parameter so it's available
+			// on the handshake request itself.
+			String token = handshake.getSingleUrlParam("token");
 			if (token == null || token.isBlank()) return AuthorizationResult.FAILED_AUTHORIZATION;
 			try {
 				firebase.getAuth().verifyIdToken(token);

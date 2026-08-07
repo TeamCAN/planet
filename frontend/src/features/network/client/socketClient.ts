@@ -3,14 +3,20 @@ import { getIdToken } from '@/features/accounts/auth/services/authService';
 import { socketUrl } from '@/global/utils/backendOrigin';
 
 export const createSocketClient = async (): Promise<Socket> => {
+  // The backend (netty-socketio) checks authorization during the initial HTTP handshake,
+  // before it has received the client's CONNECT/auth packet — so a token passed via the
+  // `auth` option arrives too late to be seen. It must be sent as a URL query param instead.
+  const token = await getIdToken();
   const socket = io(socketUrl, {
     autoConnect: false,
     transports: ['websocket'],
-    auth: { token: await getIdToken() },
+    query: { token },
     reconnection: true,
   });
   socket.io.on('reconnect_attempt', () => {
-    void getIdToken().then((token) => { socket.auth = { token }; });
+    void getIdToken().then((freshToken) => {
+      socket.io.opts.query = { token: freshToken };
+    });
   });
   return socket;
 };

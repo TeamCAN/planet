@@ -10,7 +10,7 @@ interface NetworkManagerProps {
 
 export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     const networkState = useServerNetwork();
-    const { autoJoinRoom, disconnectAll, playerId, role, roomId } = networkState;
+    const { autoJoinRoom, disconnectAll, playerId, role, roomId, connectionState } = networkState;
     const [container] = useState(() => {
         const uiContainer = document.createElement('div');
         uiContainer.id = 'network-ui-container';
@@ -40,12 +40,13 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
 
     useEffect(() => {
         if (!playerId || roomId || role !== 'solo') return;
+        if (connectionState !== 'connected') return;
         if (sceneName === 'ENTRY' || sceneName === 'PLANET_SELECT' || sceneName === 'SESSION_SELECT') return;
 
         void autoJoinRoom().catch((error) => {
             console.error('[Room] 자동 세션 배정 실패:', error);
         });
-    }, [autoJoinRoom, playerId, role, roomId, sceneName]);
+    }, [autoJoinRoom, playerId, role, roomId, sceneName, connectionState]);
 
     return createPortal(
         <>
