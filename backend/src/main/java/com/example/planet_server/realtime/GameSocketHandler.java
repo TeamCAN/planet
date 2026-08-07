@@ -60,6 +60,8 @@ public class GameSocketHandler {
 	}
 
 	private String authToken(SocketIOClient client) {
+		String urlToken = client.getHandshakeData().getSingleUrlParam("token");
+		if (urlToken != null && !urlToken.isBlank()) return urlToken;
 		Object auth = client.getHandshakeData().getAuthToken();
 		if (auth instanceof Map<?, ?> values) {
 			Object token = values.get("token");
