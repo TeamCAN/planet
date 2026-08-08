@@ -4,6 +4,7 @@ import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useWorld } from "koota/react";
 import { SnowballRef } from "@/core/traits/SnowballRef";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 
 // Leva debug panel showing/controlling live snowball stats (only visible in the SNOW scene)
 export const useSnowballLeva = () => {
@@ -41,11 +42,13 @@ export const useSnowballLeva = () => {
         let last = { r: 0, v: 0, c: false, d: 0, e: 0 };
 
         const id = setInterval(() => {
+            if (useSceneStore.getState().currentScene !== 'SNOW') return;
+
             world.query(SnowballRef).updateEach(([snowball]) => {
                 const v = Number(snowball.currentVelocity.toFixed(2));
                 const d = Number(snowball.lastDamage.toFixed(4));
                 const e = Number(snowball.kineticEnergy.toFixed(2));
-                const r = snowball.radius;
+                const r = Number(snowball.radius.toFixed(3));
                 const c = snowball.isColliding;
 
                 // Only push an update to Leva when a tracked value actually changed

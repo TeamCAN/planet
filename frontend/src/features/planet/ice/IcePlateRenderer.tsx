@@ -5,24 +5,9 @@ import * as THREE from 'three';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
-import icePlateGlsl from '@/features/graphic/shader/glsl/icePlate.glsl?raw';
+import { createIcePlateShader } from '@/features/graphic/shader/tsl/icePlateShader';
 import { buildIcePlateGeometry } from './icePlateGeometry';
-
-function extractPragma(source: string, name: string): string {
-  const pattern = new RegExp(`//\\s*#pragma\\s+${name}\\s*\\n([\\s\\S]*?)(?=//\\s*#pragma|$)`);
-  const match = source.match(pattern);
-  if (!match) {
-    console.warn(`[IcePlate] shader section "${name}" not found`);
-    return '';
-  }
-  return match[1].trim();
-}
-
-const ICE_PLATE_VERTEX_PARS = extractPragma(icePlateGlsl, 'ICE_PLATE_VERTEX_PARS');
-const ICE_PLATE_VERTEX_MAIN = extractPragma(icePlateGlsl, 'ICE_PLATE_VERTEX_MAIN');
-const ICE_PLATE_FRAGMENT_PARS = extractPragma(icePlateGlsl, 'ICE_PLATE_FRAGMENT_PARS');
-const ICE_PLATE_ROUGHNESS = extractPragma(icePlateGlsl, 'ICE_PLATE_ROUGHNESS');
-const ICE_PLATE_TRANSMISSION = extractPragma(icePlateGlsl, 'ICE_PLATE_TRANSMISSION');
+import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 
 const PLATE_SHOW_DISTANCE = 170;
 const PLATE_RELEASE_DISTANCE = 205;
@@ -92,7 +77,7 @@ export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
   }), [chunks]);
   const [plateChunks, setPlateChunks] = useState<PlateChunk[]>([]);
   const material = useMemo(() => {
-    const created = new THREE.MeshPhysicalMaterial({
+    const created = new MeshPhysicalNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
       roughness: 0.4,
@@ -110,31 +95,9 @@ export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
       flatShading: true,
       side: THREE.DoubleSide,
     });
-    created.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>\n${ICE_PLATE_VERTEX_PARS}`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>\n${ICE_PLATE_VERTEX_MAIN}`,
-        );
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>\n${ICE_PLATE_FRAGMENT_PARS}`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>\n${ICE_PLATE_ROUGHNESS}`,
-        )
-        .replace(
-          '#include <transmissionmap_fragment>',
-          `#include <transmissionmap_fragment>\n${ICE_PLATE_TRANSMISSION}`,
-        );
-    };
-    created.customProgramCacheKey = () => 'ice-physical-v2';
+    const shader = createIcePlateShader();
+    created.roughnessNode = shader.roughnessNode;
+    created.transmissionNode = shader.transmissionNode;
     return created;
   }, []);
   const plateChunksRef = useRef<PlateChunk[]>([]);

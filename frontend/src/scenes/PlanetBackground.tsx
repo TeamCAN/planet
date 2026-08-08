@@ -1,4 +1,5 @@
 import { Canvas, useFrame } from "@react-three/fiber";
+import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
@@ -512,7 +513,7 @@ export default function PlanetBackground() {
     <Canvas
       frameloop="always"
       camera={{ position: [0, 150, 1720], fov: 46, near: 1, far: 50000 }}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={createWebGPURenderer}
       style={{
         position: "fixed",
         top: 0,

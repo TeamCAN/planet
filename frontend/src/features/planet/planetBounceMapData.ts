@@ -27,6 +27,7 @@ export function bakePlanetBounceMap(
 
   const snowColor = biomeCatalog.get(BiomeId.Snow).color;
   const rockColor = biomeCatalog.get(BiomeId.Rock).color;
+  const iceColor = biomeCatalog.get(BiomeId.Ice).color;
   const underwaterColor = biomeCatalog.get(BiomeId.Underwater).color;
 
   let minRadius = Number.POSITIVE_INFINITY;
@@ -67,15 +68,17 @@ export function bakePlanetBounceMap(
     const rock = biomeWeights.getY(index);
     const ice = biomeWeights.getZ(index);
     const underwater = biomeWeights.getW(index);
-    const snowAndIce = snow + ice;
-    const r = snowAndIce * snowColor.r
+    const r = snow * snowColor.r
       + rock * rockColor.r
+      + ice * iceColor.r
       + underwater * underwaterColor.r;
-    const g = snowAndIce * snowColor.g
+    const g = snow * snowColor.g
       + rock * rockColor.g
+      + ice * iceColor.g
       + underwater * underwaterColor.g;
-    const b = snowAndIce * snowColor.b
+    const b = snow * snowColor.b
       + rock * rockColor.b
+      + ice * iceColor.b
       + underwater * underwaterColor.b;
 
     resolveCubeTexel(x, y, z, size, texel);

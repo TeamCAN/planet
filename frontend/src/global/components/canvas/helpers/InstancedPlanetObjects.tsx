@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { useCullableInstancedMeshes } from '@/features/planet/hooks/useCullableObject';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 export interface PlanetInstanceTransform {
   readonly position: readonly [number, number, number];
@@ -10,7 +11,7 @@ export interface PlanetInstanceTransform {
 export interface InstancedPlanetMesh {
   readonly key: string;
   readonly geometry: THREE.BufferGeometry;
-  readonly material: THREE.Material;
+  readonly material: MeshStandardNodeMaterial;
 }
 
 interface InstancedPlanetObjectsProps {

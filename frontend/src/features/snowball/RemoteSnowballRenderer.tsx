@@ -15,6 +15,7 @@ import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/feat
 import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
@@ -221,7 +222,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
 
             <group ref={visualRef}>
                 <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
-                    <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
+                    <StandardNodeMaterial color="#b0e0ff" roughness={0.8} />
                 </mesh>
             </group>
         </>

@@ -8,6 +8,8 @@ import {
   type PlanetInstanceTransform,
 } from '@/global/components/canvas/helpers/InstancedPlanetObjects';
 import { useCullableObject } from '@/features/planet/hooks/useCullableObject';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 
 
 interface TreeProps{
@@ -41,7 +43,7 @@ const Tree = ({type}: {type: string}) => {
           castShadow
           receiveShadow
         >
-          <meshStandardMaterial
+          <StandardNodeMaterial
             map={texture}
             map-flipY={true}
           />
@@ -87,7 +89,7 @@ export function InstancedTreeRenderer({
     [fbx],
   );
   const material = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: texture }),
+    () => new MeshStandardNodeMaterial({ map: texture }),
     [texture],
   );
   const instancedMeshes = useMemo(

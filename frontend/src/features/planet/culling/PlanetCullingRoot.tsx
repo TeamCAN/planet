@@ -4,7 +4,7 @@ import { useWorld } from 'koota/react';
 import * as THREE from 'three';
 import { updateCullingSystem } from '@/core/systems/updateCullingSystem';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
-import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
+import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PlanetCullingContext } from './PlanetCullingContext';
 
 export const CULLING_PREPARE_FRAME_PRIORITY = -2;
@@ -38,7 +38,8 @@ export function PlanetCullingRoot({ children, occluderRadius }: PlanetCullingRoo
 function PlanetCullingTick() {
   const world = useWorld();
   const context = useContext(PlanetCullingContext);
-  const { debugCamera, showCulling } = useContext(LevaContext);
+  const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
+  const showCulling = useLevaRuntimeStore((state) => state.showCulling);
 
   useFrame(({ camera }) => {
     const coordinateRoot = context?.coordinateRoot;
