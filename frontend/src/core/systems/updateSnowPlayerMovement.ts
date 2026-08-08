@@ -9,6 +9,7 @@ import { playerSettings } from "@/features/player/constants";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
+import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 
 
 const _moveVec = new THREE.Vector3();
@@ -74,6 +75,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   const isBlocked = isCollidingObstacle || (isCollidingRemotePlayer && !isDashing);
 
   const { speedBonus, freeTurnActive } = useItemEffectStore.getState();
+  const { speedMultiplier, frictionMultiplier } = useBiomeStore.getState();
 
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
   const radiusProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
@@ -87,6 +89,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     turnMultiplier = 1.0 - (radiusProgress * radiusTurnPenalty);
     const speedTurnPenalty = Math.max(0.2, 1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * 0.7);
     turnMultiplier *= speedTurnPenalty;
+    turnMultiplier *= frictionMultiplier;
   }
 
   let frameIsAccelerating = false;
@@ -127,13 +130,13 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
       ctrl.planarForward.set(0, 0, -1).projectOnPlane(ctrl.up).normalize();
     }
 
-    const maxSpeed = (isDashing
+    const maxSpeed = ((isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
-      : playerSettings.maxMovementSpeed) + speedBonus;
+      : playerSettings.maxMovementSpeed) + speedBonus) * speedMultiplier;
     const baseAccel = 5.0;
     const acceleration = baseAccel + (currentVelocity * 0.8);
-    const deceleration = 20.0;
-    const brakeForce = 40.0;
+    const deceleration = 20.0 * frictionMultiplier;
+    const brakeForce = 40.0 * frictionMultiplier;
 
     // 장애물 충돌은 대쉬 여부와 무관하게 항상 넉백 적용.
     // 원격 플레이어 충돌은 isBlocked에 이미 대쉬 예외가 반영되어 있어 별도 분기가 필요 없다.
