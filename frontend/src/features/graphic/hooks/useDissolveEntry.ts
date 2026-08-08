@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { NodeMaterial } from 'three/webgpu';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
@@ -102,8 +103,12 @@ export const useDissolveEntry = (
         const mesh = child as THREE.Mesh;
         if (!mesh.isMesh) return;
         foundAny = true;
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        mats.forEach((m) => injectDissolveShader(m, uniforms));
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        materials.forEach((material) => {
+          if ('isNodeMaterial' in material) {
+            injectDissolveShader(material as NodeMaterial, uniforms);
+          }
+        });
       });
 
       if (foundAny) {

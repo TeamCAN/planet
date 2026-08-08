@@ -1,5 +1,6 @@
 import { createAdded, type World } from 'koota';
 import * as THREE from 'three';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { injectPlanetShader } from '@/features/graphic/modifiers/injectPlanetLightBounceShader';
@@ -17,8 +18,8 @@ export function updatePlanetLightBounceSystem(world: World): void {
           ? object.material
           : [object.material];
         materials.forEach((material) => {
-          if (material instanceof THREE.MeshStandardMaterial) {
-            injectPlanetShader(material);
+          if ('isMeshStandardNodeMaterial' in material) {
+            injectPlanetShader(material as MeshStandardNodeMaterial);
           }
         });
       });

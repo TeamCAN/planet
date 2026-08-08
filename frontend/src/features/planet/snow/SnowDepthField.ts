@@ -1,26 +1,13 @@
 import * as THREE from 'three';
-import brushGlsl from '@/features/graphic/shader/glsl/snowBrush.glsl?raw';
+import type { WebGPURenderer } from 'three/webgpu';
+import { texture } from 'three/tsl';
 import { planetSettings } from '@/features/planet/constants';
 import { SnowChunkStore } from './snowChunkStore';
 
-// snow cam window RT + brush stamp (GPU) + chunk store mirror
-
-// GLSL 파일에서 #pragma 섹션 추출
-function extractPragma(src: string, name: string): string {
-    const re = new RegExp(`//\\s*#pragma\\s+${name}\\s*\\n([\\s\\S]*?)(?=//\\s*#pragma|$)`);
-    const m = src.match(re);
-    if (!m) {
-        console.warn(`[Snow] extractPragma: section "${name}" not found`);
-        return '';
-    }
-    return m[1].trim();
-}
-
-const brushVertex = extractPragma(brushGlsl, 'BRUSH_VERTEX');
-const brushFragment = extractPragma(brushGlsl, 'BRUSH_FRAGMENT');
+// 눈 카메라 창의 CPU 텍스처와 영구 청크 저장소 동기화
 
 export interface SnowDepthFieldConfig {
-    // RT 해상도 (정사각)
+    // 눈 깊이 텍스처 해상도
     rtSize: number;
     // snow cam ortho half-extent (월드 단위)
     orthoHalfSize: number;
@@ -53,11 +40,9 @@ const PLANET_CENTER = new THREE.Vector3(0, 0, 0);
 
 class SnowDepthFieldImpl {
     private _config: SnowDepthFieldConfig = { ...DEFAULTS };
-    private _gl: THREE.WebGLRenderer | null = null;
+    private _gl: WebGPURenderer | null = null;
     private _initialized = false;
 
-    // snow depth RT (R 채널, 0=erased ~ 255=full)
-    private _rt: THREE.WebGLRenderTarget | null = null;
     private _cpuMirror: Uint8Array | null = null;
     // recenter 시 이전 window 보존용 mirror (sharp 유지)
     private _pendingCpuMirror: Uint8Array | null = null;
@@ -75,16 +60,12 @@ class SnowDepthFieldImpl {
     private _pendingCamVP = new THREE.Matrix4();
     private _pendingRefillRow = -1;
 
-    // Brush rendering
-    private _brushScene: THREE.Scene | null = null;
-    private _brushMesh: THREE.Mesh | null = null;
-    private _brushMaterial: THREE.ShaderMaterial | null = null;
-
-    // recenter 시 chunk store → RT 업로드용 bridge
+    // 재중심화 시 청크 저장소를 텍스처로 올리는 연결 객체
     private _refillTex: THREE.DataTexture | null = null;
 
     // material이 by-reference로 보유하는 공유 uniform들
     public readonly snowDepthUniform: { value: THREE.Texture };
+    public readonly snowDepthNode: ReturnType<typeof texture>;
     public readonly snowCamVPUniform: { value: THREE.Matrix4 };
     public readonly snowCamRightUniform: { value: THREE.Vector3 };
     public readonly snowCamUpUniform: { value: THREE.Vector3 };
@@ -97,14 +78,14 @@ class SnowDepthFieldImpl {
     private _tmpV2 = new THREE.Vector3();
     private _tmpV3 = new THREE.Vector3();
     private _tmpV4 = new THREE.Vector3();
-    private _tmpMatrix = new THREE.Matrix4();
 
     // Sets up placeholder uniforms so materials referencing this singleton have valid values before init()
     constructor() {
-        // RT 생성 전 임시 fallback (full snow)
+        // 초기화 전 전체 눈 상태를 나타내는 임시 텍스처
         const fallback = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
         fallback.needsUpdate = true;
         this.snowDepthUniform = { value: fallback };
+        this.snowDepthNode = texture(fallback);
         this.snowCamVPUniform = { value: new THREE.Matrix4() };
         this.snowCamRightUniform = { value: new THREE.Vector3(1, 0, 0) };
         this.snowCamUpUniform = { value: new THREE.Vector3(0, 1, 0) };
@@ -121,49 +102,42 @@ class SnowDepthFieldImpl {
         return this._config.threshold;
     }
 
-    // gl이 같으면 1회 초기화. 새 Canvas/컨텍스트면 RT를 새 컨텍스트로 재생성
-    init(gl: THREE.WebGLRenderer, config?: Partial<SnowDepthFieldConfig>): void {
+    // 렌더러가 바뀔 때 눈 깊이 리소스 재생성
+    init(gl: WebGPURenderer, config?: Partial<SnowDepthFieldConfig>): void {
         if (this._initialized && this._gl === gl) return;
-        // gl이 바뀌었거나 첫 호출 → 리소스 재생성 (이전 RT는 이전 컨텍스트와 함께 GC됨)
         this._gl = gl;
         if (config) Object.assign(this._config, config);
-        this._rt?.dispose();
-        this._rt = null;
         this._refillTex?.dispose();
         this._refillTex = null;
-        this._brushMaterial?.dispose();
-        this._brushMesh?.geometry.dispose();
-        this._brushMaterial = null;
-        this._brushMesh = null;
-        this._brushScene = null;
         this._snowCamCentered = false;
         this._pendingRefillRow = -1;
         this._setupResources();
         this._initialized = true;
     }
 
-    // RT, cam, brush 리소스 생성
+    // 눈 깊이 텍스처와 카메라 리소스 생성
     private _setupResources(): void {
         const cfg = this._config;
-
-        this._rt = new THREE.WebGLRenderTarget(cfg.rtSize, cfg.rtSize, {
-            format: THREE.RedFormat,
-            type: THREE.UnsignedByteType,
-            minFilter: THREE.LinearFilter,
-            magFilter: THREE.LinearFilter,
-            generateMipmaps: false,
-            depthBuffer: false,
-            stencilBuffer: false,
-        });
-        this._clearRT();
-        this.snowDepthUniform.value = this._rt.texture;
-        this.snowWorldPerTexelUniform.value = (2 * cfg.orthoHalfSize) / cfg.rtSize;
-        this.snowRtTexelSizeUniform.value = 1 / cfg.rtSize;
-        this.snowOrthoHalfSizeUniform.value = cfg.orthoHalfSize;
 
         this._cpuMirror = new Uint8Array(cfg.rtSize * cfg.rtSize);
         this._cpuMirror.fill(255);
         this._pendingCpuMirror = new Uint8Array(cfg.rtSize * cfg.rtSize);
+        this._refillTex = new THREE.DataTexture(
+            this._cpuMirror,
+            cfg.rtSize,
+            cfg.rtSize,
+            THREE.RedFormat,
+            THREE.UnsignedByteType,
+        );
+        this._refillTex.minFilter = THREE.LinearFilter;
+        this._refillTex.magFilter = THREE.LinearFilter;
+        this._refillTex.generateMipmaps = false;
+        this._refillTex.needsUpdate = true;
+        this.snowDepthUniform.value = this._refillTex;
+        this.snowDepthNode.value = this._refillTex;
+        this.snowWorldPerTexelUniform.value = (2 * cfg.orthoHalfSize) / cfg.rtSize;
+        this.snowRtTexelSizeUniform.value = 1 / cfg.rtSize;
+        this.snowOrthoHalfSizeUniform.value = cfg.orthoHalfSize;
 
         this._snowCam = new THREE.OrthographicCamera(
             -cfg.orthoHalfSize, cfg.orthoHalfSize,
@@ -172,27 +146,6 @@ class SnowDepthFieldImpl {
         );
         this._pendingSnowCam = this._snowCam.clone();
 
-        // brush material (min-blend으로 carving)
-        this._brushMaterial = new THREE.ShaderMaterial({
-            vertexShader: brushVertex,
-            fragmentShader: brushFragment,
-            uniforms: {
-                uHardness: { value: cfg.brushHardness },
-                uAspect: { value: 1 },
-                uHalfSegment: { value: 0 },
-            },
-            blending: THREE.CustomBlending,
-            blendEquation: THREE.MinEquation,
-            blendSrc: THREE.OneFactor,
-            blendDst: THREE.OneFactor,
-            depthTest: false,
-            depthWrite: false,
-            transparent: false,
-        });
-
-        this._brushMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this._brushMaterial);
-        this._brushScene = new THREE.Scene();
-        this._brushScene.add(this._brushMesh);
     }
 
     // snowball 위치 기반 frame 단위 update (필요 시 recenter)
@@ -348,67 +301,18 @@ class SnowDepthFieldImpl {
     }
 
     private _uploadCpuMirror(): void {
-        if (!this._gl || !this._rt || !this._cpuMirror) return;
+        if (!this._refillTex || !this._cpuMirror) return;
         const size = this._config.rtSize;
-        if (!this._refillTex) {
-            this._refillTex = new THREE.DataTexture(
-                this._cpuMirror, size, size, THREE.RedFormat, THREE.UnsignedByteType,
-            );
-            this._refillTex.minFilter = THREE.LinearFilter;
-            this._refillTex.magFilter = THREE.LinearFilter;
-            this._refillTex.generateMipmaps = false;
-        } else {
-            this._refillTex.image.data = this._cpuMirror;
-        }
+        this._refillTex.image.data = this._cpuMirror;
+        this._refillTex.image.width = size;
+        this._refillTex.image.height = size;
         this._refillTex.needsUpdate = true;
-        this._gl.copyTextureToTexture(this._refillTex, this._rt.texture);
     }
 
-    // RT를 흰색(full snow)으로 clear
-    private _clearRT(): void {
-        if (!this._gl || !this._rt) return;
-        const prevTarget = this._gl.getRenderTarget();
-        const prevClear = new THREE.Color();
-        this._gl.getClearColor(prevClear);
-        const prevAlpha = this._gl.getClearAlpha();
-
-        this._gl.setRenderTarget(this._rt);
-        this._gl.setClearColor(0xffffff, 1);
-        this._gl.clear(true, false, false);
-
-        this._gl.setRenderTarget(prevTarget);
-        this._gl.setClearColor(prevClear, prevAlpha);
-    }
-
-    // 두 월드 좌표 사이를 부드러운 원형 brush로 carve (GPU + CPU + chunk store)
+    // 두 월드 좌표 사이를 CPU 미러와 영구 청크 저장소에 기록
     stampTrail(fromWorld: THREE.Vector3, toWorld: THREE.Vector3, radius: number): void {
-        if (!this._initialized || !this._gl || !this._snowCam || !this._brushMesh
-            || !this._brushScene || !this._brushMaterial) return;
+        if (!this._initialized || !this._gl || !this._snowCam) return;
         if (radius <= 0) return;
-
-        const segmentLength = fromWorld.distanceTo(toWorld);
-        const totalLength = segmentLength + radius * 2;
-        const midpoint = this._tmpV1.lerpVectors(fromWorld, toWorld, 0.5);
-        const sphereUp = this._tmpV2.copy(midpoint).sub(PLANET_CENTER).normalize();
-        const tangent = this._tmpV3.subVectors(toWorld, fromWorld)
-            .addScaledVector(sphereUp, -sphereUp.dot(this._tmpV3));
-        if (tangent.lengthSq() < 1e-8) tangent.copy(this.snowCamRightUniform.value);
-        else tangent.normalize();
-        const bitangent = this._tmpV4.crossVectors(sphereUp, tangent).normalize();
-
-        const prevTarget = this._gl.getRenderTarget();
-        this._gl.setRenderTarget(this._rt);
-
-        this._brushMesh.position.copy(midpoint);
-        this._tmpMatrix.makeBasis(tangent, bitangent, sphereUp);
-        this._brushMesh.quaternion.setFromRotationMatrix(this._tmpMatrix);
-        this._brushMesh.scale.set(totalLength, radius * 2, 1);
-        this._brushMesh.updateMatrixWorld(true);
-        this._brushMaterial.uniforms.uAspect.value = totalLength / (radius * 2);
-        this._brushMaterial.uniforms.uHalfSegment.value = segmentLength / (radius * 2);
-        this._gl.render(this._brushScene, this._snowCam);
-
-        this._gl.setRenderTarget(prevTarget);
         if (this._cpuMirror) {
             this._stampCpuTrailInto(
                 this._cpuMirror,
@@ -428,7 +332,7 @@ class SnowDepthFieldImpl {
             );
         }
 
-        // 영구 저장소(chunk store)에도 동일 carve 적용 (GPU와 동일한 sharp brush)
+        // 영구 청크 저장소에도 동일한 날카로운 브러시 적용
         SnowChunkStore.stampLine(
             fromWorld.x, fromWorld.y, fromWorld.z,
             toWorld.x, toWorld.y, toWorld.z,
@@ -436,6 +340,7 @@ class SnowDepthFieldImpl {
             this._config.trailSubdivisionRatio,
             this._config.brushHardness,
         );
+        this._uploadCpuMirror();
     }
 
     // 활성/pending mirror에 같은 capsule trail을 기록한다.
@@ -507,16 +412,9 @@ class SnowDepthFieldImpl {
         return SnowChunkStore.sample(worldPos.x, worldPos.y, worldPos.z);
     }
 
-    // Releases GPU resources (RT, brush material/mesh) and resets internal state
+    // GPU 텍스처와 내부 상태 정리
     dispose(): void {
-        this._rt?.dispose();
         this._refillTex?.dispose();
-        this._brushMaterial?.dispose();
-        this._brushMesh?.geometry.dispose();
-        this._rt = null;
-        this._brushMaterial = null;
-        this._brushMesh = null;
-        this._brushScene = null;
         this._snowCam = null;
         this._pendingSnowCam = null;
         this._cpuMirror = null;

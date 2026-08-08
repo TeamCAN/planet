@@ -1,11 +1,13 @@
-import { Color, Uniform } from 'three';
+import { Color } from 'three';
+import { uniform } from 'three/tsl';
 
 export const toonUniforms = {
-  enabled: new Uniform(1),
-  bands: new Uniform(4),
-  softness: new Uniform(0.08),
-  outlineColor: new Uniform(new Color('#17202b')),
-  outlineStrength: new Uniform(0.72),
-  outlineThreshold: new Uniform(0.12),
-  outlineThickness: new Uniform(1.15),
+  enabled: uniform(0),
+  bands: uniform(4),
+  softness: uniform(0.3),
+  outlineEnabled: uniform(1),
+  outlineColor: uniform(new Color('#17202b')),
+  outlineStrength: uniform(0.72),
+  outlineThreshold: uniform(0.12),
+  outlineThickness: uniform(1.15),
 };

@@ -1,62 +1,89 @@
-import { useCameraStore } from '@/features/camera/stores/useCameraStore';
-import { Bloom, EffectComposer, ToneMapping, DepthOfField } from '@react-three/postprocessing';
-import { useContext, useEffect, useMemo } from 'react';
-import DashSpeedLinesEffect from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
-import DashRadialBlurEffect from '@/features/graphic/postprocessing/DashRadialBlurEffect';
-import { cameraSettings } from '@/features/camera/constants';
-import { snowballSettings } from '@/features/snowball/constants';
-import ToonOutlineEffect from '@/features/graphic/toon/ToonOutlineEffect';
-import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
-import { toonUniforms } from '@/features/graphic/toon/toonUniforms';
+import { useEffect, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import type { Camera } from 'three';
+import { PostProcessing, WebGPURenderer } from 'three/webgpu';
+import type Node from 'three/src/nodes/core/Node.js';
+import { convertToTexture, pass } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { dashRadialBlur } from '@/features/graphic/postprocessing/DashRadialBlurEffect';
+import {
+  dashSpeedLines,
+  updateDashEffect,
+} from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
+import { toonOutline } from '@/features/graphic/toon/ToonOutlineEffect';
+import {
+  depthOfFieldUniforms,
+  depthOfField,
+} from '@/features/graphic/shader/tsl/depthOfFieldShader';
 
-const DEFAULT_FOCUS_DISTANCE =
-  cameraSettings.initialDistance +
-  snowballSettings.initialRadius * cameraSettings.radiusDistanceMultiplier;
+type DisposableNode = Node & { dispose?: () => void };
+type DisposableTextureNode = DisposableNode & {
+  renderTarget?: { dispose: () => void };
+};
+type ScenePassNode = ReturnType<typeof pass>;
 
-// 모드와 카메라 상태에 맞춘 블룸 및 심도 효과 구성
-export default function PostProcessingManager({mode = 'default', intensity = 1}) {
-  const isDebugCamera = useCameraStore((state) => state.isDebugCamera);
-  const { toon } = useContext(LevaContext);
+function updateScenePassCamera(scenePass: ScenePassNode, camera: Camera): void {
+  scenePass.camera = camera;
+}
 
+interface PostProcessingManagerProps {
+  mode?: 'default' | 'snowy';
+  intensity?: number;
+  active?: boolean;
+}
+
+export default function PostProcessingManager({
+  mode = 'default',
+  intensity = 1,
+  active = true,
+}: PostProcessingManagerProps) {
+  const { gl, scene, camera: initialCamera } = useThree();
+  const activeRef = useRef(active);
   useEffect(() => {
-    toonUniforms.outlineColor.value.set(toon.outlineColor);
-    toonUniforms.outlineStrength.value = toon.outlineStrength;
-    toonUniforms.outlineThreshold.value = toon.outlineThreshold;
-    toonUniforms.outlineThickness.value = toon.outlineThickness;
-  }, [toon.outlineColor, toon.outlineStrength, toon.outlineThreshold, toon.outlineThickness]);
+    activeRef.current = active;
+  }, [active]);
 
-  // 시각 모드가 바뀔 때만 효과 설정 재계산
-  const config = useMemo(() => {
-    switch (mode) {
-      case 'snowy':
-        return { bloom: 0.01, noise: 0.08, toneMapping: false };
-      default:
-        return { bloom: 0.5, noise: 0.02, toneMapping: false };
-    }
-  }, [mode]);
+  const [pipeline] = useState(() => {
+    const renderer = gl as unknown as WebGPURenderer;
+    const scenePass = pass(scene, initialCamera);
+    const sceneOutput = scenePass.getTextureNode();
+    const toonOutput = toonOutline(sceneOutput);
+    const radialBlurOutput = dashRadialBlur(sceneOutput);
+    const speedLinesOutput = dashSpeedLines(sceneOutput);
+    const depthOfFieldOutput = depthOfField(sceneOutput, scenePass.getViewZNode());
+    const combinedOutput = sceneOutput
+      .add(toonOutput.sub(sceneOutput))
+      .add(radialBlurOutput.sub(sceneOutput))
+      .add(speedLinesOutput.sub(sceneOutput))
+      .add(depthOfFieldOutput.sub(sceneOutput));
+    const combinedTexture = convertToTexture(combinedOutput) as DisposableTextureNode;
 
-  return (
-    <EffectComposer>
-      <>{toon.enabled && toon.outline && <ToonOutlineEffect />}</>
-      <DashRadialBlurEffect />
-      <DashSpeedLinesEffect />
-      <>{!isDebugCamera && 
-        (<DepthOfField
-          worldFocusDistance={DEFAULT_FOCUS_DISTANCE}
-          worldFocusRange={300}
-          bokehScale={2.5}
-        />)}
-      </>
-      <Bloom 
-        intensity={config.bloom * intensity} 
-        luminanceThreshold={0.1} 
-        mipmapBlur 
-      />
-      {/* <Noise opacity={config.noise} /> */}
+    const bloomStrength = mode === 'snowy' ? 0.01 : 0.5;
+    const bloomNode = bloom(combinedTexture, bloomStrength * intensity, 0, 0.1) as DisposableNode;
+    const processedOutput = combinedTexture.add(bloomNode);
+    const postProcessing = new PostProcessing(renderer, processedOutput);
 
-      {/* <SSAO samples={8} radius={3} intensity={1.5} luminanceInfluence={0.9} /> */}
-      {/* Optional tone mapping, enabled per mode config */}
-      <>{config.toneMapping && <ToneMapping adaptive />}</>
-    </EffectComposer>
-  )
+    return {
+      postProcessing,
+      scenePass,
+      dispose: () => {
+        postProcessing.dispose();
+        scenePass.dispose();
+        bloomNode.dispose?.();
+        combinedTexture.renderTarget?.dispose();
+      },
+    };
+  });
+
+  useEffect(() => () => pipeline.dispose(), [pipeline]);
+
+  useFrame(({ clock, camera }, delta) => {
+    if (pipeline.scenePass) updateScenePassCamera(pipeline.scenePass, camera);
+    depthOfFieldUniforms.enabled.value = camera.name === 'DebugCamera' ? 0 : 1;
+    updateDashEffect(clock.elapsedTime, delta);
+    if (activeRef.current) pipeline.postProcessing.render();
+    else gl.render(scene, camera);
+  }, 1);
+
+  return null;
 }

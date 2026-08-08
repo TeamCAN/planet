@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import { SnowDepthField, type SnowDepthFieldConfig } from './snowDepthField';
 import { SnowChunkStore } from './snowChunkStore';
+import type { WebGPURenderer } from 'three/webgpu';
 
 interface SnowSurfaceProviderProps {
     config?: Partial<SnowDepthFieldConfig>;
@@ -18,7 +19,7 @@ export function SnowSurfaceProvider({ config }: SnowSurfaceProviderProps) {
             SnowChunkStore.resetAll();
             snowSessionInitialized = true;
         }
-        SnowDepthField.init(gl, config);
+        SnowDepthField.init(gl as unknown as WebGPURenderer, config);
     }, [gl, config]);
 
     return null;

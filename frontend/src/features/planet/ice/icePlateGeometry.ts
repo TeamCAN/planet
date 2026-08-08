@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BIOME_WEIGHTS_ATTRIBUTE, BiomeId, biomeCatalog } from '@/features/biome';
 
 const CRACK_SCALE = 0.028;
-const PLATE_MIN_LIFT = 0.04;
+const PLATE_MIN_LIFT = 0.06;
 const PLATE_LIFT_VARIATION = 0.02;
 const CRACK_BED_LIFT = 0.008;
 const CRACK_SUBDIVISIONS = 1;
