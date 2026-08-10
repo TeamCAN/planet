@@ -1,12 +1,12 @@
-package com.example.planet_server.realtime;
+package com.example.planet_server.dedicated;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com.corundumstudio.socketio.AuthorizationResult;
 import com.corundumstudio.socketio.SocketIOServer;
 import com.corundumstudio.socketio.Transport;
-import com.corundumstudio.socketio.AuthorizationResult;
 import com.example.planet_server.firebase.FirebaseAdminProvider;
 import com.google.firebase.auth.FirebaseAuthException;
 
@@ -16,7 +16,8 @@ public class SocketIoConfig {
 	SocketIOServer socketIOServer(@Value("${app.socket.host}") String host, @Value("${app.socket.port}") int port,
 			FirebaseAdminProvider firebase) {
 		com.corundumstudio.socketio.Configuration config = new com.corundumstudio.socketio.Configuration();
-		config.setHostname(host); config.setPort(port);
+		config.setHostname(host);
+		config.setPort(port);
 		// Origin is not restricted here (multiple frontend origins are supported); every connection
 		// still must pass Firebase ID token verification below, so this stays authenticated either way.
 		config.setEnableCors(true);
