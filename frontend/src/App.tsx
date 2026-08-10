@@ -143,7 +143,7 @@ function RuntimeSceneMonitor() {
 
 function RuntimePostProcessing() {
   const active = useLevaRuntimeStore((state) => state.postprocessing);
-  return <PostProcessingManager mode="snowy" active={active} />;
+  return <PostProcessingManager active={active} />;
 }
 
 function RuntimeCameraRig() {
