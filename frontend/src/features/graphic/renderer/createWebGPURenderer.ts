@@ -1,4 +1,5 @@
 import { WebGPURenderer } from 'three/webgpu';
+export { getRendererBackendName } from './rendererCapabilities';
 
 const WEBGL_OVERRIDE_KEY = 'planet.renderer.forceWebGL';
 
@@ -22,8 +23,4 @@ export async function createWebGPURenderer(props: Record<string, unknown>) {
 
   await renderer.init();
   return renderer;
-}
-
-export function getRendererBackendName(renderer: WebGPURenderer): 'webgpu' | 'webgl2' {
-  return 'isWebGPUBackend' in renderer.backend ? 'webgpu' : 'webgl2';
 }

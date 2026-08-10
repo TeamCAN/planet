@@ -2,11 +2,12 @@ import { WaterNodeMaterial } from '@/features/graphic/materials/WaterMaterial';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
+import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { useFBO } from '@react-three/drei';
 import Geometry from './Geometry';
 import { useCullableGeometry } from './hooks/useCullableObject';
 import { CULLING_PREPARE_FRAME_PRIORITY } from './culling/PlanetCullingRoot';
+import { getRendererBackendName } from '@/features/graphic/renderer/rendererCapabilities';
 
 const DEPTH_PASS_SCALE = 1;
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
@@ -44,6 +45,9 @@ function WaterChunk({ geometry, material }: WaterChunkProps) {
 
 function Water({ physics = true }: WaterRendererProps) {
   const { size, camera, gl, scene } = useThree();
+  const supportsDepthPrepass = getRendererBackendName(
+    gl as unknown as WebGPURenderer,
+  ) === 'webgpu';
   const rootRef = useRef<THREE.Group>(null);
   const geometry = useMemo(() => new Geometry(), []);
   const chunks = geometry.waterGeometry;
@@ -67,7 +71,7 @@ function Water({ physics = true }: WaterRendererProps) {
   useFrame((state) => {
     camera.layers.enable(WATER_RENDER_LAYER);
 
-    if (physics) {
+    if (physics && supportsDepthPrepass) {
       const originalLayerMask = camera.layers.mask;
       const originalOverrideMaterial = scene.overrideMaterial;
       const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
@@ -91,7 +95,7 @@ function Water({ physics = true }: WaterRendererProps) {
     material.uniforms.uTime.value = state.clock.getElapsedTime();
     material.uniforms.uResolution.value.set(depthWidth, depthHeight);
     material.uniforms.tDepth.value = renderTarget.depthTexture ?? depthTexture;
-    material.uniforms.uDepthEnabled.value = physics ? 1 : 0;
+    material.uniforms.uDepthEnabled.value = physics && supportsDepthPrepass ? 1 : 0;
     rootRef.current?.getWorldPosition(material.uniforms.uPlanetCenter.value);
   }, CULLING_PREPARE_FRAME_PRIORITY);
 

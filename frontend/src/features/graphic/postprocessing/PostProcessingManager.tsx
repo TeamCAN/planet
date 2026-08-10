@@ -81,8 +81,17 @@ export default function PostProcessingManager({
     if (pipeline.scenePass) updateScenePassCamera(pipeline.scenePass, camera);
     depthOfFieldUniforms.enabled.value = camera.name === 'DebugCamera' ? 0 : 1;
     updateDashEffect(clock.elapsedTime, delta);
-    if (activeRef.current) pipeline.postProcessing.render();
-    else gl.render(scene, camera);
+    if (activeRef.current) {
+      pipeline.postProcessing.render();
+    } else {
+      const autoClear = gl.autoClear;
+      try {
+        gl.autoClear = true;
+        gl.render(scene, camera);
+      } finally {
+        gl.autoClear = autoClear;
+      }
+    }
   }, 1);
 
   return null;

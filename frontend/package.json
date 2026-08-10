@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "test:snow-depth": "tsx src/scripts/_test-snow-depth-compute.ts",
     "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"
   },
   "dependencies": {
