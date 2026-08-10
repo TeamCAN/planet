@@ -39,7 +39,7 @@ export function NetworkUI({
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const [targetInput, setTargetInput] = useState("");
   const [connectError, setConnectError] = useState("");
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(true);
 
   const nameTags    = useNameTagStore(state => state.nameTags);
   const localName   = useNameTagStore(state => state.localName);

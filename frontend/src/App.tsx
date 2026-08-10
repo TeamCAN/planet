@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useContext, useEffect, useRef, type ReactNode } from "react"
+import { Suspense, useEffect, useRef, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -16,7 +16,7 @@ import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
-import { LevaContext } from "@/global/components/canvas/helpers/LevaContext";
+import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
@@ -30,6 +30,7 @@ import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
 import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
+import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -90,40 +91,28 @@ function TransitionVeil() {
 }
 
 function GameCanvas() {
-  const leva = useContext(LevaContext);
   const currentScene = useSceneStore((state) => state.currentScene);
-  const basicCamera = useCameraStore((state) => state.basicCameraRef);
-  const debugInitialPosition = basicCamera
-    ? basicCamera.position.toArray() as [number, number, number]
-    : undefined;
 
   return (
     <>
       <KeyboardControls map={keyboardControlMap}>
         <Canvas
-          gl={{
-            antialias: renderSettings.antialiasing,
-            powerPreference: renderSettings.powerPreference,
-          }}
+          gl={createWebGPURenderer}
           shadows={renderSettings.shadowMapType}
-          linear={leva.postprocessing ? false : true}
-          flat={leva.postprocessing ? false : true}
+          linear={false}
+          flat={false}
           style={{ width: "100vw", height: "100vh", display: "block" }}
           resize={{ scroll: false }}
         >
-          {leva.sceneMonitor && <SceneMonitor />}
+          <RuntimeSceneMonitor />
           <AudioManager />
           <Suspense>
             <PlanetGeometryBoundary>
-              {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
+              <RuntimePostProcessing />
               <PhysicsWrapper>
-                <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
-                {leva.debugCamera && debugInitialPosition && (
-                  <DebugCameraRenderer initialPosition={debugInitialPosition} far={10000} />
-                )}
+                <RuntimeCameraRig />
                 <SceneManager current={currentScene} />
                 <TimeSystem />
-                {leva.debugCamera && <SunPositionGizmo />}
                 {currentScene !== "SOUND" &&
                   <CSMProvider
                     lightIntensity={1.5}
@@ -143,6 +132,38 @@ function GameCanvas() {
       <AuthManager />
       <DebugHudManager />
       <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
+    </>
+  );
+}
+
+function RuntimeSceneMonitor() {
+  const active = useLevaRuntimeStore((state) => state.sceneMonitor);
+  return active ? <SceneMonitor /> : null;
+}
+
+function RuntimePostProcessing() {
+  const active = useLevaRuntimeStore((state) => state.postprocessing);
+  return <PostProcessingManager active={active} />;
+}
+
+function RuntimeCameraRig() {
+  const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
+  const basicCamera = useCameraStore((state) => state.basicCameraRef);
+  const debugInitialPosition = basicCamera
+    ? basicCamera.position.toArray() as [number, number, number]
+    : undefined;
+
+  return (
+    <>
+      <BasicCameraRenderer makeDefault={!debugCamera} inputEnabled={!debugCamera} />
+      {debugInitialPosition && (
+        <DebugCameraRenderer
+          active={debugCamera}
+          initialPosition={debugInitialPosition}
+          far={10000}
+        />
+      )}
+      {debugCamera && <SunPositionGizmo />}
     </>
   );
 }

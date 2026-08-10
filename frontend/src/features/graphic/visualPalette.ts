@@ -3,7 +3,7 @@ export const snowGlobePalette = {
   snow: '#edf4f7',
   foam: '#f8fbfc',
   rock: '#5d6678',
-  ice: '#55d6d0',
+  ice: '#5db5d3',
   water: '#5eadfb',
   deepWater: '#3d3a86',
   underwaterFog: '#277f91',
@@ -24,5 +24,9 @@ export const snowGlobePalette = {
     backgroundNight: '#121a33',
     backgroundDawn: '#9a7184',
     backgroundDay: '#7fb5de',
+    fogNight: '#1b2841',
+    fogDawn: '#c4a4ad',
+    fogDay: '#d9eff0',
+    fogDusk: '#81758b',
   },
 } as const;

@@ -23,3 +23,10 @@ export const TIME_LIGHT_COLORS = {
   backgroundDawn: snowGlobePalette.timeLighting.backgroundDawn,
   backgroundDay: snowGlobePalette.timeLighting.backgroundDay,
 } as const;
+
+export const TIME_FOG_COLORS = {
+  night: snowGlobePalette.timeLighting.fogNight,
+  dawn: snowGlobePalette.timeLighting.fogDawn,
+  day: snowGlobePalette.timeLighting.fogDay,
+  dusk: snowGlobePalette.timeLighting.fogDusk,
+} as const;
