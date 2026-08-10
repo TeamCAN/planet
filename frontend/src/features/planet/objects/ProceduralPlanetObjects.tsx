@@ -29,7 +29,6 @@ export interface ProceduralObjectBatchProps {
 }
 
 export interface ProceduralPlanetObjectsProps {
-  physics?: boolean;
   sampleCount?: number;
   seed?: number;
   placementChance?: number;

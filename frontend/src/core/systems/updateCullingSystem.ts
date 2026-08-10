@@ -1,0 +1,369 @@
+import type { World } from 'koota';
+import * as THREE from 'three';
+import {
+  Cullable,
+  type CullingInsideBehavior,
+  type CullingInstance,
+  type CullingInstancedTarget,
+  type CullingObjectTarget,
+  type StaticCullingObjectTarget,
+  type TransformTrackedCullingObjectTarget,
+} from '@/core/traits/Cullable';
+
+const _cameraWorldPosition = new THREE.Vector3();
+const _cameraLocalPosition = new THREE.Vector3();
+const _direction = new THREE.Vector3();
+const _relativeMatrix = new THREE.Matrix4();
+const _rootInverseMatrix = new THREE.Matrix4();
+const _combinedMatrix = new THREE.Matrix4();
+const _box = new THREE.Box3();
+const _corner = new THREE.Vector3();
+const _point = new THREE.Vector3();
+
+interface CullingTargetOptions {
+  readonly occluderRadius: number;
+  readonly insideBehavior: CullingInsideBehavior;
+  readonly isEnabled?: () => boolean;
+}
+
+export function createGeometryCullingTarget(
+  object: THREE.Object3D,
+  coordinateRoot: THREE.Object3D,
+  geometry: THREE.BufferGeometry,
+  options: CullingTargetOptions,
+): StaticCullingObjectTarget {
+  coordinateRoot.updateWorldMatrix(true, false);
+  object.updateWorldMatrix(true, false);
+  _rootInverseMatrix.copy(coordinateRoot.matrixWorld).invert();
+  _relativeMatrix.multiplyMatrices(_rootInverseMatrix, object.matrixWorld);
+
+  return {
+    kind: 'object',
+    object,
+    coordinateRoot,
+    occluderRadius: options.occluderRadius,
+    insideBehavior: options.insideBehavior,
+    transformMode: 'static',
+    localOccludeePoint: computeGeometryOccludeePoint(
+      geometry,
+      _relativeMatrix,
+      options.occluderRadius,
+    ),
+    isEnabled: options.isEnabled ?? (() => true),
+  };
+}
+
+export function createObjectCullingTarget(
+  object: THREE.Object3D,
+  coordinateRoot: THREE.Object3D,
+  options: CullingTargetOptions,
+): StaticCullingObjectTarget {
+  coordinateRoot.updateWorldMatrix(true, false);
+  object.updateWorldMatrix(true, true);
+  _box.setFromObject(object);
+  _rootInverseMatrix.copy(coordinateRoot.matrixWorld).invert();
+  const points = _box.isEmpty() ? [] : createBoxCornerPoints(_box, _rootInverseMatrix);
+
+  return {
+    kind: 'object',
+    object,
+    coordinateRoot,
+    occluderRadius: options.occluderRadius,
+    insideBehavior: options.insideBehavior,
+    transformMode: 'static',
+    localOccludeePoint: computeOccludeePoint(points, options.occluderRadius),
+    isEnabled: options.isEnabled ?? (() => true),
+  };
+}
+
+export function createTransformTrackedCullingTarget(
+  object: THREE.Object3D,
+  coordinateRoot: THREE.Object3D,
+  options: CullingTargetOptions,
+): TransformTrackedCullingObjectTarget {
+  coordinateRoot.updateWorldMatrix(true, false);
+  object.updateWorldMatrix(true, true);
+
+  const localBoundsPoints = createObjectLocalBoundsPoints(object);
+  _rootInverseMatrix.copy(coordinateRoot.matrixWorld).invert();
+  _relativeMatrix.multiplyMatrices(_rootInverseMatrix, object.matrixWorld);
+  const transformedBoundsPoints = localBoundsPoints.map(
+    (point) => point.clone().applyMatrix4(_relativeMatrix),
+  );
+
+  return {
+    kind: 'object',
+    object,
+    coordinateRoot,
+    occluderRadius: options.occluderRadius,
+    insideBehavior: options.insideBehavior,
+    transformMode: 'tracked',
+    localOccludeePoint: computeOccludeePoint(transformedBoundsPoints, options.occluderRadius),
+    isEnabled: options.isEnabled ?? (() => true),
+    localBoundsPoints,
+    transformedBoundsPoints,
+    lastRelativeMatrix: _relativeMatrix.clone(),
+  };
+}
+
+export function createInstancedCullingTarget(
+  object: THREE.InstancedMesh,
+  coordinateRoot: THREE.Object3D,
+  matrices: readonly THREE.Matrix4[],
+  options: CullingTargetOptions,
+): CullingInstancedTarget {
+  const geometry = object.geometry;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const bounds = geometry.boundingBox;
+  if (!bounds) {
+    return {
+      kind: 'instanced',
+      object,
+      coordinateRoot,
+      occluderRadius: options.occluderRadius,
+      insideBehavior: options.insideBehavior,
+      instances: [],
+      isEnabled: options.isEnabled ?? (() => true),
+      visibleIndices: [],
+    };
+  }
+
+  coordinateRoot.updateWorldMatrix(true, false);
+  object.updateWorldMatrix(true, false);
+  _rootInverseMatrix.copy(coordinateRoot.matrixWorld).invert();
+  _relativeMatrix.multiplyMatrices(_rootInverseMatrix, object.matrixWorld);
+
+  const instances: CullingInstance[] = matrices.map((matrix) => {
+    _combinedMatrix.multiplyMatrices(_relativeMatrix, matrix);
+    const points = createBoxCornerPoints(bounds, _combinedMatrix);
+    return {
+      matrix: matrix.clone(),
+      localOccludeePoint: computeOccludeePoint(points, options.occluderRadius),
+    };
+  });
+
+  return {
+    kind: 'instanced',
+    object,
+    coordinateRoot,
+    occluderRadius: options.occluderRadius,
+    insideBehavior: options.insideBehavior,
+    instances,
+    isEnabled: options.isEnabled ?? (() => true),
+    visibleIndices: matrices.map((_, index) => index),
+  };
+}
+
+export function updateCullingSystem(
+  world: World,
+  camera: THREE.Camera,
+  coordinateRoot: THREE.Object3D,
+): void {
+  coordinateRoot.updateWorldMatrix(true, true);
+  camera.getWorldPosition(_cameraWorldPosition);
+  _cameraLocalPosition.copy(_cameraWorldPosition);
+  coordinateRoot.worldToLocal(_cameraLocalPosition);
+
+  world.query(Cullable).updateEach(([target]) => {
+    if (target.coordinateRoot !== coordinateRoot) return;
+
+    if (target.kind === 'object') {
+      updateObjectTarget(target, _cameraLocalPosition);
+      return;
+    }
+
+    updateInstancedTarget(target, _cameraLocalPosition);
+  });
+}
+
+function updateObjectTarget(target: CullingObjectTarget, cameraPosition: THREE.Vector3): void {
+  if (!target.isEnabled()) {
+    target.object.visible = false;
+    return;
+  }
+
+  if (target.transformMode === 'tracked') updateTrackedTransform(target);
+
+  target.object.visible = getCullingVisibility(
+    cameraPosition,
+    target.localOccludeePoint,
+    target.occluderRadius,
+    target.insideBehavior,
+  );
+}
+
+function updateInstancedTarget(
+  target: CullingInstancedTarget,
+  cameraPosition: THREE.Vector3,
+): void {
+  if (!target.isEnabled()) {
+    applyVisibleInstances(target, []);
+    return;
+  }
+
+  const visibleIndices: number[] = [];
+  for (let index = 0; index < target.instances.length; index += 1) {
+    const instance = target.instances[index];
+    if (getCullingVisibility(
+      cameraPosition,
+      instance.localOccludeePoint,
+      target.occluderRadius,
+      target.insideBehavior,
+    )) {
+      visibleIndices.push(index);
+    }
+  }
+  applyVisibleInstances(target, visibleIndices);
+}
+
+function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: number[]): void {
+  if (arraysEqual(target.visibleIndices, visibleIndices)) return;
+
+  for (let visibleIndex = 0; visibleIndex < visibleIndices.length; visibleIndex += 1) {
+    const sourceIndex = visibleIndices[visibleIndex];
+    target.object.setMatrixAt(visibleIndex, target.instances[sourceIndex].matrix);
+  }
+  target.object.count = visibleIndices.length;
+  target.object.instanceMatrix.needsUpdate = true;
+  target.visibleIndices = visibleIndices;
+}
+
+function updateTrackedTransform(target: TransformTrackedCullingObjectTarget): void {
+  _rootInverseMatrix.copy(target.coordinateRoot.matrixWorld).invert();
+  _relativeMatrix.multiplyMatrices(_rootInverseMatrix, target.object.matrixWorld);
+  if (target.lastRelativeMatrix.equals(_relativeMatrix)) return;
+
+  for (let index = 0; index < target.localBoundsPoints.length; index += 1) {
+    target.transformedBoundsPoints[index]
+      .copy(target.localBoundsPoints[index])
+      .applyMatrix4(_relativeMatrix);
+  }
+  target.localOccludeePoint.copy(computeOccludeePoint(
+    target.transformedBoundsPoints,
+    target.occluderRadius,
+  ));
+  target.lastRelativeMatrix.copy(_relativeMatrix);
+}
+
+function createObjectLocalBoundsPoints(object: THREE.Object3D): THREE.Vector3[] {
+  _box.setFromObject(object);
+  if (_box.isEmpty()) return [];
+
+  _rootInverseMatrix.copy(object.matrixWorld).invert();
+  return createBoxCornerPoints(_box, _rootInverseMatrix);
+}
+
+function createBoxCornerPoints(box: THREE.Box3, matrix: THREE.Matrix4): THREE.Vector3[] {
+  const points: THREE.Vector3[] = [];
+  for (let xIndex = 0; xIndex < 2; xIndex += 1) {
+    for (let yIndex = 0; yIndex < 2; yIndex += 1) {
+      for (let zIndex = 0; zIndex < 2; zIndex += 1) {
+        _corner.set(
+          xIndex === 0 ? box.min.x : box.max.x,
+          yIndex === 0 ? box.min.y : box.max.y,
+          zIndex === 0 ? box.min.z : box.max.z,
+        );
+        points.push(_corner.clone().applyMatrix4(matrix));
+      }
+    }
+  }
+  return points;
+}
+
+function computeOccludeePoint(points: readonly THREE.Vector3[], radius: number): THREE.Vector3 {
+  _direction.set(0, 0, 0);
+  for (const point of points) _direction.add(point);
+  if (_direction.lengthSq() <= 1e-12) return new THREE.Vector3();
+  _direction.normalize();
+
+  const radiusSquared = radius * radius;
+  let maxMagnitude = radius;
+
+  for (const point of points) {
+    const magnitudeSquared = point.lengthSq();
+    if (magnitudeSquared < radiusSquared) continue;
+
+    const directionDot = point.dot(_direction);
+    if (directionDot <= 0) continue;
+
+    const crossSquared = Math.max(0, magnitudeSquared - directionDot * directionDot);
+    const denominator = radius * directionDot
+      - Math.sqrt(crossSquared) * Math.sqrt(Math.max(0, magnitudeSquared - radiusSquared));
+    if (denominator <= 0) continue;
+
+    const magnitude = (radius * magnitudeSquared) / denominator;
+    if (magnitude > maxMagnitude) maxMagnitude = magnitude;
+  }
+
+  return _direction.clone().multiplyScalar(maxMagnitude);
+}
+
+function computeGeometryOccludeePoint(
+  geometry: THREE.BufferGeometry,
+  matrix: THREE.Matrix4,
+  radius: number,
+): THREE.Vector3 {
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  const center = geometry.boundingSphere?.center;
+  if (!center) return new THREE.Vector3();
+
+  _direction.copy(center).applyMatrix4(matrix);
+  if (_direction.lengthSq() <= 1e-12) return new THREE.Vector3();
+  _direction.normalize();
+
+  const position = geometry.getAttribute('position');
+  const radiusSquared = radius * radius;
+  let maxMagnitude = radius;
+  for (let index = 0; index < position.count; index += 1) {
+    _point.set(
+      position.getX(index),
+      position.getY(index),
+      position.getZ(index),
+    ).applyMatrix4(matrix);
+
+    const magnitudeSquared = _point.lengthSq();
+    if (magnitudeSquared < radiusSquared) continue;
+
+    const directionDot = _point.dot(_direction);
+    if (directionDot <= 0) continue;
+
+    const crossSquared = Math.max(0, magnitudeSquared - directionDot * directionDot);
+    const denominator = radius * directionDot
+      - Math.sqrt(crossSquared) * Math.sqrt(Math.max(0, magnitudeSquared - radiusSquared));
+    if (denominator <= 0) continue;
+
+    const magnitude = (radius * magnitudeSquared) / denominator;
+    if (magnitude > maxMagnitude) maxMagnitude = magnitude;
+  }
+
+  return _direction.clone().multiplyScalar(maxMagnitude);
+}
+
+function getCullingVisibility(
+  camera: THREE.Vector3,
+  occludee: THREE.Vector3,
+  radius: number,
+  insideBehavior: CullingInsideBehavior,
+): boolean {
+  const cameraMagnitudeSquared = camera.lengthSq();
+  const radiusSquared = radius * radius;
+  if (cameraMagnitudeSquared <= radiusSquared) return insideBehavior === 'show';
+
+  const occludeeMagnitudeSquared = occludee.lengthSq();
+  if (occludeeMagnitudeSquared < radiusSquared) return false;
+
+  const cameraDotOccludee = camera.dot(occludee);
+  if (cameraDotOccludee >= radiusSquared) return true;
+
+  const difference = cameraDotOccludee - radiusSquared;
+  return difference * difference
+    <= (cameraMagnitudeSquared - radiusSquared) * (occludeeMagnitudeSquared - radiusSquared);
+}
+
+function arraysEqual(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) return false;
+  }
+  return true;
+}
