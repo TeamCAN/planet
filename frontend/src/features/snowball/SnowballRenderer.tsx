@@ -105,9 +105,7 @@ export default function SnowballRenderer() {
                 >= SNOW_TRAIL_STAMP_INTERVAL;
             if (canStamp && trailDistanceSq >= minStampDistance * minStampDistance) {
                 // 이동 구간을 캡슐 형태로 합쳐 WebGPU 텍스처 업로드 횟수 제한
-                if (SnowDepthField.hasSnowAt(currentPos)) {
-                    SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
-                }
+                SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
                 snowLastPosRef.current.copy(currentPos);
                 snowLastStampTimeRef.current = clock.elapsedTime;
             }

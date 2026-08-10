@@ -19,7 +19,9 @@ export function SnowSurfaceProvider({ config }: SnowSurfaceProviderProps) {
             SnowChunkStore.resetAll();
             snowSessionInitialized = true;
         }
-        SnowDepthField.init(gl as unknown as WebGPURenderer, config);
+        const renderer = gl as unknown as WebGPURenderer;
+        SnowDepthField.init(renderer, config);
+        return () => SnowDepthField.dispose(renderer);
     }, [gl, config]);
 
     return null;

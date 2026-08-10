@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { BasicShadowFilter } from 'three/tsl';
+import { getRendererBackendName } from '@/features/graphic/renderer/rendererCapabilities';
 
 type Props = {
   lightDirection?: [number, number, number];
@@ -25,6 +26,10 @@ type Props = {
 };
 
 const DEFAULT_CASCADE_SHADOW_MAP_SIZES = [4096, 2048, 2048];
+const FALLBACK_SHADOW_HALF_SIZE = 110;
+const FALLBACK_LIGHT_DISTANCE = 1000;
+const fallbackLightDirection = new THREE.Vector3();
+const fallbackShadowCenter = new THREE.Vector3();
 
 type DirectionalShadowWithNode = { shadowNode: CSMShadowNode | null };
 type CascadeShadowWithFilter = THREE.LightShadow & {
@@ -46,6 +51,10 @@ export function CSMProvider({
   getLightState,
 }: Props) {
   const scene = useThree((state) => state.scene);
+  const renderer = useThree((state) => state.gl);
+  const supportsCsm = getRendererBackendName(
+    renderer as unknown as THREE.WebGPURenderer,
+  ) === 'webgpu';
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const csmRef = useRef<CSMShadowNode | null>(null);
   const configuredLightsRef = useRef(new WeakSet<object>());
@@ -57,22 +66,38 @@ export function CSMProvider({
     light.castShadow = true;
     light.position.copy(direction).multiplyScalar(-1000);
     light.target.position.set(0, 0, 0);
-    light.shadow.mapSize.set(shadowMapSize, shadowMapSize);
+    light.shadow.mapSize.set(
+      shadowMapSize,
+      shadowMapSize,
+    );
     light.shadow.bias = shadowBias;
     light.shadow.normalBias = shadowNormalBias;
-
-    const csm = new CSMShadowNode(light, { cascades, maxFar, mode });
-    csm.fade = fade;
-    (light.shadow as unknown as DirectionalShadowWithNode).shadowNode = csm;
+    if (!supportsCsm) {
+      const shadowCamera = light.shadow.camera as THREE.OrthographicCamera;
+      shadowCamera.left = -FALLBACK_SHADOW_HALF_SIZE;
+      shadowCamera.right = FALLBACK_SHADOW_HALF_SIZE;
+      shadowCamera.top = FALLBACK_SHADOW_HALF_SIZE;
+      shadowCamera.bottom = -FALLBACK_SHADOW_HALF_SIZE;
+      shadowCamera.near = 1;
+      shadowCamera.far = FALLBACK_LIGHT_DISTANCE * 2;
+      shadowCamera.updateProjectionMatrix();
+    }
 
     scene.add(light.target);
     scene.add(light);
     lightRef.current = light;
-    csmRef.current = csm;
+
+    let csm: CSMShadowNode | null = null;
+    if (supportsCsm) {
+      csm = new CSMShadowNode(light, { cascades, maxFar, mode });
+      csm.fade = fade;
+      (light.shadow as unknown as DirectionalShadowWithNode).shadowNode = csm;
+      csmRef.current = csm;
+    }
 
     return () => {
       (light.shadow as unknown as DirectionalShadowWithNode).shadowNode = null;
-      csm.dispose();
+      csm?.dispose();
       scene.remove(light.target);
       scene.remove(light);
       light.shadow.dispose();
@@ -92,13 +117,36 @@ export function CSMProvider({
     shadowBias,
     shadowMapSize,
     shadowNormalBias,
+    supportsCsm,
   ]);
 
   useFrame(({ camera }) => {
     const light = lightRef.current;
     const csm = csmRef.current;
     const perspectiveCamera = camera as THREE.PerspectiveCamera;
-    if (!light || !csm || !perspectiveCamera.isPerspectiveCamera) return;
+    if (!light || !perspectiveCamera.isPerspectiveCamera) return;
+
+    const lightState = getLightState?.();
+    if (lightState) {
+      light.position.set(lightState.position.x, lightState.position.y, lightState.position.z);
+      light.target.position.set(lightState.target.x, lightState.target.y, lightState.target.z);
+      light.target.updateMatrixWorld();
+      if (lightState.color !== undefined) light.color.set(lightState.color);
+      if (lightState.intensity !== undefined) light.intensity = lightState.intensity;
+    }
+
+    if (!csm) {
+      fallbackLightDirection.subVectors(light.position, light.target.position).normalize();
+      camera.getWorldPosition(fallbackShadowCenter);
+      light.target.position.copy(fallbackShadowCenter);
+      light.position.copy(fallbackShadowCenter).addScaledVector(
+        fallbackLightDirection,
+        FALLBACK_LIGHT_DISTANCE,
+      );
+      light.target.updateMatrixWorld();
+      light.updateMatrixWorld();
+      return;
+    }
 
     if (csm.camera !== perspectiveCamera) {
       csm.camera = perspectiveCamera;
@@ -113,15 +161,6 @@ export function CSMProvider({
     if (cameraProjectionKeyRef.current !== projectionKey) {
       cameraProjectionKeyRef.current = projectionKey;
       csm.updateFrustums();
-    }
-
-    const lightState = getLightState?.();
-    if (lightState) {
-      light.position.set(lightState.position.x, lightState.position.y, lightState.position.z);
-      light.target.position.set(lightState.target.x, lightState.target.y, lightState.target.z);
-      light.target.updateMatrixWorld();
-      if (lightState.color !== undefined) light.color.set(lightState.color);
-      if (lightState.intensity !== undefined) light.intensity = lightState.intensity;
     }
 
     csm.lights.forEach((cascadeLight, index) => {
