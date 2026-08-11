@@ -6,6 +6,7 @@ import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 export interface PlanetInstanceTransform {
   readonly position: readonly [number, number, number];
+  readonly normal?: readonly [number, number, number];
 }
 
 export interface InstancedPlanetMesh {
@@ -21,6 +22,7 @@ interface InstancedPlanetObjectsProps {
   altitude?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
+  alignToSurfaceNormal?: boolean;
   name?: string;
   cullable?: boolean;
 }
@@ -34,6 +36,7 @@ export function InstancedPlanetObjects({
   altitude = 0,
   castShadow = true,
   receiveShadow = true,
+  alignToSurfaceNormal = false,
   name = 'instanced-planet-objects',
   cullable = false,
 }: InstancedPlanetObjectsProps) {
@@ -43,6 +46,7 @@ export function InstancedPlanetObjects({
   const instanceMatrices = useMemo(() => {
     const position = new THREE.Vector3();
     const radialUp = new THREE.Vector3();
+    const placementUp = new THREE.Vector3();
     const quaternion = new THREE.Quaternion();
     const instanceScale = typeof scale === 'number'
       ? new THREE.Vector3(scale, scale, scale)
@@ -51,11 +55,15 @@ export function InstancedPlanetObjects({
     return instances.map((instance) => {
       position.fromArray(instance.position);
       radialUp.copy(position).normalize();
-      position.addScaledVector(radialUp, altitude);
-      quaternion.setFromUnitVectors(WORLD_UP, radialUp);
-      return new THREE.Matrix4().compose(position, quaternion, instanceScale);
-    });
-  }, [altitude, instances, scale]);
+      placementUp.copy(radialUp);
+      if (alignToSurfaceNormal && instance.normal) {
+        placementUp.fromArray(instance.normal).normalize();
+        if (placementUp.dot(radialUp) < 0) placementUp.negate();
+        placementUp.lerp(radialUp, 0.35).normalize();
+      }
+      position.addScaledVector(placementUp, altitude);
+      quaternion.setFromUnitVectors(WORLD_UP, placementUp);
+      matrix.compose(position, quaternion, instanceScale);
 
   useLayoutEffect(() => {
     instanceMatrices.forEach((matrix, instanceIndex) => {
@@ -68,11 +76,7 @@ export function InstancedPlanetObjects({
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     });
-  }, [instanceMatrices, meshes]);
-
-  useCullableInstancedMeshes(refs, instanceMatrices, cullable, {
-    insideBehavior: 'hide',
-  });
+  }, [instances, scale, altitude, alignToSurfaceNormal]);
 
   return (
     <group ref={groupRef} name={name}>
