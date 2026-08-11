@@ -25,7 +25,7 @@ firebase-service-account*.json
 
 # Gradle build cache
 backend/.gradle/
-backend/build/tmp/
+backend/build/
 
 # Editor directories and files
 .vscode/*
@@ -37,5 +37,3 @@ backend/build/tmp/
 *.njsproj
 *.sln
 *.sw?
-
-.gradle

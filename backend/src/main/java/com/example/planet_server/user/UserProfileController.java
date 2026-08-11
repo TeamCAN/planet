@@ -2,12 +2,12 @@ package com.example.planet_server.user;
 
 import java.security.Principal;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,6 +30,12 @@ public class UserProfileController {
 	@GetMapping("/{uid}")
 	UserProfile getProfile(@PathVariable String uid) {
 		return userProfileService.getProfile(uid);
+	}
+
+	@PostMapping("/me/initialize")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void initializeProfile(Principal principal) {
+		userProfileService.initializeProfile(principal.getName());
 	}
 
 	@PatchMapping("/me")
@@ -55,15 +61,4 @@ public class UserProfileController {
 		return userProfileService.searchByDisplayName(displayName);
 	}
 
-	@PatchMapping("/me/peer-id")
-	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void updatePeerId(Principal principal, @Valid @RequestBody PeerIdRequest request) {
-		userProfileService.updatePeerId(principal.getName(), request.peerId());
-	}
-
-	@GetMapping("/{uid}/peer-id")
-	Map<String, String> getPeerId(@PathVariable String uid) {
-		String peerId = userProfileService.getPeerId(uid);
-		return peerId == null ? Map.of() : Map.of("peerId", peerId);
-	}
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useChatStore } from "@/features/social/chat/stores/useChatStore";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";

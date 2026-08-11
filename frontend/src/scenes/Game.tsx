@@ -7,13 +7,14 @@ import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { getDefaultPlayerSpawnPosition, getRandomPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
 import { CameraSound } from "@/features/audio/CameraSound";
+import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 
 export default function Game() {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
-  const myPeerId = useNetworkStore(state => state.peerId);
+  const myPeerId = useNetworkStore(state => state.playerId);
   const role = useNetworkStore(state => state.role);
   const spawnRequestId = useNetworkStore(state => state.spawnRequestId);
   const remotePlayerEntries = Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId);
@@ -56,6 +57,7 @@ export default function Game() {
     <NetworkTick />
     <NetworkEventDrainer />
     {localSpawnPositionRef.current && <PlayerRenderer key={localSpawnKey} position={localSpawnPositionRef.current} />}
+    <SnowballRenderer />
     <GroundRenderer />
 
     {remotePlayerEntries.map(([peerId, transform]) => (
