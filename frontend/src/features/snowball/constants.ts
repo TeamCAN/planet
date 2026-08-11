@@ -1,8 +1,8 @@
 // Tunable gameplay parameters shared by snowball growth, movement and combat systems
 export const snowballSettings = {
     initialRadius: 0.5,
-    growthFactor: 0.03, // Growth per second (radius/s)
-    maxRadius: 3.0,
+    growthFactor: 0.1, // Growth per second (radius/s)
+    maxRadius: 3.0, // Used as reference for max UI/penalty progress
     pushOffset: 1.5, // Distance from player center
     energyThreshold: 2.0,
     baseDamage: 0.09,

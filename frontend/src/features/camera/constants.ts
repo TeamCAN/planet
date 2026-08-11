@@ -4,11 +4,16 @@ export const cameraSettings = {
   yOffset: 1,
   radiusDistanceMultiplier: 4.0,
   initialDistance: 5,
+  dashDistanceSpeedThreshold: 10,
+  dashDistanceSpeedFullEffect: 22,
+  dashMaxDistanceOffset: 4,
+  dashDistanceLerpFactor: 10,
+  waterSurfaceClearance: 0.5,
 }
 
 // Tuning parameters for the free-fly debug camera.
 export const debugCameraSettings = {
-  moveSpeed: 10,
+  moveSpeed: 50,
   sprintMultiplier: 3,
   mouseSensitivity: 0.002,
 }

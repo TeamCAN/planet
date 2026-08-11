@@ -1,159 +1,117 @@
-import { planetSettings } from './constants';
-import { WaterMaterial } from '@/features/graphic/materials/WaterMaterial';
+import { WaterNodeMaterial } from '@/features/graphic/materials/WaterMaterial';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { BallCollider, RigidBody } from '@react-three/rapier';
-import { useCameraStore } from '../camera/stores/useCameraStore';
-import { UnderwaterFog } from './UnderwaterFog';
+import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { useFBO } from '@react-three/drei';
-import { COLLISION_GROUPS } from '@/global/constants';
 import Geometry from './Geometry';
-import { useChunkOcclusionCulling } from './hooks/useChunkOcclusionCulling';
+import { useCullableGeometry } from './hooks/useCullableObject';
+import { CULLING_PREPARE_FRAME_PRIORITY } from './culling/PlanetCullingRoot';
+import { getRendererBackendName } from '@/features/graphic/renderer/rendererCapabilities';
 
-const _waterRadius = planetSettings.radius + planetSettings.seaLevel;
-const _waterSensorBias = 0.6;
+const DEPTH_PASS_SCALE = 1;
+const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
+  colorWrite: false,
+  depthWrite: true,
+  depthTest: true,
+});
+const WATER_RENDER_LAYER = 1;
 
 interface WaterRendererProps {
   physics?: boolean;
-  fog?: boolean;
 }
 
-// Renders the planet's ocean surface as chunked meshes with a refraction/depth-based water shader,
-// plus an optional physics sensor collider and underwater fog effect
-const Water = ({ physics = true, fog = true }: WaterRendererProps) => {
-  const cameraStore = useCameraStore();
-  const { size, camera, gl, scene } = useThree();
+interface WaterChunkProps {
+  readonly geometry: THREE.BufferGeometry;
+  readonly material: WaterNodeMaterial;
+}
 
-  const geo = useMemo(() => new Geometry(), []);
-  const chunks = geo.waterGeometry;
+function WaterChunk({ geometry, material }: WaterChunkProps) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
 
-  const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const materialRefs = useRef<(THREE.ShaderMaterial | null)[]>([]);
-
-  const depthTexture = useMemo(
-    () => new THREE.DepthTexture(size.width, size.height),
-    [size.width, size.height],
+  return (
+    <mesh
+      ref={(mesh) => {
+        meshRef.current = mesh;
+        mesh?.layers.set(WATER_RENDER_LAYER);
+      }}
+      geometry={geometry}
+      material={material}
+      receiveShadow
+    />
   );
+}
 
-  const renderTarget = useFBO(size.width, size.height, {
+function Water({ physics = true }: WaterRendererProps) {
+  const { size, camera, gl, scene } = useThree();
+  const supportsDepthPrepass = getRendererBackendName(
+    gl as unknown as WebGPURenderer,
+  ) === 'webgpu';
+  const rootRef = useRef<THREE.Group>(null);
+  const geometry = useMemo(() => new Geometry(), []);
+  const chunks = geometry.waterGeometry;
+  const depthWidth = Math.max(1, Math.floor(size.width * DEPTH_PASS_SCALE));
+  const depthHeight = Math.max(1, Math.floor(size.height * DEPTH_PASS_SCALE));
+  const depthTexture = useMemo(() => {
+    const created = new THREE.DepthTexture(depthWidth, depthHeight, THREE.UnsignedIntType);
+    created.minFilter = THREE.NearestFilter;
+    created.magFilter = THREE.NearestFilter;
+    created.generateMipmaps = false;
+    return created;
+  }, [depthWidth, depthHeight]);
+  const renderTarget = useFBO(depthWidth, depthHeight, {
     depthBuffer: true,
     depthTexture,
   });
+  const material = useMemo(() => new WaterNodeMaterial(depthTexture), [depthTexture]);
 
-  const updateOcclusion = useChunkOcclusionCulling({
-    chunks,
-    chunkRefs,
-    occluderRadius: _waterRadius,
-    insideBehavior: 'show',
-  });
+  useEffect(() => () => material.dispose(), [material]);
 
-  // Per-frame update: render a depth-only pass of the terrain (excluding water) for refraction,
-  // update occlusion culling, and sync shared shader uniforms across all water chunks
   useFrame((state) => {
-    if (physics) {
-      // 깊이 패스 동안 렌더 타깃의 depthTexture를 샘플링하지 않도록 언바인드
-      for (let i = 0; i < materialRefs.current.length; i++) {
-        const m = materialRefs.current[i];
-        if (m) m.uniforms.tDepth.value = null;
-      }
+    camera.layers.enable(WATER_RENDER_LAYER);
 
-      // 모든 워터 청크 숨기고 지형 레이어만 깊이 패스로 렌더
-      for (let i = 0; i < chunkRefs.current.length; i++) {
-        const mesh = chunkRefs.current[i];
-        if (mesh) mesh.visible = false;
-      }
-
-      const originalLayer = Number.isInteger(Math.log2(camera.layers.mask))
-        ? Math.log2(camera.layers.mask)
-        : 0;
-      camera.layers.set(0);
-
+    if (physics && supportsDepthPrepass) {
+      const originalLayerMask = camera.layers.mask;
+      const originalOverrideMaterial = scene.overrideMaterial;
+      const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
       const oldTarget = gl.getRenderTarget();
+      camera.layers.set(0);
+      scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
+      gl.shadowMap.autoUpdate = false;
       gl.setRenderTarget(renderTarget);
       gl.clear(true, true, true);
 
-      scene.traverse((obj) => {
-      if (obj) {
-        obj.updateMatrixWorld();
-      }
-    });
-
-      gl.render(scene, camera);
-
-      gl.setRenderTarget(oldTarget);
-      camera.layers.set(originalLayer);
-
-      for (let i = 0; i < chunkRefs.current.length; i++) {
-        const mesh = chunkRefs.current[i];
-        if (mesh) mesh.visible = true;
+      try {
+        gl.render(scene, camera);
+      } finally {
+        gl.setRenderTarget(oldTarget);
+        camera.layers.mask = originalLayerMask;
+        scene.overrideMaterial = originalOverrideMaterial;
+        gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
       }
     }
 
-    updateOcclusion(state.camera);
+    material.uniforms.uTime.value = state.clock.getElapsedTime();
+    material.uniforms.uResolution.value.set(depthWidth, depthHeight);
+    material.uniforms.tDepth.value = renderTarget.depthTexture ?? depthTexture;
+    material.uniforms.uDepthEnabled.value = physics && supportsDepthPrepass ? 1 : 0;
+    rootRef.current?.getWorldPosition(material.uniforms.uPlanetCenter.value);
+  }, CULLING_PREPARE_FRAME_PRIORITY);
 
-    // 모든 청크가 동일한 유니폼을 공유하도록 일괄 업데이트
-    const time = state.clock.getElapsedTime();
-    for (let i = 0; i < materialRefs.current.length; i++) {
-      const m = materialRefs.current[i];
-      if (!m) continue;
-      m.uniforms.uTime.value = time;
-      m.uniforms.uResolution.value.set(size.width, size.height);
-      m.uniforms.cameraNear.value = camera.near;
-      m.uniforms.cameraFar.value = camera.far;
-      m.uniforms.tDepth.value = physics ? renderTarget.depthTexture : null;
-      m.uniforms.uFoamThickness.value = 1.0;
-    }
-  });
-
-  // JSX for the visible water mesh chunks, shared between the physics and non-physics render paths
-  const waterChunks = (
-    <group>
-      {chunks.map((chunkGeo, index) => (
-        <mesh
+  return (
+    <group ref={rootRef}>
+      {chunks.map((chunkGeometry, index) => (
+        <WaterChunk
           key={index}
-          ref={(el) => { chunkRefs.current[index] = el; }}
-          geometry={chunkGeo}
-          receiveShadow
-        >
-          <WaterMaterial
-            ref={(m) => { materialRefs.current[index] = m as THREE.ShaderMaterial | null; }}
-            transparent
-            depthWrite={false}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
+          geometry={chunkGeometry}
+          material={material}
+        />
       ))}
     </group>
   );
+}
 
-  if (!physics) {
-    return waterChunks;
-  }
-
-  return (
-    <>
-      {fog && <UnderwaterFog isUnderwater={cameraStore.isUnderWater} />}
-      <RigidBody
-        type="dynamic"
-        gravityScale={0}
-        name="waterCollider"
-        colliders={false}
-        onIntersectionEnter={(e) => {
-          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(true);
-        }}
-        onIntersectionExit={(e) => {
-          if (e.other.rigidBodyObject?.name === "playerCamera") cameraStore.setIsUnderWater(false);
-        }}
-      >
-        <BallCollider args={[_waterRadius - _waterSensorBias]} sensor={true} collisionGroups={COLLISION_GROUPS.WATER} />
-      </RigidBody>
-      {waterChunks}
-    </>
-  );
-};
-
-// Public entry point wrapping the internal Water component
 export default function WaterRenderer(props: WaterRendererProps) {
   return <Water {...props} />;
 }

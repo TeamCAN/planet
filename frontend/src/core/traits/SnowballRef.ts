@@ -13,7 +13,8 @@ export class Snowball {
     rigidBody: RapierRigidBody;
     radius = snowballSettings.initialRadius;
     currentVelocity = 0;
-    isColliding = false;
+    isCollidingObstacle = false;
+    isCollidingRemotePlayer = false;
     kineticEnergy = 0;
     lastDamage = 0;
     rollingTime = 0;
@@ -33,5 +34,10 @@ export class Snowball {
 
     get rotation() {
       return this.targetRotation;
+    }
+
+    // 디버그 패널(useSnowballLeva) 등 기존 소비처와의 하위호환용 집계 필드
+    get isColliding() {
+      return this.isCollidingObstacle || this.isCollidingRemotePlayer;
     }
 }

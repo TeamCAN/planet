@@ -2,7 +2,13 @@ import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from "@/features/player/remotePlayerRegistry";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
-import { pendingPeerRemovals } from "@/features/network/networkEventQueue";
+import { useSnowImpactHillStore } from "@/features/planet/snow";
+import {
+    pendingNameTags,
+    pendingPeerRemovals,
+    pendingRemoteSnowballs,
+    pendingRemoteTransforms,
+} from "@/features/network/networkEventQueue";
 
 // 원격 피어 관련 상태(플레이어, 눈덩이, 네임태그, 보간 캐시, 대기중인 제거 큐)를 모두 초기화한다.
 // 방을 나가거나 연결이 끊길 때 잔여 원격 상태가 남지 않도록 호출된다.
@@ -16,7 +22,12 @@ export const clearRemoteNetworkState = () => {
     const { nameTags, removeNameTag } = useNameTagStore.getState();
     Object.keys(nameTags).forEach(removeNameTag);
 
+    useSnowImpactHillStore.getState().clear();
+
     remoteInterpolatedPositions.clear();
     remoteInterpolatedRotations.clear();
+    pendingRemoteTransforms.clear();
+    pendingRemoteSnowballs.clear();
+    pendingNameTags.clear();
     pendingPeerRemovals.clear();
 };

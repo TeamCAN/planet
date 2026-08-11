@@ -4,16 +4,51 @@ import alea from "alea";
 import { planetSettings } from "@/features/planet/constants";
 import {
   BIOME_ATTRIBUTE,
-  biomeCatalog,
-  classifyBiome,
-  type BiomeId,
+  BIOME_WEIGHT_COUNT,
+  BIOME_WEIGHTS_ATTRIBUTE,
+  getDominantBiomeId,
+  sampleIcePatch,
+  writeBiomeWeights,
 } from '@/features/biome';
 import { splitGeometryIntoSphericalSubchunks } from './sphericalSubchunkGeometry';
+import {
+  bakePlanetBounceMap,
+  type PlanetBounceMapData,
+} from './planetBounceMapData';
+
+export type PlanetGeometryProgress = (
+  kind: 'terrain' | 'water',
+  progress: number,
+) => void;
 
 export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
   private static _waterChunks: THREE.BufferGeometry[] = [];
+  private static _bounceMapData: PlanetBounceMapData | null = null;
   private _subchunkDivisions = 2;
+  private readonly onProgress?: PlanetGeometryProgress;
+
+  constructor(onProgress?: PlanetGeometryProgress) {
+    this.onProgress = onProgress;
+  }
+
+  static hydrate(
+    planetChunks: THREE.BufferGeometry[],
+    waterChunks: THREE.BufferGeometry[],
+    bounceMapData: PlanetBounceMapData,
+  ): void {
+    Geometry._planetChunks = planetChunks;
+    Geometry._waterChunks = waterChunks;
+    Geometry._bounceMapData = bounceMapData;
+  }
+
+  get planetBounceMapData(): PlanetBounceMapData {
+    void this.snowyPlanetGeometry;
+    if (!Geometry._bounceMapData) {
+      throw new Error('[PlanetBounceMap] map data was not generated');
+    }
+    return Geometry._bounceMapData;
+  }
 
   // Builds (and caches) the water sphere as a set of chunked BufferGeometries for efficient rendering/culling
   get waterGeometry(): THREE.BufferGeometry[] {
@@ -22,17 +57,21 @@ export default class Geometry {
       const detail = planetSettings.detail;
       const sphere = new THREE.IcosahedronGeometry(radius, detail);
 
-      Geometry._waterChunks.push(...splitGeometryIntoSphericalSubchunks(sphere, this._subchunkDivisions));
+      Geometry._waterChunks.push(...splitGeometryIntoSphericalSubchunks(
+        sphere,
+        this._subchunkDivisions,
+        (progress) => this.onProgress?.('water', progress),
+      ));
     }
     return Geometry._waterChunks;
   }
 
-  // Builds (and caches) the terrain planet mesh: dedups shared vertices, applies noise-based terrain
-  // displacement and biome colors, then splits the result into chunked BufferGeometries
+  // 공유 정점 병합, 노이즈 지형 및 biome 가중치 생성, 구형 청크 분할
   get snowyPlanetGeometry(): THREE.BufferGeometry[] {
     if (Geometry._planetChunks.length === 0) {
       const detail = planetSettings.detail;
       const geo = new THREE.IcosahedronGeometry(planetSettings.radius, detail);
+      this.onProgress?.('terrain', 0.05);
       const pos = geo.attributes.position;
       const N = pos.count;
       const posToId = new Map<string, number>();
@@ -45,13 +84,24 @@ export default class Geometry {
           posToId.set(key, id);
         }
         vertexIds[i] = id;
+        if ((i & 8191) === 0) this.onProgress?.('terrain', 0.05 + 0.15 * i / N);
       }
 
-      this.applyPlanetTerrainNoise(geo, vertexIds, posToId.size);
+      this.applyPlanetTerrainNoise(geo, vertexIds, posToId.size, (progress) => {
+        this.onProgress?.('terrain', 0.2 + progress * 0.35);
+      });
       geo.computeVertexNormals();
-      this.applyColors(geo, vertexIds);
+      this.onProgress?.('terrain', 0.6);
+      this.applyBiomeWeights(geo, vertexIds, posToId.size, (progress) => {
+        this.onProgress?.('terrain', 0.6 + progress * 0.25);
+      });
+      Geometry._bounceMapData = bakePlanetBounceMap(geo);
 
-      Geometry._planetChunks.push(...splitGeometryIntoSphericalSubchunks(geo, this._subchunkDivisions));
+      Geometry._planetChunks.push(...splitGeometryIntoSphericalSubchunks(
+        geo,
+        this._subchunkDivisions,
+        (progress) => this.onProgress?.('terrain', 0.85 + progress * 0.15),
+      ));
 
     }
     return Geometry._planetChunks;
@@ -61,6 +111,7 @@ export default class Geometry {
     geo: THREE.BufferGeometry,
     vertexIds: Uint32Array,
     uniqueCount: number,
+    onProgress?: (progress: number) => void,
   ){
     const pos = geo.attributes.position;
     const noise3D = createNoise3D(alea("seed"));
@@ -119,24 +170,37 @@ export default class Geometry {
 
       // 수심 증가 효과
       if (finalElevation < planetSettings.seaLevel) {
-        finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel, warpedV, noise3D);
+        finalElevation = getAdjustedWaterDepth(finalElevation, planetSettings.seaLevel);
       }
 
       // ICE 영역
-      const icePatch = noise3D(unitV.x * 2.5, unitV.y * 2.5, unitV.z * 2.5);
+      const icePatch = sampleIcePatch(unitV.x, unitV.y, unitV.z, noise3D);
       const iceMask = THREE.MathUtils.smoothstep(icePatch, 0.4, 0.6);
       finalElevation = THREE.MathUtils.lerp(finalElevation, planetSettings.seaLevel + 0.5, iceMask);
 
       v.copy(unitV).multiplyScalar(planetSettings.radius + finalElevation);
 
       pos.setXYZ(i, v.x, v.y, v.z);
+      if ((i & 8191) === 0) onProgress?.(i / pos.count);
     }
+    onProgress?.(1);
   }
 
-  // Assigns per-face biome colors to the geometry based on elevation/slope/noise
-  private applyColors(geo: THREE.BufferGeometry, vertexIds: Uint32Array) {
+  private applyBiomeWeights(
+    geo: THREE.BufferGeometry,
+    vertexIds: Uint32Array,
+    uniqueCount: number,
+    onProgress?: (progress: number) => void,
+  ) {
     const noise3D = createNoise3D(alea("seed"));
-    assignFaceColors(geo, noise3D, planetSettings.radius, vertexIds);
+    assignBiomeWeights(
+      geo,
+      noise3D,
+      planetSettings.radius,
+      vertexIds,
+      uniqueCount,
+      onProgress,
+    );
   }
 }
 
@@ -199,146 +263,96 @@ function getMountainHeight(mountainCenters: THREE.Vector3[], unitVertex: THREE.V
   return totalMountainHeight;
 }
 
-// Deepens underwater terrain non-linearly (via a noise-varied exponent) so ocean floors aren't flat
 function getAdjustedWaterDepth(
   baseElevation: number,
   seaLevel: number,
-  vertex: THREE.Vector3,
-  noise3D: (x: number, y: number, z: number) => number
 ) {
   const depth = seaLevel - baseElevation;
-  const steepnessNoise = noise3D(vertex.x * 0.5, vertex.y * 0.5, vertex.z * 0.5);
-  const steepness = 1.0 + steepnessNoise * 0.5;
-  return seaLevel - Math.pow(depth, steepness) * 2.0;
+  // 해저의 고도 차이를 일정하게 압축해 인접 정점 사이의 급격한 봉우리를 줄인다.
+  return seaLevel - depth * planetSettings.underwaterDepthScale;
 }
 
-function assignFaceColors(
+function assignBiomeWeights(
   geo: THREE.BufferGeometry,
   noise3D: (x: number, y: number, z: number) => number,
   radius: number,
   vertexIds: Uint32Array,
+  uniqueCount: number,
+  onProgress?: (progress: number) => void,
 ) {
   const pos = geo.attributes.position;
   const normalAttr = geo.attributes.normal;
   const numFaces = pos.count / 3;
-  const colors = new Float32Array(pos.count * 3);
+  const weights = new Uint8Array(pos.count * BIOME_WEIGHT_COUNT);
   const biomeIds = new Uint8Array(pos.count);
-
-  const va = new THREE.Vector3();
-  const vb = new THREE.Vector3();
-  const vc = new THREE.Vector3();
-  const centroid = new THREE.Vector3();
+  const logicalWeights = new Uint8Array(uniqueCount * BIOME_WEIGHT_COUNT);
+  const logicalBiomeIds = new Uint8Array(uniqueCount);
+  const logicalNormals = new Float32Array(uniqueCount * 3);
+  const sampled = new Uint8Array(uniqueCount);
+  const weightSample = new Float32Array(BIOME_WEIGHT_COUNT);
+  const position = new THREE.Vector3();
   const upUnit = new THREE.Vector3();
   const normal = new THREE.Vector3();
 
-  const faceType = new Uint8Array(numFaces);
-  const faceJitter = new Float32Array(numFaces);
-
-  // biome color 결정
-  for (let f = 0; f < numFaces; f++) {
-    const i = f * 3;
-    va.fromBufferAttribute(pos, i);
-    vb.fromBufferAttribute(pos, i + 1);
-    vc.fromBufferAttribute(pos, i + 2);
-    centroid.copy(va).add(vb).add(vc).multiplyScalar(1 / 3);
-
-    upUnit.copy(centroid).normalize();
-    normal.fromBufferAttribute(normalAttr, i); // 비인덱스: 페이스 내 정점은 동일 노멀
-
-    const elevation = centroid.length() - radius;
-    const slope = 1 - Math.max(0, normal.dot(upUnit)); // 0: 평지, 1: 수직 절벽
-    const patch = noise3D(upUnit.x * 2.5, upUnit.y * 2.5, upUnit.z * 2.5);
-
-    faceType[f] = classifyBiome({ elevation, slope, patch });
-
-    faceJitter[f] = patch * 0.04;
+  for (let face = 0; face < numFaces; face++) {
+    const firstVertex = face * 3;
+    normal.fromBufferAttribute(normalAttr, firstVertex);
+    for (let corner = 0; corner < 3; corner++) {
+      const normalOffset = vertexIds[firstVertex + corner] * 3;
+      logicalNormals[normalOffset] += normal.x;
+      logicalNormals[normalOffset + 1] += normal.y;
+      logicalNormals[normalOffset + 2] += normal.z;
+    }
+    if ((face & 4095) === 0) onProgress?.(0.25 * face / numFaces);
   }
 
-  // 인접 face 정보
-  const M = 10_000_000; // ID 생성용 충분히 큰 상수
-  const edgeMap = new Map<number, number[]>();
-  const faceEdgeKeys = new Float64Array(numFaces * 3);
+  for (let vertex = 0; vertex < pos.count; vertex++) {
+    const logicalId = vertexIds[vertex];
+    if (sampled[logicalId] === 0) {
+      sampled[logicalId] = 1;
+      position.fromBufferAttribute(pos, vertex);
+      upUnit.copy(position).normalize();
+      const normalOffset = logicalId * 3;
+      normal.set(
+        logicalNormals[normalOffset],
+        logicalNormals[normalOffset + 1],
+        logicalNormals[normalOffset + 2],
+      ).normalize();
 
-  for (let f = 0; f < numFaces; f++) {
-    const i = f * 3;
-    const a = vertexIds[i];
-    const b = vertexIds[i + 1];
-    const c = vertexIds[i + 2];
-    const e0 = a < b ? a * M + b : b * M + a;
-    const e1 = b < c ? b * M + c : c * M + b;
-    const e2 = c < a ? c * M + a : a * M + c;
-    const base = f * 3;
-    faceEdgeKeys[base] = e0;
-    faceEdgeKeys[base + 1] = e1;
-    faceEdgeKeys[base + 2] = e2;
+      const elevation = position.length() - radius;
+      const slope = 1 - Math.max(0, normal.dot(upUnit));
+      const patch = sampleIcePatch(upUnit.x, upUnit.y, upUnit.z, noise3D);
+      writeBiomeWeights({ elevation, slope, patch }, weightSample, 0);
 
-    let arr = edgeMap.get(e0);
-    if (!arr) { arr = []; edgeMap.set(e0, arr); }
-    arr.push(f);
-
-    arr = edgeMap.get(e1);
-    if (!arr) { arr = []; edgeMap.set(e1, arr); }
-    arr.push(f);
-
-    arr = edgeMap.get(e2);
-    if (!arr) { arr = []; edgeMap.set(e2, arr); }
-    arr.push(f);
-  }
-
-  // 인접 face color 보정
-  const smoothedType = new Uint8Array(faceType);
-  const counts = new Uint8Array(biomeCatalog.all.length);
-
-  for (let f = 0; f < numFaces; f++) {
-    counts.fill(0);
-    let neighbors = 0;
-    let matchesSelf = false;
-    const myType = faceType[f];
-
-    const base = f * 3;
-    for (let k = 0; k < 3; k++) {
-      const e = faceEdgeKeys[base + k];
-      const faces = edgeMap.get(e);
-      if (!faces) continue;
-      for (const nf of faces) {
-        if (nf === f) continue;
-        const nt = faceType[nf];
-        counts[nt]++;
-        neighbors++;
-        if (nt === myType) matchesSelf = true;
+      const weightOffset = logicalId * BIOME_WEIGHT_COUNT;
+      for (let channel = 0; channel < BIOME_WEIGHT_COUNT; channel++) {
+        logicalWeights[weightOffset + channel] = Math.round(weightSample[channel] * 255);
       }
+      logicalBiomeIds[logicalId] = getDominantBiomeId(
+        weightSample[0],
+        weightSample[1],
+        weightSample[2],
+        weightSample[3],
+      );
     }
-
-    if (neighbors === 0 || matchesSelf) continue;
-
-    let dominant = 0;
-    let maxCount = counts[0];
-    for (let c = 1; c < counts.length; c++) {
-      if (counts[c] > maxCount) {
-        maxCount = counts[c];
-        dominant = c;
-      }
-    }
-    smoothedType[f] = dominant;
+    if ((vertex & 8191) === 0) onProgress?.(0.25 + 0.5 * vertex / pos.count);
   }
 
-  // 최종 color 할당
-  for (let f = 0; f < numFaces; f++) {
-    const i = f * 3;
-    const biomeId = smoothedType[f] as BiomeId;
-    const c = biomeCatalog.get(biomeId).color;
-    const jitter = faceJitter[f];
-    const r = c.r + jitter;
-    const g = c.g + jitter;
-    const b = c.b + jitter;
-    for (let j = 0; j < 3; j++) {
-      colors[(i + j) * 3 + 0] = r;
-      colors[(i + j) * 3 + 1] = g;
-      colors[(i + j) * 3 + 2] = b;
-      biomeIds[i + j] = biomeId;
+  for (let vertex = 0; vertex < pos.count; vertex++) {
+    const logicalId = vertexIds[vertex];
+    const sourceOffset = logicalId * BIOME_WEIGHT_COUNT;
+    const targetOffset = vertex * BIOME_WEIGHT_COUNT;
+    for (let channel = 0; channel < BIOME_WEIGHT_COUNT; channel++) {
+      weights[targetOffset + channel] = logicalWeights[sourceOffset + channel];
     }
+    biomeIds[vertex] = logicalBiomeIds[logicalId];
+    if ((vertex & 8191) === 0) onProgress?.(0.75 + 0.25 * vertex / pos.count);
   }
 
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute(
+    BIOME_WEIGHTS_ATTRIBUTE,
+    new THREE.BufferAttribute(weights, BIOME_WEIGHT_COUNT, true),
+  );
   geo.setAttribute(BIOME_ATTRIBUTE, new THREE.BufferAttribute(biomeIds, 1));
+  onProgress?.(1);
 }

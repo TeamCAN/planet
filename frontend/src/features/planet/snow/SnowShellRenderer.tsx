@@ -1,5 +1,5 @@
 ﻿import * as THREE from 'three';
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
     getSnowShellSubchunk,
@@ -13,7 +13,10 @@ import type { SnowSubchunkWorkerRequest, SnowSubchunkWorkerResponse } from './sn
 import { snowShellSettings } from './constants';
 import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMaterial';
 import { planetSettings } from '@/features/planet/constants';
-import { useChunkOcclusionCulling } from '@/features/planet/hooks/useChunkOcclusionCulling';
+import { snowGlobePalette } from '@/features/graphic/visualPalette';
+import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
+import { CULLING_PREPARE_FRAME_PRIORITY } from '@/features/planet/culling/PlanetCullingRoot';
+import { useSnowImpactHillStore } from './SnowImpactHillStore';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -51,6 +54,55 @@ interface SnowShellSubchunkDescriptor {
     bounds: SubchunkBounds;
 }
 
+interface SnowShellSubchunkMeshProps {
+    readonly descriptor: SnowShellSubchunkDescriptor;
+    readonly descriptorIndex: number;
+    readonly geometry: THREE.BufferGeometry;
+    readonly cullingGeometry: THREE.BufferGeometry;
+    readonly material: THREE.Material;
+    readonly setMeshRef: (index: number, mesh: THREE.Mesh | null) => void;
+    readonly enabledRefs: MutableRefObject<boolean[]>;
+}
+
+function SnowShellSubchunkMesh({
+    descriptor,
+    descriptorIndex,
+    geometry,
+    cullingGeometry,
+    material,
+    setMeshRef,
+    enabledRefs,
+}: SnowShellSubchunkMeshProps) {
+    const meshRef = useRef<THREE.Mesh>(null);
+    const isEnabled = useCallback(
+        () => enabledRefs.current[descriptorIndex] ?? false,
+        [descriptorIndex, enabledRefs],
+    );
+    useCullableGeometry(meshRef, cullingGeometry, {
+        insideBehavior: 'hide',
+        isEnabled,
+    });
+
+    return (
+        <mesh
+            ref={(mesh) => {
+                meshRef.current = mesh;
+                setMeshRef(descriptorIndex, mesh);
+            }}
+            geometry={geometry}
+            material={material}
+            userData={{
+                chunkId: descriptor.chunkId,
+                snowShellSubchunk: descriptor.id,
+            }}
+            renderOrder={1}
+            receiveShadow
+            castShadow={false}
+            visible={false}
+        />
+    );
+}
+
 export default function SnowShellRenderer() {
     const [ready, setReady] = useState(false);
     useEffect(() => {
@@ -64,6 +116,7 @@ export default function SnowShellRenderer() {
 }
 
 function SnowShellMeshes() {
+    const impactHills = useSnowImpactHillStore((state) => state.hills);
     const mainDescriptors = useMemo(
         () => createSubchunkDescriptors(MAIN_SUBDIVISIONS),
         [],
@@ -91,7 +144,7 @@ function SnowShellMeshes() {
 
     const material = useMemo(
         () => new SnowSurfaceMaterial({
-            snowColor: '#ebf3fa',
+            snowColor: snowGlobePalette.snow,
             roughness: 0.95,
             metalness: 0.0,
             flatShading: true,
@@ -99,12 +152,15 @@ function SnowShellMeshes() {
             // Push carved vertices below the planet surface so z-test hides them
             carveDepth: 1.0,
             // Show the inner wall too when the camera is inside a trail
-            side: THREE.DoubleSide,
+            side: THREE.FrontSide,
         }),
         [],
     );
     const mainRefs = useRef<(THREE.Mesh | null)[]>([]);
-    const activeChunkRefs = useRef<(THREE.Mesh | null)[]>([]);
+    const cullingEnabledRefs = useRef<boolean[]>([]);
+    const setMainRef = useCallback((index: number, mesh: THREE.Mesh | null) => {
+        mainRefs.current[index] = mesh;
+    }, []);
     const cameraDirRef = useRef(new THREE.Vector3());
     const activeNearIdsRef = useRef(new Set<string>());
     const nearReadyKeysRef = useRef(new Set<string>());
@@ -116,12 +172,6 @@ function SnowShellMeshes() {
     const nearWorkerBusyRef = useRef(false);
     const nearRequestSeqRef = useRef(0);
 
-    const updateMainOcclusion = useChunkOcclusionCulling({
-        chunks: cullingChunks,
-        chunkRefs: activeChunkRefs,
-        occluderRadius: PLANET_OCCLUDER_RADIUS,
-        insideBehavior: 'hide',
-    });
     useEffect(() => {
         const worker = new Worker(new URL('./snowSubchunk.worker.ts', import.meta.url), { type: 'module' });
         const inFlightKeys = nearInFlightKeysRef.current;
@@ -169,6 +219,7 @@ function SnowShellMeshes() {
 
     const debugLoggedRef = useRef(0);
     useFrame(({ camera }) => {
+        material.setImpactHills(impactHills);
         const cameraRadius = camera.position.length();
         const camDir = cameraDirRef.current.copy(camera.position);
         if (cameraRadius > 1e-6) camDir.multiplyScalar(1 / cameraRadius);
@@ -258,7 +309,6 @@ function SnowShellMeshes() {
             }
 
             if (mesh) {
-                mesh.visible = hasNearDetail || lodIndex >= 0;
                 if (hasNearDetail) {
                     const nextGeometry = getNearDetailGeometry(descriptor);
                     if (mesh.geometry !== nextGeometry) mesh.geometry = nextGeometry;
@@ -268,15 +318,13 @@ function SnowShellMeshes() {
                     if (mesh.geometry !== nextGeometry) mesh.geometry = nextGeometry;
                 }
             }
-            activeChunkRefs.current[descriptorIndex] = (hasNearDetail || lodIndex >= 0) ? (mesh ?? null) : null;
+            cullingEnabledRefs.current[descriptorIndex] = hasNearDetail || lodIndex >= 0;
             if (lodIndex >= 0) lodCounts[lodIndex]++;
         }
 
-        updateMainOcclusion(camera);
-
         if (debugLoggedRef.current < 3) {
             debugLoggedRef.current++;
-            const visibles = activeChunkRefs.current.map((m) => m?.visible);
+            const visibles = mainRefs.current.map((mesh) => mesh?.visible);
             console.log('[SnowShell debug]', {
                 frame: debugLoggedRef.current,
                 subchunkCount: mainDescriptors.length,
@@ -293,25 +341,20 @@ function SnowShellMeshes() {
                 camMag: cameraRadius,
             });
         }
-    });
+    }, CULLING_PREPARE_FRAME_PRIORITY);
 
     return (
         <>
             {mainDescriptors.map((descriptor, descriptorIndex) => (
-                <mesh
+                <SnowShellSubchunkMesh
                     key={`main-${descriptor.id}`}
-                    ref={(el) => { mainRefs.current[descriptorIndex] = el; }}
+                    descriptor={descriptor}
+                    descriptorIndex={descriptorIndex}
                     geometry={lodSets[SNOW_SHELL_LODS.length - 1].geometries[descriptorIndex]}
+                    cullingGeometry={cullingChunks[descriptorIndex]}
                     material={material}
-                    userData={{
-                        chunkId: descriptor.chunkId,
-                        snowShellSubchunk: descriptor.id,
-                    }}
-                    // 행성 다음에 그려서 z-test가 행성 depth와 비교되도록 한다.
-                    renderOrder={1}
-                    receiveShadow
-                    castShadow={false}
-                    visible={false}
+                    setMeshRef={setMainRef}
+                    enabledRefs={cullingEnabledRefs}
                 />
             ))}
         </>

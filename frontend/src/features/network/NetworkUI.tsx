@@ -2,20 +2,18 @@ import { useState, useEffect } from "react";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import type { NetworkRole } from "@/features/network/types";
 
-// usePeerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
+// useServerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
 interface NetworkUIProps {
-  peerId: string;
+  playerId: string;
   role: NetworkRole;
   roomId: string;
-  connectTo: (targetId: string) => Promise<void> | void;
-  disconnectFrom: (targetId: string) => void;
   connectionState: 'disconnected' | 'connecting' | 'connected';
   connectedPeers: string[];
   createRoom: (roomName: string, options?: { autoMatch?: boolean; inviteOnly?: boolean; invitePassword?: string }) => Promise<string>;
@@ -25,10 +23,9 @@ interface NetworkUIProps {
 }
 
 export function NetworkUI({
-  peerId,
+  playerId,
   role,
   roomId,
-  connectTo,
   connectionState,
   connectedPeers,
   createRoom,
@@ -39,7 +36,7 @@ export function NetworkUI({
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
   const [targetInput, setTargetInput] = useState("");
   const [connectError, setConnectError] = useState("");
-  const [isMinimized, setIsMinimized] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(true);
 
   const nameTags    = useNameTagStore(state => state.nameTags);
   const localName   = useNameTagStore(state => state.localName);
@@ -63,10 +60,10 @@ export function NetworkUI({
   const [nameLoading, setNameLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // 내 Peer ID를 클립보드에 복사하고 잠깐 "복사됨" 상태를 표시한다
+  // 내 플레이어 ID를 클립보드에 복사하고 잠깐 "복사됨" 상태를 표시한다
   const handleCopy = () => {
-    if (!peerId) return;
-    navigator.clipboard.writeText(peerId).then(() => {
+    if (!playerId) return;
+    navigator.clipboard.writeText(playerId).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
@@ -161,31 +158,17 @@ export function NetworkUI({
     }
   };
 
-  // ── 직접 연결 (이메일 / 닉네임 / Peer ID) ─────────────────────
+  // ── 연결하기 (세션 ID로 참가하는 축소판 — 방 섹션과 기능은 겹치지만
+  //    모달을 열지 않고도 바로 쓸 수 있는 디버그용 단축 입력으로 별도 유지) ──
   const handleConnect = async () => {
     const input = targetInput.trim();
     if (!input) return;
     setConnectError("");
     try {
-      if (input.includes("@")) {
-        const found = await userService.searchByEmail(input);
-        if (!found) { setConnectError("유저를 찾을 수 없습니다"); return; }
-        const pId = await userService.getPeerId(found.uid);
-        if (!pId) { setConnectError("상대방이 오프라인입니다"); return; }
-        await connectTo(pId);
-      } else if (input.length > 20) {
-        await connectTo(input);
-      } else {
-        const results = await userService.searchByDisplayName(input);
-        if (results.length === 0) { setConnectError("유저를 찾을 수 없습니다"); return; }
-        if (results.length > 1) { setConnectError("동일한 닉네임이 여럿 있습니다. 이메일로 검색해 주세요"); return; }
-        const pId = await userService.getPeerId(results[0].uid);
-        if (!pId) { setConnectError("상대방이 오프라인입니다"); return; }
-        await connectTo(pId);
-      }
+      await joinRoom(input);
       setTargetInput("");
-    } catch {
-      setConnectError("연결 중 오류가 발생했습니다");
+    } catch (e: unknown) {
+      setConnectError(e instanceof Error ? e.message : "연결 중 오류가 발생했습니다");
     }
   };
 
@@ -196,8 +179,8 @@ export function NetworkUI({
     setTimeout(() => setCopiedRoomId(false), 2000);
   };
 
-  const roleLabel = role === 'host' ? '호스트' : role === 'client' ? '클라이언트' : '개인';
-  const roleColor = role === 'host' ? '#FF7043' : role === 'client' ? '#2196F3' : '#888';
+  const roleLabel = role === 'client' ? '클라이언트' : '개인';
+  const roleColor = role === 'client' ? '#2196F3' : '#888';
 
   return (
     <div style={{
@@ -274,18 +257,18 @@ export function NetworkUI({
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
           }}>
-            {peerId || "생성 중..."}
+            {playerId || "생성 중..."}
           </div>
           <button
             onClick={handleCopy}
-            disabled={!peerId}
+            disabled={!playerId}
             style={{
               padding: '5px 8px',
               background: copied ? '#388E3C' : 'rgba(255,255,255,0.1)',
               color: copied ? '#fff' : '#aaa',
               border: '1px solid rgba(255,255,255,0.15)',
               borderRadius: '4px',
-              cursor: peerId ? 'pointer' : 'not-allowed',
+              cursor: playerId ? 'pointer' : 'not-allowed',
               fontSize: '11px',
               whiteSpace: 'nowrap',
               flexShrink: 0,
@@ -369,16 +352,17 @@ export function NetworkUI({
           </>
         )}
 
-        {/* Host: 방 ID 공유 */}
-        {role === 'host' && (
+        {/* Client: 참가 중인 세션 ID + 나가기 (서버 구조엔 host 개념이 없어
+            dev의 "호스트 공유" 뷰를 참가자 관점의 세션 정보 뷰로 대체) */}
+        {role === 'client' && (
           <div>
-            <p style={{ margin: '0 0 4px', fontSize: '11px', color: '#aaa' }}>방 ID (참가자에게 공유):</p>
+            <p style={{ margin: '0 0 4px', fontSize: '11px', color: '#aaa' }}>참가 중인 세션 ID:</p>
             <div style={{ display: 'flex', gap: '4px', marginBottom: '6px' }}>
               <input
                 readOnly
                 value={roomId}
-                title="방 ID"
-                aria-label="방 ID"
+                title="세션 ID"
+                aria-label="세션 ID"
                 style={{ flex: 1, padding: '5px', color: '#333', background: '#ddd', borderRadius: '4px', border: 'none', fontSize: '10px' }}
               />
               <button
@@ -394,20 +378,9 @@ export function NetworkUI({
               onClick={handleLeaveRoom}
               style={{ padding: '5px', background: '#B71C1C', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', width: '100%' }}
             >
-              방 닫기
+              세션 나가기
             </button>
           </div>
-        )}
-
-        {/* Client: 방 나가기 */}
-        {role === 'client' && (
-          <button
-            type="button"
-            onClick={handleLeaveRoom}
-            style={{ padding: '5px', background: '#B71C1C', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', width: '100%' }}
-          >
-            방 나가기
-          </button>
         )}
       </div>
 
@@ -446,20 +419,15 @@ export function NetworkUI({
         </p>
       )}
 
-      {/* ── 연결하기 (닉네임 / 이메일 / Peer ID) ── */}
+      {/* ── 연결하기 (세션 ID로 참가하는 디버그용 단축 입력) ── */}
       <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #555' }}>
-        {isGuest && (
-          <p style={{ margin: '0 0 6px', fontSize: '11px', color: '#FF9800' }}>
-            ⚠ 게스트는 Peer ID로만 연결 가능합니다
-          </p>
-        )}
         {connectError && (
           <p style={{ margin: '0 0 5px', fontSize: '11px', color: '#f44336' }}>{connectError}</p>
         )}
         <input
           value={targetInput}
           onChange={e => { setTargetInput(e.target.value); setConnectError(""); }}
-          placeholder={isGuest ? "상대방 Peer ID 입력" : "닉네임, 이메일 또는 Peer ID"}
+          placeholder="세션 ID 입력"
           style={{
             padding: '8px',
             color: 'black',

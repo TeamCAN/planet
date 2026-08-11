@@ -136,9 +136,8 @@ export function ItemSpawner() {
 
         if (item.type === 'SNOWBALL_GROW') {
           const bonusTime = ITEM_EFFECTS.SNOWBALL_GROW / snowballSettings.growthFactor;
-          const maxTime = (snowballSettings.maxRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor;
           kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
-            snowball.rollingTime = Math.min(snowball.rollingTime + bonusTime, maxTime);
+            snowball.rollingTime += bonusTime;
           });
         }
 

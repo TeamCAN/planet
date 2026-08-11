@@ -5,11 +5,18 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import * as Three from "three";
 import { cameraSettings, debugCameraSettings } from "@/features/camera/constants";
-import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { snowballSettings } from "@/features/snowball/constants";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { dashSpeedLinesUniforms } from "@/features/graphic/postprocessing/DashSpeedLinesEffect";
+import {
+  consumeCameraMouseDelta,
+  getCameraAbsolutePitch,
+  resetCameraInput,
+  setCameraAbsolutePitch,
+} from "@/features/camera/cameraInputBuffer";
+import { planetSettings } from "@/features/planet/constants";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new Three.Vector3(0, 1, 0);
@@ -25,8 +32,35 @@ const _combinedQuat = new Three.Quaternion();
 const _camOffset = new Three.Vector3();
 const _idealTarget = new Three.Vector3();
 const _rayOrigin = new Three.Vector3();
-const _lookAtPos = new Three.Vector3();
 const _playerPos = new Three.Vector3();
+const _negCamForward = new Three.Vector3();
+const _cameraYOffset = new Three.Vector3();
+const _lookAtPos = new Three.Vector3();
+const _waterCollisionFallback = new Three.Vector3();
+let _dashDistanceOffset = 0;
+
+const MIN_CAMERA_WATER_RADIUS =
+  planetSettings.radius +
+  planetSettings.seaLevel +
+  cameraSettings.waterSurfaceClearance;
+
+export const clampCameraOutsideWater = (
+  position: Three.Vector3,
+  fallbackDirection: Three.Vector3,
+) => {
+  const radiusSq = position.lengthSq();
+  const minRadiusSq = MIN_CAMERA_WATER_RADIUS * MIN_CAMERA_WATER_RADIUS;
+
+  if (radiusSq >= minRadiusSq) return position;
+
+  if (radiusSq > 0.000001) {
+    return position.multiplyScalar(MIN_CAMERA_WATER_RADIUS / Math.sqrt(radiusSq));
+  }
+
+  return position
+    .copy(_waterCollisionFallback.copy(fallbackDirection).normalize())
+    .multiplyScalar(MIN_CAMERA_WATER_RADIUS);
+};
 
 // Resets the cached camera orientation state back to defaults (e.g. when the player is gone/respawns)
 export const resetBasicCameraState = () => {
@@ -34,8 +68,8 @@ export const resetBasicCameraState = () => {
   _oldUp.set(0, 1, 0);
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
-  const { absolutePitch, setAbsolutePitch } = useCameraStore.getState();
-  if (absolutePitch !== 0) setAbsolutePitch(0);
+  _dashDistanceOffset = 0;
+  resetCameraInput();
 };
 
 // Third-person follow camera: orbits around the player based on mouse input,
@@ -55,7 +89,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   const activePlayer = playerCtrl;
   if (!activePlayer) {
     // No player entity yet, drop any pending mouse input and reset camera state
-    useCameraStore.getState().consumeMouseDelta();
+    consumeCameraMouseDelta();
     resetBasicCameraState();
     return;
   }
@@ -70,8 +104,8 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _transportQuat.setFromUnitVectors(_oldUp, _localUp);
   _planarForward.applyQuaternion(_transportQuat).normalize();
 
-  const { consumeMouseDelta, absolutePitch, setAbsolutePitch } = useCameraStore.getState();
-  const { dx, dy } = consumeMouseDelta();
+  const absolutePitch = getCameraAbsolutePitch();
+  const { dx, dy } = consumeCameraMouseDelta();
 
   const yawDelta = -dx * debugCameraSettings.mouseSensitivity;
   const pitchDelta = -dy * debugCameraSettings.mouseSensitivity;
@@ -91,7 +125,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   }
 
   if (pitchDelta !== 0) {
-    setAbsolutePitch(newAbsolutePitch);
+    setCameraAbsolutePitch(newAbsolutePitch);
   }
 
   // Build an orthogonal camera basis (right/up/forward) from the yawed forward and pitch angle
@@ -100,12 +134,28 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _camForward.copy(_planarForward).applyQuaternion(_pitchQuat).normalize();
   _camUp.crossVectors(_right, _camForward).normalize();
 
-  _rotationMat.makeBasis(_right, _camUp, _camForward.clone().negate());
+  _negCamForward.copy(_camForward).negate();
+  _rotationMat.makeBasis(_right, _camUp, _negCamForward);
   _combinedQuat.setFromRotationMatrix(_rotationMat);
 
   // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
-  _rayOrigin.copy(_playerPos).add(_localUp.clone().multiplyScalar(cameraSettings.yOffset));
-  const dynamicDistance = cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
+  _cameraYOffset.copy(_localUp).multiplyScalar(cameraSettings.yOffset);
+  _rayOrigin.copy(_playerPos).add(_cameraYOffset);
+  const dashDistanceStrength = Three.MathUtils.smoothstep(
+    dashSpeedLinesUniforms.playerSpeed.value,
+    cameraSettings.dashDistanceSpeedThreshold,
+    cameraSettings.dashDistanceSpeedFullEffect,
+  );
+  _dashDistanceOffset = Three.MathUtils.damp(
+    _dashDistanceOffset,
+    dashDistanceStrength * cameraSettings.dashMaxDistanceOffset,
+    cameraSettings.dashDistanceLerpFactor,
+    delta,
+  );
+  const dynamicDistance =
+    cameraSettings.initialDistance +
+    (snowballRadius * cameraSettings.radiusDistanceMultiplier) +
+    _dashDistanceOffset;
 
   _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
   _idealTarget.copy(_rayOrigin).add(_camOffset);
@@ -121,6 +171,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
         activePlayer.rigidBody,
         COLLISION_GROUPS.GROUND_RAY_FILTER
       );
+      clampCameraOutsideWater(finalTarget, _localUp);
 
       const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);
 

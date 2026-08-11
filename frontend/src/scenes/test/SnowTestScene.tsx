@@ -5,13 +5,43 @@ import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/global/constants";
 import { useHelper } from "@react-three/drei";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three"
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { ItemSpawner } from "@/features/items/components/ItemSpawner";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
+import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
+import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+
+// 실제 P2P 연결 없이 리모트 플레이어/눈덩이 충돌을 실험하기 위한 더미
+const DUMMY_PEER_ID = "dummy-remote-player";
+const DUMMY_POSITION = { x: 0, y: planetSettings.radius + 1.1, z: -15 };
+const DUMMY_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
+const DUMMY_SNOWBALL_RADIUS = 2.0;
+
+function DummyRemotePlayer() {
+    useEffect(() => {
+        useRemoteSnowballStore.getState().updateSnowball({
+            snowballId: "dummy-snowball",
+            ownerPeerId: DUMMY_PEER_ID,
+            radius: DUMMY_SNOWBALL_RADIUS,
+        });
+
+        return () => {
+            useRemoteSnowballStore.getState().removeSnowball(DUMMY_PEER_ID);
+        };
+    }, []);
+
+    return (
+        <RemotePlayerRenderer
+            peerId={DUMMY_PEER_ID}
+            position={DUMMY_POSITION}
+            rotation={DUMMY_ROTATION}
+        />
+    );
+}
 
 // Test scene for snowball throwing/collision against fixed obstacle spheres on the planet.
 export default function SnowTestScene() {
@@ -27,6 +57,8 @@ export default function SnowTestScene() {
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
             <ItemSpawner />
+            {/* 리모트 플레이어/눈덩이 충돌 실험용 더미 (플레이어 정면 -Z 방향 15유닛) */}
+            <DummyRemotePlayer />
             {/* 테스터용 거대 눈덩이 장애물 (파란색) */}
             <RigidBody
                 type="fixed"

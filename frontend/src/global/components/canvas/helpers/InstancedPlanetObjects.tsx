@@ -1,5 +1,8 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
+import { useCullableInstancedMeshes } from '@/features/planet/hooks/useCullableObject';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 export interface PlanetInstanceTransform {
   readonly position: readonly [number, number, number];
@@ -9,7 +12,7 @@ export interface PlanetInstanceTransform {
 export interface InstancedPlanetMesh {
   readonly key: string;
   readonly geometry: THREE.BufferGeometry;
-  readonly material: THREE.Material;
+  readonly material: MeshStandardNodeMaterial;
 }
 
 interface InstancedPlanetObjectsProps {
@@ -21,6 +24,7 @@ interface InstancedPlanetObjectsProps {
   receiveShadow?: boolean;
   alignToSurfaceNormal?: boolean;
   name?: string;
+  cullable?: boolean;
 }
 
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
@@ -34,20 +38,21 @@ export function InstancedPlanetObjects({
   receiveShadow = true,
   alignToSurfaceNormal = false,
   name = 'instanced-planet-objects',
+  cullable = false,
 }: InstancedPlanetObjectsProps) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
-
-  useLayoutEffect(() => {
+  const groupRef = useRef<THREE.Group>(null);
+  usePlanetLightBounceEntity(groupRef);
+  const instanceMatrices = useMemo(() => {
     const position = new THREE.Vector3();
     const radialUp = new THREE.Vector3();
     const placementUp = new THREE.Vector3();
     const quaternion = new THREE.Quaternion();
-    const matrix = new THREE.Matrix4();
     const instanceScale = typeof scale === 'number'
       ? new THREE.Vector3(scale, scale, scale)
       : new THREE.Vector3(scale[0], scale[1], scale[2]);
 
-    instances.forEach((instance, instanceIndex) => {
+    return instances.map((instance) => {
       position.fromArray(instance.position);
       radialUp.copy(position).normalize();
       placementUp.copy(radialUp);
@@ -60,18 +65,21 @@ export function InstancedPlanetObjects({
       quaternion.setFromUnitVectors(WORLD_UP, placementUp);
       matrix.compose(position, quaternion, instanceScale);
 
+  useLayoutEffect(() => {
+    instanceMatrices.forEach((matrix, instanceIndex) => {
       refs.current.forEach((mesh) => mesh?.setMatrixAt(instanceIndex, matrix));
     });
 
     refs.current.forEach((mesh) => {
       if (!mesh) return;
+      mesh.count = instanceMatrices.length;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     });
   }, [instances, scale, altitude, alignToSurfaceNormal]);
 
   return (
-    <group name={name}>
+    <group ref={groupRef} name={name}>
       {meshes.map((mesh, index) => (
         <instancedMesh
           key={mesh.key}

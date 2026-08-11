@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useContext, useEffect, useRef, type ReactNode } from "react"
+import { Suspense, useEffect, useRef, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -9,14 +9,14 @@ import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
-import { SnowHudManager } from "@/features/ui/components/SnowHudManager";
+import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
 import EntryScreen from "@/scenes/EntryScreen";
 import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
-import { LevaContext } from "@/global/components/canvas/helpers/LevaContext";
+import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
@@ -24,7 +24,13 @@ import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
 import type { SceneType } from "@/scenes/types";
+import { snowGlobePalette } from "@/features/graphic/visualPalette";
+import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
+import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
+import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
+import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
+import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -85,8 +91,63 @@ function TransitionVeil() {
 }
 
 function GameCanvas() {
-  const leva = useContext(LevaContext);
   const currentScene = useSceneStore((state) => state.currentScene);
+
+  return (
+    <>
+      <KeyboardControls map={keyboardControlMap}>
+        <Canvas
+          gl={createWebGPURenderer}
+          shadows={renderSettings.shadowMapType}
+          linear={false}
+          flat={false}
+          style={{ width: "100vw", height: "100vh", display: "block" }}
+          resize={{ scroll: false }}
+        >
+          <RuntimeSceneMonitor />
+          <AudioManager />
+          <Suspense>
+            <PlanetGeometryBoundary>
+              <RuntimePostProcessing />
+              <PhysicsWrapper>
+                <RuntimeCameraRig />
+                <SceneManager current={currentScene} />
+                <TimeSystem />
+                {currentScene !== "SOUND" &&
+                  <CSMProvider
+                    lightIntensity={1.5}
+                    lightColor={snowGlobePalette.sunlight}
+                    getLightState={getTimeLightState}
+                  />
+                }
+                <ScenePreparationTracker />
+                <ShaderCompileTracker />
+              </PhysicsWrapper>
+            </PlanetGeometryBoundary>
+          </Suspense>
+        </Canvas>
+      </KeyboardControls>
+      {currentScene === "PLANET" && <SnowballScoreboard />}
+      <LoadingScreen />
+      <AuthManager />
+      <DebugHudManager />
+      <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
+    </>
+  );
+}
+
+function RuntimeSceneMonitor() {
+  const active = useLevaRuntimeStore((state) => state.sceneMonitor);
+  return active ? <SceneMonitor /> : null;
+}
+
+function RuntimePostProcessing() {
+  const active = useLevaRuntimeStore((state) => state.postprocessing);
+  return <PostProcessingManager active={active} />;
+}
+
+function RuntimeCameraRig() {
+  const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
   const basicCamera = useCameraStore((state) => state.basicCameraRef);
   const debugInitialPosition = basicCamera
     ? basicCamera.position.toArray() as [number, number, number]
@@ -94,36 +155,15 @@ function GameCanvas() {
 
   return (
     <>
-      <KeyboardControls map={keyboardControlMap}>
-        <Canvas
-          gl={{
-            antialias: renderSettings.antialiasing,
-            powerPreference: renderSettings.powerPreference,
-          }}
-          shadows={renderSettings.shadowMapType}
-          linear={leva.postprocessing ? false : true}
-          flat={leva.postprocessing ? false : true}
-          style={{ width: "100vw", height: "100vh", display: "block" }}
-          resize={{ scroll: false }}
-        >
-          {leva.sceneMonitor && <SceneMonitor />}
-          <AudioManager />
-          <Suspense>
-            {leva.postprocessing && <PostProcessingManager mode={"snowy"} />}
-            <PhysicsWrapper>
-              <BasicCameraRenderer makeDefault={!leva.debugCamera} inputEnabled={!leva.debugCamera} />
-              {leva.debugCamera && <DebugCameraRenderer initialPosition={debugInitialPosition} />}
-              {currentScene !== "SOUND" && <CSMProvider lightIntensity={1.5} />}
-              <SceneManager current={currentScene} />
-            </PhysicsWrapper>
-          </Suspense>
-        </Canvas>
-      </KeyboardControls>
-      {currentScene === "PLANET" && <SnowballScoreboard />}
-      <LoadingScreen />
-      <AuthManager />
-      <SnowHudManager />
-      <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
+      <BasicCameraRenderer makeDefault={!debugCamera} inputEnabled={!debugCamera} />
+      {debugInitialPosition && (
+        <DebugCameraRenderer
+          active={debugCamera}
+          initialPosition={debugInitialPosition}
+          far={10000}
+        />
+      )}
+      {debugCamera && <SunPositionGizmo />}
     </>
   );
 }

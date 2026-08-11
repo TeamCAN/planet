@@ -1,52 +1,70 @@
 import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import { useKeyboardControls } from "@/global/constants";
-import { useCameraStore } from "@/features/camera/stores/useCameraStore";
+import {
+  addCameraMouseDelta,
+  clearDebugCameraKeys,
+  clearCameraMouseDelta,
+  setDebugCameraKeys,
+} from "@/features/camera/cameraInputBuffer";
+import { requestCameraPointerLock } from "@/features/camera/requestCameraPointerLock";
 
-// Hook that captures both mouse look and WASD-style keyboard movement input
-// for the free-fly debug camera, writing state into the camera store each frame.
-export const useDebugCameraInput = () => {
+// 자유 이동 디버그 카메라의 마우스 및 키보드 입력 수집
+export const useDebugCameraInput = (enabled = true) => {
   const { gl } = useThree();
   const [sub, getKeys] = useKeyboardControls();
 
   useEffect(() => {
-    // Only track mouse movement while the pointer is locked to the canvas.
+    if (!enabled) {
+      clearDebugCameraKeys();
+      clearCameraMouseDelta();
+      return;
+    }
+
+    // 캔버스에 포인터가 잠긴 동안만 마우스 이동량 수집
     const handleMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement === gl.domElement) {
-        useCameraStore.getState().addMouseDelta(e.movementX, e.movementY);
+        addCameraMouseDelta(e.movementX, e.movementY);
       }
     };
 
-    // Mirror the current keyboard control state into the camera store's debugKeys.
     const updateKeys = () => {
       const keys = getKeys();
-      useCameraStore.setState({
-        debugKeys: {
-          forward: keys.forward,
-          backward: keys.backward,
-          left: keys.left,
-          right: keys.right,
-          up: keys.up,
-          down: keys.down,
-          shift: keys.shift,
-        }
+      setDebugCameraKeys({
+        forward: keys.forward,
+        backward: keys.backward,
+        left: keys.left,
+        right: keys.right,
+        up: keys.up,
+        down: keys.down,
+        shift: keys.shift,
       });
     };
 
+    updateKeys();
     const unsubscribe = sub(updateKeys);
 
-    // Request pointer lock when the user clicks the canvas.
+    // 캔버스 클릭 시 포인터 잠금 요청
     const handleCanvasClick = () => {
-      gl.domElement.requestPointerLock();
+      void requestCameraPointerLock(gl.domElement);
+    };
+
+    const handlePointerLockChange = () => {
+      if (document.pointerLockElement !== gl.domElement) {
+        clearCameraMouseDelta();
+      }
     };
 
     gl.domElement.addEventListener("click", handleCanvasClick);
-    window.addEventListener("mousemove", handleMouseMove);
+    gl.domElement.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("pointerlockchange", handlePointerLockChange);
 
     return () => {
       gl.domElement.removeEventListener("click", handleCanvasClick);
-      window.removeEventListener("mousemove", handleMouseMove);
+      gl.domElement.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("pointerlockchange", handlePointerLockChange);
       unsubscribe();
+      clearDebugCameraKeys();
     };
-  }, [gl, sub, getKeys]);
+  }, [enabled, gl, sub, getKeys]);
 };
