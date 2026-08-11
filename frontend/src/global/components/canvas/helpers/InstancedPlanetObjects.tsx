@@ -1,0 +1,90 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
+import { useCullableInstancedMeshes } from '@/features/planet/hooks/useCullableObject';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
+
+export interface PlanetInstanceTransform {
+  readonly position: readonly [number, number, number];
+}
+
+export interface InstancedPlanetMesh {
+  readonly key: string;
+  readonly geometry: THREE.BufferGeometry;
+  readonly material: MeshStandardNodeMaterial;
+}
+
+interface InstancedPlanetObjectsProps {
+  meshes: readonly InstancedPlanetMesh[];
+  instances: readonly PlanetInstanceTransform[];
+  scale?: number | readonly [number, number, number];
+  altitude?: number;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  name?: string;
+  cullable?: boolean;
+}
+
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
+export function InstancedPlanetObjects({
+  meshes,
+  instances,
+  scale = 1,
+  altitude = 0,
+  castShadow = true,
+  receiveShadow = true,
+  name = 'instanced-planet-objects',
+  cullable = false,
+}: InstancedPlanetObjectsProps) {
+  const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const groupRef = useRef<THREE.Group>(null);
+  usePlanetLightBounceEntity(groupRef);
+  const instanceMatrices = useMemo(() => {
+    const position = new THREE.Vector3();
+    const radialUp = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    const instanceScale = typeof scale === 'number'
+      ? new THREE.Vector3(scale, scale, scale)
+      : new THREE.Vector3(scale[0], scale[1], scale[2]);
+
+    return instances.map((instance) => {
+      position.fromArray(instance.position);
+      radialUp.copy(position).normalize();
+      position.addScaledVector(radialUp, altitude);
+      quaternion.setFromUnitVectors(WORLD_UP, radialUp);
+      return new THREE.Matrix4().compose(position, quaternion, instanceScale);
+    });
+  }, [altitude, instances, scale]);
+
+  useLayoutEffect(() => {
+    instanceMatrices.forEach((matrix, instanceIndex) => {
+      refs.current.forEach((mesh) => mesh?.setMatrixAt(instanceIndex, matrix));
+    });
+
+    refs.current.forEach((mesh) => {
+      if (!mesh) return;
+      mesh.count = instanceMatrices.length;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    });
+  }, [instanceMatrices, meshes]);
+
+  useCullableInstancedMeshes(refs, instanceMatrices, cullable, {
+    insideBehavior: 'hide',
+  });
+
+  return (
+    <group ref={groupRef} name={name}>
+      {meshes.map((mesh, index) => (
+        <instancedMesh
+          key={mesh.key}
+          ref={(instance) => { refs.current[index] = instance; }}
+          args={[mesh.geometry, mesh.material, instances.length]}
+          castShadow={castShadow}
+          receiveShadow={receiveShadow}
+        />
+      ))}
+    </group>
+  );
+}

@@ -8,8 +8,12 @@ import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
+import { planetSettings } from "@/features/planet/constants";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import * as THREE from "three";
+import { ThreeRef } from '@/core/traits/ThreeRef';
+import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -20,6 +24,9 @@ const _rDeltaQ = new THREE.Quaternion();
 
 // snow trail scratch
 const _snowPrev = new THREE.Vector3();
+const MIN_VALID_SNOW_POSITION_SQ = Math.pow(planetSettings.radius * 0.5, 2);
+const SNOW_TRAIL_STAMP_INTERVAL = 1 / 15;
+const SNOW_TRAIL_MIN_DISTANCE = 0.08;
 
 // Renders the local player's snowball: physics sensor collider, rolling visual mesh
 // and trail/growth effects, and registers it as a koota entity for other systems.
@@ -33,12 +40,13 @@ export default function SnowballRenderer() {
     const lastPosRef = useRef<THREE.Vector3 | null>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const trailSeqRef = useRef(0);
-    const peerId = useNetworkStore(state => state.peerId);
-    const syncSnowTrail = useNetworkStore(state => state.syncSnowTrail);
-    const requestSnowImpactHillCarve = useNetworkStore(state => state.requestSnowImpactHillCarve);
+    const peerId = useNetworkStore((state) => state.peerId);
+    const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
+    const requestSnowImpactHillCarve = useNetworkStore((state) => state.requestSnowImpactHillCarve);
 
     // snow carving용 직전 프레임 위치
     const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
+    const snowLastStampTimeRef = useRef(0);
 
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
@@ -74,16 +82,33 @@ export default function SnowballRenderer() {
     });
 
     // snow trail (RT 갱신 + carve)
-    useFrame(() => {
+    useFrame(({ clock }) => {
         const snowball = snowballRef.current;
         if (!snowball) return;
         const currentPos = snowball.targetPosition;
+
+        if (currentPos.lengthSq() < MIN_VALID_SNOW_POSITION_SQ) {
+            snowLastPosRef.current = null;
+            snowLastStampTimeRef.current = clock.elapsedTime;
+            return;
+        }
 
         SnowDepthField.update(currentPos);
 
         if (snowLastPosRef.current) {
             _snowPrev.copy(snowLastPosRef.current);
-            if (currentPos.distanceToSquared(_snowPrev) > 1e-6) {
+            const trailDistanceSq = currentPos.distanceToSquared(_snowPrev);
+            const maxContinuousDistance = Math.max(25, snowball.radius * 8);
+            if (trailDistanceSq > maxContinuousDistance * maxContinuousDistance) {
+                snowLastPosRef.current.copy(currentPos);
+                snowLastStampTimeRef.current = clock.elapsedTime;
+                return;
+            }
+
+            const minStampDistance = Math.max(SNOW_TRAIL_MIN_DISTANCE, snowball.radius * 0.2);
+            const canStamp = clock.elapsedTime - snowLastStampTimeRef.current
+                >= SNOW_TRAIL_STAMP_INTERVAL;
+            if (canStamp && trailDistanceSq >= minStampDistance * minStampDistance) {
                 if (useSnowImpactHillStore.getState().hills.length > 0) {
                     requestSnowImpactHillCarve?.({
                         from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
@@ -102,10 +127,12 @@ export default function SnowballRenderer() {
                         sourcePeerId: peerId,
                     });
                 }
+                snowLastPosRef.current.copy(currentPos);
+                snowLastStampTimeRef.current = clock.elapsedTime;
             }
-            snowLastPosRef.current.copy(currentPos);
         } else {
             snowLastPosRef.current = currentPos.clone();
+            snowLastStampTimeRef.current = clock.elapsedTime;
         }
     });
 
@@ -131,7 +158,12 @@ export default function SnowballRenderer() {
 
         const snowball = new Snowball(rbRef.current);
         snowballRef.current = snowball;
-        const entity = kootaWorld.spawn(SnowballRef(snowball));
+        if (!visualRef.current) return;
+        const entity = kootaWorld.spawn(
+          SnowballRef(snowball),
+          ThreeRef(visualRef.current),
+          ReceivesPlanetLightBounce(),
+        );
 
         return () => {
             entity.destroy();
@@ -149,7 +181,7 @@ export default function SnowballRenderer() {
             {/* 비주얼 그룹 — priority 1 useFrame에서 직접 위치 세팅 (kinematic interpolation 버그 우회) */}
             <group ref={visualRef}>
                 <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
-                    <meshStandardMaterial color="#ffffff" roughness={0.8} />
+                    <StandardNodeMaterial color="#ffffff" roughness={0.8} />
                 </mesh>
                 <SnowballEffects snowballRef={snowballRef} />
             </group>

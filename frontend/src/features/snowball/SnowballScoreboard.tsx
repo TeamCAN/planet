@@ -4,6 +4,7 @@ import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { calculateSnowballScore } from "@/features/snowball/score";
 
 // HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
@@ -41,7 +42,7 @@ export default function SnowballScoreboard() {
                 ...player,
                 score: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
                     ? player.syncedTotalScore
-                    : Math.round(player.radius * 100 + player.bonusScore),
+                    : calculateSnowballScore(player.radius, player.bonusScore),
             }))
             .sort((a, b) => b.score - a.score);
     }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs]);

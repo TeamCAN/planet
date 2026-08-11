@@ -11,9 +11,8 @@ const world = createWorld();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <WorldProvider world={world}>
-      <LevaProvider>
-        <App />
-      </LevaProvider>
+      <LevaProvider />
+      <App />
     </WorldProvider>
   </StrictMode>,
 )
