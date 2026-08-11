@@ -1,4 +1,5 @@
 import { Canvas, useFrame } from "@react-three/fiber";
+import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
@@ -187,7 +188,7 @@ function SelectablePlanet({
     if (cloudRef.current) {
       cloudRef.current.rotation.y += delta * 0.09;
     }
-  });
+  }, -3);
 
   return (
     <group ref={groupRef} scale={PLANET_PREVIEW_SCALE}>
@@ -254,7 +255,7 @@ function PlanetPreview({
   return (
     <Canvas
       camera={{ position: [0, 120, 1500], fov: 38, near: 1, far: 16000 }}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={createWebGPURenderer}
       className="ps__canvas"
     >
       <color attach="background" args={[snowGlobePalette.space]} />

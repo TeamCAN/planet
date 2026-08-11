@@ -1,10 +1,10 @@
 import { Physics } from "@react-three/rapier";
-import { LevaContext } from "./canvas/helpers/LevaContext";
-import { useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 
 // Wraps children in the Rapier Physics provider, pausing simulation when the tab is hidden and toggling debug rendering via Leva.
 export function PhysicsWrapper({ children }: { children: React.ReactNode }) {
-  const leva = useContext(LevaContext);
+  const collider = useLevaRuntimeStore((state) => state.collider);
 
   const [paused, setPaused] = useState(typeof document !== "undefined" && document.visibilityState === "hidden");
   // Pause physics simulation whenever the document tab becomes hidden, resume when visible again.
@@ -15,7 +15,7 @@ export function PhysicsWrapper({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <Physics gravity={[0, 0, 0]} timeStep="vary" paused={paused} debug={leva.collider}>
+    <Physics gravity={[0, 0, 0]} timeStep="vary" paused={paused} debug={collider}>
       {children}
     </Physics>
   );

@@ -150,7 +150,9 @@ public class DedicatedSocketHandler {
 		ObjectNode trusted = object.deepCopy();
 		switch (message.type()) {
 			case "snowballSync" -> trusted.put("ownerPeerId", playerId);
-			case "snowImpactHill", "snowTrail" -> trusted.put("sourcePeerId", playerId);
+			case "snowImpactHill" -> trusted.put("creatorPeerId", playerId);
+			case "snowImpactHillCarveResult" -> trusted.put("awardedPeerId", playerId);
+			case "snowTrail" -> trusted.put("sourcePeerId", playerId);
 			case "nameTagSync" -> trusted.put("peerId", playerId);
 			case "chat" -> trusted.put("senderId", playerId);
 			default -> { }
@@ -160,7 +162,8 @@ public class DedicatedSocketHandler {
 
 	private boolean isSupportedMessage(String type) {
 		return switch (type) {
-			case "transform", "snowballSync", "snowImpactHill", "snowTrail", "chat", "nameTagSync", "playerLeave" -> true;
+			case "transform", "snowballSync", "snowImpactHill", "snowImpactHillCarveResult",
+					"snowImpactHillRemove", "snowTrail", "chat", "nameTagSync", "playerLeave" -> true;
 			default -> false;
 		};
 	}

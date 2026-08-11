@@ -2,6 +2,7 @@ import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from "@/features/player/remotePlayerRegistry";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import { useSnowImpactHillStore } from "@/features/planet/snow";
 import {
     pendingNameTags,
     pendingPeerRemovals,
@@ -20,6 +21,8 @@ export const clearRemoteNetworkState = () => {
 
     const { nameTags, removeNameTag } = useNameTagStore.getState();
     Object.keys(nameTags).forEach(removeNameTag);
+
+    useSnowImpactHillStore.getState().clear();
 
     remoteInterpolatedPositions.clear();
     remoteInterpolatedRotations.clear();

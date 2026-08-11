@@ -1,10 +1,13 @@
 import { useControls } from "leva";
 
-// Leva debug panel toggle for enabling/disabling postprocessing effects
+// 포스트프로세싱 활성화 제어
 export const usePostprocessingLeva = () => {
+  const isDisabledByQuery = new URLSearchParams(window.location.search).get('postprocessing') === 'false';
   const { isActive } = useControls('Postprocessing', {
-      isActive: true,
-    });
+    isActive: {
+      value: !isDisabledByQuery,
+    },
+  });
 
-  return { isPostprocessingActive: isActive };
+  return { isPostprocessingActive: isActive && !isDisabledByQuery };
 }

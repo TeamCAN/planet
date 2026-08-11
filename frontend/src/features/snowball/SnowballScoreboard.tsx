@@ -4,6 +4,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { calculateSnowballScore } from "@/features/snowball/score";
 
 // HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
@@ -31,18 +32,20 @@ export default function SnowballScoreboard() {
                     id: ownerPeerId,
                     name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
                     radius: snowball.radius,
-                    bonusScore: 0,
+                    bonusScore: snowball.bonusScore ?? 0,
+                    syncedTotalScore: snowball.totalScore,
                     isLocal: false,
                 })),
         ];
 
         // Score is derived from radius; sort descending so biggest snowball ranks first
         return players
-            .map((player) => {
-                const effectiveTime = Math.max(0, (player.radius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
-                const logRadius = snowballSettings.initialRadius + Math.log1p(effectiveTime) * snowballSettings.growthFactor;
-                return { ...player, score: Math.round(logRadius * 100 + player.bonusScore) };
-            })
+            .map((player) => ({
+                ...player,
+                score: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
+                    ? player.syncedTotalScore
+                    : calculateSnowballScore(player.radius, player.bonusScore),
+            }))
             .sort((a, b) => b.score - a.score);
     }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs]);
 
@@ -81,7 +84,7 @@ export default function SnowballScoreboard() {
                     const progress = Math.min(player.radius / snowballSettings.maxRadius, 1) * 100;
 
                     return (
-                        <div key={`${player.isLocal ? "local" : "remote"}:${player.id}`}>
+                        <div key={player.id}>
                             <div
                                 style={{
                                     display: "grid",
