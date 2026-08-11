@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { calculateSnowballScore } from "@/features/snowball/score";
@@ -26,8 +26,7 @@ export default function NetworkTick() {
     const world = useWorld();
     const syncTransform    = useNetworkStore(state => state.syncTransform);
     const syncSnowball     = useNetworkStore(state => state.syncSnowball);
-    const flushWorldState  = useNetworkStore(state => state.flushWorldState);
-    const myPeerId         = useNetworkStore(state => state.peerId);
+    const playerId         = useNetworkStore(state => state.playerId);
 
     const tickAccRef = useRef(0); // 누적 delta (ms)
 
@@ -50,13 +49,13 @@ export default function NetworkTick() {
             });
         }
 
-        // ── 눈덩이 상태 동기화 (radius만 전송 — 위치는 원격에서 플레이어 위치 기반으로 로컬 계산) ──
-        if (syncSnowball && myPeerId) {
+        // ── 눈덩이 상태 동기화 (radius + transform 전송) ──
+        if (syncSnowball && playerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
                 const bonusScore = useSnowballStore.getState().bonusScore;
                 syncSnowball({
                     snowballId:  snowball.id,
-                    ownerPeerId: myPeerId,
+                    ownerPeerId: playerId,
                     radius:      snowball.radius,
                     bonusScore,
                     totalScore: calculateSnowballScore(snowball.radius, bonusScore),
@@ -75,8 +74,6 @@ export default function NetworkTick() {
             });
         }
 
-        // ── 호스트 worldState 브로드캐스트 (host 역할일 때만 실행) ────────
-        flushWorldState?.();
     });
 
     return null;

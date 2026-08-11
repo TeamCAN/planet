@@ -66,6 +66,23 @@ export interface WorldStateData {
     snowballs: Record<string, SnowballSyncPayload>;
 }
 
+export interface RoomDocument {
+    sessionId: string;
+    sessionName: string;
+    members: string[];
+    maxPlayers: number;
+    autoMatch: boolean;
+    inviteOnly: boolean;
+    createdAt: number;
+    updatedAt: number;
+}
+
+export interface RoomOptions {
+    autoMatch?: boolean;
+    inviteOnly?: boolean;
+    invitePassword?: string;
+}
+
 // 현재 세션에서의 네트워크 역할
 export type NetworkRole = "host" | "client" | "solo";
 

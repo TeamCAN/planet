@@ -6,6 +6,5 @@ public record UserProfile(
 		String displayName,
 		String photoURL,
 		long createdAt,
-		long lastLoginAt,
-		String peerId) {
+		long lastLoginAt) {
 }

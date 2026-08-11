@@ -9,7 +9,7 @@ import { snowballSettings } from "./constants";
 import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
 import { planetSettings } from "@/features/planet/constants";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import * as THREE from "three";
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
@@ -40,7 +40,7 @@ export default function SnowballRenderer() {
     const lastPosRef = useRef<THREE.Vector3 | null>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const trailSeqRef = useRef(0);
-    const peerId = useNetworkStore((state) => state.peerId);
+    const peerId = useNetworkStore((state) => state.playerId);
     const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
     const requestSnowImpactHillCarve = useNetworkStore((state) => state.requestSnowImpactHillCarve);
 
