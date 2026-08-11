@@ -112,3 +112,122 @@ export function InstancedTreeRenderer({
     />
   );
 }
+
+interface InstancedFbxRendererProps {
+  path: string;
+  instances: readonly PlanetInstanceTransform[];
+  altitude?: number;
+  scale?: number;
+  rotationX?: number;
+  color?: THREE.ColorRepresentation;
+  texture?: THREE.Texture;
+  flatShading?: boolean;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  alignToSurfaceNormal?: boolean;
+  name: string;
+}
+
+export function InstancedFbxRenderer({
+  path,
+  instances,
+  altitude = -1,
+  scale = 0.04,
+  rotationX = 0,
+  color,
+  texture,
+  flatShading = false,
+  castShadow = true,
+  receiveShadow = true,
+  alignToSurfaceNormal = false,
+  name,
+}: InstancedFbxRendererProps) {
+  const fbx = useLoader(FBXLoader, path);
+  const instancedMeshes = useMemo(() => {
+    fbx.updateMatrixWorld(true);
+    const correction = new THREE.Matrix4().makeRotationX(rotationX);
+    const entries: {
+      key: string;
+      geometry: THREE.BufferGeometry;
+      material: THREE.Material;
+    }[] = [];
+    const bounds = new THREE.Box3();
+
+    fbx.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+
+      const geometry = child.geometry.clone();
+      geometry.applyMatrix4(correction.clone().multiply(child.matrixWorld));
+      geometry.computeBoundingBox();
+      if (geometry.boundingBox) bounds.union(geometry.boundingBox);
+
+      const sourceMaterial = Array.isArray(child.material)
+        ? child.material[0]
+        : child.material;
+      const material = color !== undefined
+        ? new THREE.MeshStandardMaterial({
+            color,
+            map: texture,
+            roughness: 1,
+            metalness: 0,
+            flatShading,
+            side: THREE.DoubleSide,
+          })
+        : sourceMaterial.clone();
+      material.side = THREE.DoubleSide;
+      material.wireframe = false;
+
+      entries.push({
+        key: child.uuid,
+        geometry,
+        material,
+      });
+    });
+
+    if (!bounds.isEmpty()) {
+      const center = bounds.getCenter(new THREE.Vector3());
+      const alignToGround = new THREE.Matrix4().makeTranslation(
+        -center.x,
+        -bounds.min.y,
+        -center.z,
+      );
+      entries.forEach(({ geometry }) => geometry.applyMatrix4(alignToGround));
+    }
+
+    return entries;
+  }, [fbx, rotationX, color, texture, flatShading]);
+
+  return (
+    <InstancedPlanetObjects
+      name={name}
+      meshes={instancedMeshes}
+      instances={instances}
+      scale={scale}
+      altitude={altitude}
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+      alignToSurfaceNormal={alignToSurfaceNormal}
+    />
+  );
+}
+
+interface InstancedTexturedFbxRendererProps
+  extends Omit<InstancedFbxRendererProps, 'texture'> {
+  texturePath: string;
+}
+
+export function InstancedTexturedFbxRenderer({
+  texturePath,
+  ...props
+}: InstancedTexturedFbxRendererProps) {
+  const loadedTexture = useLoader(TextureLoader, texturePath);
+  const texture = useMemo(() => {
+    loadedTexture.colorSpace = THREE.SRGBColorSpace;
+    loadedTexture.magFilter = THREE.NearestFilter;
+    loadedTexture.minFilter = THREE.NearestMipmapLinearFilter;
+    loadedTexture.needsUpdate = true;
+    return loadedTexture;
+  }, [loadedTexture]);
+
+  return <InstancedFbxRenderer {...props} texture={texture} />;
+}
