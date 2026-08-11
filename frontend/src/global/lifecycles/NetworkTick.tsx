@@ -9,6 +9,7 @@ import { SnowballRef } from "@/core/traits/SnowballRef";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { calculateSnowballScore } from "@/features/snowball/score";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
 const _vec3 = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -58,7 +59,7 @@ export default function NetworkTick() {
                     ownerPeerId: myPeerId,
                     radius:      snowball.radius,
                     bonusScore,
-                    totalScore: Math.round(snowball.radius * 100 + bonusScore),
+                    totalScore: calculateSnowballScore(snowball.radius, bonusScore),
                     position: {
                         x: snowball.targetPosition.x,
                         y: snowball.targetPosition.y,

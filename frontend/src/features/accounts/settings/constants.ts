@@ -12,7 +12,7 @@ export const defaultSettings: UserSettings = {
     movementSpeed: 20,
   },
   audio: {
-    masterVolume: 1.0,
+    masterVolume: 0.0,
     sfxVolume: 1.0,
     musicVolume: 0.5,
   },

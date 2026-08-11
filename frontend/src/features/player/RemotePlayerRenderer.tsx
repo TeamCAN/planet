@@ -9,6 +9,8 @@ import { useDissolveEntry } from '../graphic/hooks/useDissolveEntry';
 import { useRemoteSnowballStore } from '../snowball/stores/useRemoteSnowballStore';
 import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
+import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
 // Props for rendering a single remote player, using the latest network transform received.
 interface RemotePlayerProps {
@@ -37,6 +39,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
     const isInitializedRef = useRef(false);
 
     const meshRef = useRef<THREE.Group>(null);
+    usePlanetLightBounceEntity(meshRef);
      // 플레이어 입장 시 dissolve 효과로 등장
     useDissolveEntry(meshRef, {
       duration: 3.0,
@@ -116,7 +119,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
 
             <mesh ref={meshRef} castShadow>
                 <capsuleGeometry args={[0.5, 1, 16, 32]} />
-                <meshStandardMaterial color="cyan" />
+                <StandardNodeMaterial color="cyan" />
             </mesh>
             {snowball && <RemoteSnowballRenderer snowball={snowball} parented />}
         </RigidBody>

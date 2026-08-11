@@ -13,6 +13,7 @@ import {
     useSnowImpactHillStore,
 } from '@/features/planet/snow';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { calculateSnowballScore } from '@/features/snowball/score';
 import * as THREE from 'three';
 import type {
     InitialSyncPayload,
@@ -81,11 +82,12 @@ export const usePlayerNetworkActions = (
     const getPeerScore = useCallback((peerId: string): number | null => {
         if (peerId === peerIdRef.current || (peerId === 'local' && !peerIdRef.current)) {
             const { radius, bonusScore } = useSnowballStore.getState();
-            return Math.round(radius * 100 + bonusScore);
+            return calculateSnowballScore(radius, bonusScore);
         }
         const snowball = useRemoteSnowballStore.getState().snowballs[peerId];
         if (!snowball || !Number.isFinite(snowball.radius)) return null;
-        return Math.round(snowball.radius * 100 + (snowball.bonusScore ?? 0));
+        return snowball.totalScore
+            ?? calculateSnowballScore(snowball.radius, snowball.bonusScore ?? 0);
     }, [peerIdRef]);
 
     const isNearSyncedSnowball = useCallback((peerId: string, point: { x: number; y: number; z: number }, tolerance: number) => {

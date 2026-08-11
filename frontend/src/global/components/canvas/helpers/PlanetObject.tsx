@@ -5,7 +5,6 @@ import * as THREE from "three";
 import { usePlanetFrameSnap } from "@/global/hooks/usePlanetFrameSnap";
 import { usePlanetInitialSnap } from "@/global/hooks/usePlanetInitialSnap";
 import { usePlanetEntity } from "@/global/hooks/usePlanetEntity";
-import { usePlanetLightBounceShader } from "@/features/graphic/hooks/usePlanetLightBounceShader";
 import { PlanetContext } from "./PlanetContext";
 
 export interface PlanetProps {
@@ -26,7 +25,6 @@ function PhysicsPlanetObject({ position, altitude = 0, children }: { children: R
   usePlanetEntity(groupRef, { world, position, altitude });
   usePlanetInitialSnap(groupRef, world, rapierWorld);
   usePlanetFrameSnap(groupRef, position, altitude, world);
-  usePlanetLightBounceShader(groupRef, altitude);
 
   return (
     <group ref={groupRef}>
@@ -52,7 +50,6 @@ function PreviewPlanetObject({ position, altitude = 0, children }: { children: R
   }, [position, altitude]);
 
   usePlanetFrameSnap(groupRef, position, altitude, world);
-  usePlanetLightBounceShader(groupRef, altitude);
 
   return (
     <group ref={groupRef} position={transform.position} quaternion={transform.quaternion}>

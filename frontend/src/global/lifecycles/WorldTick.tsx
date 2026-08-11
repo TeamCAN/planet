@@ -11,6 +11,7 @@ import React from "react";
 import { useSkipUnfocusedFrame } from "@/global/hooks/useSkipUnfocusedFrame";
 import { useAfterPhysicsStep } from "@react-three/rapier";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
+import { updatePlanetLightBounceSystem } from "@/core/systems/updatePlanetLightBounceSystem";
 
 // Lifecycle component driving camera updates, input, and snowball hit processing each frame
 export default function WorldTick() {
@@ -32,6 +33,8 @@ export default function WorldTick() {
   useInputListener();
 
   useFrame((_, delta) => {
+    updatePlanetLightBounceSystem(world);
+
     // Skip the first frame after regaining tab focus to avoid a large delta spike
     if (skipNextFrameRef.current) {
       skipNextFrameRef.current = false;
@@ -46,7 +49,7 @@ export default function WorldTick() {
     }
     processOffensiveHit(world);
     processDefensiveHit(world);
-  });
+  }, -3);
 
 
   return null;

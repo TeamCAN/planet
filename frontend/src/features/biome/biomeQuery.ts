@@ -1,6 +1,18 @@
 import * as THREE from 'three';
 import { biomeCatalog } from './biomeCatalog';
-import { BIOME_ATTRIBUTE, type BiomeDefinition, type BiomeId } from './types';
+import { getDominantBiomeId } from './biomeWeights';
+import {
+  BIOME_ATTRIBUTE,
+  BIOME_WEIGHTS_ATTRIBUTE,
+  type BiomeDefinition,
+  type BiomeId,
+} from './types';
+
+const triangleA = new THREE.Vector3();
+const triangleB = new THREE.Vector3();
+const triangleC = new THREE.Vector3();
+const localPoint = new THREE.Vector3();
+const barycentric = new THREE.Vector3();
 
 // Retrieves the per-vertex biome id attribute from geometry, throwing if it wasn't baked in.
 function getAttribute(geometry: THREE.BufferGeometry): THREE.BufferAttribute {
@@ -45,10 +57,59 @@ export function getBiomeAtFace(
 
 // Convenience helper to get the biome at a raycast intersection, e.g. for detecting what terrain the player is standing on.
 export function getBiomeAtIntersection(
-  intersection: Pick<THREE.Intersection, 'object' | 'faceIndex'>,
+  intersection: Pick<THREE.Intersection, 'object' | 'faceIndex' | 'point'>,
 ): BiomeDefinition | undefined {
   if (intersection.faceIndex == null) return undefined;
   const object = intersection.object as THREE.Mesh;
   if (!object.geometry) return undefined;
-  return getBiomeAtFace(object.geometry, intersection.faceIndex);
+
+  const geometry = object.geometry;
+  const weights = geometry.getAttribute(BIOME_WEIGHTS_ATTRIBUTE);
+  const position = geometry.getAttribute('position');
+  if (!weights || !position) return getBiomeAtFace(geometry, intersection.faceIndex);
+
+  const baseIndex = intersection.faceIndex * 3;
+  const index = geometry.getIndex();
+  const a = index ? index.getX(baseIndex) : baseIndex;
+  const b = index ? index.getX(baseIndex + 1) : baseIndex + 1;
+  const c = index ? index.getX(baseIndex + 2) : baseIndex + 2;
+
+  triangleA.fromBufferAttribute(position, a);
+  triangleB.fromBufferAttribute(position, b);
+  triangleC.fromBufferAttribute(position, c);
+  localPoint.copy(intersection.point);
+  object.worldToLocal(localPoint);
+  if (!THREE.Triangle.getBarycoord(
+    localPoint,
+    triangleA,
+    triangleB,
+    triangleC,
+    barycentric,
+  )) {
+    return getBiomeAtFace(geometry, intersection.faceIndex);
+  }
+
+  const snow = interpolateWeight(weights, a, b, c, barycentric, 0);
+  const rock = interpolateWeight(weights, a, b, c, barycentric, 1);
+  const ice = interpolateWeight(weights, a, b, c, barycentric, 2);
+  const underwater = interpolateWeight(weights, a, b, c, barycentric, 3);
+  return biomeCatalog.get(getDominantBiomeId(snow, rock, ice, underwater));
+}
+
+function interpolateWeight(
+  attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  a: number,
+  b: number,
+  c: number,
+  bary: THREE.Vector3,
+  channel: number,
+): number {
+  const read = channel === 0
+    ? (index: number) => attribute.getX(index)
+    : channel === 1
+      ? (index: number) => attribute.getY(index)
+      : channel === 2
+        ? (index: number) => attribute.getZ(index)
+        : (index: number) => attribute.getW(index);
+  return read(a) * bary.x + read(b) * bary.y + read(c) * bary.z;
 }

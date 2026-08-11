@@ -1,8 +1,9 @@
 import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useRapier } from '@react-three/rapier';
+import { useRapier, RigidBody, RapierRigidBody, BallCollider } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
+import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballHit } from '@/core/events/SnowballHit';
@@ -14,6 +15,7 @@ import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/feat
 import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
@@ -67,7 +69,9 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     const { ownerPeerId, radius } = snowball;
     const kootaWorld = useWorld();
     const { world: rapierWorld } = useRapier();
+    const rbRef = useRef<RapierRigidBody>(null);
     const visualRef = useRef<THREE.Group>(null);
+    usePlanetLightBounceEntity(visualRef);
     const meshRef = useRef<THREE.Mesh>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
@@ -116,6 +120,13 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
         }
         _snowballRot.copy(playerRot);
+
+        // 실제 충돌 판정용 물리 콜라이더 — 시각적 위치와 별개로 항상 월드 좌표로 갱신
+        // (로컬 눈덩이의 intersectionsWithShape가 이걸 감지해야 상대 눈덩이에 부딪혀도 충돌 처리됨)
+        if (rbRef.current) {
+            rbRef.current.setNextKinematicTranslation(_worldSnowballPos);
+            rbRef.current.setNextKinematicRotation(_snowballRot);
+        }
 
         // visualRef 적용 — parented면 부모(player RigidBody) 로컬 좌표로 변환
         if (visualRef.current) {
@@ -203,11 +214,18 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     }, -100);
 
     return (
-        <group ref={visualRef}>
-            <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
-                <meshStandardMaterial color="#b0e0ff" roughness={0.8} />
-            </mesh>
-        </group>
+        <>
+            {/* 물리 바디 — 충돌 감지 전용, 시각적 그룹과 별개로 항상 월드 좌표로 위치시킴 */}
+            <RigidBody ref={rbRef} type="kinematicPosition" colliders={false}>
+                <BallCollider args={[radius]} sensor collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
+            </RigidBody>
+
+            <group ref={visualRef}>
+                <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
+                    <StandardNodeMaterial color="#b0e0ff" roughness={0.8} />
+                </mesh>
+            </group>
+        </>
     );
 }
 
