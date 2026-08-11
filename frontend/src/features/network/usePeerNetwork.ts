@@ -9,7 +9,14 @@ import { useGamePhaseStore } from '@/scenes/stores/useGamePhaseStore';
 import { usePlayerNetworkActions } from '@/features/player/hooks/usePlayerNetworkActions';
 import { roomService } from './services/RoomService';
 import type { ChatMessage } from '@/features/social/chat/types';
-import type { SnowballSyncPayload, NetworkRole } from './types';
+import type {
+    SnowballSyncPayload,
+    NetworkRole,
+    SnowImpactHillSyncPayload,
+    SnowImpactHillCreateRequest,
+    SnowImpactHillCarveRequest,
+    SnowTrailSyncPayload,
+} from './types';
 import { clearRemoteNetworkState } from './clearRemoteNetworkState';
 
 type SyncTransformFn = (
@@ -19,6 +26,10 @@ type SyncTransformFn = (
 type SyncChatFn = (message: ChatMessage) => void;
 type SyncNameTagFn = (displayName: string) => void;
 type SyncSnowballFn = (payload: SnowballSyncPayload) => void;
+type SyncSnowImpactHillFn = (payload: SnowImpactHillSyncPayload) => void;
+type SyncSnowTrailFn = (payload: SnowTrailSyncPayload) => void;
+type RequestSnowImpactHillCreateFn = (payload: SnowImpactHillCreateRequest) => void;
+type RequestSnowImpactHillCarveFn = (payload: SnowImpactHillCarveRequest) => void;
 type FlushWorldStateFn = () => void;
 type BroadcastPlayerLeaveFn = () => void;
 
@@ -31,6 +42,10 @@ export const useNetworkStore = create<{
     syncChat: SyncChatFn | null;
     syncNameTag: SyncNameTagFn | null;
     syncSnowball: SyncSnowballFn | null;
+    syncSnowImpactHill: SyncSnowImpactHillFn | null;
+    syncSnowTrail: SyncSnowTrailFn | null;
+    requestSnowImpactHillCreate: RequestSnowImpactHillCreateFn | null;
+    requestSnowImpactHillCarve: RequestSnowImpactHillCarveFn | null;
     flushWorldState: FlushWorldStateFn | null;
     broadcastPlayerLeave: BroadcastPlayerLeaveFn | null;
     disconnectAll: (() => Promise<void>) | null;
@@ -42,6 +57,10 @@ export const useNetworkStore = create<{
     syncChat: null,
     syncNameTag: null,
     syncSnowball: null,
+    syncSnowImpactHill: null,
+    syncSnowTrail: null,
+    requestSnowImpactHillCreate: null,
+    requestSnowImpactHillCarve: null,
     flushWorldState: null,
     broadcastPlayerLeave: null,
     disconnectAll: null,
@@ -53,6 +72,10 @@ const clearNetworkStoreSyncActions = () => {
         syncChat: null,
         syncNameTag: null,
         syncSnowball: null,
+        syncSnowImpactHill: null,
+        syncSnowTrail: null,
+        requestSnowImpactHillCreate: null,
+        requestSnowImpactHillCarve: null,
         flushWorldState: null,
         broadcastPlayerLeave: null,
     });
@@ -79,6 +102,10 @@ export const usePeerNetwork = () => {
         flushWorldState,
         syncTransform,
         syncSnowball,
+        syncSnowImpactHill,
+        syncSnowTrail,
+        requestSnowImpactHillCreate,
+        requestSnowImpactHillCarve,
         syncChat,
         syncNameTag,
         sendNameTagTo,
@@ -87,8 +114,8 @@ export const usePeerNetwork = () => {
     } = usePlayerNetworkActions(peerIdRef, roleRef);
 
     const registerNetworkStoreSyncActions = useCallback(() => {
-        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState, broadcastPlayerLeave });
-    }, [syncTransform, syncChat, syncNameTag, syncSnowball, flushWorldState, broadcastPlayerLeave]);
+        useNetworkStore.setState({ syncTransform, syncChat, syncNameTag, syncSnowball, syncSnowImpactHill, syncSnowTrail, requestSnowImpactHillCreate, requestSnowImpactHillCarve, flushWorldState, broadcastPlayerLeave });
+    }, [syncTransform, syncChat, syncNameTag, syncSnowball, syncSnowImpactHill, syncSnowTrail, requestSnowImpactHillCreate, requestSnowImpactHillCarve, flushWorldState, broadcastPlayerLeave]);
 
     const updateRole = useCallback((newRole: NetworkRole) => {
         roleRef.current = newRole;
@@ -555,6 +582,8 @@ export const usePeerNetwork = () => {
         connectedPeers,
         syncTransform,
         syncSnowball,
+        syncSnowImpactHill,
+        syncSnowTrail,
         syncChat,
         syncNameTag,
         createRoom,

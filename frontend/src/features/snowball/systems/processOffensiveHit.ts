@@ -1,6 +1,7 @@
 import type { World } from 'koota';
 import { SnowballHit } from '@/core/events/SnowballHit';
 import { IsPlayer } from '@/core/traits/IsPlayer';
+import { useNetworkStore } from '@/features/network/usePeerNetwork';
 
 /**
  * 눈덩이 충돌 — 공격자(owner) 측 처리 시스템
@@ -24,7 +25,13 @@ export function processOffensiveHit(world: World) {
                     `| 위치:`, hit.hitPosition,
                 );
             } else {
-                // TODO: 지형 충돌 효과 적용
+                const sourcePeerId = useNetworkStore.getState().peerId;
+                const hillId = `${sourcePeerId || 'local'}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+                useNetworkStore.getState().requestSnowImpactHillCreate?.({
+                    id: hillId,
+                    position: { x: hit.hitPosition.x, y: hit.hitPosition.y, z: hit.hitPosition.z },
+                    createdAt: Date.now(),
+                });
                 console.log(
                     '[OffensiveHit] 지형 충돌',
                     `| 크기: ${hit.impactRadius.toFixed(2)}`,

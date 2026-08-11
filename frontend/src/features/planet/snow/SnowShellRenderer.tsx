@@ -16,6 +16,7 @@ import { planetSettings } from '@/features/planet/constants';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { CULLING_PREPARE_FRAME_PRIORITY } from '@/features/planet/culling/PlanetCullingRoot';
+import { useSnowImpactHillStore } from './SnowImpactHillStore';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -115,6 +116,7 @@ export default function SnowShellRenderer() {
 }
 
 function SnowShellMeshes() {
+    const impactHills = useSnowImpactHillStore((state) => state.hills);
     const mainDescriptors = useMemo(
         () => createSubchunkDescriptors(MAIN_SUBDIVISIONS),
         [],
@@ -217,6 +219,7 @@ function SnowShellMeshes() {
 
     const debugLoggedRef = useRef(0);
     useFrame(({ camera }) => {
+        material.setImpactHills(impactHills);
         const cameraRadius = camera.position.length();
         const camDir = cameraDirRef.current.copy(camera.position);
         if (cameraRadius > 1e-6) camDir.multiplyScalar(1 / cameraRadius);

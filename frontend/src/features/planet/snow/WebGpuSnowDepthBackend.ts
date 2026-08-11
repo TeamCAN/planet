@@ -69,6 +69,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   private readonly brushNodes: [ComputeNode, ComputeNode];
   private readonly recenterNodes: [ComputeNode, ComputeNode];
   private readonly fillNodes: [ComputeNode, ComputeNode];
+  private readonly refreshNodes: [ComputeNode, ComputeNode];
   private activeProjection: SnowDepthProjection | null = null;
   private readonly renderer: WebGPURenderer;
   private readonly config: SnowDepthBackendConfig;
@@ -99,6 +100,10 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
     this.fillNodes = [
       this.createFillNode(this.textures[0]),
       this.createFillNode(this.textures[1]),
+    ];
+    this.refreshNodes = [
+      this.createRefreshNode(this.textures[0]),
+      this.createRefreshNode(this.textures[1]),
     ];
 
     for (const fillNode of this.fillNodes) {
@@ -140,6 +145,12 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       radius: event.radius,
       hardness: event.hardness,
     });
+  }
+
+  refresh(projection: SnowDepthProjection): void {
+    this.flush();
+    this.prepareFullRefillData(projection);
+    this.dispatchFullTexture(this.refreshNodes[this.activeTextureIndex]);
   }
 
   flush(): void {
@@ -203,6 +214,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
     for (const node of this.brushNodes) node.dispose();
     for (const node of this.recenterNodes) node.dispose();
     for (const node of this.fillNodes) node.dispose();
+    for (const node of this.refreshNodes) node.dispose();
     for (const target of this.textures) target.dispose();
     this.activeProjection = null;
   }
@@ -261,6 +273,20 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
     })().compute(1, [WORKGROUP_SIZE, WORKGROUP_SIZE, 1]).setName('Snow Trail Brush');
   }
 
+  private createRefreshNode(target: StorageTexture): ComputeNode {
+    return Fn(() => {
+      const size = uint(this.config.rtSize);
+      const inside = globalId.x.lessThan(size).and(globalId.y.lessThan(size));
+      If(inside, () => {
+        const linearIndex = globalId.y.mul(size).add(globalId.x);
+        const packed = this.refillStorage.element(linearIndex.shiftRight(uint(2)));
+        const shift = linearIndex.bitAnd(uint(3)).mul(uint(8));
+        const depth = float(packed.shiftRight(shift).bitAnd(uint(0xff))).div(255);
+        textureStore(target, ivec2(globalId.xy), vec4(depth, depth, depth, 1)).toWriteOnly();
+      });
+    })().compute(1, [WORKGROUP_SIZE, WORKGROUP_SIZE, 1]).setName('Snow Depth Refresh');
+  }
+
   private createRecenterNode(source: StorageTexture, target: StorageTexture): ComputeNode {
     const sourceNode = texture(source);
     return Fn(() => {
@@ -314,6 +340,10 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       this.renderer.compute(recenterNode, [1, 1, 1]);
       graphicsPerformanceCounters.recordComputeDispatch();
     }
+    for (const refreshNode of this.refreshNodes) {
+      this.renderer.compute(refreshNode, [1, 1, 1]);
+      graphicsPerformanceCounters.recordComputeDispatch();
+    }
   }
 
   private updateProjectionUniforms(
@@ -363,6 +393,33 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
         ) * inverseFullExtent + 0.5;
         if (u >= 0 && u <= 1 && v >= 0 && v <= 1) continue;
 
+        const depth = Math.floor(SnowChunkStore.sample(worldX, worldY, worldZ) * 255);
+        setPackedDepth(this.refillData, y * size + x, depth);
+      }
+    }
+
+    this.refillAttribute.clearUpdateRanges();
+    this.refillAttribute.addUpdateRange(0, this.refillData.length);
+    this.refillAttribute.needsUpdate = true;
+    graphicsPerformanceCounters.recordBufferUpload(this.refillData.byteLength);
+  }
+
+  private prepareFullRefillData(projection: SnowDepthProjection): void {
+    this.refillData.fill(0xffffffff);
+    const size = this.config.rtSize;
+    const fullExtent = this.config.orthoHalfSize * 2;
+    const inverseSize = 1 / size;
+
+    for (let y = 0; y < size; y += 1) {
+      const localY = ((y + 0.5) * inverseSize - 0.5) * fullExtent;
+      for (let x = 0; x < size; x += 1) {
+        const localX = ((x + 0.5) * inverseSize - 0.5) * fullExtent;
+        const worldX = projection.center.x
+          + localX * projection.right.x + localY * projection.up.x;
+        const worldY = projection.center.y
+          + localX * projection.right.y + localY * projection.up.y;
+        const worldZ = projection.center.z
+          + localX * projection.right.z + localY * projection.up.z;
         const depth = Math.floor(SnowChunkStore.sample(worldX, worldY, worldZ) * 255);
         setPackedDepth(this.refillData, y * size + x, depth);
       }

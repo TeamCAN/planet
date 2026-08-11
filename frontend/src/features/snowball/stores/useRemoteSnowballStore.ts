@@ -44,6 +44,8 @@ export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
                 prev?.snowballId === payload.snowballId &&
                 prev.ownerPeerId === payload.ownerPeerId &&
                 prev.radius === payload.radius &&
+                prev.bonusScore === payload.bonusScore &&
+                prev.totalScore === payload.totalScore &&
                 sameVec3(prev.position, payload.position) &&
                 sameQuat(prev.rotation, payload.rotation)
             ) {
