@@ -8,6 +8,8 @@ import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { useNetworkStore } from "@/features/network/usePeerNetwork";
 import { usePlayerDeathStore } from "@/features/player/death";
+import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { calculateSnowballScore } from "@/features/snowball/score";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
 const _vec3 = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
@@ -51,10 +53,13 @@ export default function NetworkTick() {
         // ── 눈덩이 상태 동기화 (radius만 전송 — 위치는 원격에서 플레이어 위치 기반으로 로컬 계산) ──
         if (syncSnowball && myPeerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
+                const bonusScore = useSnowballStore.getState().bonusScore;
                 syncSnowball({
                     snowballId:  snowball.id,
                     ownerPeerId: myPeerId,
                     radius:      snowball.radius,
+                    bonusScore,
+                    totalScore: calculateSnowballScore(snowball.radius, bonusScore),
                     position: {
                         x: snowball.targetPosition.x,
                         y: snowball.targetPosition.y,

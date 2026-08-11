@@ -184,6 +184,21 @@ class SnowDepthFieldImpl {
     return SnowChunkStore.sample(worldPosition.x, worldPosition.y, worldPosition.z);
   }
 
+  clearSnowArea(centerWorld: THREE.Vector3, radius: number): void {
+    if (radius <= 0) return;
+    const clearRadius = radius * 1.35;
+    SnowChunkStore.restorePoint(
+      centerWorld.x,
+      centerWorld.y,
+      centerWorld.z,
+      clearRadius,
+    );
+    if (!this.initialized || !this.backend || !this.snowCameraCentered) return;
+    this.backend.refresh(this.activeProjection);
+    this.snowDepthUniform.value = this.backend.texture;
+    this.snowDepthNode.value = this.backend.texture;
+  }
+
   dispose(renderer?: WebGPURenderer): void {
     if (renderer && renderer !== this.renderer) return;
     this.backend?.dispose();

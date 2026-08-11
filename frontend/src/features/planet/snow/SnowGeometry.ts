@@ -68,6 +68,7 @@ interface SnowSubchunkCacheEntry {
 const _subchunkCache = new Map<string, SnowSubchunkCacheEntry>();
 const _lookupCache = new Map<string, TerrainLookup>();
 let _subchunkCacheClock = 0;
+const _surfaceSampleNoise3D = createNoise3D(alea('seed'));
 
 // 캐시된 20개 chunk 반환 (config 변경 시 재빌드)
 export function getSnowShellChunks(config: Partial<SnowGeometryConfig> = {}): SnowShellChunk[] {
@@ -89,6 +90,16 @@ export function getSnowShellChunks(config: Partial<SnowGeometryConfig> = {}): Sn
     const chunks = _buildAll(cfg);
     _chunkCache.set(key, chunks);
     return chunks;
+}
+
+export function sampleSnowSurfaceRadius(
+    direction: THREE.Vector3,
+    maxSnowHeight: number = snowShellSettings.maxSnowHeight,
+): number {
+    const unitDirection = direction.clone().normalize();
+    return planetSettings.radius
+        + getTerrainElevation(unitDirection, planetSettings.radius, _surfaceSampleNoise3D)
+        + maxSnowHeight;
 }
 
 export function getSnowShellSubchunk(

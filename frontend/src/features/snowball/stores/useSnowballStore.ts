@@ -10,10 +10,12 @@ export interface SnowballData {
 interface SnowballState {
     radius: number;
     movementSpeed: number;
+    bonusScore: number;
     isAccelerating: boolean;
     isDecelerating: boolean;
     snowballs: Record<string, SnowballData>;
     setRadius: (radius: number) => void;
+    addBonusScore: (amount: number) => void;
     setPhysicsState: (isAccelerating: boolean, isDecelerating: boolean) => void;
     setMovementSpeed: (speed: number) => void;
     updateSnowball: (peerId: string, data: SnowballData) => void;
@@ -25,10 +27,12 @@ interface SnowballState {
 export const useSnowballStore = create<SnowballState>((set) => ({
     radius: 0.5,
     movementSpeed: 5,
+    bonusScore: 0,
     isAccelerating: false,
     isDecelerating: false,
     snowballs: {},
     setRadius: (radius) => set((s) => (s.radius === radius) ? s : { radius }),
+    addBonusScore: (amount) => set((s) => amount > 0 ? { bonusScore: s.bonusScore + amount } : s),
     setPhysicsState: (isAccelerating, isDecelerating) => set((s) =>
         (s.isAccelerating === isAccelerating && s.isDecelerating === isDecelerating) ? s : { isAccelerating, isDecelerating }),
     setMovementSpeed: (speed) => set((s) => (s.movementSpeed === speed) ? s : { movementSpeed: speed }),

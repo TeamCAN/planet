@@ -58,6 +58,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   private readonly copyMaterials: [NodeMaterial, NodeMaterial];
   private readonly recenterMaterials: [NodeMaterial, NodeMaterial];
   private readonly fillMaterial: NodeMaterial;
+  private readonly refreshMaterial: NodeMaterial;
   private readonly quad = new QuadMesh();
   private rendererState = {} as RendererState;
   private readonly refillData: Uint8Array;
@@ -101,6 +102,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
       this.createRecenterMaterial(this.targets[1].texture),
     ];
     this.fillMaterial = this.createMaterial(vec4(1, 1, 1, 1));
+    this.refreshMaterial = this.createCopyMaterial(this.refillTexture);
     this.renderPass(this.targets[0], this.fillMaterial);
     this.renderPass(this.targets[1], this.fillMaterial);
     this.warmupMaterials();
@@ -143,6 +145,12 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
       radius: event.radius,
       hardness: event.hardness,
     });
+  }
+
+  refresh(projection: SnowDepthProjection): void {
+    this.flush();
+    this.prepareFullRefillData(projection);
+    this.renderPass(this.targets[this.activeTargetIndex], this.refreshMaterial);
   }
 
   flush(): void {
@@ -190,6 +198,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   dispose(): void {
     this.trailQueue.length = 0;
     this.fillMaterial.dispose();
+    this.refreshMaterial.dispose();
     for (const material of this.brushMaterials) material.dispose();
     for (const material of this.copyMaterials) material.dispose();
     for (const material of this.recenterMaterials) material.dispose();
@@ -321,6 +330,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
     this.renderPass(this.targets[1], this.copyMaterials[1]);
     this.renderPass(this.targets[1], this.recenterMaterials[0]);
     this.renderPass(this.targets[0], this.recenterMaterials[1]);
+    this.renderPass(this.targets[0], this.refreshMaterial);
   }
 
   private updateProjectionUniforms(
@@ -370,6 +380,31 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
         ) * inverseFullExtent + 0.5;
         if (u >= 0 && u <= 1 && v >= 0 && v <= 1) continue;
 
+        this.refillData[y * size + x] = Math.floor(
+          SnowChunkStore.sample(worldX, worldY, worldZ) * 255,
+        );
+      }
+    }
+
+    this.refillTexture.needsUpdate = true;
+    graphicsPerformanceCounters.recordTextureUpload(this.refillData.byteLength);
+  }
+
+  private prepareFullRefillData(projection: SnowDepthProjection): void {
+    const size = this.config.rtSize;
+    const fullExtent = this.config.orthoHalfSize * 2;
+    const inverseSize = 1 / size;
+
+    for (let y = 0; y < size; y += 1) {
+      const localY = ((y + 0.5) * inverseSize - 0.5) * fullExtent;
+      for (let x = 0; x < size; x += 1) {
+        const localX = ((x + 0.5) * inverseSize - 0.5) * fullExtent;
+        const worldX = projection.center.x
+          + localX * projection.right.x + localY * projection.up.x;
+        const worldY = projection.center.y
+          + localX * projection.right.y + localY * projection.up.y;
+        const worldZ = projection.center.z
+          + localX * projection.right.z + localY * projection.up.z;
         this.refillData[y * size + x] = Math.floor(
           SnowChunkStore.sample(worldX, worldY, worldZ) * 255,
         );
