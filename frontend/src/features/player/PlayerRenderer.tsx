@@ -18,6 +18,7 @@ import type { RespawnPlayerHandler } from '@/features/player/death';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
+import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
@@ -245,6 +246,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   return (
     <group ref={groupRef}>
       <PlayerBiomeTracker />
+      <PlayerMovementVFX />
       <RigidBody
         ref={rbRef}
         type="kinematicPosition"
