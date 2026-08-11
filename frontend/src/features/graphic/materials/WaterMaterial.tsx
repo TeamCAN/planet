@@ -1,35 +1,31 @@
-import { shaderMaterial } from "@react-three/drei"
-import * as THREE from "three";
-import rawShader from "@/features/graphic/shader/glsl/water.glsl?raw";
-import { extend, type ThreeElement } from "@react-three/fiber";
-import { forwardRef } from "react";
+import { forwardRef } from 'react';
+import { DepthTexture } from 'three';
+import { MeshLambertNodeMaterial } from 'three/webgpu';
+import { extend, type ThreeElement } from '@react-three/fiber';
+import { uniform } from 'three/tsl';
+import { createWaterShader } from '@/features/graphic/shader/tsl/waterShader';
 
-// Custom drei shaderMaterial defining default uniforms (color, wave motion,
-// depth texture, foam) and reusing the same raw GLSL source for both stages
-// via VERTEX_SHADER/FRAGMENT_SHADER defines.
-const WaterMaterialImpl = shaderMaterial(
-  {
-    uTime: 0,
-    uColor: new THREE.Color('#05C3DD'),
-    uWaveSpeed: 0.6,
-    uWaveStrength: 0.2,
-    tDepth: null,
-    uResolution: new THREE.Vector2(0, 0),
-    cameraNear: 0.1,
-    cameraFar: 1000,
-    uFoamThickness: 0.2,
-  },
-  '#define VERTEX_SHADER\n' + rawShader,
-  '#define FRAGMENT_SHADER\n' + rawShader,
-);
+const fallbackDepth = new DepthTexture(1, 1);
 
-// Registers WaterMaterialImpl as a JSX intrinsic (<waterMaterialImpl />) usable in R3F.
-extend({ WaterMaterialImpl });
+export class WaterNodeMaterial extends MeshLambertNodeMaterial {
+  readonly uniforms;
 
-// React wrapper exposing the extended water material as a component with ref forwarding.
-export const WaterMaterial = forwardRef<THREE.ShaderMaterial, ThreeElement<typeof WaterMaterialImpl>>(
-  (props, ref) => {
-    // @ts-expect-error: JSX intrinsic for extended material
-    return <waterMaterialImpl ref={ref} {...props} />;
+  constructor(depthTexture: DepthTexture = fallbackDepth) {
+    super({ transparent: true, depthWrite: false });
+
+    const shader = createWaterShader(depthTexture);
+    this.uniforms = shader.uniforms;
+    this.positionNode = shader.positionNode;
+    this.colorNode = shader.colorNode;
+    this.opacityNode = uniform(0.98);
   }
+}
+
+extend({ WaterNodeMaterial });
+
+export const WaterMaterial = forwardRef<WaterNodeMaterial, ThreeElement<typeof WaterNodeMaterial>>(
+  (props, ref) => {
+    // @ts-expect-error R3F 확장 머티리얼 intrinsic
+    return <waterNodeMaterial ref={ref} {...props} />;
+  },
 );

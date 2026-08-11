@@ -1,6 +1,5 @@
 import type { KeyboardControlsEntry } from "@react-three/drei";
 import { useKeyboardControls } from "@react-three/drei";
-import * as THREE from "three";
 
 /**
  * Helper to generate a Rapier collision group bitmask
@@ -58,15 +57,7 @@ export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = 
 ]
 
 export const renderSettings = {
-  antialiasing: true,
-  powerPreference : "high-performance" as WebGLPowerPreference,
-  shadowMapType: THREE.VSMShadowMap as Partial<THREE.WebGLShadowMap>,
-
-  shadowMapSize: [2048, 2048],
-  shadowRadius: 2,
-  shadowBlurSamples: 25,
-  shadowCastingRange: 150,
-  shadowCameraFar: 1000,
+  shadowMapType: 'soft' as const,
 }
 
 // Rapier Collision Groups (Membership << 16 | Filter)
@@ -82,6 +73,9 @@ export const COLLISION_GROUPS = {
   ITEM:              (0x0040 << 16) | 0x0002,  // Group 6, only triggers with PLAYER (0x0002)
   REMOTE_SNOWBALL:   (0x0040 << 16) | 0x0003,  // Group 6, only collides with the local player (PLAYER)
   REMOTE_PLAYER:     (0x0080 << 16) | 0xffff,  // Group 7, interacts with everything
+  // 대쉬 중 PLAYER 캐릭터 컨트롤러가 REMOTE_PLAYER만 무시하도록: membership은 PLAYER와 동일,
+  // filter는 PLAYER의 0xffff에서 REMOTE_PLAYER 비트(0x0080)만 제외
+  PLAYER_IGNORE_REMOTE: (0x0002 << 16) | 0xff7f,
 } as const;
 
 export const planetSettings = {

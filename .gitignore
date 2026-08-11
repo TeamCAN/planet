@@ -19,12 +19,13 @@ dist-ssr
 firebase-service-account*.json
 *-firebase-adminsdk-*.json
 
-# Claude Code
+# AI
 .claude/
+.agents/
 
 # Gradle build cache
 backend/.gradle/
-backend/build/tmp/
+backend/build/
 
 # Editor directories and files
 .vscode/*
@@ -36,5 +37,3 @@ backend/build/tmp/
 *.njsproj
 *.sln
 *.sw?
-
-.gradle

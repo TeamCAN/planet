@@ -15,6 +15,7 @@ import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import com.google.firebase.auth.UserRecord;
+import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.cloud.FirestoreClient;
 
 @Service
@@ -48,6 +49,14 @@ public class UserProfileService {
 			throw unavailable(error);
 		} catch (ExecutionException error) {
 			throw unavailable(error);
+		}
+	}
+
+	public void initializeProfile(String uid) {
+		try {
+			initializeProfile(firebaseAdminProvider.getAuth().getUser(uid));
+		} catch (FirebaseAuthException error) {
+			throw new AuthApiException(HttpStatus.UNAUTHORIZED, "Unable to load authenticated user.");
 		}
 	}
 
@@ -97,15 +106,6 @@ public class UserProfileService {
 		return query("displayName", displayName);
 	}
 
-	public void updatePeerId(String uid, String peerId) {
-		update(uid, Map.of("peerId", peerId));
-	}
-
-	public String getPeerId(String uid) {
-		UserProfile profile = getProfile(uid);
-		return profile == null ? null : profile.peerId();
-	}
-
 	private List<UserProfile> query(String field, String value) {
 		try {
 			List<QueryDocumentSnapshot> documents = users().whereEqualTo(field, value).get().get().getDocuments();
@@ -146,8 +146,7 @@ public class UserProfileService {
 				valueOrEmpty(document.getString("displayName")),
 				valueOrEmpty(document.getString("photoURL")),
 				longValue(document, "createdAt"),
-				longValue(document, "lastLoginAt"),
-				document.getString("peerId"));
+				longValue(document, "lastLoginAt"));
 	}
 
 	private long longValue(DocumentSnapshot document, String field) {

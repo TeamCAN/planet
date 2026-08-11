@@ -1,43 +1,81 @@
-import { useCameraStore } from '@/features/camera/stores/useCameraStore';
-import { Bloom, ChromaticAberration, EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { useMemo } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import type { Camera } from 'three';
+import { PostProcessing, WebGPURenderer } from 'three/webgpu';
+import { pass } from 'three/tsl';
+import { dashRadialBlur } from '@/features/graphic/postprocessing/DashRadialBlurEffect';
+import {
+  dashSpeedLines,
+  updateDashEffect,
+} from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
+import { toonOutline } from '@/features/graphic/toon/ToonOutlineEffect';
+import {
+  depthOfFieldUniforms,
+  depthOfField,
+} from '@/features/graphic/shader/tsl/depthOfFieldShader';
 
-// Wraps the R3F EffectComposer with bloom/vignette/chromatic-aberration
-// effects, adjusting intensity by mode (e.g. 'snowy') and camera state.
-export default function PostProcessingManager({mode = 'default', intensity = 1}) {
-  const cameraStore = useCameraStore();
+type ScenePassNode = ReturnType<typeof pass>;
 
-  // Effect parameters per visual mode; recomputed only when mode changes.
-  const config = useMemo(() => {
-    switch (mode) {
-      case 'snowy':
-        return { bloom: 0.01, vignette: 0.5, noise: 0.08, toneMapping: false };
-      default:
-        return { bloom: 0.5, vignette: 0.3, noise: 0.02, toneMapping: false };
+function updateScenePassCamera(scenePass: ScenePassNode, camera: Camera): void {
+  scenePass.camera = camera;
+}
+
+interface PostProcessingManagerProps {
+  active?: boolean;
+}
+
+export default function PostProcessingManager({
+  active = true,
+}: PostProcessingManagerProps) {
+  const { gl, scene, camera: initialCamera } = useThree();
+  const activeRef = useRef(active);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+
+  const [pipeline] = useState(() => {
+    const renderer = gl as unknown as WebGPURenderer;
+    const scenePass = pass(scene, initialCamera);
+    const sceneOutput = scenePass.getTextureNode();
+    const toonOutput = toonOutline(sceneOutput);
+    const radialBlurOutput = dashRadialBlur(sceneOutput);
+    const speedLinesOutput = dashSpeedLines(sceneOutput);
+    const depthOfFieldOutput = depthOfField(sceneOutput, scenePass.getViewZNode());
+    const combinedOutput = sceneOutput
+      .add(toonOutput.sub(sceneOutput))
+      .add(radialBlurOutput.sub(sceneOutput))
+      .add(speedLinesOutput.sub(sceneOutput))
+      .add(depthOfFieldOutput.sub(sceneOutput));
+    const postProcessing = new PostProcessing(renderer, combinedOutput);
+
+    return {
+      postProcessing,
+      scenePass,
+      dispose: () => {
+        postProcessing.dispose();
+        scenePass.dispose();
+      },
+    };
+  });
+
+  useEffect(() => () => pipeline.dispose(), [pipeline]);
+
+  useFrame(({ clock, camera }, delta) => {
+    if (pipeline.scenePass) updateScenePassCamera(pipeline.scenePass, camera);
+    depthOfFieldUniforms.enabled.value = camera.name === 'DebugCamera' ? 0 : 1;
+    updateDashEffect(clock.elapsedTime, delta);
+    if (activeRef.current) {
+      pipeline.postProcessing.render();
+    } else {
+      const autoClear = gl.autoClear;
+      try {
+        gl.autoClear = true;
+        gl.render(scene, camera);
+      } finally {
+        gl.autoClear = autoClear;
+      }
     }
-  }, [mode]);
+  }, 1);
 
-  return (
-    <EffectComposer>
-      <Bloom 
-        intensity={config.bloom * intensity} 
-        luminanceThreshold={0.1} 
-        mipmapBlur 
-      />
-      {/* <Noise opacity={config.noise} /> */}
-
-      {/* Underwater-only effects: vignette + chromatic aberration for a submerged look */}
-      <>
-        {cameraStore.isUnderWater && (
-          <>
-            <Vignette eskil={false} offset={config.vignette} darkness={0.4} />
-            <ChromaticAberration offset={[0.002, 0.002]} />
-          </>
-        )}
-      </>
-      {/* <SSAO samples={8} radius={3} intensity={1.5} luminanceInfluence={0.9} /> */}
-      {/* Optional tone mapping, enabled per mode config */}
-      <>{config.toneMapping && <ToneMapping adaptive />}</>
-    </EffectComposer>
-  )
+  return null;
 }

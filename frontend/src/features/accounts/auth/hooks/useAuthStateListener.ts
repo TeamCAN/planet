@@ -3,6 +3,8 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { getSession } from "@/features/accounts/auth/services/authService";
+import { auth } from "@/db/firebase/config";
+import { onAuthStateChanged } from "firebase/auth";
 
 // Skip forcing the entry scene in dev builds so hot-reload doesn't kick devs back to the entry flow.
 const shouldUseEntryFlow = !import.meta.env.DEV;
@@ -15,7 +17,7 @@ export const useAuthStateListener = () => {
   useEffect(() => {
     let active = true;
 
-    getSession()
+    const unsubscribe = onAuthStateChanged(auth, () => getSession()
       .then((user) => {
         if (!active) return;
         if (user) {
@@ -35,10 +37,11 @@ export const useAuthStateListener = () => {
         if (shouldUseEntryFlow) {
           useSceneStore.getState().setCurrentScene("ENTRY");
         }
-      });
+      }));
 
     return () => {
       active = false;
+      unsubscribe();
     };
   }, [setUser, clearUser]);
 };

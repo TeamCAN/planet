@@ -6,6 +6,10 @@ import { IsObstacle } from '@/core/traits/IsObstacle';
 import { ObstacleRef } from '@/core/traits/ObstacleRef';
 import { useObstacleStore } from '@/features/ui/stores/useObstacleStore';
 import { ObstacleLayer } from '@/features/ui/stores/types';
+import type * as THREE from 'three';
+import { ThreeRef } from '@/core/traits/ThreeRef';
+import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
 interface DynamicSphereObstacleProps {
   id: string;
@@ -18,14 +22,18 @@ interface DynamicSphereObstacleProps {
 export function DynamicSphereObstacle({ id, position, radius = 5, layer = ObstacleLayer.Default }: DynamicSphereObstacleProps) {
   const kootaWorld = useWorld();
   const rigidBodyRef = useRef<RapierRigidBody>(null);
+  const meshRef = useRef<THREE.Mesh>(null);
 
   // Register the obstacle entity and store entry on mount, and clean both up on unmount.
   useEffect(() => {
+    if (!meshRef.current) return;
     const size: [number, number, number] = [radius * 2, radius * 2, radius * 2];
 
     const entity = kootaWorld.spawn(
       IsObstacle(),
-      ObstacleRef({ id, size, type: 'sphere', layer })
+      ObstacleRef({ id, size, type: 'sphere', layer }),
+      ThreeRef(meshRef.current),
+      ReceivesPlanetLightBounce(),
     );
 
     useObstacleStore.getState().addObstacle({
@@ -49,9 +57,9 @@ export function DynamicSphereObstacle({ id, position, radius = 5, layer = Obstac
   return (
     <RigidBody ref={rigidBodyRef} type="dynamic" position={position} colliders={false}>
       <BallCollider args={[radius]} />
-      <mesh receiveShadow castShadow>
+      <mesh ref={meshRef} receiveShadow castShadow>
         <sphereGeometry args={[radius]} />
-        <meshStandardMaterial color={"#ddd"} side={2} />
+        <StandardNodeMaterial color="#ddd" side={2} />
       </mesh>
     </RigidBody>
   );

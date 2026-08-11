@@ -6,9 +6,6 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import * as THREE from "three";
 import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
 import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
-import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
-import { useFrame } from "@react-three/fiber";
-import { COLLISION_GROUPS } from "@/global/constants";
 import { useCameraStore } from "./stores/useCameraStore";
 
 export interface CameraProps {
@@ -20,11 +17,7 @@ export interface CameraProps {
   inputEnabled?: boolean;
 }
 
-// Reusable scratch vector to avoid allocating a new Vector3 every frame.
-const _vec = new THREE.Vector3();
-
-// Main gameplay camera component: registers itself as an ECS entity and attaches
-// a kinematic sensor collider (used for e.g. underwater detection) that follows it.
+// 메인 게임 카메라를 ECS 엔티티로 등록
 const BasicCamera = ({
   initialPosition = [0, 0, 10],
   fov = 75,
@@ -35,7 +28,6 @@ const BasicCamera = ({
 }: CameraProps) => {
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
-  const rbRef = useRef<RapierRigidBody>(null);
 
   // On unmount, save the camera ref into the store so other systems can access it.
   useLayoutEffect(() => {
@@ -61,14 +53,6 @@ const BasicCamera = ({
     }
   }, [kootaWorld]);
 
-  // 센서 위치 동기화
-  useFrame(() => {
-    if (rbRef.current && cameraRef.current) {
-      cameraRef.current.getWorldPosition(_vec);
-      rbRef.current.setTranslation(_vec, true);
-    }
-  });
-
   usePersistCameraPosition(cameraRef);
   useCameraInput(inputEnabled);
 
@@ -83,9 +67,6 @@ const BasicCamera = ({
         far={far}
         name="BasicCamera"
         />
-      <RigidBody ref={rbRef} type="kinematicPosition" name="playerCamera" colliders={false} sensor >
-        <BallCollider args={[0.5]} sensor collisionGroups={COLLISION_GROUPS.SENSOR}/>
-      </RigidBody>
     </>
   );
 }
