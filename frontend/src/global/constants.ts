@@ -1,6 +1,5 @@
 import type { KeyboardControlsEntry } from "@react-three/drei";
 import { useKeyboardControls } from "@react-three/drei";
-import * as THREE from "three";
 
 /**
  * Helper to generate a Rapier collision group bitmask
@@ -58,15 +57,7 @@ export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = 
 ]
 
 export const renderSettings = {
-  antialiasing: true,
-  powerPreference : "high-performance" as WebGLPowerPreference,
-  shadowMapType: THREE.VSMShadowMap as Partial<THREE.WebGLShadowMap>,
-
-  shadowMapSize: [2048, 2048],
-  shadowRadius: 2,
-  shadowBlurSamples: 25,
-  shadowCastingRange: 150,
-  shadowCameraFar: 1000,
+  shadowMapType: 'soft' as const,
 }
 
 // Rapier Collision Groups (Membership << 16 | Filter)

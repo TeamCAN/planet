@@ -1,17 +1,15 @@
 import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/rapier';
-import { useFrame } from '@react-three/fiber';
 import React from 'react';
 import Geometry from '../Geometry';
 import WaterRenderer from '../WaterRenderer';
 import * as THREE from 'three';
 import { useCallback, useEffect, useRef, useMemo, useState } from 'react';
-import { planetSettings } from '../constants';
-import { useChunkOcclusionCulling } from '../hooks/useChunkOcclusionCulling';
 import { SnowSurfaceProvider, SnowShellRenderer } from '@/features/planet/snow';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-
-const PLANET_MIN_RADIUS = planetSettings.radius + planetSettings.seaLevel;
+import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
+import { TerrainBiomeMaterial } from '@/features/graphic/materials/TerrainBiomeMaterial';
+import { IcePlateRenderer } from '@/features/planet/ice/IcePlateRenderer';
 
 interface SnowyPlanetRendererProps {
   /** trimesh collider로 RigidBody에 청크를 감쌀지. 배경용으로 쓸 땐 false */
@@ -23,30 +21,32 @@ interface SnowyPlanetRendererProps {
 interface TerrainChunkProps {
   geometry: THREE.BufferGeometry;
   index: number;
+  material: THREE.Material;
   setChunkRef: (index: number, element: THREE.Mesh | null) => void;
 }
 
-function TerrainChunkMesh({ geometry, index, setChunkRef }: TerrainChunkProps) {
+function TerrainChunkMesh({ geometry, index, material, setChunkRef }: TerrainChunkProps) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
+
   return (
     <mesh
-      ref={(element) => setChunkRef(index, element)}
+      ref={(element) => {
+        meshRef.current = element;
+        setChunkRef(index, element);
+      }}
       geometry={geometry}
+      material={material}
       receiveShadow
-      castShadow
-    >
-      <meshStandardMaterial
-        vertexColors
-        roughness={1}
-        metalness={0.05}
-        flatShading
-      />
-    </mesh>
+      castShadow={false}
+    />
   );
 }
 
 function PhysicsTerrainChunk({
   geometry,
   index,
+  material,
   setChunkRef,
   onReady,
 }: TerrainChunkProps & { onReady: (index: number) => void }) {
@@ -72,7 +72,12 @@ function PhysicsTerrainChunk({
         ref={handleColliderRef}
         args={[position.array, colliderIndices]}
       />
-      <TerrainChunkMesh geometry={geometry} index={index} setChunkRef={setChunkRef} />
+      <TerrainChunkMesh
+        geometry={geometry}
+        index={index}
+        material={material}
+        setChunkRef={setChunkRef}
+      />
     </RigidBody>
   );
 }
@@ -82,14 +87,26 @@ function PhysicsTerrainChunk({
 const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps) => {
   const geo = useMemo(() => new Geometry(), []);
   const chunks = geo.snowyPlanetGeometry;
+  const terrainMaterial = useMemo(
+    () => new TerrainBiomeMaterial({
+      roughness: 1,
+      metalness: 0.05,
+      flatShading: true,
+    }),
+    [],
+  );
   const [visibleChunkCount, setVisibleChunkCount] = useState(physics ? 1 : chunks.length);
 
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const confirmedChunkCount = useRef(0);
-  const pendingVisibleChunkCount = useRef<number | null>(null);
+  const nextChunkFrame = useRef(0);
   const setChunkRef = useCallback((index: number, element: THREE.Mesh | null) => {
     chunkRefs.current[index] = element;
   }, []);
+
+  useEffect(() => {
+    return () => terrainMaterial.dispose();
+  }, [terrainMaterial]);
 
   useEffect(() => {
     if (!physics) return;
@@ -100,6 +117,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
       useLoadingStore.getState().completeScenePreparation();
       return;
     }
+    return () => cancelAnimationFrame(nextChunkFrame.current);
   }, [chunks, physics]);
 
   const handleChunkReady = useCallback((index: number) => {
@@ -114,28 +132,10 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
       return;
     }
 
-    pendingVisibleChunkCount.current = completedCount + 1;
+    nextChunkFrame.current = requestAnimationFrame(() => {
+      setVisibleChunkCount(completedCount + 1);
+    });
   }, [chunks.length]);
-
-  const updateOcclusion = useChunkOcclusionCulling({
-    chunks,
-    chunkRefs,
-    occluderRadius: PLANET_MIN_RADIUS,
-    insideBehavior: 'show',
-  });
-
-  // Only run occlusion culling when physics is enabled (i.e. this is the "real" active planet, not a background copy)
-  useFrame(({ camera }) => {
-    if(physics)
-      updateOcclusion(camera);
-  });
-
-  useFrame(() => {
-    const nextCount = pendingVisibleChunkCount.current;
-    if (nextCount == null) return;
-    pendingVisibleChunkCount.current = null;
-    setVisibleChunkCount(nextCount);
-  }, 2);
 
   return (
     <>
@@ -147,6 +147,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
               key={index}
               geometry={chunkGeo}
               index={index}
+              material={terrainMaterial}
               setChunkRef={setChunkRef}
               onReady={handleChunkReady}
             />
@@ -155,11 +156,13 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
               key={index}
               geometry={chunkGeo}
               index={index}
+              material={terrainMaterial}
               setChunkRef={setChunkRef}
             />
           )
         )}
       </group>
+      {physics && <IcePlateRenderer chunks={chunks} />}
       {physics && <SnowShellRenderer />}
       {water && <WaterRenderer physics={physics} />}
     </>

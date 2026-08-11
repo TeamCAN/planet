@@ -10,6 +10,7 @@ import { useRemoteSnowballStore } from '../snowball/stores/useRemoteSnowballStor
 import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -156,7 +157,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
 
             <mesh ref={meshRef} castShadow>
                 <capsuleGeometry args={[0.5, 1, 16, 32]} />
-                <meshStandardMaterial color="cyan" />
+                <StandardNodeMaterial color="cyan" />
             </mesh>
             {snowball && <RemoteSnowballRenderer snowball={snowball} parented />}
         </RigidBody>

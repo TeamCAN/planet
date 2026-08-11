@@ -9,8 +9,7 @@ const world = createWorld();
 
 createRoot(document.getElementById('root')!).render(
   <WorldProvider world={world}>
-    <LevaProvider>
-      <App />
-    </LevaProvider>
+    <LevaProvider />
+    <App />
   </WorldProvider>,
 )

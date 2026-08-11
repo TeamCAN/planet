@@ -32,6 +32,23 @@ public class DedicatedRoomRuntime {
 				JsonNode id = message.data() == null ? null : message.data().get("id");
 				if (id != null) room.snowHills.put(id.asText(), message.data());
 			}
+			case "snowImpactHillCarveResult" -> {
+				JsonNode hills = message.data() == null ? null : message.data().get("hills");
+				if (hills != null && hills.isArray()) {
+					for (JsonNode hill : hills) {
+						JsonNode id = hill.get("id");
+						if (id != null) room.snowHills.put(id.asText(), hill);
+					}
+				}
+				JsonNode removedIds = message.data() == null ? null : message.data().get("removedHillIds");
+				if (removedIds != null && removedIds.isArray()) {
+					for (JsonNode id : removedIds) room.snowHills.remove(id.asText());
+				}
+			}
+			case "snowImpactHillRemove" -> {
+				JsonNode id = message.data() == null ? null : message.data().get("id");
+				if (id != null) room.snowHills.remove(id.asText());
+			}
 			default -> { }
 		}
 	}

@@ -246,7 +246,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             const dist = targetPos.distanceTo(snowball.lastPosition);
             if (isOnGround && dist > 0.001) {
                 snowball.rollingTime += delta;
-                updatedRadius = snowballSettings.initialRadius + snowball.rollingTime * snowballSettings.growthFactor;
+                updatedRadius = snowballSettings.initialRadius
+                    + snowball.rollingTime * snowballSettings.growthFactor;
             }
         }
 

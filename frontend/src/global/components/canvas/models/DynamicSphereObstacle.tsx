@@ -9,6 +9,7 @@ import { ObstacleLayer } from '@/features/ui/stores/types';
 import type * as THREE from 'three';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
 interface DynamicSphereObstacleProps {
   id: string;
@@ -58,7 +59,7 @@ export function DynamicSphereObstacle({ id, position, radius = 5, layer = Obstac
       <BallCollider args={[radius]} />
       <mesh ref={meshRef} receiveShadow castShadow>
         <sphereGeometry args={[radius]} />
-        <meshStandardMaterial color={"#ddd"} side={2} />
+        <StandardNodeMaterial color="#ddd" side={2} />
       </mesh>
     </RigidBody>
   );

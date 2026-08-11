@@ -15,8 +15,14 @@ import {
 } from '../networkEventQueue';
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
-import { SnowDepthField, useSnowImpactHillStore } from '@/features/planet/snow';
+import {
+  createSnowImpactHillData,
+  serializeSnowImpactHill,
+  SnowDepthField,
+  useSnowImpactHillStore,
+} from '@/features/planet/snow';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { calculateSnowballScore } from '@/features/snowball/score';
 import type {
   InitialSyncPayload,
   NetworkMessage,
@@ -24,6 +30,9 @@ import type {
   RoomDocument,
   RoomOptions,
   SnowballSyncPayload,
+  SnowImpactHillCarveRequest,
+  SnowImpactHillCarveResult,
+  SnowImpactHillCreateRequest,
   SnowImpactHillSyncPayload,
   SnowTrailSyncPayload,
   WorldStateData,
@@ -34,9 +43,14 @@ import type { ChatMessage } from '@/features/social/chat/types';
 const queueTransform = (id: string, transform: NetworkTransform) => pendingRemoteTransforms.set(id, transform);
 const queueSnowball = (payload: SnowballSyncPayload) => pendingRemoteSnowballs.set(payload.ownerPeerId, payload);
 const queueNameTag = (payload: NameTagSyncPayload) => pendingNameTags.set(payload.peerId, payload);
-const applyHill = (payload: SnowImpactHillSyncPayload) => useSnowImpactHillStore.getState().addHill(
-  new THREE.Vector3(payload.position.x, payload.position.y, payload.position.z), payload.radius, payload.id,
-);
+const applyHill = (payload: SnowImpactHillSyncPayload) => useSnowImpactHillStore.getState().applyHill(payload);
+const applyHillCarveResult = (payload: SnowImpactHillCarveResult, playerId?: string | null) => {
+  payload.hills.forEach(hill => useSnowImpactHillStore.getState().applyHill(hill));
+  payload.removedHillIds.forEach(id => useSnowImpactHillStore.getState().removeHill(id));
+  if (payload.awardedPeerId === playerId && payload.awardedScore > 0) {
+    useSnowballStore.getState().addBonusScore(payload.awardedScore);
+  }
+};
 const applyTrail = (payload: SnowTrailSyncPayload) => {
   const from = new THREE.Vector3(payload.from.x, payload.from.y, payload.from.z);
   const to = new THREE.Vector3(payload.to.x, payload.to.y, payload.to.z);
@@ -57,6 +71,7 @@ interface JoinedSessionPayload {
 export const useServerNetwork = () => {
   const socketRef = useRef<Socket | null>(null);
   const roomIdRef = useRef('');
+  const lastLocalCarveSentAtRef = useRef(0);
   const [playerId, setPlayerId] = useState(() => auth.currentUser?.uid ?? '');
 
   useEffect(() => onAuthStateChanged(auth, (user) => setPlayerId(user?.uid ?? '')), []);
@@ -76,6 +91,8 @@ export const useServerNetwork = () => {
     if (message.type === 'transform') queueTransform(message.senderId, message.data);
     else if (message.type === 'snowballSync') queueSnowball(message.data);
     else if (message.type === 'snowImpactHill') applyHill(message.data);
+    else if (message.type === 'snowImpactHillCarveResult') applyHillCarveResult(message.data, mine);
+    else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
     else if (message.type === 'snowTrail') applyTrail(message.data);
     else if (message.type === 'chat') useChatStore.getState().addMessage(message.data);
     else if (message.type === 'nameTagSync') queueNameTag({ ...message.data, peerId: message.senderId });
@@ -228,10 +245,46 @@ export const useServerNetwork = () => {
     const uid = playerId;
     const syncTransform = (position: {x:number;y:number;z:number}, rotation: {x:number;y:number;z:number;w:number}) => emitMessage({ type: 'transform', data: { position: {...position}, rotation: {...rotation} } });
     const syncNameTag = (displayName: string) => uid && emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName, updatedAt: Date.now() } });
+    const requestSnowImpactHillCreate = (request: SnowImpactHillCreateRequest) => {
+      const values = [request.position?.x, request.position?.y, request.position?.z];
+      if (!request.id || !values.every(Number.isFinite)) return;
+      const { radius, bonusScore } = useSnowballStore.getState();
+      const data = createSnowImpactHillData(
+        request.id,
+        uid || 'local',
+        request.position,
+        calculateSnowballScore(radius, bonusScore),
+        request.createdAt ?? Date.now(),
+      );
+      if (!useSnowImpactHillStore.getState().addHill(data)) return;
+      emitMessage({ type: 'snowImpactHill', data });
+    };
+    const requestSnowImpactHillCarve = (request: SnowImpactHillCarveRequest) => {
+      const now = performance.now();
+      if (now - lastLocalCarveSentAtRef.current < 12) return;
+      const values = [request.from?.x, request.from?.y, request.from?.z,
+        request.to?.x, request.to?.y, request.to?.z, request.snowballRadius];
+      if (!values.every(Number.isFinite) || request.snowballRadius <= 0 || request.snowballRadius > 3.5) return;
+      const from = new THREE.Vector3(request.from.x, request.from.y, request.from.z);
+      const to = new THREE.Vector3(request.to.x, request.to.y, request.to.z);
+      if (from.distanceTo(to) > 20) return;
+      lastLocalCarveSentAtRef.current = now;
+      const results = useSnowImpactHillStore.getState().carveHills(from, to, request.snowballRadius);
+      if (results.length === 0) return;
+      const payload: SnowImpactHillCarveResult = {
+        hills: results.filter(result => !result.removed).map(result => serializeSnowImpactHill(result.hill)),
+        removedHillIds: results.filter(result => result.removed).map(result => result.hill.id),
+        awardedPeerId: uid || 'local',
+        awardedScore: results.reduce((sum, result) => sum + result.awardedScore, 0),
+      };
+      if (payload.awardedScore > 0) useSnowballStore.getState().addBonusScore(payload.awardedScore);
+      emitMessage({ type: 'snowImpactHillCarveResult', data: payload });
+    };
     useNetworkStore.setState({ playerId: uid, role: roomId ? 'client' : 'solo', connectionState, syncTransform,
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
       syncSnowball: data => emitMessage({type:'snowballSync', data}), syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
-      syncSnowTrail: data => emitMessage({type:'snowTrail', data}), broadcastPlayerLeave: () => emitMessage({type:'playerLeave', data:null}), disconnectAll });
+      syncSnowTrail: data => emitMessage({type:'snowTrail', data}), requestSnowImpactHillCreate,
+      requestSnowImpactHillCarve, broadcastPlayerLeave: () => emitMessage({type:'playerLeave', data:null}), disconnectAll });
   }, [connectionState, disconnectAll, emitMessage, playerId, roomId]);
 
   return { playerId, roomId, role: roomId ? 'client' as const : 'solo' as const, connectionState,

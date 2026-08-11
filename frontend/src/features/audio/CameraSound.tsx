@@ -20,4 +20,3 @@ export function CameraSound({ soundName, volume = 1, loop = true }: CameraSoundP
   }, [loop, soundName, volume]);
   return null;
 }
-
