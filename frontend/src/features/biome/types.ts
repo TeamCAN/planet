@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 
 export const BIOME_ATTRIBUTE = 'biomeId';
+export const BIOME_WEIGHTS_ATTRIBUTE = 'biomeWeights';
 
 export const BiomeId = {
   Snow: 0,

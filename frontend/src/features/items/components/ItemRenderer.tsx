@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { SpawnedItem } from '../types';
 import { ITEM_COLORS } from '../constants';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
 const FLOAT_SPEED = 1.8;
 const FLOAT_AMP = 0.25;
@@ -51,7 +52,7 @@ export function ItemRenderer({ item }: { item: SpawnedItem }) {
       {/* 메인 큐브 */}
       <mesh castShadow>
         <boxGeometry args={[1.6, 1.6, 1.6]} />
-        <meshStandardMaterial
+        <StandardNodeMaterial
           color={color}
           emissive={color}
           emissiveIntensity={0.6}

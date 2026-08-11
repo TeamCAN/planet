@@ -1,0 +1,17 @@
+export const socketEvents = {
+  listSessions: 'session:list',
+  createSession: 'session:create',
+  joinSession: 'session:join',
+  autoJoinSession: 'session:autoJoin',
+  leaveSession: 'session:leave',
+  networkMessage: 'network:message',
+  requestInitialSync: 'sync:initial:request',
+  joinedSession: 'session:joined',
+  leftSession: 'session:left',
+  sessionUpdated: 'session:updated',
+  sessionsUpdated: 'sessions:updated',
+  initialSync: 'sync:initial',
+  worldState: 'world:state',
+  playerLeave: 'player:left',
+  sessionError: 'session:error',
+} as const;

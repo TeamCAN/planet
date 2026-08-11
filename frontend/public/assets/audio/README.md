@@ -7,6 +7,7 @@
 - `sfx/snowball-hit.mp3`
 - `sfx/left-sound.mp3`
 - `sfx/right-sound.mp3`
+- `sfx/water-splash.mp3`
 
 ```tsx
 sound.play("snowballThrow");

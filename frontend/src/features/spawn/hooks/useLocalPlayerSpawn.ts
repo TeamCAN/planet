@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import {
@@ -19,17 +20,14 @@ export function useLocalPlayerSpawn(): {
 } {
   const { world: rapierWorld } = useRapier();
   const role = useNetworkStore(state => state.role);
-  const peerId = useNetworkStore(state => state.peerId);
   const spawnRequestId = useNetworkStore(state => state.spawnRequestId);
   const respawnRequestId = useSpawnStore(state => state.respawnRequestId);
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
-  const remotePlayerCount = useMemo(
-    () => Object.keys(remotePlayers).filter(remotePeerId => remotePeerId !== peerId).length,
-    [peerId, remotePlayers],
-  );
 
   const [position, setPosition] = useState<PlayerSpawnPosition | null>(null);
   const [spawnSequence, setSpawnSequence] = useState(0);
+  const spawnStartedAtRef = useRef(performance.now());
+  const spawnDirectionRef = useRef(getRandomPlanetDirection());
   const previousRoleRef = useRef(role);
   const previousSpawnRequestIdRef = useRef(spawnRequestId);
   const previousRespawnRequestIdRef = useRef(respawnRequestId);
@@ -40,12 +38,12 @@ export function useLocalPlayerSpawn(): {
     if (previousRole === role) return;
 
     previousRoleRef.current = role;
-    if (role === "client" && previousRole !== "client") {
+    if (role === "client" && previousRole !== "client" && !position) {
       networkSpawnPendingRef.current = true;
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     }
-  }, [role]);
+  }, [position, role]);
 
   useEffect(() => {
     if (previousSpawnRequestIdRef.current === spawnRequestId) return;
@@ -69,41 +67,28 @@ export function useLocalPlayerSpawn(): {
     if (position) return;
 
     const shouldUseNetworkSpawn = role === "client" || networkSpawnPendingRef.current;
-    if (shouldUseNetworkSpawn && remotePlayerCount === 0) return;
-
-    let cancelled = false;
-    let frameId = 0;
-    const startedAt = performance.now();
-    const direction = shouldUseNetworkSpawn
+    spawnStartedAtRef.current = performance.now();
+    spawnDirectionRef.current = shouldUseNetworkSpawn
       ? pickSpawnDirection(remotePlayers)
       : getRandomPlanetDirection();
+  }, [position, remotePlayers, role, spawnSequence]);
 
-    const tryResolve = () => {
-      if (cancelled) return;
+  useFrame(() => {
+    if (position) return;
 
-      const resolved = resolveSpawnPosition(direction, rapierWorld);
-      if (resolved) {
-        networkSpawnPendingRef.current = false;
-        setPosition(resolved);
-        return;
-      }
+    const direction = spawnDirectionRef.current;
+    const resolved = resolveSpawnPosition(direction, rapierWorld);
+    if (resolved) {
+      networkSpawnPendingRef.current = false;
+      setPosition(resolved);
+      return;
+    }
 
-      if (performance.now() - startedAt >= RESOLVE_TIMEOUT_MS) {
-        networkSpawnPendingRef.current = false;
-        setPosition(getFallbackSpawnPosition(direction));
-        return;
-      }
-
-      frameId = requestAnimationFrame(tryResolve);
-    };
-
-    tryResolve();
-
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frameId);
-    };
-  }, [position, rapierWorld, remotePlayerCount, remotePlayers, role, spawnSequence]);
+    if (performance.now() - spawnStartedAtRef.current >= RESOLVE_TIMEOUT_MS) {
+      networkSpawnPendingRef.current = false;
+      setPosition(getFallbackSpawnPosition(direction));
+    }
+  }, 2);
 
   return {
     position,

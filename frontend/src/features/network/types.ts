@@ -1,5 +1,6 @@
 import type { ChatMessage } from "@/features/social/chat/types";
 import type { NameTagSyncPayload } from "@/features/nameTag/types";
+import type { SnowImpactHillData } from "@/features/planet/snow";
 
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
@@ -14,6 +15,41 @@ export interface SnowballSyncPayload {
     radius: number;
     position?: { x: number; y: number; z: number };
     rotation?: { x: number; y: number; z: number; w: number };
+    bonusScore?: number;
+    totalScore?: number;
+}
+
+export type SnowImpactHillSyncPayload = SnowImpactHillData;
+
+export interface SnowImpactHillCreateRequest {
+    id: string;
+    position: { x: number; y: number; z: number };
+    createdAt?: number;
+}
+
+export interface SnowImpactHillCarveRequest {
+    from: { x: number; y: number; z: number };
+    to: { x: number; y: number; z: number };
+    snowballRadius: number;
+}
+
+export interface SnowImpactHillCarveResult {
+    hills: SnowImpactHillData[];
+    removedHillIds: string[];
+    awardedPeerId: string;
+    awardedScore: number;
+}
+
+export interface SnowImpactHillRemovePayload {
+    id: string;
+}
+
+export interface SnowTrailSyncPayload {
+    id: string;
+    from: { x: number; y: number; z: number };
+    to: { x: number; y: number; z: number };
+    radius: number;
+    sourcePeerId?: string;
 }
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
@@ -21,12 +57,30 @@ export interface InitialSyncPayload {
     players: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
     nameTags: Record<string, NameTagSyncPayload>;
+    snowImpactHills?: SnowImpactHillSyncPayload[];
 }
 
 // 호스트가 매 틱 브로드캐스트하는 배치 상태 (transform + snowball 통합)
 export interface WorldStateData {
     transforms: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
+}
+
+export interface RoomDocument {
+    sessionId: string;
+    sessionName: string;
+    members: string[];
+    maxPlayers: number;
+    autoMatch: boolean;
+    inviteOnly: boolean;
+    createdAt: number;
+    updatedAt: number;
+}
+
+export interface RoomOptions {
+    autoMatch?: boolean;
+    inviteOnly?: boolean;
+    invitePassword?: string;
 }
 
 // 현재 세션에서의 네트워크 역할
@@ -40,5 +94,11 @@ export type NetworkMessage =
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
+    | { type: "snowImpactHill"; data: SnowImpactHillSyncPayload; senderId?: string }
+    | { type: "snowImpactHillCreateRequest"; data: SnowImpactHillCreateRequest; senderId?: string }
+    | { type: "snowImpactHillCarveRequest"; data: SnowImpactHillCarveRequest; senderId?: string }
+    | { type: "snowImpactHillCarveResult"; data: SnowImpactHillCarveResult; senderId?: string }
+    | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
+    | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
     | { type: "worldState"; data: WorldStateData; senderId?: string };

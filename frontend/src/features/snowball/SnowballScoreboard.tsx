@@ -1,15 +1,17 @@
 import { useMemo } from "react";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
-import { useNetworkStore } from "@/features/network/usePeerNetwork";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { calculateSnowballScore } from "@/features/snowball/score";
 
 // HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
     const radius = useSnowballStore((state) => state.radius);
+    const bonusScore = useSnowballStore((state) => state.bonusScore);
     const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
-    const peerId = useNetworkStore((state) => state.peerId);
+    const peerId = useNetworkStore((state) => state.playerId);
     const localName = useNameTagStore((state) => state.localName);
     const nameTags = useNameTagStore((state) => state.nameTags);
 
@@ -21,25 +23,31 @@ export default function SnowballScoreboard() {
                 id: peerId || "local",
                 name: localName || "Player",
                 radius,
+                bonusScore,
                 isLocal: true,
             },
-            ...Object.entries(remoteSnowballs).map(([ownerPeerId, snowball]) => ({
-                id: ownerPeerId,
-                name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
-                radius: snowball.radius,
-                isLocal: false,
-            })),
+            ...Object.entries(remoteSnowballs)
+                .filter(([ownerPeerId]) => ownerPeerId !== peerId && ownerPeerId !== "local")
+                .map(([ownerPeerId, snowball]) => ({
+                    id: ownerPeerId,
+                    name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
+                    radius: snowball.radius,
+                    bonusScore: snowball.bonusScore ?? 0,
+                    syncedTotalScore: snowball.totalScore,
+                    isLocal: false,
+                })),
         ];
 
         // Score is derived from radius; sort descending so biggest snowball ranks first
         return players
-            .map((player) => {
-                const effectiveTime = Math.max(0, (player.radius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
-                const logRadius = snowballSettings.initialRadius + Math.log1p(effectiveTime) * snowballSettings.growthFactor;
-                return { ...player, score: Math.round(logRadius * 100) };
-            })
+            .map((player) => ({
+                ...player,
+                score: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
+                    ? player.syncedTotalScore
+                    : calculateSnowballScore(player.radius, player.bonusScore),
+            }))
             .sort((a, b) => b.score - a.score);
-    }, [localName, nameTags, peerId, radius, remoteSnowballs]);
+    }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs]);
 
     return (
         <div

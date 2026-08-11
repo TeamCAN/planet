@@ -184,6 +184,57 @@ class SnowChunkStoreImpl {
         }
     }
 
+    restorePoint(wx: number, wy: number, wz: number, worldRadius: number): void {
+        if (worldRadius <= 0) return;
+        const invLen = 1 / Math.hypot(wx, wy, wz);
+        const sx = wx * invLen, sy = wy * invLen, sz = wz * invLen;
+        const chunkId = findChunkForSphereUp(sx, sy, sz, this._baryScratch);
+        if (chunkId < 0) return;
+
+        const bj = this._baryScratch[1];
+        const bk = this._baryScratch[2];
+        const angRadius = worldRadius / PLANET_R;
+        const cosThreshold = Math.cos(angRadius);
+        const baryHalfRange = angRadius * 2;
+        const R = SNOW_CHUNK_RES;
+        const xMin = Math.max(0, Math.floor(Math.max(0, bj - baryHalfRange) * R));
+        const xMax = Math.min(R - 1, Math.ceil(Math.min(1, bj + baryHalfRange) * R));
+        const yMin = Math.max(0, Math.floor(Math.max(0, bk - baryHalfRange) * R));
+        const yMax = Math.min(R - 1, Math.ceil(Math.min(1, bk + baryHalfRange) * R));
+
+        const [c0, c1, c2] = getChunkCorners(chunkId);
+        const invR = 1 / R;
+        const buf = this._chunks[chunkId];
+        let modified = false;
+
+        for (let y = yMin; y <= yMax; y++) {
+            const k = (y + 0.5) * invR;
+            const baseIdx = y * R;
+            for (let x = xMin; x <= xMax; x++) {
+                const j = (x + 0.5) * invR;
+                const i = 1 - j - k;
+                if (i < 0) continue;
+
+                const dx = c0[0] * i + c1[0] * j + c2[0] * k;
+                const dy = c0[1] * i + c1[1] * j + c2[1] * k;
+                const dz = c0[2] * i + c1[2] * j + c2[2] * k;
+                const dInv = 1 / Math.hypot(dx, dy, dz);
+                if ((dx * sx + dy * sy + dz * sz) * dInv < cosThreshold) continue;
+
+                const idx = baseIdx + x;
+                if (buf[idx] !== 255) {
+                    buf[idx] = 255;
+                    modified = true;
+                }
+            }
+        }
+
+        if (modified) {
+            this._dirty[chunkId] = true;
+            this._notify(chunkId);
+        }
+    }
+
     // 월드 좌표의 snow 잔량 샘플 (0~1, bilinear)
     sample(wx: number, wy: number, wz: number): number {
         const invLen = 1 / Math.hypot(wx, wy, wz);

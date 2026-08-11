@@ -10,11 +10,17 @@ import {
 import { requestCameraPointerLock } from "@/features/camera/requestCameraPointerLock";
 
 // 자유 이동 디버그 카메라의 마우스 및 키보드 입력 수집
-export const useDebugCameraInput = () => {
+export const useDebugCameraInput = (enabled = true) => {
   const { gl } = useThree();
   const [sub, getKeys] = useKeyboardControls();
 
   useEffect(() => {
+    if (!enabled) {
+      clearDebugCameraKeys();
+      clearCameraMouseDelta();
+      return;
+    }
+
     // 캔버스에 포인터가 잠긴 동안만 마우스 이동량 수집
     const handleMouseMove = (e: MouseEvent) => {
       if (document.pointerLockElement === gl.domElement) {
@@ -60,5 +66,5 @@ export const useDebugCameraInput = () => {
       unsubscribe();
       clearDebugCameraKeys();
     };
-  }, [gl, sub, getKeys]);
+  }, [enabled, gl, sub, getKeys]);
 };

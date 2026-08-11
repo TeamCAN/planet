@@ -1,6 +1,6 @@
 import { CuboidCollider, CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
-import { useCallback, useContext, useEffect, useRef } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useCallback, useEffect, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { Character, CharacterRef } from '@/core/traits/CharacterRef';
@@ -17,7 +17,6 @@ import { usePlayerDeathStore } from '@/features/player/death';
 import type { RespawnPlayerHandler } from '@/features/player/death';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
-import { LevaContext } from '@/global/components/canvas/helpers/LevaContext';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
@@ -25,6 +24,8 @@ import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStor
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
+import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 const _targetPos = new THREE.Vector3();
 const _playerFramePosition = new THREE.Vector3();
@@ -37,12 +38,11 @@ const PLAYER_ENTRY_FREEZE_MS = 1000;
 const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
-  const { gl, scene, camera } = useThree();
   const rbRef = useRef<RapierRigidBody>(null!);
   const bodyColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const sensorColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const meshRef = useRef<THREE.Group>(null!);
-  const playerMaterialRef = useRef<THREE.MeshStandardMaterial>(null);
+  const playerMaterialRef = useRef<MeshStandardNodeMaterial>(null);
   const groupRef = useRef<THREE.Group>(null!);
   const visualRef = useRef<THREE.Group>(null!);
   const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
@@ -54,7 +54,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const requestRespawn = useSpawnStore(state => state.requestRespawn);
-  const leva = useContext(LevaContext);
 
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
   const releasePlayerPhysics = useCallback(() => {
@@ -150,7 +149,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       });
     }
 
-    if(!leva.postprocessing) gl.render(scene, camera);
   }, 1);
 
   useEffect(() => () => {
@@ -265,7 +263,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         </group>
         <mesh castShadow ref={meshRef}>
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
-          <meshStandardMaterial
+          <StandardNodeMaterial
             ref={playerMaterialRef}
             color={snowGlobePalette.coral}
             emissive={snowGlobePalette.coral}
