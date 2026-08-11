@@ -2,7 +2,6 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { useCullableInstancedMeshes } from '@/features/planet/hooks/useCullableObject';
-import type { MeshStandardNodeMaterial } from 'three/webgpu';
 
 export interface PlanetInstanceTransform {
   readonly position: readonly [number, number, number];
@@ -12,7 +11,7 @@ export interface PlanetInstanceTransform {
 export interface InstancedPlanetMesh {
   readonly key: string;
   readonly geometry: THREE.BufferGeometry;
-  readonly material: MeshStandardNodeMaterial;
+  readonly material: THREE.Material;
 }
 
 interface InstancedPlanetObjectsProps {
@@ -63,7 +62,9 @@ export function InstancedPlanetObjects({
       }
       position.addScaledVector(placementUp, altitude);
       quaternion.setFromUnitVectors(WORLD_UP, placementUp);
-      matrix.compose(position, quaternion, instanceScale);
+      return new THREE.Matrix4().compose(position, quaternion, instanceScale);
+    });
+  }, [altitude, alignToSurfaceNormal, instances, scale]);
 
   useLayoutEffect(() => {
     instanceMatrices.forEach((matrix, instanceIndex) => {
@@ -76,7 +77,11 @@ export function InstancedPlanetObjects({
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     });
-  }, [instances, scale, altitude, alignToSurfaceNormal]);
+  }, [instanceMatrices, meshes]);
+
+  useCullableInstancedMeshes(refs, instanceMatrices, cullable, {
+    insideBehavior: 'hide',
+  });
 
   return (
     <group ref={groupRef} name={name}>
