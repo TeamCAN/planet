@@ -1,109 +1,148 @@
 package com.example.planet_server.dedicated;
 
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedSessionView;
+import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
+import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 
 @Component
-public class DedicatedSessionRegistry {
+public class DedicatedSessionRegistry implements InitializingBean {
 	private static final int DEFAULT_MAX_PLAYERS = 8;
-	private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
+	private static final String DEFAULT_AUTO_SESSION_NAME = "자동 세션";
 
-	private static final class SessionState {
-		final String sessionId;
-		final String password;
-		final long createdAt;
-		final LinkedHashSet<String> members = new LinkedHashSet<>();
-		String sessionName;
-		int maxPlayers;
-		boolean autoMatch;
-		boolean inviteOnly;
-		long updatedAt;
+	private final DedicatedSessionStore store;
+	private final PasswordEncoder passwordEncoder;
+	private final Map<String, DedicatedSessionRecord> sessions = new ConcurrentHashMap<>();
 
-		SessionState(String sessionId, String ownerId, DedicatedCreateSessionPayload payload, long now) {
-			this.sessionId = sessionId;
-			this.sessionName = value(payload == null ? null : payload.sessionName(), "New Session");
-			this.maxPlayers = payload == null || payload.maxPlayers() == null ? DEFAULT_MAX_PLAYERS : Math.max(1, payload.maxPlayers());
-			this.autoMatch = payload != null && Boolean.TRUE.equals(payload.autoMatch());
-			this.inviteOnly = payload != null && Boolean.TRUE.equals(payload.inviteOnly());
-			this.password = payload == null || payload.invitePassword() == null ? "" : payload.invitePassword().trim();
-			this.createdAt = now;
-			this.updatedAt = now;
-			this.members.add(ownerId);
-			if (autoMatch && inviteOnly) throw api(HttpStatus.BAD_REQUEST, "Automatic sessions cannot be invite-only.");
-			if (inviteOnly && password.isBlank()) throw api(HttpStatus.BAD_REQUEST, "Invite-only sessions require a password.");
-		}
+	public DedicatedSessionRegistry(DedicatedSessionStore store, PasswordEncoder passwordEncoder) {
+		this.store = store;
+		this.passwordEncoder = passwordEncoder;
+	}
 
-		private static String value(String value, String fallback) {
-			return value == null || value.isBlank() ? fallback : value.trim();
-		}
+	@Override
+	public synchronized void afterPropertiesSet() {
+		sessions.clear();
+		sessions.putAll(store.loadAll());
 	}
 
 	public synchronized DedicatedSessionView create(String playerId, DedicatedCreateSessionPayload payload) {
 		requirePlayer(playerId);
 		long now = System.currentTimeMillis();
-		SessionState state = new SessionState(UUID.randomUUID().toString(), playerId, payload, now);
-		sessions.put(state.sessionId, state);
-		return view(state);
+		String sessionId = UUID.randomUUID().toString();
+		DedicatedSessionRecord record = createRecord(playerId, payload);
+		store.create(sessionId, record);
+		DedicatedSessionRecord cachedRecord = withTimestamps(record, now, now);
+		sessions.put(sessionId, cachedRecord);
+		return cachedRecord.toView(sessionId);
 	}
 
 	public synchronized DedicatedSessionView join(String playerId, String sessionId, String invitePassword) {
 		requirePlayer(playerId);
 		if (sessionId == null || sessionId.isBlank()) throw api(HttpStatus.BAD_REQUEST, "sessionId is required.");
-		SessionState state = sessions.get(sessionId);
-		if (state == null) throw api(HttpStatus.NOT_FOUND, "Session not found.");
-		if (!state.members.contains(playerId)) {
-			if (state.inviteOnly && !state.password.equals(invitePassword == null ? "" : invitePassword.trim())) {
+		DedicatedSessionRecord record = sessions.get(sessionId);
+		if (record == null) throw api(HttpStatus.NOT_FOUND, "Session not found.");
+		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
+		if (!record.memberIds().contains(playerId)) {
+			if (record.isInviteOnly() && !passwordEncoder.matches(normalizePassword(invitePassword), record.getPasswordHash())) {
 				throw api(HttpStatus.FORBIDDEN, "Invalid session password.");
 			}
-			if (state.members.size() >= state.maxPlayers) throw api(HttpStatus.CONFLICT, "Session is full.");
-			state.members.add(playerId);
+			if (record.memberIds().size() >= record.getMaxPlayers()) throw api(HttpStatus.CONFLICT, "Session is full.");
+			members.put(playerId, true);
 		}
-		state.updatedAt = System.currentTimeMillis();
-		return view(state);
+		DedicatedSessionRecord savedRecord = copy(record, record.getCreatedAt(), 0L, members);
+		store.update(sessionId, savedRecord);
+		DedicatedSessionRecord cachedRecord = copy(record, record.getCreatedAt(), System.currentTimeMillis(), members);
+		sessions.put(sessionId, cachedRecord);
+		return cachedRecord.toView(sessionId);
 	}
 
 	public synchronized DedicatedSessionView autoJoin(String playerId) {
 		requirePlayer(playerId);
-		Optional<SessionState> joinable = sessions.values().stream()
-				.filter(session -> session.autoMatch && !session.inviteOnly && session.members.size() < session.maxPlayers)
-				.sorted(Comparator.comparingInt((SessionState session) -> session.maxPlayers - session.members.size()).reversed())
-				.findFirst();
-		return joinable.map(session -> join(playerId, session.sessionId, null))
-				.orElseGet(() -> create(playerId, new DedicatedCreateSessionPayload("자동 세션", DEFAULT_MAX_PLAYERS, true, false, null)));
+		return sessions.entrySet().stream()
+				.filter(entry -> entry.getValue().isAutoMatch()
+						&& !entry.getValue().isInviteOnly()
+						&& entry.getValue().memberIds().size() < entry.getValue().getMaxPlayers())
+				.sorted(Comparator.comparingInt((Map.Entry<String, DedicatedSessionRecord> entry) ->
+						entry.getValue().getMaxPlayers() - entry.getValue().memberIds().size()).reversed())
+				.findFirst()
+				.map(entry -> join(playerId, entry.getKey(), null))
+				.orElseGet(() -> create(playerId, new DedicatedCreateSessionPayload(DEFAULT_AUTO_SESSION_NAME, DEFAULT_MAX_PLAYERS, true, false, null)));
 	}
 
 	public synchronized void leave(String playerId, String sessionId) {
 		if (playerId == null || sessionId == null) return;
-		SessionState state = sessions.get(sessionId);
-		if (state == null) return;
-		state.members.remove(playerId);
-		if (state.members.isEmpty()) sessions.remove(sessionId);
-		else state.updatedAt = System.currentTimeMillis();
+		DedicatedSessionRecord record = sessions.get(sessionId);
+		if (record == null) return;
+		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
+		members.remove(playerId);
+		if (members.isEmpty()) {
+			store.delete(sessionId);
+			sessions.remove(sessionId);
+			return;
+		}
+		DedicatedSessionRecord savedRecord = copy(record, record.getCreatedAt(), 0L, members);
+		store.update(sessionId, savedRecord);
+		DedicatedSessionRecord cachedRecord = copy(record, record.getCreatedAt(), System.currentTimeMillis(), members);
+		sessions.put(sessionId, cachedRecord);
 	}
 
 	public synchronized List<DedicatedSessionView> list() {
-		return sessions.values().stream()
-				.map(this::view)
+		return sessions.entrySet().stream()
+				.map(entry -> entry.getValue().toView(entry.getKey()))
 				.sorted(Comparator.comparingLong(DedicatedSessionView::updatedAt).reversed())
 				.toList();
 	}
 
-	private DedicatedSessionView view(SessionState state) {
-		return new DedicatedSessionView(state.sessionId, state.sessionName, List.copyOf(new ArrayList<>(state.members)),
-				state.maxPlayers, state.autoMatch, state.inviteOnly, state.createdAt, state.updatedAt);
+	private DedicatedSessionRecord createRecord(String playerId, DedicatedCreateSessionPayload payload) {
+		String sessionName = value(payload == null ? null : payload.sessionName(), "New Session");
+		int maxPlayers = payload == null || payload.maxPlayers() == null ? DEFAULT_MAX_PLAYERS : Math.max(1, payload.maxPlayers());
+		boolean autoMatch = payload != null && Boolean.TRUE.equals(payload.autoMatch());
+		boolean inviteOnly = payload != null && Boolean.TRUE.equals(payload.inviteOnly());
+		String rawPassword = normalizePassword(payload == null ? null : payload.invitePassword());
+		if (autoMatch && inviteOnly) throw api(HttpStatus.BAD_REQUEST, "Automatic sessions cannot be invite-only.");
+		if (inviteOnly && rawPassword.isBlank()) throw api(HttpStatus.BAD_REQUEST, "Invite-only sessions require a password.");
+		String passwordHash = rawPassword.isBlank() ? null : passwordEncoder.encode(rawPassword);
+		Map<String, Boolean> members = new LinkedHashMap<>();
+		members.put(playerId, true);
+		return new DedicatedSessionRecord(sessionName, passwordHash, maxPlayers, autoMatch, inviteOnly, 0L, 0L, null, members);
+	}
+
+	private static DedicatedSessionRecord copy(DedicatedSessionRecord record, long createdAt, long updatedAt, Map<String, Boolean> members) {
+		return new DedicatedSessionRecord(
+				record.getSessionName(),
+				record.getPasswordHash(),
+				record.getMaxPlayers(),
+				record.isAutoMatch(),
+				record.isInviteOnly(),
+				createdAt,
+				updatedAt,
+				record.getOwnerServerId(),
+				members);
+	}
+
+	private static DedicatedSessionRecord withTimestamps(DedicatedSessionRecord record, long createdAt, long updatedAt) {
+		return copy(record, createdAt, updatedAt, record.getMembers());
+	}
+
+	private static String value(String value, String fallback) {
+		return value == null || value.isBlank() ? fallback : value.trim();
+	}
+
+	private static String normalizePassword(String password) {
+		return password == null ? "" : password.trim();
 	}
 
 	private static void requirePlayer(String playerId) {

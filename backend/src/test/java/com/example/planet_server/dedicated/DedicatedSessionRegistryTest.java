@@ -1,0 +1,174 @@
+package com.example.planet_server.dedicated;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import com.example.planet_server.auth.AuthApiException;
+import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
+import com.example.planet_server.dedicated.dto.DedicatedSessionView;
+import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
+import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
+
+class DedicatedSessionRegistryTest {
+
+	@Test
+	void afterPropertiesSetHydratesCacheFromStore() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-1", record("Hydrated", "player-a", 1000L));
+		DedicatedSessionRegistry registry = registry(store);
+
+		registry.afterPropertiesSet();
+
+		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("session-1");
+	}
+
+	@Test
+	void createPersistsSessionAndUpdatesCache() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+
+		DedicatedSessionView view = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+
+		assertThat(store.records).containsKey(view.sessionId());
+		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly(view.sessionId());
+	}
+
+	@Test
+	void joinPersistsMemberAndKeepsPasswordHashInternal() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Private", 4, false, true, "secret"));
+
+		DedicatedSessionView joined = registry.join("player-b", created.sessionId(), "secret");
+
+		assertThat(joined.members()).containsExactly("player-a", "player-b");
+		assertThat(store.records.get(created.sessionId()).getPasswordHash()).isNotEqualTo("secret");
+		assertThat(store.records.get(created.sessionId()).getPasswordHash()).isNotBlank();
+	}
+
+	@Test
+	void joinRejectsWrongPasswordAndFullSession() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Private", 1, false, true, "secret"));
+
+		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), "wrong"))
+				.isInstanceOfSatisfying(AuthApiException.class,
+						error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+
+		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), "secret"))
+				.isInstanceOfSatisfying(AuthApiException.class,
+						error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+	}
+
+	@Test
+	void leaveDeletesEmptySession() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+
+		registry.leave("player-a", created.sessionId());
+
+		assertThat(store.records).doesNotContainKey(created.sessionId());
+		assertThat(registry.list()).isEmpty();
+	}
+
+	@Test
+	void joinSaveFailureDoesNotMutateCache() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+		store.failUpdate = true;
+
+		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), null))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("store update failed");
+
+		assertThat(registry.list().getFirst().members()).containsExactly("player-a");
+	}
+
+	@Test
+	void leaveSaveFailureDoesNotMutateCache() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+		registry.join("player-b", created.sessionId(), null);
+		store.failUpdate = true;
+
+		assertThatThrownBy(() -> registry.leave("player-b", created.sessionId()))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("store update failed");
+
+		assertThat(registry.list().getFirst().members()).containsExactly("player-a", "player-b");
+	}
+
+	@Test
+	void storeFailureIsNotConvertedToEmptyListFallback() {
+		FakeStore store = new FakeStore();
+		store.failLoad = true;
+		DedicatedSessionRegistry registry = registry(store);
+
+		assertThatThrownBy(registry::afterPropertiesSet)
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("store unavailable");
+	}
+
+	private static DedicatedSessionRegistry registry(FakeStore store) {
+		return new DedicatedSessionRegistry(store, new BCryptPasswordEncoder());
+	}
+
+	private static DedicatedSessionRecord record(String sessionName, String playerId, long updatedAt) {
+		Map<String, Boolean> members = new LinkedHashMap<>();
+		members.put(playerId, true);
+		return new DedicatedSessionRecord(sessionName, null, 8, false, false, 1000L, updatedAt, null, members);
+	}
+
+	private static final class FakeStore implements DedicatedSessionStore {
+		final Map<String, DedicatedSessionRecord> records = new LinkedHashMap<>();
+		boolean failLoad;
+		boolean failCreate;
+		boolean failUpdate;
+
+		@Override
+		public Map<String, DedicatedSessionRecord> loadAll() {
+			if (failLoad) throw new IllegalStateException("store unavailable");
+			return new LinkedHashMap<>(records);
+		}
+
+		@Override
+		public void create(String sessionId, DedicatedSessionRecord record) {
+			if (failCreate) throw new IllegalStateException("store create failed");
+			records.put(sessionId, record);
+		}
+
+		@Override
+		public void update(String sessionId, DedicatedSessionRecord record) {
+			if (failUpdate) throw new IllegalStateException("store update failed");
+			records.put(sessionId, record);
+		}
+
+		@Override
+		public void delete(String sessionId) {
+			records.remove(sessionId);
+		}
+	}
+}
