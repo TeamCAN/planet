@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,31 +17,44 @@ import org.springframework.stereotype.Component;
 import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedSessionView;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLease;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLeaseState;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 
 @Component
 public class DedicatedSessionRegistry implements InitializingBean {
+	private static final Logger log = LoggerFactory.getLogger(DedicatedSessionRegistry.class);
 	private static final int DEFAULT_MAX_PLAYERS = 8;
 	private static final String DEFAULT_AUTO_SESSION_NAME = "자동 세션";
 
 	private final DedicatedSessionStore store;
+	private final DedicatedServerLease serverLease;
 	private final PasswordEncoder passwordEncoder;
 	private final Map<String, DedicatedSessionRecord> sessions = new ConcurrentHashMap<>();
+	private DedicatedServerLeaseState leaseState;
 
-	public DedicatedSessionRegistry(DedicatedSessionStore store, PasswordEncoder passwordEncoder) {
+	public DedicatedSessionRegistry(DedicatedSessionStore store, DedicatedServerLease serverLease, PasswordEncoder passwordEncoder) {
 		this.store = store;
+		this.serverLease = serverLease;
 		this.passwordEncoder = passwordEncoder;
 	}
 
 	@Override
 	public synchronized void afterPropertiesSet() {
+		leaseState = serverLease.acquire();
+		Map<String, DedicatedSessionRecord> loadedSessions = store.loadAll();
+		cleanupPreviousOwnerSessions(leaseState.previousServerId());
 		sessions.clear();
-		sessions.putAll(store.loadAll());
+		loadedSessions.entrySet().stream()
+				.filter(entry -> shouldHydrate(entry.getValue(), leaseState.previousServerId()))
+				.forEach(entry -> sessions.put(entry.getKey(), entry.getValue()));
+		serverLease.startHeartbeat();
 	}
 
 	public synchronized DedicatedSessionView create(String playerId, DedicatedCreateSessionPayload payload) {
 		requirePlayer(playerId);
+		verifyLease();
 		long now = System.currentTimeMillis();
 		String sessionId = UUID.randomUUID().toString();
 		DedicatedSessionRecord record = createRecord(playerId, payload);
@@ -51,6 +66,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 
 	public synchronized DedicatedSessionView join(String playerId, String sessionId, String invitePassword) {
 		requirePlayer(playerId);
+		verifyLease();
 		if (sessionId == null || sessionId.isBlank()) throw api(HttpStatus.BAD_REQUEST, "sessionId is required.");
 		DedicatedSessionRecord transactionRecord = store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword));
 		DedicatedSessionRecord cachedRecord = withUpdatedAt(transactionRecord, System.currentTimeMillis());
@@ -60,6 +76,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 
 	public synchronized DedicatedSessionView autoJoin(String playerId) {
 		requirePlayer(playerId);
+		verifyLease();
 		List<Map.Entry<String, DedicatedSessionRecord>> candidates = sessions.entrySet().stream()
 				.filter(entry -> entry.getValue().isAutoMatch()
 						&& !entry.getValue().isInviteOnly()
@@ -82,6 +99,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 
 	public synchronized void leave(String playerId, String sessionId) {
 		if (playerId == null || sessionId == null) return;
+		verifyLease();
 		DedicatedSessionRecord transactionRecord = store.transaction(sessionId, record -> leaveRecord(record, playerId));
 		if (transactionRecord == null) {
 			sessions.remove(sessionId);
@@ -109,7 +127,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		String passwordHash = rawPassword.isBlank() ? null : passwordEncoder.encode(rawPassword);
 		Map<String, Boolean> members = new LinkedHashMap<>();
 		members.put(playerId, true);
-		return new DedicatedSessionRecord(sessionName, passwordHash, maxPlayers, autoMatch, inviteOnly, 0L, 0L, null, members);
+		return new DedicatedSessionRecord(sessionName, passwordHash, maxPlayers, autoMatch, inviteOnly, 0L, 0L, leaseState.serverId(), members);
 	}
 
 	private static DedicatedSessionRecord copy(DedicatedSessionRecord record, long createdAt, long updatedAt, Map<String, Boolean> members) {
@@ -153,6 +171,25 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	private static DedicatedSessionRecord withUpdatedAt(DedicatedSessionRecord record, long updatedAt) {
 		if (record == null) return null;
 		return copy(record, record.getCreatedAt(), updatedAt, record.getMembers());
+	}
+
+	private void cleanupPreviousOwnerSessions(String previousServerId) {
+		if (previousServerId == null || previousServerId.isBlank()) return;
+		try {
+			store.deleteByOwnerServerId(previousServerId);
+		} catch (RuntimeException error) {
+			log.warn("Failed to clean up stale sessions for previous dedicated server owner: {}", previousServerId, error);
+		}
+	}
+
+	private boolean shouldHydrate(DedicatedSessionRecord record, String previousServerId) {
+		return previousServerId == null
+				|| previousServerId.isBlank()
+				|| !previousServerId.equals(record.getOwnerServerId());
+	}
+
+	private void verifyLease() {
+		serverLease.verifyActive();
 	}
 
 	private static String value(String value, String fallback) {

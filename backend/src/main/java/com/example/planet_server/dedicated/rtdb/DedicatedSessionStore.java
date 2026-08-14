@@ -13,5 +13,7 @@ public interface DedicatedSessionStore {
 
 	DedicatedSessionRecord transaction(String sessionId, Function<DedicatedSessionRecord, DedicatedSessionRecord> mutation);
 
+	void deleteByOwnerServerId(String ownerServerId);
+
 	void delete(String sessionId);
 }

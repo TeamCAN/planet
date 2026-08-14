@@ -61,6 +61,17 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 	}
 
 	@Override
+	public void deleteByOwnerServerId(String ownerServerId) {
+		if (ownerServerId == null || ownerServerId.isBlank()) return;
+		Map<String, DedicatedSessionRecord> sessions = loadAll();
+		for (Map.Entry<String, DedicatedSessionRecord> entry : sessions.entrySet()) {
+			if (ownerServerId.equals(entry.getValue().getOwnerServerId())) {
+				delete(entry.getKey());
+			}
+		}
+	}
+
+	@Override
 	public void delete(String sessionId) {
 		await(ref().child(sessionId).removeValueAsync());
 	}
