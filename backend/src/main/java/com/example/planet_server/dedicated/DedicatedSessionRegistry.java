@@ -116,6 +116,10 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				.toList();
 	}
 
+	public synchronized boolean exists(String sessionId) {
+		return sessionId != null && sessions.containsKey(sessionId);
+	}
+
 	private DedicatedSessionRecord createRecord(String playerId, DedicatedCreateSessionPayload payload) {
 		String sessionName = value(payload == null ? null : payload.sessionName(), "New Session");
 		int maxPlayers = payload == null || payload.maxPlayers() == null ? DEFAULT_MAX_PLAYERS : Math.max(1, payload.maxPlayers());
