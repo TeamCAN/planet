@@ -14,6 +14,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedSessionView;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLease;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLeaseState;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 
@@ -161,8 +163,54 @@ class DedicatedSessionRegistryTest {
 				.hasMessage("store unavailable");
 	}
 
+	@Test
+	void afterPropertiesSetDeletesPreviousOwnerSessionsBeforeHydrate() {
+		FakeStore store = new FakeStore();
+		store.records.put("stale", ownedRecord("Stale", "previous-server"));
+		store.records.put("active", ownedRecord("Active", "other-server"));
+		FakeLease lease = new FakeLease("server-current", "previous-server");
+		DedicatedSessionRegistry registry = registry(store, lease);
+
+		registry.afterPropertiesSet();
+
+		assertThat(store.deletedOwners).containsExactly("previous-server");
+		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("active");
+		assertThat(lease.heartbeatStarted).isTrue();
+	}
+
+	@Test
+	void afterPropertiesSetFiltersPreviousOwnerSessionsWhenCleanupFails() {
+		FakeStore store = new FakeStore();
+		store.records.put("stale", ownedRecord("Stale", "previous-server"));
+		store.records.put("active", ownedRecord("Active", "other-server"));
+		store.failDeleteByOwner = true;
+		DedicatedSessionRegistry registry = registry(store, new FakeLease("server-current", "previous-server"));
+
+		registry.afterPropertiesSet();
+
+		assertThat(store.records).containsKeys("stale", "active");
+		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("active");
+	}
+
+	@Test
+	void createRejectsWhenLeaseIsLost() {
+		FakeStore store = new FakeStore();
+		FakeLease lease = new FakeLease("server-current", null);
+		DedicatedSessionRegistry registry = registry(store, lease);
+		registry.afterPropertiesSet();
+		lease.active = false;
+
+		assertThatThrownBy(() -> registry.create("player-a", new DedicatedCreateSessionPayload("Room", 4, false, false, null)))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Dedicated server lock was lost");
+	}
+
 	private static DedicatedSessionRegistry registry(FakeStore store) {
-		return new DedicatedSessionRegistry(store, new BCryptPasswordEncoder());
+		return registry(store, new FakeLease("server-current", null));
+	}
+
+	private static DedicatedSessionRegistry registry(FakeStore store, FakeLease lease) {
+		return new DedicatedSessionRegistry(store, lease, new BCryptPasswordEncoder());
 	}
 
 	private static DedicatedSessionRecord record(String sessionName, String playerId, long updatedAt) {
@@ -177,12 +225,20 @@ class DedicatedSessionRegistryTest {
 		return new DedicatedSessionRecord(sessionName, null, maxPlayers, true, false, createdAt, createdAt, null, members);
 	}
 
+	private static DedicatedSessionRecord ownedRecord(String sessionName, String ownerServerId) {
+		Map<String, Boolean> members = new LinkedHashMap<>();
+		members.put("player-a", true);
+		return new DedicatedSessionRecord(sessionName, null, 8, false, false, 1000L, 1000L, ownerServerId, members);
+	}
+
 	private static final class FakeStore implements DedicatedSessionStore {
 		final Map<String, DedicatedSessionRecord> records = new LinkedHashMap<>();
+		final java.util.List<String> deletedOwners = new java.util.ArrayList<>();
 		boolean failLoad;
 		boolean failCreate;
 		boolean failUpdate;
 		boolean failTransaction;
+		boolean failDeleteByOwner;
 
 		@Override
 		public Map<String, DedicatedSessionRecord> loadAll() {
@@ -225,8 +281,45 @@ class DedicatedSessionRegistryTest {
 		}
 
 		@Override
+		public void deleteByOwnerServerId(String ownerServerId) {
+			if (failDeleteByOwner) throw new IllegalStateException("delete by owner failed");
+			deletedOwners.add(ownerServerId);
+			records.entrySet().removeIf(entry -> ownerServerId.equals(entry.getValue().getOwnerServerId()));
+		}
+
+		@Override
 		public void delete(String sessionId) {
 			records.remove(sessionId);
+		}
+	}
+
+	private static final class FakeLease implements DedicatedServerLease {
+		private final DedicatedServerLeaseState state;
+		boolean active = true;
+		boolean heartbeatStarted;
+
+		FakeLease(String serverId, String previousServerId) {
+			this.state = new DedicatedServerLeaseState(serverId, 1L, previousServerId);
+		}
+
+		@Override
+		public DedicatedServerLeaseState acquire() {
+			return state;
+		}
+
+		@Override
+		public void startHeartbeat() {
+			heartbeatStarted = true;
+		}
+
+		@Override
+		public void verifyActive() {
+			if (!active) throw new IllegalStateException("Dedicated server lock was lost");
+		}
+
+		@Override
+		public void stopHeartbeat() {
+			active = false;
 		}
 	}
 }

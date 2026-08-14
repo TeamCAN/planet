@@ -6,6 +6,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLease;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLeaseState;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 
@@ -45,7 +47,34 @@ class PlanetServerApplicationTests {
 				}
 
 				@Override
+				public void deleteByOwnerServerId(String ownerServerId) {
+				}
+
+				@Override
 				public void delete(String sessionId) {
+				}
+			};
+		}
+
+		@Bean
+		@Primary
+		DedicatedServerLease dedicatedServerLease() {
+			return new DedicatedServerLease() {
+				@Override
+				public DedicatedServerLeaseState acquire() {
+					return new DedicatedServerLeaseState("server-test", 1L, null);
+				}
+
+				@Override
+				public void startHeartbeat() {
+				}
+
+				@Override
+				public void verifyActive() {
+				}
+
+				@Override
+				public void stopHeartbeat() {
 				}
 			};
 		}
