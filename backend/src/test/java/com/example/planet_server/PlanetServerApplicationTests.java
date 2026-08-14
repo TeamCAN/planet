@@ -10,6 +10,7 @@ import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 
 import java.util.Map;
+import java.util.function.Function;
 
 @SpringBootTest(properties = "firebase.database-url=https://planet-test.firebaseio.com")
 class PlanetServerApplicationTests {
@@ -36,6 +37,11 @@ class PlanetServerApplicationTests {
 
 				@Override
 				public void update(String sessionId, DedicatedSessionRecord record) {
+				}
+
+				@Override
+				public DedicatedSessionRecord transaction(String sessionId, Function<DedicatedSessionRecord, DedicatedSessionRecord> mutation) {
+					return mutation.apply(null);
 				}
 
 				@Override
