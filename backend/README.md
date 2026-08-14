@@ -12,6 +12,7 @@ Admin SDK access remains on the backend.
 
 ```text
 FIREBASE_SERVICE_ACCOUNT_BASE64=<base64-encoded Firebase service account JSON>
+FIREBASE_DATABASE_URL=https://<project-id>-default-rtdb.firebaseio.com
 FIREBASE_WEB_API_KEY=<Firebase web API key>
 FRONTEND_ORIGIN=http://localhost:3000
 ```
@@ -34,6 +35,7 @@ Real environment variables are also supported:
 
 ```powershell
 $env:FIREBASE_SERVICE_ACCOUNT_BASE64="<base64-encoded Firebase service account JSON>"
+$env:FIREBASE_DATABASE_URL="https://<project-id>-default-rtdb.firebaseio.com"
 $env:FIREBASE_WEB_API_KEY="<same Firebase web API key used by the frontend>"
 $env:FRONTEND_ORIGIN="http://localhost:3000"
 .\gradlew.bat bootRun
