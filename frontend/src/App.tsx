@@ -31,6 +31,7 @@ import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePre
 import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
+import { WeatherScreenOverlay } from "@/features/weather";
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -128,6 +129,7 @@ function GameCanvas() {
         </Canvas>
       </KeyboardControls>
       {currentScene === "PLANET" && <SnowballScoreboard />}
+      {currentScene === "PLANET" && <WeatherScreenOverlay />}
       <LoadingScreen />
       <AuthManager />
       <DebugHudManager />
