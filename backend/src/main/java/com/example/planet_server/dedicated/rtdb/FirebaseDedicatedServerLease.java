@@ -110,6 +110,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 
 	@Override
 	public void destroy() {
+		releaseLockBestEffort();
 		stopHeartbeat();
 	}
 
@@ -204,6 +205,46 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 				}
 				if (!committed) {
 					future.completeExceptionally(new IllegalStateException("Dedicated server lock heartbeat failed"));
+					return;
+				}
+				future.complete(null);
+			}
+		});
+		return future;
+	}
+
+	private void releaseLockBestEffort() {
+		if (leaseState == null) return;
+		try {
+			await(releaseLock());
+		} catch (RuntimeException error) {
+			log.warn("Failed to release dedicated server lock during shutdown.", error);
+		}
+	}
+
+	private CompletableFuture<Void> releaseLock() {
+		CompletableFuture<Void> future = new CompletableFuture<>();
+		DedicatedServerLeaseState state = leaseState;
+		lockRef().runTransaction(new Transaction.Handler() {
+			@Override
+			public Transaction.Result doTransaction(MutableData currentData) {
+				ServerLockRecord current = currentData.getValue(ServerLockRecord.class);
+				if (state != null && current != null
+						&& state.serverId().equals(current.getServerId())
+						&& state.leaseVersion() == current.getLeaseVersion()) {
+					currentData.setValue(null);
+				}
+				return Transaction.success(currentData);
+			}
+
+			@Override
+			public void onComplete(DatabaseError error, boolean committed, DataSnapshot snapshot) {
+				if (error != null) {
+					future.completeExceptionally(error.toException());
+					return;
+				}
+				if (!committed) {
+					future.completeExceptionally(new IllegalStateException("Dedicated server lock release failed"));
 					return;
 				}
 				future.complete(null);
