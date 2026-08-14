@@ -89,6 +89,7 @@ class DedicatedSessionRegistryTest {
 
 		assertThat(store.records).doesNotContainKey(created.sessionId());
 		assertThat(registry.list()).isEmpty();
+		assertThat(registry.exists(created.sessionId())).isFalse();
 	}
 
 	@Test
