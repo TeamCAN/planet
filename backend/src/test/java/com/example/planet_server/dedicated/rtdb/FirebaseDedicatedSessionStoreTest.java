@@ -1,11 +1,17 @@
 package com.example.planet_server.dedicated.rtdb;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
+import com.example.planet_server.auth.AuthApiException;
 import com.google.firebase.database.ServerValue;
 
 class FirebaseDedicatedSessionStoreTest {
@@ -46,5 +52,44 @@ class FirebaseDedicatedSessionStoreTest {
 
 		assertThat(value).doesNotContainKey("createdAt");
 		assertThat(value.get("updatedAt")).isEqualTo(ServerValue.TIMESTAMP);
+	}
+
+	@Test
+	void toFirebaseTransactionValuePreservesCreatedAtAndRefreshesUpdatedAt() {
+		DedicatedSessionRecord record = new DedicatedSessionRecord(
+				"Room",
+				null,
+				8,
+				true,
+				false,
+				1000L,
+				0L,
+				null,
+				Map.of("player-a", true));
+
+		Map<String, Object> value = FirebaseDedicatedSessionStore.toFirebaseTransactionValue(record);
+
+		assertThat(value.get("createdAt")).isEqualTo(1000L);
+		assertThat(value.get("updatedAt")).isEqualTo(ServerValue.TIMESTAMP);
+	}
+
+	@Test
+	void awaitCompletableFutureRethrowsDomainRuntimeException() throws Exception {
+		Method await = FirebaseDedicatedSessionStore.class.getDeclaredMethod("await", CompletableFuture.class);
+		await.setAccessible(true);
+		CompletableFuture<DedicatedSessionRecord> future = new CompletableFuture<>();
+		AuthApiException domainError = new AuthApiException(HttpStatus.CONFLICT, "Session is full.");
+		future.completeExceptionally(domainError);
+
+		assertThatThrownBy(() -> invokeAwait(await, future))
+				.isSameAs(domainError);
+	}
+
+	private static Object invokeAwait(Method await, CompletableFuture<DedicatedSessionRecord> future) throws Throwable {
+		try {
+			return await.invoke(null, future);
+		} catch (InvocationTargetException error) {
+			throw error.getCause();
+		}
 	}
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -89,36 +90,64 @@ class DedicatedSessionRegistryTest {
 	}
 
 	@Test
-	void joinSaveFailureDoesNotMutateCache() {
+	void joinTransactionFailureDoesNotMutateCache() {
 		FakeStore store = new FakeStore();
 		DedicatedSessionRegistry registry = registry(store);
 		registry.afterPropertiesSet();
 		DedicatedSessionView created = registry.create("player-a",
 				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
-		store.failUpdate = true;
+		store.failTransaction = true;
 
 		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), null))
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessage("store update failed");
+				.hasMessage("store transaction failed");
 
 		assertThat(registry.list().getFirst().members()).containsExactly("player-a");
 	}
 
 	@Test
-	void leaveSaveFailureDoesNotMutateCache() {
+	void leaveTransactionFailureDoesNotMutateCache() {
 		FakeStore store = new FakeStore();
 		DedicatedSessionRegistry registry = registry(store);
 		registry.afterPropertiesSet();
 		DedicatedSessionView created = registry.create("player-a",
 				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
 		registry.join("player-b", created.sessionId(), null);
-		store.failUpdate = true;
+		store.failTransaction = true;
 
 		assertThatThrownBy(() -> registry.leave("player-b", created.sessionId()))
 				.isInstanceOf(IllegalStateException.class)
-				.hasMessage("store update failed");
+				.hasMessage("store transaction failed");
 
 		assertThat(registry.list().getFirst().members()).containsExactly("player-a", "player-b");
+	}
+
+	@Test
+	void autoJoinFallsBackToNextCandidateWhenFirstCandidateIsFullAtTransactionTime() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-full", autoMatchRecord("Full", 2, 1000L, "player-a"));
+		store.records.put("session-next", autoMatchRecord("Next", 2, 2000L, "player-b"));
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		store.records.get("session-full").setMemberIds(java.util.List.of("player-a", "player-c"));
+
+		DedicatedSessionView joined = registry.autoJoin("player-new");
+
+		assertThat(joined.sessionId()).isEqualTo("session-next");
+		assertThat(joined.members()).containsExactly("player-b", "player-new");
+	}
+
+	@Test
+	void autoJoinUsesCreatedAtAscendingWhenVacanciesTie() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-later", autoMatchRecord("Later", 4, 2000L, "player-b"));
+		store.records.put("session-earlier", autoMatchRecord("Earlier", 4, 1000L, "player-a"));
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+
+		DedicatedSessionView joined = registry.autoJoin("player-new");
+
+		assertThat(joined.sessionId()).isEqualTo("session-earlier");
 	}
 
 	@Test
@@ -142,11 +171,18 @@ class DedicatedSessionRegistryTest {
 		return new DedicatedSessionRecord(sessionName, null, 8, false, false, 1000L, updatedAt, null, members);
 	}
 
+	private static DedicatedSessionRecord autoMatchRecord(String sessionName, int maxPlayers, long createdAt, String playerId) {
+		Map<String, Boolean> members = new LinkedHashMap<>();
+		members.put(playerId, true);
+		return new DedicatedSessionRecord(sessionName, null, maxPlayers, true, false, createdAt, createdAt, null, members);
+	}
+
 	private static final class FakeStore implements DedicatedSessionStore {
 		final Map<String, DedicatedSessionRecord> records = new LinkedHashMap<>();
 		boolean failLoad;
 		boolean failCreate;
 		boolean failUpdate;
+		boolean failTransaction;
 
 		@Override
 		public Map<String, DedicatedSessionRecord> loadAll() {
@@ -164,6 +200,28 @@ class DedicatedSessionRegistryTest {
 		public void update(String sessionId, DedicatedSessionRecord record) {
 			if (failUpdate) throw new IllegalStateException("store update failed");
 			records.put(sessionId, record);
+		}
+
+		@Override
+		public DedicatedSessionRecord transaction(String sessionId, Function<DedicatedSessionRecord, DedicatedSessionRecord> mutation) {
+			if (failTransaction) throw new IllegalStateException("store transaction failed");
+			DedicatedSessionRecord next = mutation.apply(records.get(sessionId));
+			if (next == null) {
+				records.remove(sessionId);
+			} else {
+				DedicatedSessionRecord stored = new DedicatedSessionRecord(
+						next.getSessionName(),
+						next.getPasswordHash(),
+						next.getMaxPlayers(),
+						next.isAutoMatch(),
+						next.isInviteOnly(),
+						next.getCreatedAt(),
+						System.currentTimeMillis(),
+						next.getOwnerServerId(),
+						next.getMembers());
+				records.put(sessionId, stored);
+			}
+			return records.get(sessionId);
 		}
 
 		@Override

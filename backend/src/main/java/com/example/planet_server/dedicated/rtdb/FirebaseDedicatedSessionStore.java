@@ -6,6 +6,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 
 import org.springframework.stereotype.Component;
 
@@ -14,7 +16,9 @@ import com.google.api.core.ApiFuture;
 import com.google.firebase.database.DataSnapshot;
 import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.MutableData;
 import com.google.firebase.database.ServerValue;
+import com.google.firebase.database.Transaction;
 import com.google.firebase.database.ValueEventListener;
 
 @Component
@@ -49,6 +53,11 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 	@Override
 	public void update(String sessionId, DedicatedSessionRecord record) {
 		await(ref().child(sessionId).updateChildrenAsync(toFirebaseUpdateValue(record)));
+	}
+
+	@Override
+	public DedicatedSessionRecord transaction(String sessionId, Function<DedicatedSessionRecord, DedicatedSessionRecord> mutation) {
+		return await(runTransaction(ref().child(sessionId), mutation));
 	}
 
 	@Override
@@ -87,6 +96,12 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 		return value;
 	}
 
+	static Map<String, Object> toFirebaseTransactionValue(DedicatedSessionRecord record) {
+		Map<String, Object> value = toFirebaseCreateValue(record);
+		value.put("updatedAt", timestampValue(record.getUpdatedAt()));
+		return value;
+	}
+
 	private static Object timestampValue(long timestamp) {
 		return timestamp == 0L ? ServerValue.TIMESTAMP : timestamp;
 	}
@@ -102,6 +117,45 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 			@Override
 			public void onCancelled(DatabaseError error) {
 				future.completeExceptionally(error.toException());
+			}
+		});
+		return future;
+	}
+
+	private static CompletableFuture<DedicatedSessionRecord> runTransaction(
+			DatabaseReference reference,
+			Function<DedicatedSessionRecord, DedicatedSessionRecord> mutation) {
+		CompletableFuture<DedicatedSessionRecord> future = new CompletableFuture<>();
+		AtomicReference<RuntimeException> failure = new AtomicReference<>();
+		reference.runTransaction(new Transaction.Handler() {
+			@Override
+			public Transaction.Result doTransaction(MutableData currentData) {
+				try {
+					DedicatedSessionRecord current = currentData.getValue(DedicatedSessionRecord.class);
+					DedicatedSessionRecord next = mutation.apply(current);
+					currentData.setValue(next == null ? null : toFirebaseTransactionValue(next));
+					return Transaction.success(currentData);
+				} catch (RuntimeException error) {
+					failure.set(error);
+					return Transaction.abort();
+				}
+			}
+
+			@Override
+			public void onComplete(DatabaseError error, boolean committed, DataSnapshot snapshot) {
+				if (error != null) {
+					future.completeExceptionally(error.toException());
+					return;
+				}
+				if (failure.get() != null) {
+					future.completeExceptionally(failure.get());
+					return;
+				}
+				if (!committed) {
+					future.completeExceptionally(new IllegalStateException("Firebase Realtime Database transaction was aborted"));
+					return;
+				}
+				future.complete(snapshot == null ? null : snapshot.getValue(DedicatedSessionRecord.class));
 			}
 		});
 		return future;
@@ -124,7 +178,12 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 		} catch (InterruptedException error) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Firebase Realtime Database operation was interrupted", error);
-		} catch (ExecutionException | TimeoutException error) {
+		} catch (ExecutionException error) {
+			if (error.getCause() instanceof RuntimeException runtimeException) {
+				throw runtimeException;
+			}
+			throw new IllegalStateException("Firebase Realtime Database operation failed", error);
+		} catch (TimeoutException error) {
 			throw new IllegalStateException("Firebase Realtime Database operation failed", error);
 		}
 	}
