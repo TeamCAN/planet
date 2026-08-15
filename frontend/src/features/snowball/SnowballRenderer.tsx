@@ -13,7 +13,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import * as THREE from "three";
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
-import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 // 굴림 애니메이션 scratch
@@ -190,7 +190,7 @@ export default function SnowballRenderer() {
                     receiveShadow
                     geometry={noisyGeometry}
                 >
-                    <StandardNodeMaterial color="#ffffff" roughness={0.8} />
+                    <SnowballMaterial />
                 </mesh>
                 <SnowballEffects snowballRef={snowballRef} />
             </group>
