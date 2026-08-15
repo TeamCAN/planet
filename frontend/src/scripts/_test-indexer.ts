@@ -1,6 +1,6 @@
 // Sanity check for the deterministic indexed icosphere builder.
 // Run via:  npx tsx src/scripts/_test-indexer.ts
-import { buildIndexedIcosphere } from '../features/planet/snow/indexedIcosahedron';
+import { buildIndexedIcosphere } from '../features/planet/snow/geometry/IndexedIcosahedron';
 
 const PLANET_R = 500;
 

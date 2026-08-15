@@ -7,16 +7,16 @@ import {
     isSnowShellSubchunkCached,
     putSnowShellSubchunkPayload,
     trimSnowShellSubchunkCache,
-} from './snowGeometry';
-import { getChunkCorners, getIcosphereSubchunkCoords } from './indexedIcosahedron';
-import type { SnowSubchunkWorkerRequest, SnowSubchunkWorkerResponse } from './snowSubchunk.worker';
-import { snowShellSettings } from './constants';
+} from '../geometry/SnowGeometry';
+import { getChunkCorners, getIcosphereSubchunkCoords } from '../geometry/IndexedIcosahedron';
+import type { SnowSubchunkWorkerRequest, SnowSubchunkWorkerResponse } from '../geometry/snowSubchunk.worker';
+import { snowShellSettings } from '../config/constants';
 import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMaterial';
 import { planetSettings } from '@/features/planet/constants';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { CULLING_PREPARE_FRAME_PRIORITY } from '@/features/planet/culling/PlanetCullingRoot';
-import { useSnowImpactHillStore } from './SnowImpactHillStore';
+import { useSnowImpactHillStore } from '../impact/SnowImpactHillStore';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -173,7 +173,7 @@ function SnowShellMeshes() {
     const nearRequestSeqRef = useRef(0);
 
     useEffect(() => {
-        const worker = new Worker(new URL('./snowSubchunk.worker.ts', import.meta.url), { type: 'module' });
+        const worker = new Worker(new URL('../geometry/snowSubchunk.worker.ts', import.meta.url), { type: 'module' });
         const inFlightKeys = nearInFlightKeysRef.current;
         nearWorkerRef.current = worker;
 

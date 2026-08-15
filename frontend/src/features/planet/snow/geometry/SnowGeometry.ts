@@ -7,8 +7,8 @@ import {
     buildIndexedIcosphereSubchunk,
     getChunkCorners,
     ICOSAHEDRON_FACE_COUNT,
-} from './indexedIcosahedron';
-import { snowShellSettings } from './constants';
+} from './IndexedIcosahedron';
+import { snowShellSettings } from '../config/constants';
 import {
     BIOME_WEIGHT_COUNT,
     BiomeId,

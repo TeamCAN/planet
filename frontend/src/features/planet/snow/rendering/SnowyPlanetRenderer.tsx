@@ -1,10 +1,11 @@
 import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/rapier';
 import React from 'react';
-import Geometry from '../Geometry';
-import WaterRenderer from '../WaterRenderer';
+import Geometry from '../../Geometry';
+import WaterRenderer from '../../WaterRenderer';
 import * as THREE from 'three';
 import { useCallback, useEffect, useRef, useMemo, useState } from 'react';
-import { SnowSurfaceProvider, SnowShellRenderer } from '@/features/planet/snow';
+import { SnowSurfaceProvider } from './SnowSurfaceProvider';
+import SnowShellRenderer from './SnowShellRenderer';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';

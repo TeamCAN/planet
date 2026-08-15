@@ -4,7 +4,7 @@ import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 import { planetSettings } from "@/features/planet/constants";
-import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
+import SnowyPlanetWorldRenderer from '@/features/planet/snow/rendering/SnowyPlanetWorldRenderer';
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import "@/features/ui/styles/planet-select-screen.css";

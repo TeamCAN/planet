@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { BasicShadowFilter } from 'three/tsl';
 import { getRendererBackendName } from '@/features/graphic/renderer/rendererCapabilities';
+import { SHADOW_ONLY_LAYER } from './shadowLayers';
 
 type Props = {
   lightDirection?: [number, number, number];
@@ -72,6 +73,7 @@ export function CSMProvider({
     );
     light.shadow.bias = shadowBias;
     light.shadow.normalBias = shadowNormalBias;
+    light.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
     if (!supportsCsm) {
       const shadowCamera = light.shadow.camera as THREE.OrthographicCamera;
       shadowCamera.left = -FALLBACK_SHADOW_HALF_SIZE;
@@ -168,6 +170,7 @@ export function CSMProvider({
       const size = cascadeShadowMapSizes[index] ?? shadowMapSize;
       if (cascadeLight.shadow) {
         const cascadeShadow = cascadeLight.shadow as CascadeShadowWithFilter;
+        cascadeShadow.camera.layers.enable(SHADOW_ONLY_LAYER);
         cascadeShadow.mapSize.set(size, size);
         cascadeShadow.bias = shadowBias;
         cascadeShadow.normalBias = shadowNormalBias;

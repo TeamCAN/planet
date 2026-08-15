@@ -1,0 +1,45 @@
+import { useEffect, useMemo } from 'react';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  InstancedPlanetObjects,
+  type PlanetInstanceTransform,
+} from '@/global/components/canvas/helpers/InstancedPlanetObjects';
+import { createDeadTreeGeometry } from '../geometry/deadTreeGeometry';
+import type { DeadTreePreset } from '../config/deadTreePresets';
+import { TREE_WOOD_COLORS } from '../config/treePalette';
+
+interface DeadTreeBatchProps {
+  readonly instances: readonly PlanetInstanceTransform[];
+  readonly preset: DeadTreePreset;
+}
+
+export function DeadTreeBatch({ instances, preset }: DeadTreeBatchProps) {
+  const geometry = useMemo(() => createDeadTreeGeometry(preset.seed), [preset.seed]);
+  const material = useMemo(() => new MeshStandardNodeMaterial({
+    color: TREE_WOOD_COLORS.deadTree,
+    roughness: 1,
+    metalness: 0,
+    flatShading: true,
+  }), []);
+  const meshes = useMemo(() => [{
+    key: `${preset.key}-wood`,
+    geometry,
+    material,
+  }], [geometry, material, preset.key]);
+
+  useEffect(() => () => {
+    geometry.dispose();
+    material.dispose();
+  }, [geometry, material]);
+
+  return (
+    <InstancedPlanetObjects
+      name={preset.key}
+      meshes={meshes}
+      instances={instances}
+      scale={preset.scale}
+      altitude={-1}
+      cullable
+    />
+  );
+}

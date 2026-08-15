@@ -4,7 +4,7 @@ import {
     ICOSAHEDRON_FACE_COUNT,
     findChunkForSphereUp,
     getChunkCorners,
-} from './indexedIcosahedron';
+} from '../geometry/IndexedIcosahedron';
 
 // chunk별 snow 누적량 CPU store (영구 데이터의 source of truth)
 

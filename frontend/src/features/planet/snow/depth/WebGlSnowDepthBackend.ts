@@ -25,7 +25,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { graphicsPerformanceCounters } from '@/features/graphic/renderer/graphicsPerformanceCounters';
-import { SnowChunkStore } from './snowChunkStore';
+import { SnowChunkStore } from './SnowChunkStore';
 import {
   cloneSnowDepthProjection,
   MAX_SNOW_TRAIL_EVENTS,

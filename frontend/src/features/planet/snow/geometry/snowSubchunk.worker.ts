@@ -4,7 +4,7 @@ import {
     buildSnowShellSubchunkPayload,
     type SnowGeometryConfig,
     type SnowShellSubchunkPayload,
-} from './snowGeometry';
+} from './SnowGeometry';
 
 export interface SnowSubchunkWorkerRequest {
     id: number;
