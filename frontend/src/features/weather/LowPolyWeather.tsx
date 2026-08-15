@@ -28,14 +28,26 @@ const normalizedObserverDirection = new THREE.Vector3();
 const previousObserverWorldPosition = new THREE.Vector3();
 const observerTravelDirection = new THREE.Vector3();
 const cameraForward = new THREE.Vector3();
+const cameraRight = new THREE.Vector3();
 const emitterWorldPosition = new THREE.Vector3();
 const emissionDirection = new THREE.Vector3();
+const particleTargetVelocity = new THREE.Vector3();
+const previousParticleTargetVelocity = new THREE.Vector3();
+const particleSteeringAcceleration = new THREE.Vector3();
 const stormWindDirection = new THREE.Vector3();
-const groundPowderDirection = new THREE.Vector3();
-const groundPowderPosition = new THREE.Vector3();
+const lightningStartPosition = new THREE.Vector3();
+const lightningStrikePosition = new THREE.Vector3();
+const lightningDirection = new THREE.Vector3();
+const lightningSide = new THREE.Vector3();
+const lightningStrikeUp = new THREE.Vector3();
+const treeInstanceMatrix = new THREE.Matrix4();
+const treeWorldPosition = new THREE.Vector3();
+const treeViewPosition = new THREE.Vector3();
 const emitterQuaternion = new THREE.Quaternion();
 const SNOW_EMITTER_HEIGHT = 14;
 const SNOW_EMITTER_FORWARD_OFFSET = 13;
+const LIGHTNING_SEGMENT_COUNT = 12;
+const LIGHTNING_BRANCH_SEGMENT_COUNT = 5;
 const WARMUP_DIRECTION = [[0, 0], [-1, -1], [0, 0]] as [
   [number, number],
   [number, number],
@@ -60,6 +72,7 @@ function createBlizzardFlakeGeometry(radius: number) {
 interface SnowParticleSystemsProps {
   shardGeometry: THREE.BufferGeometry;
   blizzardGeometry: THREE.BufferGeometry;
+  lightningGeometry: THREE.BufferGeometry;
 }
 
 // Weather state changes must not re-render the particle systems. r3f-vfx updates
@@ -67,21 +80,22 @@ interface SnowParticleSystemsProps {
 const SnowParticleSystems = memo(function SnowParticleSystems({
   shardGeometry,
   blizzardGeometry,
+  lightningGeometry,
 }: SnowParticleSystemsProps) {
   return (
     <>
       <VFXParticles
         name="ground-weather-snow"
         geometry={shardGeometry}
-        maxParticles={280}
+        maxParticles={450}
         autoStart={false}
         startPosition={[[0, 0], [0, 0], [0, 0]]}
         emitterShape={EmitterShape.SPHERE}
         emitterRadius={[10, 28]}
         emitterDirection={[0, 1, 0]}
-        speed={[5, 6.2]}
+        speed={[14, 19]}
         gravity={[0, 0, 0]}
-        lifetime={[9, 12]}
+        lifetime={[7, 10]}
         size={[0.85, 2]}
         colorStart={['#f8fdff', '#eefaff']}
         colorEnd={['#e8f7fc', '#ffffff']}
@@ -104,7 +118,7 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         emitterShape={EmitterShape.SPHERE}
         emitterRadius={[10, 28]}
         emitterDirection={[0, 1, 0]}
-        speed={[32, 42]}
+        speed={[55, 72]}
         gravity={[0, 0, 0]}
         lifetime={[5, 7]}
         size={[0.95, 2.35]}
@@ -123,16 +137,16 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
       <VFXParticles
         name="ground-weather-blizzard"
         geometry={blizzardGeometry}
-        maxParticles={900}
+        maxParticles={1150}
         autoStart={false}
         startPosition={[[0, 0], [0, 0], [0, 0]]}
         emitterShape={EmitterShape.SPHERE}
         emitterRadius={[10, 28]}
         emitterDirection={[0, 1, 0]}
-        speed={[70, 90]}
+        speed={[175, 225]}
         gravity={[0, 0, 0]}
-        lifetime={[2.2, 3.2]}
-        size={[0.6, 2.8]}
+        lifetime={[1.65, 2.35]}
+        size={[0.86, 4.12]}
         colorStart={['#ffffff', '#dff3fb']}
         colorEnd={['#cde8f3', '#ffffff']}
         fadeSize={[1, 0.5]}
@@ -146,29 +160,54 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         depthTest
       />
       <VFXParticles
-        name="ground-weather-blizzard-powder"
-        geometry={shardGeometry}
-        maxParticles={240}
+        name="ground-weather-lightning"
+        geometry={lightningGeometry}
+        maxParticles={72}
         autoStart={false}
-        startPosition={[[0, 0], [0, 0], [0, 0]]}
-        emitterShape={EmitterShape.DISK}
-        emitterRadius={[3, 28]}
-        emitterDirection={[0, 1, 0]}
-        speed={[20, 32]}
+        emitterShape={EmitterShape.POINT}
+        emitterDirection={[0, -1, 0]}
+        speed={[155, 210]}
         gravity={[0, 0, 0]}
-        lifetime={[1, 2]}
-        size={[0.18, 0.65]}
-        colorStart={['#ffffff', '#e5f5fb']}
-        colorEnd={['#d7edf6', '#ffffff']}
-        fadeSize={[0.75, 0.18]}
-        fadeOpacity={[0.72, 0]}
-        rotation={[[0, Math.PI * 2], [0, Math.PI * 2], [0, Math.PI * 2]]}
-        rotationSpeed={[[-1, 1], [-1.4, 1.4], [-1, 1]]}
+        lifetime={[0.16, 0.24]}
+        size={[0.16, 0.32]}
+        colorStart={['#ffffff', '#dff8ff']}
+        colorEnd={['#79cfff', '#b8eeff']}
+        fadeSize={[1, 0.35]}
+        fadeOpacity={[1, 0]}
         appearance={Appearance.DEFAULT}
         lighting={Lighting.BASIC}
-        blending={Blending.NORMAL}
+        blending={Blending.ADDITIVE}
+        orientToDirection
+        orientAxis="y"
+        stretchBySpeed={{ factor: 0.19, maxStretch: 13 }}
         side={Side.DOUBLE}
         depthTest
+        renderOrder={8}
+      />
+      <VFXParticles
+        name="ground-weather-thunder-sparks"
+        geometry={shardGeometry}
+        maxParticles={96}
+        autoStart={false}
+        emitterShape={EmitterShape.SPHERE}
+        emitterRadius={[0.15, 1.8]}
+        emitterSurfaceOnly
+        speed={[16, 30]}
+        gravity={[0, 0, 0]}
+        lifetime={[0.22, 0.48]}
+        size={[0.08, 0.28]}
+        colorStart={['#ffffff', '#b9edff']}
+        colorEnd={['#58bfff', '#dff8ff']}
+        fadeSize={[1, 0.08]}
+        fadeOpacity={[0.95, 0]}
+        appearance={Appearance.DEFAULT}
+        lighting={Lighting.BASIC}
+        blending={Blending.ADDITIVE}
+        orientToDirection
+        stretchBySpeed={{ factor: 0.08, maxStretch: 5 }}
+        side={Side.DOUBLE}
+        depthTest
+        renderOrder={7}
       />
     </>
   );
@@ -188,13 +227,61 @@ export default function LowPolyWeather() {
   const emissionAccumulatorRef = useRef(0);
   const emittedWeatherKeyRef = useRef('clear');
   const weatherBlendRef = useRef(0);
+  const weatherMixRef = useRef({ snow: 0, heavy: 0, blizzard: 0 });
+  const smoothedWindSpeedRef = useRef(0.7);
+  const smoothedFallSpeedRef = useRef(5.5);
+  const smoothedCrosswindRef = useRef(0);
+  const smoothedParticleSpeedRef = useRef(16.5);
+  const hasParticleTargetVelocityRef = useRef(false);
+  const smoothedDirectionSpreadRef = useRef(0.14);
+  const thunderLightRef = useRef<THREE.PointLight>(null);
+  const lightningBoltRef = useRef<THREE.Group>(null);
+  const nextThunderRef = useRef(5);
+  const thunderFlashAgeRef = useRef(Number.POSITIVE_INFINITY);
   const hasPreviousObserverPositionRef = useRef(false);
   const travelDirectionRef = useRef(new THREE.Vector3());
   const vfxWarmedUpRef = useRef(false);
   const world = useWorld();
   const camera = useThree((state) => state.camera);
+  const scene = useThree((state) => state.scene);
   const shardGeometry = useMemo(() => createLowPolyFlakeGeometry(0.115), []);
   const blizzardGeometry = useMemo(() => createBlizzardFlakeGeometry(0.115), []);
+  const activeWeatherRegions = useMemo(
+    () => testRegions.length > 0
+      ? [...GROUND_WEATHER_REGIONS, ...testRegions]
+      : GROUND_WEATHER_REGIONS,
+    [testRegions],
+  );
+  const lightningGeometry = useMemo(() => {
+    const geometry = new THREE.IcosahedronGeometry(0.12, 0);
+    geometry.scale(0.7, 1.6, 0.7);
+    geometry.computeVertexNormals();
+    return geometry;
+  }, []);
+  const lightningCoreGeometry = useMemo(
+    () => new THREE.CylinderGeometry(0.055, 0.055, 1, 6),
+    [],
+  );
+  const lightningGlowGeometry = useMemo(
+    () => new THREE.CylinderGeometry(0.19, 0.19, 1, 6),
+    [],
+  );
+  const lightningCoreMaterial = useMemo(() => new THREE.MeshBasicMaterial({
+    color: '#f4fdff',
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  }), []);
+  const lightningGlowMaterial = useMemo(() => new THREE.MeshBasicMaterial({
+    color: '#75d8ff',
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  }), []);
 
   const blizzard = effectiveWeather === WeatherType.Blizzard;
   const heavySnow = effectiveWeather === WeatherType.HeavySnow;
@@ -203,23 +290,77 @@ export default function LowPolyWeather() {
   // Keep the steady-state live count below the circular pool capacity. Overlap
   // strengthens weather without allowing intensity=2 to double a saturated pool.
   const overlapRateMultiplier = 1 + (weatherIntensity - 1) * 0.35;
-  const shardEmissionRate = (blizzard ? 220 : heavySnow ? 100 : 40)
-    * overlapRateMultiplier;
-  const shardBatchCount = Math.max(
-    1,
-    Math.round(shardEmissionRate * emissionBatchInterval),
-  );
-  const windSpeed = (blizzard ? 75 : heavySnow ? 11 : 0.7)
+  const windSpeed = (blizzard ? 108 : heavySnow ? 11 : 0.7)
     * (1 + (weatherIntensity - 1) * 0.35);
-  const fallSpeed = (blizzard ? 23 : heavySnow ? 13 : 5.5)
+  const fallSpeed = (blizzard ? 70 : heavySnow ? 13 : 8.5)
     * (1 + (weatherIntensity - 1) * 0.35);
   const directionSpread = blizzard ? 0.025 : heavySnow ? 0.055 : 0.14;
-  const particleSystemName = blizzard
-    ? 'ground-weather-blizzard'
-    : heavySnow ? 'ground-weather-heavy-snow' : 'ground-weather-snow';
+  const targetParticleSpeed = (blizzard ? 200 : heavySnow ? 63.5 : 16.5)
+    * (1 + (weatherIntensity - 1) * 0.22);
 
   useFrame((_, delta) => {
     elapsedRef.current += delta;
+    thunderFlashAgeRef.current += delta;
+    const gustWave = Math.sin(elapsedRef.current * 0.82)
+      + Math.sin(elapsedRef.current * 2.17 + 1.4) * 0.34;
+    const crosswindWave = Math.sin(elapsedRef.current * 0.57 + 2.1)
+      + Math.sin(elapsedRef.current * 1.43) * 0.28;
+    const windGustAmplitude = blizzard ? 12 : heavySnow ? 2.8 : snowing ? 0.35 : 0;
+    const fallGustAmplitude = blizzard ? 5.5 : heavySnow ? 1.2 : snowing ? 0.4 : 0;
+    const crosswindAmplitude = blizzard ? 8.5 : heavySnow ? 1.7 : snowing ? 0.22 : 0;
+    const dynamicWindSpeed = Math.max(0, windSpeed + gustWave * windGustAmplitude);
+    const dynamicFallSpeed = Math.max(0.1, fallSpeed + crosswindWave * fallGustAmplitude);
+    // Region boundaries change the weather type immediately, but the air mass
+    // should not rotate every newly emitted flake in a single frame.
+    smoothedWindSpeedRef.current = THREE.MathUtils.damp(
+      smoothedWindSpeedRef.current,
+      dynamicWindSpeed,
+      0.72,
+      delta,
+    );
+    smoothedFallSpeedRef.current = THREE.MathUtils.damp(
+      smoothedFallSpeedRef.current,
+      dynamicFallSpeed,
+      0.72,
+      delta,
+    );
+    smoothedCrosswindRef.current = THREE.MathUtils.damp(
+      smoothedCrosswindRef.current,
+      crosswindWave * crosswindAmplitude,
+      0.62,
+      delta,
+    );
+    smoothedParticleSpeedRef.current = THREE.MathUtils.damp(
+      smoothedParticleSpeedRef.current,
+      targetParticleSpeed,
+      0.82,
+      delta,
+    );
+    smoothedDirectionSpreadRef.current = THREE.MathUtils.damp(
+      smoothedDirectionSpreadRef.current,
+      directionSpread,
+      0.9,
+      delta,
+    );
+    const weatherMix = weatherMixRef.current;
+    weatherMix.snow = THREE.MathUtils.damp(
+      weatherMix.snow,
+      effectiveWeather === WeatherType.Snow ? 1 : 0,
+      0.82,
+      delta,
+    );
+    weatherMix.heavy = THREE.MathUtils.damp(
+      weatherMix.heavy,
+      heavySnow ? 1 : 0,
+      0.82,
+      delta,
+    );
+    weatherMix.blizzard = THREE.MathUtils.damp(
+      weatherMix.blizzard,
+      blizzard ? 1 : 0,
+      0.82,
+      delta,
+    );
     weatherBlendRef.current = THREE.MathUtils.damp(
       weatherBlendRef.current,
       snowing ? 1 : 0,
@@ -261,13 +402,9 @@ export default function LowPolyWeather() {
         normalizedObserverDirection.y,
         normalizedObserverDirection.z,
       ]);
-      // Leva-created regions are explicit test overrides. Sampling them together
-      // with built-in regions made a stronger built-in weather hide the selected
-      // test weather, especially around the spawn where default regions overlap.
-      const testSample = getGroundWeatherAt(observerWorldPosition, testRegions);
-      const sample = testSample.weather !== WeatherType.Clear
-        ? testSample
-        : getGroundWeatherAt(observerWorldPosition, GROUND_WEATHER_REGIONS);
+      // Built-in and Leva-created regions share the same intersection rule:
+      // blizzard > heavy snow > snow > clear.
+      const sample = getGroundWeatherAt(observerWorldPosition, activeWeatherRegions);
       store.setWeather(
         sample.weather,
         sample.intensity,
@@ -280,6 +417,9 @@ export default function LowPolyWeather() {
     camera.getWorldDirection(cameraForward);
     cameraForward.addScaledVector(localUp, -cameraForward.dot(localUp));
     if (cameraForward.lengthSq() > 0.000001) cameraForward.normalize();
+    cameraRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    cameraRight.addScaledVector(localUp, -cameraRight.dot(localUp));
+    if (cameraRight.lengthSq() > 0.000001) cameraRight.normalize();
     const cameraDistance = cameraWorldPosition.distanceTo(observerWorldPosition);
     const snowballRadius = useSnowballStore.getState().radius;
     const emitterHeight = THREE.MathUtils.clamp(
@@ -295,11 +435,6 @@ export default function LowPolyWeather() {
       125,
     );
     const coverageScale = Math.sqrt(emitterCoverageRadius / 50);
-    const particleSize = blizzard
-      ? [0.6 * coverageScale, 2.8 * coverageScale]
-      : heavySnow
-        ? [0.95 * coverageScale, 2.35 * coverageScale]
-        : [0.85 * coverageScale, 2 * coverageScale];
     // Fill the camera frustum with a real 3D particle volume. The particles are
     // spawned in world space and remain behind as the player moves; only the
     // emitter follows the view to keep the whole screen covered.
@@ -309,11 +444,14 @@ export default function LowPolyWeather() {
         emitterCoverageRadius * 0.32,
       ))
       .addScaledVector(localUp, emitterHeight * 0.45);
-    if (blizzard) {
+    if (weatherMix.blizzard > 0.001) {
       stormWindDirection.set(1, 0, 0).applyQuaternion(emitterQuaternion).normalize();
       emitterWorldPosition
-        .addScaledVector(stormWindDirection, -emitterCoverageRadius * 0.65)
-        .addScaledVector(localUp, emitterHeight * 0.35);
+        .addScaledVector(
+          stormWindDirection,
+          -emitterCoverageRadius * 0.65 * weatherMix.blizzard,
+        )
+        .addScaledVector(localUp, emitterHeight * 0.35 * weatherMix.blizzard);
     }
 
     if (!vfxWarmedUpRef.current) {
@@ -322,7 +460,8 @@ export default function LowPolyWeather() {
         'ground-weather-snow',
         'ground-weather-heavy-snow',
         'ground-weather-blizzard',
-        'ground-weather-blizzard-powder',
+        'ground-weather-lightning',
+        'ground-weather-thunder-sparks',
       ];
       vfxWarmedUpRef.current = systemNames.every((name) => {
         const particles = vfxStore.getParticles(name);
@@ -335,29 +474,276 @@ export default function LowPolyWeather() {
       });
     }
 
+    const thunderLight = thunderLightRef.current;
+    const lightningBolt = lightningBoltRef.current;
+    const boltAge = thunderFlashAgeRef.current;
+    const boltPrimary = boltAge < 0.11 ? 1 - boltAge / 0.11 : 0;
+    const boltReturn = boltAge >= 0.13 && boltAge < 0.25
+      ? 0.72 * (1 - (boltAge - 0.13) / 0.12)
+      : 0;
+    const boltOpacity = Math.max(boltPrimary, boltReturn);
+    if (lightningBolt) {
+      lightningBolt.visible = boltOpacity > 0.01;
+      const coreMaterial = (lightningBolt.children[0] as THREE.Mesh)
+        .material as THREE.MeshBasicMaterial;
+      const glowMaterial = (lightningBolt.children[LIGHTNING_SEGMENT_COUNT] as THREE.Mesh)
+        .material as THREE.MeshBasicMaterial;
+      coreMaterial.opacity = boltOpacity;
+      glowMaterial.opacity = boltOpacity * 0.34;
+    }
+    if (thunderLight) {
+      const flashAge = thunderFlashAgeRef.current;
+      // A sharp primary flash followed by a weaker return stroke feels much
+      // more natural than a single linear fade.
+      const primaryFlash = flashAge < 0.085 ? 1 - flashAge / 0.085 : 0;
+      const returnStroke = flashAge >= 0.13 && flashAge < 0.22
+        ? 0.62 * (1 - (flashAge - 0.13) / 0.09)
+        : 0;
+      thunderLight.intensity = 115 * Math.max(primaryFlash, returnStroke);
+    }
+
+    if (blizzard && weatherBlendRef.current > 0.82 && elapsedRef.current >= nextThunderRef.current) {
+      lightningSide.copy(cameraRight);
+      const visibleTrees: THREE.Vector3[] = [];
+      scene.traverse((object) => {
+        if (!object.name.startsWith('instanced-tree-')) return;
+        const treeMesh = object.children.find(
+          (child): child is THREE.InstancedMesh => child instanceof THREE.InstancedMesh,
+        );
+        if (!treeMesh) return;
+        for (let index = 0; index < treeMesh.count; index += 1) {
+          treeMesh.getMatrixAt(index, treeInstanceMatrix);
+          treeWorldPosition.setFromMatrixPosition(treeInstanceMatrix).applyMatrix4(treeMesh.matrixWorld);
+          const distance = treeWorldPosition.distanceTo(observerWorldPosition);
+          if (distance < 38 || distance > 105) continue;
+          treeViewPosition.copy(treeWorldPosition).project(camera);
+          if (
+            treeViewPosition.z < -1 || treeViewPosition.z > 1
+            || Math.abs(treeViewPosition.x) > 0.82
+            || treeViewPosition.y < -0.78 || treeViewPosition.y > 0.7
+          ) continue;
+          visibleTrees.push(treeWorldPosition.clone());
+        }
+      });
+      if (visibleTrees.length === 0) {
+        nextThunderRef.current = elapsedRef.current + 5;
+        return;
+      }
+      lightningStrikePosition.copy(
+        visibleTrees[Math.floor(Math.random() * visibleTrees.length)],
+      );
+      lightningStrikeUp.copy(lightningStrikePosition).normalize();
+      // Aim at the upper crown instead of the tree's ground-level instance origin.
+      lightningStrikePosition.addScaledVector(lightningStrikeUp, 6.5);
+      lightningStartPosition.copy(lightningStrikePosition)
+        .addScaledVector(lightningStrikeUp, 76 + Math.random() * 34)
+        .addScaledVector(lightningSide, (Math.random() - 0.5) * 10);
+      lightningDirection.subVectors(lightningStrikePosition, lightningStartPosition).normalize();
+
+      if (lightningBolt) {
+        const points: THREE.Vector3[] = [];
+        for (let index = 0; index <= LIGHTNING_SEGMENT_COUNT; index += 1) {
+          const progress = index / LIGHTNING_SEGMENT_COUNT;
+          const edgeFade = Math.sin(progress * Math.PI);
+          const point = new THREE.Vector3().lerpVectors(
+            lightningStartPosition,
+            lightningStrikePosition,
+            progress,
+          );
+          point
+            .addScaledVector(lightningSide, (Math.random() - 0.5) * 3.8 * edgeFade)
+            .addScaledVector(cameraForward, (Math.random() - 0.5) * 2.2 * edgeFade);
+          points.push(point);
+        }
+        for (let index = 0; index < LIGHTNING_SEGMENT_COUNT; index += 1) {
+          const start = points[index];
+          const end = points[index + 1];
+          const segmentDirection = new THREE.Vector3().subVectors(end, start);
+          const segmentLength = segmentDirection.length();
+          const segmentMidpoint = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+          const segmentRotation = new THREE.Quaternion().setFromUnitVectors(
+            worldUp,
+            segmentDirection.normalize(),
+          );
+          const core = lightningBolt.children[index] as THREE.Mesh;
+          const glow = lightningBolt.children[index + LIGHTNING_SEGMENT_COUNT] as THREE.Mesh;
+          const taper = THREE.MathUtils.lerp(1.25, 0.55, index / LIGHTNING_SEGMENT_COUNT);
+          [core, glow].forEach((segment) => {
+            segment.position.copy(segmentMidpoint);
+            segment.quaternion.copy(segmentRotation);
+            segment.scale.set(taper, segmentLength, taper);
+          });
+        }
+
+        const branchStart = points[5];
+        const branchEnd = branchStart.clone()
+          .addScaledVector(lightningStrikeUp, -15)
+          .addScaledVector(lightningSide, (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 6))
+          .addScaledVector(cameraForward, (Math.random() - 0.5) * 6);
+        const branchPoints: THREE.Vector3[] = [];
+        for (let index = 0; index <= LIGHTNING_BRANCH_SEGMENT_COUNT; index += 1) {
+          const progress = index / LIGHTNING_BRANCH_SEGMENT_COUNT;
+          branchPoints.push(
+            new THREE.Vector3().lerpVectors(branchStart, branchEnd, progress)
+              .addScaledVector(lightningSide, (Math.random() - 0.5) * 1.8 * Math.sin(progress * Math.PI)),
+          );
+        }
+        const branchCoreOffset = LIGHTNING_SEGMENT_COUNT * 2;
+        const branchGlowOffset = branchCoreOffset + LIGHTNING_BRANCH_SEGMENT_COUNT;
+        for (let index = 0; index < LIGHTNING_BRANCH_SEGMENT_COUNT; index += 1) {
+          const start = branchPoints[index];
+          const end = branchPoints[index + 1];
+          const segmentDirection = new THREE.Vector3().subVectors(end, start);
+          const segmentLength = segmentDirection.length();
+          const segmentMidpoint = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5);
+          const segmentRotation = new THREE.Quaternion().setFromUnitVectors(
+            worldUp,
+            segmentDirection.normalize(),
+          );
+          const taper = THREE.MathUtils.lerp(0.58, 0.16, index / LIGHTNING_BRANCH_SEGMENT_COUNT);
+          const branchCore = lightningBolt.children[branchCoreOffset + index] as THREE.Mesh;
+          const branchGlow = lightningBolt.children[branchGlowOffset + index] as THREE.Mesh;
+          [branchCore, branchGlow].forEach((segment) => {
+            segment.position.copy(segmentMidpoint);
+            segment.quaternion.copy(segmentRotation);
+            segment.scale.set(taper, segmentLength, taper);
+          });
+        }
+      }
+
+      const vfxStore = useVFXStore.getState();
+      const boltParticles = vfxStore.getParticles('ground-weather-lightning');
+      if (boltParticles) {
+        const spread = 0.018;
+        updateUniformsPartial(
+          boltParticles.uniforms as Parameters<typeof updateUniformsPartial>[0],
+          {
+            direction: [
+              [lightningDirection.x - spread, lightningDirection.x + spread],
+              [lightningDirection.y - spread, lightningDirection.y + spread],
+              [lightningDirection.z - spread, lightningDirection.z + spread],
+            ],
+          },
+        );
+        vfxStore.emit('ground-weather-lightning', {
+          x: lightningStartPosition.x,
+          y: lightningStartPosition.y,
+          z: lightningStartPosition.z,
+          count: 7,
+        });
+      }
+      const sparkParticles = vfxStore.getParticles('ground-weather-thunder-sparks');
+      if (sparkParticles) {
+        updateUniformsPartial(
+          sparkParticles.uniforms as Parameters<typeof updateUniformsPartial>[0],
+          { emitterDirection: [lightningStrikeUp.x, lightningStrikeUp.y, lightningStrikeUp.z] },
+        );
+        vfxStore.emit('ground-weather-thunder-sparks', {
+          x: lightningStrikePosition.x,
+          y: lightningStrikePosition.y,
+          z: lightningStrikePosition.z,
+          count: 28,
+        });
+      }
+      thunderLight?.position.copy(lightningStrikePosition).addScaledVector(lightningStrikeUp, 8);
+      thunderFlashAgeRef.current = 0;
+      nextThunderRef.current = elapsedRef.current + 5;
+    } else if (!blizzard) {
+      nextThunderRef.current = elapsedRef.current + 5;
+      thunderFlashAgeRef.current = Number.POSITIVE_INFINITY;
+      if (thunderLight) thunderLight.intensity = 0;
+    }
+
     if (!snowing) {
+      const vfxStore = useVFXStore.getState();
+      [
+        'ground-weather-snow',
+        'ground-weather-heavy-snow',
+        'ground-weather-blizzard',
+      ].forEach((name) => {
+        const particles = vfxStore.getParticles(name);
+        if (!particles) return;
+        updateUniformsPartial(
+          particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
+          { gravity: [0, 0, 0] },
+        );
+      });
+      hasParticleTargetVelocityRef.current = false;
       emittedWeatherKeyRef.current = 'clear';
       emissionAccumulatorRef.current = 0;
       return;
     }
 
-    emissionDirection.set(windSpeed, -fallSpeed, 0)
+    emissionDirection.set(
+      smoothedWindSpeedRef.current,
+      -smoothedFallSpeedRef.current,
+      smoothedCrosswindRef.current,
+    )
       .applyQuaternion(emitterQuaternion)
       .normalize();
+    particleTargetVelocity.copy(emissionDirection).multiplyScalar(
+      smoothedParticleSpeedRef.current,
+    );
+    if (!hasParticleTargetVelocityRef.current) {
+      previousParticleTargetVelocity.copy(particleTargetVelocity);
+      hasParticleTargetVelocityRef.current = true;
+    }
+    particleSteeringAcceleration.subVectors(
+      particleTargetVelocity,
+      previousParticleTargetVelocity,
+    ).multiplyScalar(1 / Math.max(delta, 0.001));
+    previousParticleTargetVelocity.copy(particleTargetVelocity);
+
+    // Direction/speed uniforms only affect newly spawned particles in core-vfx.
+    // Applying the change in target velocity as acceleration makes particles
+    // that are already alive curve and accelerate with the changing weather.
+    const vfxStoreForSteering = useVFXStore.getState();
+    [
+      'ground-weather-snow',
+      'ground-weather-heavy-snow',
+      'ground-weather-blizzard',
+    ].forEach((name) => {
+      const particles = vfxStoreForSteering.getParticles(name);
+      if (!particles) return;
+      updateUniformsPartial(
+        particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
+        {
+          gravity: [
+            particleSteeringAcceleration.x,
+            particleSteeringAcceleration.y,
+            particleSteeringAcceleration.z,
+          ],
+        },
+      );
+    });
+    const smoothedDirectionSpread = smoothedDirectionSpreadRef.current;
     const directionOverride = [
-      [emissionDirection.x - directionSpread, emissionDirection.x + directionSpread],
-      [emissionDirection.y - directionSpread, emissionDirection.y + directionSpread],
-      [emissionDirection.z - directionSpread, emissionDirection.z + directionSpread],
+      [
+        emissionDirection.x - smoothedDirectionSpread,
+        emissionDirection.x + smoothedDirectionSpread,
+      ],
+      [
+        emissionDirection.y - smoothedDirectionSpread,
+        emissionDirection.y + smoothedDirectionSpread,
+      ],
+      [
+        emissionDirection.z - smoothedDirectionSpread,
+        emissionDirection.z + smoothedDirectionSpread,
+      ],
     ] as [[number, number], [number, number], [number, number]];
     const vfxStore = useVFXStore.getState();
-    const emitAtPlayer = (name: string, count: number) => {
+    const emitAtPlayer = (name: string, count: number, size: [number, number]) => {
       const particles = vfxStore.getParticles(name);
       if (!particles) return false;
       updateUniformsPartial(
         particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
         {
           direction: directionOverride,
-          size: particleSize,
+          speed: [
+            smoothedParticleSpeedRef.current * 0.88,
+            smoothedParticleSpeedRef.current * 1.12,
+          ],
+          size,
           emitterRadius: [emitterCoverageRadius * 0.35, emitterCoverageRadius],
           emitterDirection: [localUp.x, localUp.y, localUp.z],
         },
@@ -369,50 +755,41 @@ export default function LowPolyWeather() {
         count,
       });
     };
-    const emitGroundPowder = (count: number) => {
-      const name = 'ground-weather-blizzard-powder';
-      const particles = vfxStore.getParticles(name);
-      if (!particles) return false;
-      groundPowderDirection.copy(stormWindDirection)
-        .addScaledVector(localUp, 0.035)
-        .normalize();
-      const spread = 0.045;
-      updateUniformsPartial(
-        particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
-        {
-          direction: [
-            [groundPowderDirection.x - spread, groundPowderDirection.x + spread],
-            [groundPowderDirection.y - spread, groundPowderDirection.y + spread],
-            [groundPowderDirection.z - spread, groundPowderDirection.z + spread],
-          ],
-          emitterRadius: [3, emitterCoverageRadius * 0.72],
-          emitterDirection: [localUp.x, localUp.y, localUp.z],
-        },
-      );
-      groundPowderPosition.copy(observerWorldPosition)
-        .addScaledVector(localUp, snowballRadius + 0.35)
-        .addScaledVector(cameraForward, emitterCoverageRadius * 0.18);
-      return vfxStore.emit(name, {
-        x: groundPowderPosition.x,
-        y: groundPowderPosition.y,
-        z: groundPowderPosition.z,
-        count,
-      });
-    };
-
     if (emittedWeatherKeyRef.current === 'clear') emittedWeatherKeyRef.current = 'active';
 
     emissionAccumulatorRef.current += Math.min(delta, 0.05);
     if (emissionAccumulatorRef.current >= emissionBatchInterval) {
       emissionAccumulatorRef.current %= emissionBatchInterval;
-      const blendedShardCount = Math.round(shardBatchCount * weatherBlendRef.current);
-      if (blendedShardCount > 0) emitAtPlayer(particleSystemName, blendedShardCount);
-      if (blizzard) {
-        const powderCount = Math.round(
-          shardBatchCount * 0.45 * weatherBlendRef.current,
-        );
-        if (powderCount > 0) emitGroundPowder(powderCount);
-      }
+      const blend = weatherBlendRef.current * overlapRateMultiplier;
+      const systems: Array<{
+        name: string;
+        rate: number;
+        weight: number;
+        size: [number, number];
+      }> = [
+        {
+          name: 'ground-weather-snow',
+          rate: 40,
+          weight: weatherMix.snow,
+          size: [0.85 * coverageScale, 2 * coverageScale],
+        },
+        {
+          name: 'ground-weather-heavy-snow',
+          rate: 100,
+          weight: weatherMix.heavy,
+          size: [0.95 * coverageScale, 2.35 * coverageScale],
+        },
+        {
+          name: 'ground-weather-blizzard',
+          rate: 380,
+          weight: weatherMix.blizzard,
+          size: [0.86 * coverageScale, 4.12 * coverageScale],
+        },
+      ];
+      systems.forEach(({ name, rate, weight, size }) => {
+        const count = Math.round(rate * emissionBatchInterval * weight * blend);
+        if (count > 0) emitAtPlayer(name, count, size);
+      });
     }
   });
 
@@ -422,7 +799,49 @@ export default function LowPolyWeather() {
       <SnowParticleSystems
         shardGeometry={shardGeometry}
         blizzardGeometry={blizzardGeometry}
+        lightningGeometry={lightningGeometry}
       />
+      <pointLight
+        ref={thunderLightRef}
+        color="#b9eaff"
+        intensity={0}
+        distance={105}
+        decay={1.65}
+      />
+      <group ref={lightningBoltRef} visible={false}>
+        {Array.from({ length: LIGHTNING_SEGMENT_COUNT }, (_, index) => (
+          <mesh
+            key={`lightning-core-${index}`}
+            geometry={lightningCoreGeometry}
+            material={lightningCoreMaterial}
+            renderOrder={10}
+          />
+        ))}
+        {Array.from({ length: LIGHTNING_SEGMENT_COUNT }, (_, index) => (
+          <mesh
+            key={`lightning-glow-${index}`}
+            geometry={lightningGlowGeometry}
+            material={lightningGlowMaterial}
+            renderOrder={9}
+          />
+        ))}
+        {Array.from({ length: LIGHTNING_BRANCH_SEGMENT_COUNT }, (_, index) => (
+          <mesh
+            key={`lightning-branch-core-${index}`}
+            geometry={lightningCoreGeometry}
+            material={lightningCoreMaterial}
+            renderOrder={10}
+          />
+        ))}
+        {Array.from({ length: LIGHTNING_BRANCH_SEGMENT_COUNT }, (_, index) => (
+          <mesh
+            key={`lightning-branch-glow-${index}`}
+            geometry={lightningGlowGeometry}
+            material={lightningGlowMaterial}
+            renderOrder={9}
+          />
+        ))}
+      </group>
     </>
   );
 }
