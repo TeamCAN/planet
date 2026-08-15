@@ -33,6 +33,7 @@ import { AudioManager } from "@/features/audio/AudioManager";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import BrowserTab from '@/features/ui/components/BrowserTab';
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -201,6 +202,7 @@ function App() {
 
   return (
     <>
+      <BrowserTab />
       {showPlanetBackground && <PlanetBackground />}
       {scene}
       {showNetwork && <NetworkManager sceneName={currentScene} />}
