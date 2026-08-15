@@ -4,7 +4,11 @@ import * as THREE from 'three/webgpu';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { BasicShadowFilter } from 'three/tsl';
 import { getRendererBackendName } from '@/features/graphic/renderer/rendererCapabilities';
-import { SHADOW_ONLY_LAYER } from './shadowLayers';
+import { NEAR_SHADOW_ONLY_LAYER } from './shadowLayers';
+import {
+  VEGETATION_RENDER_LAYER,
+  WATER_DEPTH_EXCLUDED_LAYER,
+} from '@/features/planet/renderLayers';
 
 type Props = {
   lightDirection?: [number, number, number];
@@ -73,8 +77,10 @@ export function CSMProvider({
     );
     light.shadow.bias = shadowBias;
     light.shadow.normalBias = shadowNormalBias;
-    light.shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
     if (!supportsCsm) {
+      light.shadow.camera.layers.enable(VEGETATION_RENDER_LAYER);
+      light.shadow.camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
+      light.shadow.camera.layers.enable(NEAR_SHADOW_ONLY_LAYER);
       const shadowCamera = light.shadow.camera as THREE.OrthographicCamera;
       shadowCamera.left = -FALLBACK_SHADOW_HALF_SIZE;
       shadowCamera.right = FALLBACK_SHADOW_HALF_SIZE;
@@ -170,7 +176,14 @@ export function CSMProvider({
       const size = cascadeShadowMapSizes[index] ?? shadowMapSize;
       if (cascadeLight.shadow) {
         const cascadeShadow = cascadeLight.shadow as CascadeShadowWithFilter;
-        cascadeShadow.camera.layers.enable(SHADOW_ONLY_LAYER);
+        cascadeShadow.camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
+        if (index <= 1) {
+          cascadeShadow.camera.layers.enable(VEGETATION_RENDER_LAYER);
+          cascadeShadow.camera.layers.enable(NEAR_SHADOW_ONLY_LAYER);
+        } else {
+          cascadeShadow.camera.layers.disable(VEGETATION_RENDER_LAYER);
+          cascadeShadow.camera.layers.disable(NEAR_SHADOW_ONLY_LAYER);
+        }
         cascadeShadow.mapSize.set(size, size);
         cascadeShadow.bias = shadowBias;
         cascadeShadow.normalBias = shadowNormalBias;

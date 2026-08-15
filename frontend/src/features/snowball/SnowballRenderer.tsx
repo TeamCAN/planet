@@ -14,6 +14,7 @@ import * as THREE from "three";
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -180,7 +181,15 @@ export default function SnowballRenderer() {
 
             {/* 비주얼 그룹 — priority 1 useFrame에서 직접 위치 세팅 (kinematic interpolation 버그 우회) */}
             <group ref={visualRef}>
-                <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
+                <mesh
+                    ref={(mesh) => {
+                        meshRef.current = mesh;
+                        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+                    }}
+                    castShadow
+                    receiveShadow
+                    geometry={noisyGeometry}
+                >
                     <StandardNodeMaterial color="#ffffff" roughness={0.8} />
                 </mesh>
                 <SnowballEffects snowballRef={snowballRef} />
@@ -210,13 +219,23 @@ function SnowballEffects({ snowballRef }: { snowballRef: React.MutableRefObject<
     return (
         <group>
             {isAccelerating && (
-                <mesh ref={accelRef}>
+                <mesh
+                    ref={(mesh) => {
+                        accelRef.current = mesh;
+                        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+                    }}
+                >
                     <sphereGeometry args={[1, 16, 16]} />
                     <meshBasicMaterial color="#aaddff" transparent opacity={0.3} wireframe />
                 </mesh>
             )}
             {isDecelerating && (
-                <mesh ref={decelRef}>
+                <mesh
+                    ref={(mesh) => {
+                        decelRef.current = mesh;
+                        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+                    }}
+                >
                     <cylinderGeometry args={[1, 1, 1, 16]} />
                     <meshBasicMaterial color="#ffaa55" transparent opacity={0.6} wireframe={true} />
                 </mesh>

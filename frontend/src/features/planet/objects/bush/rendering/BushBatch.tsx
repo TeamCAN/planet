@@ -8,12 +8,13 @@ import {
   FoliageNodeMaterial,
   createFoliageShadowMaterial,
 } from '@/features/graphic/materials/FoliageMaterial';
-import { SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
+import { NEAR_SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
 import { createFoliageShadowGeometry } from '../../foliage/createFoliageShadowProxy';
 import { getWatercolorLeafTexture } from '../../foliage/createWatercolorLeafTexture';
 import type { BushPreset } from '../config/bushPresets';
 import { BUSH_WOOD_COLOR } from '../config/bushPalette';
 import { createProceduralBushGeometry } from '../geometry/proceduralBush';
+import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
 
 interface BushBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -48,6 +49,7 @@ export function BushBatch({ instances, preset }: BushBatchProps) {
       material: materials.wood,
       castShadow: true,
       receiveShadow: true,
+      renderLayer: VEGETATION_RENDER_LAYER,
     },
     {
       key: `${preset.key}-leaves`,
@@ -55,6 +57,7 @@ export function BushBatch({ instances, preset }: BushBatchProps) {
       material: materials.leaves,
       castShadow: false,
       receiveShadow: true,
+      renderLayer: VEGETATION_RENDER_LAYER,
     },
     {
       key: `${preset.key}-leaf-shadow`,
@@ -62,7 +65,7 @@ export function BushBatch({ instances, preset }: BushBatchProps) {
       material: materials.leafShadow,
       castShadow: true,
       receiveShadow: false,
-      renderLayer: SHADOW_ONLY_LAYER,
+      renderLayer: NEAR_SHADOW_ONLY_LAYER,
     },
   ], [geometry, leafShadowGeometry, materials, preset.key]);
 

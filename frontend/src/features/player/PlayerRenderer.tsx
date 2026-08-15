@@ -25,6 +25,7 @@ import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 const _targetPos = new THREE.Vector3();
 const _playerFramePosition = new THREE.Vector3();
@@ -259,7 +260,11 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         <group ref={visualRef} position={[0, 2.2, 0]}>
           <NameTagLabel displayName={localName} isLocal />
         </group>
-        <mesh castShadow ref={meshRef}>
+        <mesh
+          castShadow
+          ref={meshRef}
+          onUpdate={(mesh) => mesh.layers.set(WATER_DEPTH_EXCLUDED_LAYER)}
+        >
           <capsuleGeometry args={[0.5, 1, 16, 32]} />
           <StandardNodeMaterial
             ref={playerMaterialRef}

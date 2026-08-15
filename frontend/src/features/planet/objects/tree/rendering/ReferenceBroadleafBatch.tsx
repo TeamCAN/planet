@@ -12,8 +12,9 @@ import {
 } from '@/features/graphic/materials/FoliageMaterial';
 import { createFoliageShadowGeometry } from '../../foliage/createFoliageShadowProxy';
 import type { BroadleafPreset } from '../config/broadleafPresets';
-import { SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
+import { NEAR_SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
 import { TREE_WOOD_COLORS } from '../config/treePalette';
+import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
 
 interface ReferenceBroadleafBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -48,6 +49,7 @@ export function ReferenceBroadleafBatch({ instances, preset }: ReferenceBroadlea
       material: materials.wood,
       castShadow: true,
       receiveShadow: true,
+      renderLayer: VEGETATION_RENDER_LAYER,
     },
     {
       key: 'reference-broadleaf-leaves',
@@ -55,6 +57,7 @@ export function ReferenceBroadleafBatch({ instances, preset }: ReferenceBroadlea
       material: materials.leaves,
       castShadow: false,
       receiveShadow: true,
+      renderLayer: VEGETATION_RENDER_LAYER,
     },
     {
       key: 'reference-broadleaf-leaf-shadow',
@@ -62,7 +65,7 @@ export function ReferenceBroadleafBatch({ instances, preset }: ReferenceBroadlea
       material: materials.leafShadow,
       castShadow: true,
       receiveShadow: false,
-      renderLayer: SHADOW_ONLY_LAYER,
+      renderLayer: NEAR_SHADOW_ONLY_LAYER,
     },
   ], [geometry, leafShadowGeometry, materials]);
 

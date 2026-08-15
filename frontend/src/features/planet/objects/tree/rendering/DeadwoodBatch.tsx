@@ -6,6 +6,7 @@ import {
 } from '@/global/components/canvas/helpers/InstancedPlanetObjects';
 import { createDeadwoodGeometry } from '../geometry/deadwoodGeometry';
 import type { DeadwoodPreset } from '../config/deadwoodPresets';
+import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
 
 interface DeadwoodBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -27,6 +28,7 @@ export function DeadwoodBatch({ instances, preset }: DeadwoodBatchProps) {
     key: `${preset.key}-wood`,
     geometry,
     material,
+    renderLayer: VEGETATION_RENDER_LAYER,
   }], [geometry, material, preset.key]);
 
   useEffect(() => () => {

@@ -17,6 +17,7 @@ import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { CULLING_PREPARE_FRAME_PRIORITY } from '@/features/planet/culling/PlanetCullingRoot';
 import { useSnowImpactHillStore } from '../impact/SnowImpactHillStore';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -87,6 +88,7 @@ function SnowShellSubchunkMesh({
         <mesh
             ref={(mesh) => {
                 meshRef.current = mesh;
+                mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
                 setMeshRef(descriptorIndex, mesh);
             }}
             geometry={geometry}
