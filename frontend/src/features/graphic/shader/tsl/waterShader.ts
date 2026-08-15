@@ -36,22 +36,23 @@ export function createWaterShader(depthTexture: DepthTexture) {
     tDepth: texture(depthTexture),
     uDepthEnabled: uniform(0),
     uResolution: uniform(new Vector2()),
-    uFoamThickness: uniform(0.02),
+    uFoamThickness: uniform(0.01),
     uPlanetCenter: uniform(new Vector3()),
   };
 
-  const wavePhase = uniforms.uTime.mul(uniforms.uWaveSpeed);
-  const waveA = dot(positionLocal, vec3(0.73, 0.41, 0.29)).mul(0.42)
-    .add(wavePhase)
-    .sin();
-  const waveB = dot(positionLocal, vec3(-0.37, 0.81, 0.45)).mul(0.31)
-    .sub(wavePhase.mul(1.23))
-    .sin();
-  const waveC = dot(positionLocal, vec3(0.19, -0.53, 0.83)).mul(0.23)
-    .add(wavePhase.mul(0.71))
-    .sin();
-  const wave = waveA.mul(0.5).add(waveB.mul(0.3)).add(waveC.mul(0.2));
-  const positionNode = positionLocal.add(normalLocal.mul(wave).mul(uniforms.uWaveStrength));
+  // const wavePhase = uniforms.uTime.mul(uniforms.uWaveSpeed);
+  // const waveA = dot(positionLocal, vec3(0.73, 0.41, 0.29)).mul(0.42)
+  //   .add(wavePhase)
+  //   .sin();
+  // const waveB = dot(positionLocal, vec3(-0.37, 0.81, 0.45)).mul(0.31)
+  //   .sub(wavePhase.mul(1.23))
+  //   .sin();
+  // const waveC = dot(positionLocal, vec3(0.19, -0.53, 0.83)).mul(0.23)
+  //   .add(wavePhase.mul(0.71))
+  //   .sin();
+  // const wave = waveA.mul(0.5).add(waveB.mul(0.3)).add(waveC.mul(0.2));
+  // const positionNode = positionLocal.add(normalLocal.mul(wave).mul(uniforms.uWaveStrength));
+  const positionNode = positionLocal;
 
   const colorNode = Fn(() => {
     const worldPosition = modelWorldMatrix.mul(vec4(positionNode, 1)).xyz;
@@ -89,7 +90,7 @@ export function createWaterShader(depthTexture: DepthTexture) {
     const warpedDepth = depthDifference.add(
       coastlineNoise.sub(0.5).mul(0.9).mul(shoreWarpWeight),
     );
-    const flowPhase = fract(warpedDepth.add(uniforms.uTime.mul(0.12)).div(0.35));
+    const flowPhase = fract(warpedDepth.add(uniforms.uTime.mul(0.05)).div(0.35));
     const crestDistance = flowPhase.sub(0.5).abs().mul(0.35);
     const antialiasWidth = fwidth(warpedDepth).max(0.012);
     const fragmentEnvelope = smoothstep(
