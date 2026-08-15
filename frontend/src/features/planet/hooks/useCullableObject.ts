@@ -105,19 +105,20 @@ export function useCullableInstancedMeshes(
     const coordinateRoot = context?.coordinateRoot;
     if (!enabled || !coordinateRoot) return;
 
-    const entities = objectRefs.current.flatMap((object) => {
-      if (!object) return [];
-      return [world.spawn(Cullable(createInstancedCullingTarget(
-        object,
-        coordinateRoot,
-        matrices,
-        {
-          occluderRadius: context.occluderRadius,
-          insideBehavior: options.insideBehavior,
-          isEnabled: options.isEnabled,
-        },
-      )))];
-    });
-    return () => entities.forEach((entity) => entity.destroy());
+    const objects = objectRefs.current.filter(
+      (object): object is THREE.InstancedMesh => object !== null,
+    );
+    if (objects.length === 0) return;
+    const entity = world.spawn(Cullable(createInstancedCullingTarget(
+      objects,
+      coordinateRoot,
+      matrices,
+      {
+        occluderRadius: context.occluderRadius,
+        insideBehavior: options.insideBehavior,
+        isEnabled: options.isEnabled,
+      },
+    )));
+    return () => entity.destroy();
   }, [context, enabled, matrices, objectRefs, options.insideBehavior, options.isEnabled, world]);
 }

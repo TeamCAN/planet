@@ -8,6 +8,7 @@ import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { createIcePlateShader } from '@/features/graphic/shader/tsl/icePlateShader';
 import { buildIcePlateGeometry } from './icePlateGeometry';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 const PLATE_SHOW_DISTANCE = 170;
 const PLATE_RELEASE_DISTANCE = 205;
@@ -58,7 +59,10 @@ function IcePlateChunkMesh({ chunk, material }: IcePlateChunkMeshProps) {
 
   return (
     <mesh
-      ref={meshRef}
+      ref={(mesh) => {
+        meshRef.current = mesh;
+        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+      }}
       geometry={chunk.geometry}
       material={material}
       visible={false}

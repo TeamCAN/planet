@@ -12,8 +12,9 @@ import {
 import { createFoliageShadowGeometry } from '../../foliage/createFoliageShadowProxy';
 import { createConiferGeometry } from '../geometry/coniferGeometry';
 import type { ConiferPreset } from '../config/coniferPresets';
-import { SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
+import { NEAR_SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
 import { TREE_WOOD_COLORS } from '../config/treePalette';
+import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
 
 interface ConiferBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -45,6 +46,7 @@ export function ConiferBatch({ instances, preset }: ConiferBatchProps) {
       material: materials.wood,
       castShadow: true,
       receiveShadow: true,
+      renderLayer: VEGETATION_RENDER_LAYER,
     },
     {
       key: `${preset.key}-leaves`,
@@ -52,6 +54,7 @@ export function ConiferBatch({ instances, preset }: ConiferBatchProps) {
       material: materials.leaves,
       castShadow: false,
       receiveShadow: true,
+      renderLayer: VEGETATION_RENDER_LAYER,
     },
     {
       key: `${preset.key}-leaf-shadow`,
@@ -59,7 +62,7 @@ export function ConiferBatch({ instances, preset }: ConiferBatchProps) {
       material: materials.leafShadow,
       castShadow: true,
       receiveShadow: false,
-      renderLayer: SHADOW_ONLY_LAYER,
+      renderLayer: NEAR_SHADOW_ONLY_LAYER,
     },
   ], [geometry, leafShadowGeometry, materials, preset.key]);
 

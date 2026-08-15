@@ -7,6 +7,7 @@ import {
 import { createDeadTreeGeometry } from '../geometry/deadTreeGeometry';
 import type { DeadTreePreset } from '../config/deadTreePresets';
 import { TREE_WOOD_COLORS } from '../config/treePalette';
+import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
 
 interface DeadTreeBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -25,6 +26,7 @@ export function DeadTreeBatch({ instances, preset }: DeadTreeBatchProps) {
     key: `${preset.key}-wood`,
     geometry,
     material,
+    renderLayer: VEGETATION_RENDER_LAYER,
   }], [geometry, material, preset.key]);
 
   useEffect(() => () => {

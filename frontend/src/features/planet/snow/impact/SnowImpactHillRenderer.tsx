@@ -9,6 +9,7 @@ import {
   useSnowImpactHillStore,
 } from './SnowImpactHillStore';
 import { sampleSnowSurfaceRadius } from '../geometry/SnowGeometry';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 const RADIAL_SEGMENTS = IMPACT_HILL_RADIAL_CELLS + 1;
 const RIDGE_WIDTH = 0.42;
@@ -62,7 +63,15 @@ function geometry(hill: SnowImpactHill) {
 
 function Hill({ hill }: { hill: SnowImpactHill }) {
   const g = useMemo(() => geometry(hill), [hill]);
-  return <mesh geometry={g} renderOrder={2}><meshStandardMaterial color={hill.color} roughness={1} flatShading side={THREE.DoubleSide} /></mesh>;
+  return (
+    <mesh
+      ref={(mesh) => mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER)}
+      geometry={g}
+      renderOrder={2}
+    >
+      <meshStandardMaterial color={hill.color} roughness={1} flatShading side={THREE.DoubleSide} />
+    </mesh>
+  );
 }
 
 export default function SnowImpactHillRenderer() {
