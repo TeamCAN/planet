@@ -5,12 +5,12 @@ import {
   type PlanetInstanceTransform,
 } from '@/global/components/canvas/helpers/InstancedPlanetObjects';
 import { createReferenceBroadleafGeometry } from '../geometry/referenceBroadleaf';
-import { getWatercolorLeafTexture } from './createWatercolorLeafTexture';
+import { getWatercolorLeafTexture } from '../../foliage/createWatercolorLeafTexture';
 import {
   FoliageNodeMaterial,
   createFoliageShadowMaterial,
 } from '@/features/graphic/materials/FoliageMaterial';
-import { createFoliageShadowGeometry } from './createFoliageShadowProxy';
+import { createFoliageShadowGeometry } from '../../foliage/createFoliageShadowProxy';
 import type { BroadleafPreset } from '../config/broadleafPresets';
 import { SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
 import { TREE_WOOD_COLORS } from '../config/treePalette';

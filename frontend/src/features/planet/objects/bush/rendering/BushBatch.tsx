@@ -1,0 +1,88 @@
+import { useEffect, useMemo } from 'react';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  InstancedPlanetObjects,
+  type PlanetInstanceTransform,
+} from '@/global/components/canvas/helpers/InstancedPlanetObjects';
+import {
+  FoliageNodeMaterial,
+  createFoliageShadowMaterial,
+} from '@/features/graphic/materials/FoliageMaterial';
+import { SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
+import { createFoliageShadowGeometry } from '../../foliage/createFoliageShadowProxy';
+import { getWatercolorLeafTexture } from '../../foliage/createWatercolorLeafTexture';
+import type { BushPreset } from '../config/bushPresets';
+import { BUSH_WOOD_COLOR } from '../config/bushPalette';
+import { createProceduralBushGeometry } from '../geometry/proceduralBush';
+
+interface BushBatchProps {
+  readonly instances: readonly PlanetInstanceTransform[];
+  readonly preset: BushPreset;
+}
+
+export function BushBatch({ instances, preset }: BushBatchProps) {
+  const geometry = useMemo(
+    () => createProceduralBushGeometry(preset.geometry),
+    [preset],
+  );
+  const leafShadowGeometry = useMemo(
+    () => createFoliageShadowGeometry(geometry.leaves),
+    [geometry.leaves],
+  );
+  const leafTexture = useMemo(() => getWatercolorLeafTexture(), []);
+  const materials = useMemo(() => {
+    const wood = new MeshStandardNodeMaterial({
+      color: BUSH_WOOD_COLOR,
+      roughness: 1,
+      metalness: 0,
+      flatShading: true,
+    });
+    const leaves = new FoliageNodeMaterial(leafTexture, preset.scale, 0.72);
+    const leafShadow = createFoliageShadowMaterial(leafTexture);
+    return { wood, leaves, leafShadow };
+  }, [leafTexture, preset.scale]);
+  const meshes = useMemo(() => [
+    {
+      key: `${preset.key}-wood`,
+      geometry: geometry.wood,
+      material: materials.wood,
+      castShadow: true,
+      receiveShadow: true,
+    },
+    {
+      key: `${preset.key}-leaves`,
+      geometry: geometry.leaves,
+      material: materials.leaves,
+      castShadow: false,
+      receiveShadow: true,
+    },
+    {
+      key: `${preset.key}-leaf-shadow`,
+      geometry: leafShadowGeometry,
+      material: materials.leafShadow,
+      castShadow: true,
+      receiveShadow: false,
+      renderLayer: SHADOW_ONLY_LAYER,
+    },
+  ], [geometry, leafShadowGeometry, materials, preset.key]);
+
+  useEffect(() => () => {
+    geometry.wood.dispose();
+    geometry.leaves.dispose();
+    leafShadowGeometry.dispose();
+    materials.wood.dispose();
+    materials.leaves.dispose();
+    materials.leafShadow.dispose();
+  }, [geometry, leafShadowGeometry, materials]);
+
+  return (
+    <InstancedPlanetObjects
+      name={preset.key}
+      meshes={meshes}
+      instances={instances}
+      scale={preset.scale}
+      altitude={-0.35}
+      cullable
+    />
+  );
+}
