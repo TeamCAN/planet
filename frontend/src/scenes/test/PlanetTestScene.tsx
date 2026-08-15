@@ -31,7 +31,7 @@ export default function PlanetTestScene() {
         <SnowballRenderer />
       </PlayerRenderer>
     )}
-    <SnowyPlanetWorldRenderer />
+    <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />
     {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
       <RemotePlayerRenderer
         key={peerId}

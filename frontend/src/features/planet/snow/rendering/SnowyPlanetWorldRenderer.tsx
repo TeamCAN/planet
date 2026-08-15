@@ -17,6 +17,7 @@ interface SnowyPlanetWorldRendererProps {
   physics?: boolean;
   objects?: boolean;
   icePlates?: boolean;
+  physicsAnchor?: readonly [number, number, number];
 }
 
 function EnablePlanetRenderLayers() {
@@ -35,12 +36,17 @@ export default function SnowyPlanetWorldRenderer({
   physics = true,
   objects = true,
   icePlates = physics,
+  physicsAnchor,
 }: SnowyPlanetWorldRendererProps) {
   return (
     <>
       <EnablePlanetRenderLayers />
       <PlanetCullingRoot occluderRadius={PLANET_OCCLUDER_RADIUS}>
-        <SnowyPlanetRenderer physics={physics} icePlates={icePlates} />
+        <SnowyPlanetRenderer
+          physics={physics}
+          icePlates={icePlates}
+          physicsAnchor={physicsAnchor}
+        />
         {objects && <SnowyPlanetObjects />}
       </PlanetCullingRoot>
       {physics && <SnowAtmosphere />}
