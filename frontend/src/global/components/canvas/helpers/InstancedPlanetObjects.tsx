@@ -6,6 +6,8 @@ import { useCullableInstancedMeshes } from '@/features/planet/hooks/useCullableO
 export interface PlanetInstanceTransform {
   readonly position: readonly [number, number, number];
   readonly normal?: readonly [number, number, number];
+  readonly rotationY?: number;
+  readonly scaleMultiplier?: number | readonly [number, number, number];
 }
 
 export interface InstancedPlanetMesh {
@@ -50,6 +52,7 @@ export function InstancedPlanetObjects({
     const radialUp = new THREE.Vector3();
     const placementUp = new THREE.Vector3();
     const quaternion = new THREE.Quaternion();
+    const localRotation = new THREE.Quaternion();
     const instanceScale = typeof scale === 'number'
       ? new THREE.Vector3(scale, scale, scale)
       : new THREE.Vector3(scale[0], scale[1], scale[2]);
@@ -65,7 +68,17 @@ export function InstancedPlanetObjects({
       }
       position.addScaledVector(placementUp, altitude);
       quaternion.setFromUnitVectors(WORLD_UP, placementUp);
-      return new THREE.Matrix4().compose(position, quaternion, instanceScale);
+      if (instance.rotationY) {
+        localRotation.setFromAxisAngle(WORLD_UP, instance.rotationY);
+        quaternion.multiply(localRotation);
+      }
+      const resolvedScale = instanceScale.clone();
+      if (typeof instance.scaleMultiplier === 'number') {
+        resolvedScale.multiplyScalar(instance.scaleMultiplier);
+      } else if (instance.scaleMultiplier) {
+        resolvedScale.multiply(new THREE.Vector3(...instance.scaleMultiplier));
+      }
+      return new THREE.Matrix4().compose(position, quaternion, resolvedScale);
     });
   }, [altitude, alignToSurfaceNormal, instances, scale]);
 

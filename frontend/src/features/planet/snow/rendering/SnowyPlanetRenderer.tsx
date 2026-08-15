@@ -17,6 +17,8 @@ interface SnowyPlanetRendererProps {
   physics?: boolean;
   /** WaterRenderer 동반 렌더 여부 */
   water?: boolean;
+  /** 물리가 없는 프리뷰에서도 얼음판을 렌더링할지 여부 */
+  icePlates?: boolean;
 }
 
 interface TerrainChunkProps {
@@ -85,7 +87,11 @@ function PhysicsTerrainChunk({
 
 // Renders the snowy terrain planet as chunked meshes, optionally wrapped in physics colliders,
 // plus the snow shell overlay and water
-const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps) => {
+const SnowyPlanet = ({
+  physics = true,
+  water = true,
+  icePlates = physics,
+}: SnowyPlanetRendererProps) => {
   const geo = useMemo(() => new Geometry(), []);
   const chunks = geo.snowyPlanetGeometry;
   const terrainMaterial = useMemo(
@@ -163,7 +169,7 @@ const SnowyPlanet = ({ physics = true, water = true }: SnowyPlanetRendererProps)
           )
         )}
       </group>
-      {physics && <IcePlateRenderer chunks={chunks} />}
+      {icePlates && <IcePlateRenderer chunks={chunks} physics={physics} />}
       {physics && <SnowShellRenderer />}
       {water && <WaterRenderer physics={physics} />}
     </>

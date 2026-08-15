@@ -16,6 +16,7 @@ const GENERATION_DELAY_MS = 250;
 
 interface IcePlateRendererProps {
   chunks: readonly THREE.BufferGeometry[];
+  physics?: boolean;
 }
 
 interface PlateChunk {
@@ -71,7 +72,29 @@ function IcePlateChunkMesh({ chunk, material }: IcePlateChunkMeshProps) {
   );
 }
 
-export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
+interface PreviewIcePlateChunkMeshProps {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+}
+
+function PreviewIcePlateChunkMesh({ geometry, material }: PreviewIcePlateChunkMeshProps) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
+
+  return (
+    <mesh
+      ref={(mesh) => {
+        meshRef.current = mesh;
+        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+      }}
+      geometry={geometry}
+      material={material}
+      receiveShadow
+    />
+  );
+}
+
+export function IcePlateRenderer({ chunks, physics = true }: IcePlateRendererProps) {
   const sourceChunks = useMemo<SourceChunk[]>(() => chunks.map((geometry) => {
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     return {
@@ -80,6 +103,13 @@ export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
     };
   }), [chunks]);
   const [plateChunks, setPlateChunks] = useState<PlateChunk[]>([]);
+  const previewGeometries = useMemo(() => {
+    if (physics) return [];
+    return sourceChunks.flatMap(({ geometry }) => {
+      const previewGeometry = buildIcePlateGeometry(geometry);
+      return previewGeometry ? [previewGeometry] : [];
+    });
+  }, [physics, sourceChunks]);
   const material = useMemo(() => {
     const created = new MeshPhysicalNodeMaterial({
       color: 0xffffff,
@@ -119,6 +149,7 @@ export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
   }, []);
 
   useFrame(() => {
+    if (!physics) return;
     const basicCamera = useCameraStore.getState().basicCameraRef;
     if (!basicCamera) return;
 
@@ -167,8 +198,23 @@ export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
   useEffect(() => () => {
     generationEpochRef.current += 1;
     for (const chunk of plateChunksRef.current) chunk.geometry.dispose();
+    for (const geometry of previewGeometries) geometry.dispose();
     material.dispose();
-  }, [material]);
+  }, [material, previewGeometries]);
+
+  if (!physics) {
+    return (
+      <group name="preview-ice-plates">
+        {previewGeometries.map((geometry) => (
+          <PreviewIcePlateChunkMesh
+            key={geometry.uuid}
+            geometry={geometry}
+            material={material}
+          />
+        ))}
+      </group>
+    );
+  }
 
   return (
     <group>

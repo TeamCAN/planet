@@ -1,8 +1,5 @@
 import { useMemo, type ComponentType } from 'react';
 import { BiomeId } from '@/features/biome';
-import {
-  InstancedTexturedFbxRenderer,
-} from '@/global/components/canvas/models/TreeRenderer';
 import { ReferenceBroadleafBatch } from './tree/rendering/ReferenceBroadleafBatch';
 import {
   BROADLEAF_PRESETS,
@@ -28,6 +25,11 @@ import {
   BUSH_PRESETS,
   findBushPreset,
 } from './bush/config/bushPresets';
+import { RockBatch } from './rock/rendering/RockBatch';
+import {
+  ROCK_PRESETS,
+  findRockPreset,
+} from './rock/config/rockPresets';
 import Geometry from '@/features/planet/Geometry';
 import { planetSettings } from '@/features/planet/constants';
 import {
@@ -71,20 +73,7 @@ const TREE_VARIANTS = [
 
 const BUSH_VARIANTS = BUSH_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
-const HILL_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
-
-const MOUNTAIN_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 6).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
-
-const PLATEAU_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const ROCK_VARIANTS = ROCK_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
 function WinterTreeBatch({ placements }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
@@ -137,21 +126,6 @@ function WinterTreeBatch({ placements }: ProceduralObjectBatchProps) {
   );
 }
 
-function SnowmanBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <InstancedTexturedFbxRenderer
-      name="instanced-snowman"
-      path="/assets/models/winter/Snowman.fbx"
-      texturePath="/assets/models/winter/Snowman.png"
-      instances={placements}
-      rotationX={-Math.PI / 2}
-      color={0xffffff}
-      scale={0.05}
-      flatShading
-    />
-  );
-}
-
 function WinterBushBatch({ placements }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
@@ -177,91 +151,38 @@ function WinterBushBatch({ placements }: ProceduralObjectBatchProps) {
   );
 }
 
-interface WinterTerrainBatchProps extends ProceduralObjectBatchProps {
-  readonly filePrefix: string;
-  readonly name: string;
-  readonly scale?: number;
-  readonly altitude?: number;
-}
-
-function WinterTerrainBatch({
-  placements,
-  filePrefix,
-  name,
-  scale = 0.04,
-  altitude = -4,
-}: WinterTerrainBatchProps) {
+function WinterRockBatch({ placements }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
-    const variant = placement.variantKey ?? '001';
-    const batch = batches.get(variant);
+    const [x, y, z] = placement.position;
+    const [normalX, normalY, normalZ] = placement.normal;
+    const positionLength = Math.hypot(x, y, z);
+    const normalLength = Math.hypot(normalX, normalY, normalZ);
+    const slopeAlignment = Math.abs(
+      (x * normalX + y * normalY + z * normalZ)
+      / Math.max(0.0001, positionLength * normalLength),
+    );
+    if (slopeAlignment < 0.82) continue;
+
+    const key = placement.variantKey ?? ROCK_PRESETS[0].key;
+    const batch = batches.get(key);
     if (batch) {
       batch.push(placement);
     } else {
-      batches.set(variant, [placement]);
+      batches.set(key, [placement]);
     }
   }
 
   return (
     <>
-      {[...batches].map(([variant, batchPlacements]) => (
-        <InstancedTexturedFbxRenderer
-          key={variant}
-          name={`instanced-${name}-${variant}`}
-          path={`/assets/models/winter/${filePrefix}_${variant}.fbx`}
-          texturePath="/assets/models/winter/T_Mountains_winter_32.png"
-          instances={batchPlacements}
-          color={0xffffff}
-          scale={scale}
-          altitude={altitude}
-          flatShading
-          receiveShadow={false}
-          alignToSurfaceNormal
+      {[...batches].map(([key, instances]) => (
+        <RockBatch
+          key={key}
+          preset={findRockPreset(key)}
+          instances={instances}
         />
       ))}
     </>
-  );
-}
-
-function HillBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <WinterTerrainBatch
-      placements={placements}
-      filePrefix="Hill_winter"
-      name="winter-hill"
-      scale={0.012}
-      altitude={-3}
-    />
-  );
-}
-
-function MountainBatch({ placements }: ProceduralObjectBatchProps) {
-  const minimumRadius =
-    planetSettings.radius + planetSettings.seaLevel + 15;
-  const minimumRadiusSquared = minimumRadius * minimumRadius;
-  const inlandPlacements = placements.filter(({ position: [x, y, z] }) =>
-    x * x + y * y + z * z >= minimumRadiusSquared);
-
-  return (
-    <WinterTerrainBatch
-      placements={inlandPlacements}
-      filePrefix="Mountain_winter"
-      name="winter-mountain"
-      scale={0.012}
-      altitude={-5}
-    />
-  );
-}
-
-function PlateauBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <WinterTerrainBatch
-      placements={placements}
-      filePrefix="Plateau_winter"
-      name="winter-plateau"
-      scale={0.009}
-      altitude={-4}
-    />
   );
 }
 
@@ -273,33 +194,16 @@ const DEFAULT_OBJECTS: readonly ProceduralObjectDefinition[] = [
     renderBatch: WinterTreeBatch,
   },
   {
-    key: 'snowman',
-    weight: 5,
-    renderBatch: SnowmanBatch,
-  },
-  {
     key: 'winter-bush',
     weight: 15,
     variants: BUSH_VARIANTS,
     renderBatch: WinterBushBatch,
   },
   {
-    key: 'winter-hill',
-    weight: 12,
-    variants: HILL_VARIANTS,
-    renderBatch: HillBatch,
-  },
-  {
-    key: 'winter-plateau',
-    weight: 10,
-    variants: PLATEAU_VARIANTS,
-    renderBatch: PlateauBatch,
-  },
-  {
-    key: 'winter-mountain',
-    weight: 8,
-    variants: MOUNTAIN_VARIANTS,
-    renderBatch: MountainBatch,
+    key: 'winter-rock',
+    weight: 24,
+    variants: ROCK_VARIANTS,
+    renderBatch: WinterRockBatch,
   },
 ];
 
