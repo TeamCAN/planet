@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { getBiomeAtIntersection, type BiomeId } from '@/features/biome';
+import type { BiomeId } from '@/features/biome';
+import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
 
 export interface PlanetObjectPlacement {
   readonly id: string;
@@ -15,6 +16,31 @@ export interface PlanetPlacementOptions {
   readonly rayStartRadius: number;
   readonly allowedBiomes: readonly BiomeId[];
   readonly placementChance?: number;
+}
+
+const placementCache = new Map<string, PlanetObjectPlacement[]>();
+
+export function getPlanetPlacementCacheKey(options: PlanetPlacementOptions): string {
+  return [
+    options.sampleCount,
+    options.seed,
+    options.placementChance ?? 1,
+    options.rayStartRadius,
+    [...options.allowedBiomes].sort((a, b) => a - b).join(','),
+  ].join(':');
+}
+
+export function getCachedPlanetObjectPlacements(
+  options: PlanetPlacementOptions,
+): PlanetObjectPlacement[] | undefined {
+  return placementCache.get(getPlanetPlacementCacheKey(options));
+}
+
+export function hydratePlanetObjectPlacements(
+  cacheKey: string,
+  placements: PlanetObjectPlacement[],
+): void {
+  placementCache.set(cacheKey, placements);
 }
 
 function random01(index: number, seed: number): number {
@@ -35,15 +61,12 @@ export function createPlanetObjectPlacements(
     allowedBiomes,
     placementChance = 1,
   } = options;
+  const cacheKey = getPlanetPlacementCacheKey(options);
+  const cached = placementCache.get(cacheKey);
+  if (cached) return cached;
   const allowed = new Set<BiomeId>(allowedBiomes);
-  const meshes = geometries.map((geometry) => new THREE.Mesh(geometry));
-  const raycaster = new THREE.Raycaster();
-
-  raycaster.near = 0;
-  raycaster.far = rayStartRadius;
-  const origin = new THREE.Vector3();
+  const surfaceIndex = new TerrainSurfaceIndex(geometries);
   const direction = new THREE.Vector3();
-  const inward = new THREE.Vector3();
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   const placements: PlanetObjectPlacement[] = [];
 
@@ -52,30 +75,21 @@ export function createPlanetObjectPlacements(
     const radial = Math.sqrt(Math.max(0, 1 - y * y));
     const angle = goldenAngle * index;
     direction.set(Math.cos(angle) * radial, y, Math.sin(angle) * radial);
-    origin.copy(direction).multiplyScalar(rayStartRadius);
-    inward.copy(direction).negate();
-    raycaster.set(origin, inward);
-
-    const hit = raycaster.intersectObjects(meshes, false)[0];
-    if (!hit) continue;
-    const biome = getBiomeAtIntersection(hit);
-    if (!biome || !allowed.has(biome.id)) continue;
 
     const random = random01(index, seed);
     if (random >= placementChance) continue;
+    const sample = surfaceIndex.sample(direction.x, direction.y, direction.z, rayStartRadius);
+    if (!sample || !allowed.has(sample.biomeId)) continue;
 
     placements.push({
       id: `${seed}-${index}`,
-      position: hit.point.toArray(),
-      normal: hit.face
-        ? hit.face.normal.clone()
-            .transformDirection(hit.object.matrixWorld)
-            .toArray()
-        : direction.toArray(),
+      position: sample.position,
+      normal: sample.normal,
       random,
       variantRandom: random01(index, seed ^ 0x9e3779b9),
     });
   }
 
+  placementCache.set(cacheKey, placements);
   return placements;
 }

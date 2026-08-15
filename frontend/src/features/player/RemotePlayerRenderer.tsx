@@ -54,7 +54,6 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
     useDissolveEntry(meshRef, {
       duration: 3.0,
       freq: 4.0,
-      edgeColor: '#7cf3ff',
       edgeIntensity: 2.0,
     });
 

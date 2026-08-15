@@ -82,7 +82,6 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     useDissolveEntry(visualRef, {
       duration: 3.0,
       freq: 4.0,
-      edgeColor: '#7cf3ff',
       edgeIntensity: 2.0,
     });
 

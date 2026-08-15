@@ -26,13 +26,17 @@ export function createSnowCoveredVertexColorNode({
   breakup = 0,
 }: SnowCoverageShaderParams) {
   const planetCenter = uniform(planetBounceUniforms.uPlanetCenter.value);
+  const coverageValue = uniform(coverage);
+  const minimumSlopeValue = uniform(minimumSlope);
+  const fullCoverageSlopeValue = uniform(fullCoverageSlope);
+  const breakupValue = uniform(breakup);
   const radialUp = positionWorld.sub(planetCenter).normalize();
   const surfaceVariation = sin(dot(positionWorld, vec3(0.73, 1.13, 0.91)))
-    .mul(breakup);
+    .mul(breakupValue);
   const snowMask = dot(normalWorld, radialUp)
     .add(surfaceVariation)
-    .smoothstep(minimumSlope, fullCoverageSlope)
-    .mul(coverage);
+    .smoothstep(minimumSlopeValue, fullCoverageSlopeValue)
+    .mul(coverageValue);
 
   return mix(
     attribute('color', 'vec3'),

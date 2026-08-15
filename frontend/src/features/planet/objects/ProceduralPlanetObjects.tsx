@@ -34,7 +34,9 @@ import Geometry from '@/features/planet/Geometry';
 import { planetSettings } from '@/features/planet/constants';
 import {
   createPlanetObjectPlacements,
+  getCachedPlanetObjectPlacements,
   type PlanetObjectPlacement,
+  type PlanetPlacementOptions,
 } from './proceduralPlacement';
 
 export interface ProceduralObjectDefinition {
@@ -207,8 +209,6 @@ const DEFAULT_OBJECTS: readonly ProceduralObjectDefinition[] = [
   },
 ];
 
-const placementCache = new Map<string, PlanetObjectPlacement[]>();
-
 function selectDefinition(
   definitions: readonly ProceduralObjectDefinition[],
   random: number,
@@ -252,19 +252,16 @@ export default function ProceduralPlanetObjects({
   const terrain = useMemo(() => new Geometry().snowyPlanetGeometry, []);
   const placements = useMemo(
     () => {
-      const cacheKey = `${sampleCount}:${seed}:${placementChance}`;
-      const cached = placementCache.get(cacheKey);
-      if (cached) return cached;
-
-      const created = createPlanetObjectPlacements(terrain, {
+      const options: PlanetPlacementOptions = {
         sampleCount,
         seed,
         placementChance,
         allowedBiomes: [BiomeId.Snow],
         rayStartRadius: planetSettings.radius + planetSettings.mountainHeight + 100,
-      });
-      placementCache.set(cacheKey, created);
-      return created;
+      };
+      const cached = getCachedPlanetObjectPlacements(options);
+      if (cached) return cached;
+      return createPlanetObjectPlacements(terrain, options);
     },
     [terrain, sampleCount, seed, placementChance],
   );
@@ -292,7 +289,6 @@ export default function ProceduralPlanetObjects({
     }
     return [...grouped.values()];
   }, [objects, placementChance, placements]);
-
   return (
     <group name="procedural-planet-objects">
       {batches.map(({ definition, placements: batchPlacements }) => {

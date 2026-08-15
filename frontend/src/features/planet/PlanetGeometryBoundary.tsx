@@ -3,10 +3,12 @@ import * as THREE from 'three';
 import Geometry from './Geometry';
 import type {
   GeometryChunkPayload,
+  PlanetGeometryCompleteResponse,
   PlanetGeometryWorkerResponse,
 } from './planetGeometry.worker';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTexture';
+import { hydratePlanetObjectPlacements } from './objects/proceduralPlacement';
 
 type ResourceState =
   | { status: 'idle' }
@@ -22,7 +24,11 @@ export default function PlanetGeometryBoundary({ children }: { children: ReactNo
 }
 
 function readPlanetGeometry(): void {
-  if (resourceState.status === 'complete') return;
+  if (resourceState.status === 'complete') {
+    useLoadingStore.getState().setGeometryStage('loading-cache');
+    useLoadingStore.getState().setGeometryProgress(100);
+    return;
+  }
   if (resourceState.status === 'error') throw resourceState.error;
   if (resourceState.status === 'pending') throw resourceState.promise;
 
@@ -38,6 +44,7 @@ function loadPlanetGeometry(): Promise<void> {
     worker.onmessage = (event: MessageEvent<PlanetGeometryWorkerResponse>) => {
       const response = event.data;
       if (response.type === 'progress') {
+        useLoadingStore.getState().setGeometryStage(response.stage);
         useLoadingStore.getState().setGeometryProgress(response.progress);
         return;
       }
@@ -49,16 +56,16 @@ function loadPlanetGeometry(): Promise<void> {
         return;
       }
 
-      Geometry.hydrate(
-        response.terrain.map(deserializeGeometry),
-        response.water.map(deserializeGeometry),
-        response.bounceMap,
-      );
-      updatePlanetBounceTexture(response.bounceMap);
-      useLoadingStore.getState().setGeometryProgress(100);
-      resourceState = { status: 'complete' };
-      worker.terminate();
-      resolve();
+      void hydratePlanetGeometry(response).then(() => {
+        resourceState = { status: 'complete' };
+        worker.terminate();
+        resolve();
+      }).catch((error: unknown) => {
+        const resolvedError = error instanceof Error ? error : new Error(String(error));
+        resourceState = { status: 'error', error: resolvedError };
+        worker.terminate();
+        reject(resolvedError);
+      });
     };
 
     worker.onerror = (event) => {
@@ -70,6 +77,34 @@ function loadPlanetGeometry(): Promise<void> {
 
     worker.postMessage({ type: 'build' });
   });
+}
+
+async function hydratePlanetGeometry(response: PlanetGeometryCompleteResponse): Promise<void> {
+  const loadingStore = useLoadingStore.getState();
+  loadingStore.setGeometryStage(response.source === 'cache' ? 'loading-cache' : 'generating');
+  const payloads = [...response.terrain, ...response.water];
+  const geometries: THREE.BufferGeometry[] = [];
+  const startProgress = response.source === 'cache' ? 0 : 90;
+  const batchSize = 4;
+
+  for (let index = 0; index < payloads.length; index += 1) {
+    geometries.push(deserializeGeometry(payloads[index]));
+    loadingStore.setGeometryProgress(
+      startProgress + (index + 1) / payloads.length * (100 - startProgress),
+    );
+    if ((index + 1) % batchSize === 0) await nextFrame();
+  }
+
+  const terrain = geometries.slice(0, response.terrain.length);
+  const water = geometries.slice(response.terrain.length);
+  Geometry.hydrate(terrain, water, response.bounceMap, response.colliderTiles);
+  hydratePlanetObjectPlacements(response.placementCacheKey, response.placements);
+  updatePlanetBounceTexture(response.bounceMap);
+  useLoadingStore.getState().setGeometryProgress(100);
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 function deserializeGeometry(payload: GeometryChunkPayload): THREE.BufferGeometry {

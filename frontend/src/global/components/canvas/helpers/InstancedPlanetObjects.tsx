@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { useCullableInstancedMeshes } from '@/features/planet/hooks/useCullableObject';
+import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 
 export interface PlanetInstanceTransform {
   readonly position: readonly [number, number, number];
@@ -46,6 +47,7 @@ export function InstancedPlanetObjects({
 }: InstancedPlanetObjectsProps) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
   const groupRef = useRef<THREE.Group>(null);
+  const registerGpuPreparation = useGpuPreparationRegistration();
   usePlanetLightBounceEntity(groupRef);
   const instanceMatrices = useMemo(() => {
     const position = new THREE.Vector3();
@@ -95,12 +97,25 @@ export function InstancedPlanetObjects({
     });
   }, [instanceMatrices, meshes]);
 
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    if (!registerGpuPreparation || !group) return;
+    group.visible = false;
+    return registerGpuPreparation({
+      label: name,
+      meshes,
+      reveal: () => {
+        group.visible = true;
+      },
+    });
+  }, [meshes, name, registerGpuPreparation]);
+
   useCullableInstancedMeshes(refs, instanceMatrices, cullable, {
     insideBehavior: 'hide',
   });
 
   return (
-    <group ref={groupRef} name={name}>
+    <group ref={groupRef} name={name} visible={!registerGpuPreparation}>
       {meshes.map((mesh, index) => (
         <instancedMesh
           key={mesh.key}

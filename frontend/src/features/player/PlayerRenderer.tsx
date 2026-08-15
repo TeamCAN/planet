@@ -75,7 +75,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   useDissolveEntry(groupRef, {
     duration: 3.0,
     freq: 4.0,
-    edgeColor: '#7cf3ff',
     edgeIntensity: 2.0,
     enabled: isTransitionComplete,
   });
@@ -184,6 +183,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           ReceivesPlanetLightBounce(),
         );
         resetBasicCameraState();
+        useLoadingStore.getState().completePlayerSpawn();
 
         const respawnHandler = () => {
           const [x, y, z] = positionRef.current;
