@@ -1,0 +1,47 @@
+import { useEffect, useMemo } from 'react';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  InstancedPlanetObjects,
+  type PlanetInstanceTransform,
+} from '@/global/components/canvas/helpers/InstancedPlanetObjects';
+import { createDeadwoodGeometry } from '../geometry/deadwoodGeometry';
+import type { DeadwoodPreset } from '../config/deadwoodPresets';
+
+interface DeadwoodBatchProps {
+  readonly instances: readonly PlanetInstanceTransform[];
+  readonly preset: DeadwoodPreset;
+}
+
+export function DeadwoodBatch({ instances, preset }: DeadwoodBatchProps) {
+  const geometry = useMemo(
+    () => createDeadwoodGeometry(preset.kind, preset.seed),
+    [preset.kind, preset.seed],
+  );
+  const material = useMemo(() => new MeshStandardNodeMaterial({
+    color: preset.color,
+    roughness: 1,
+    metalness: 0,
+    flatShading: true,
+  }), [preset.color]);
+  const meshes = useMemo(() => [{
+    key: `${preset.key}-wood`,
+    geometry,
+    material,
+  }], [geometry, material, preset.key]);
+
+  useEffect(() => () => {
+    geometry.dispose();
+    material.dispose();
+  }, [geometry, material]);
+
+  return (
+    <InstancedPlanetObjects
+      name={preset.key}
+      meshes={meshes}
+      instances={instances}
+      scale={preset.scale}
+      altitude={-1}
+      cullable
+    />
+  );
+}

@@ -1,0 +1,88 @@
+import { useEffect, useMemo } from 'react';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  InstancedPlanetObjects,
+  type PlanetInstanceTransform,
+} from '@/global/components/canvas/helpers/InstancedPlanetObjects';
+import { createReferenceBroadleafGeometry } from '../geometry/referenceBroadleaf';
+import { getWatercolorLeafTexture } from './createWatercolorLeafTexture';
+import {
+  FoliageNodeMaterial,
+  createFoliageShadowMaterial,
+} from '@/features/graphic/materials/FoliageMaterial';
+import { createFoliageShadowGeometry } from './createFoliageShadowProxy';
+import type { BroadleafPreset } from '../config/broadleafPresets';
+import { SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
+import { TREE_WOOD_COLORS } from '../config/treePalette';
+
+interface ReferenceBroadleafBatchProps {
+  readonly instances: readonly PlanetInstanceTransform[];
+  readonly preset: BroadleafPreset;
+}
+
+export function ReferenceBroadleafBatch({ instances, preset }: ReferenceBroadleafBatchProps) {
+  const geometry = useMemo(
+    () => createReferenceBroadleafGeometry(preset.geometry),
+    [preset],
+  );
+  const leafShadowGeometry = useMemo(
+    () => createFoliageShadowGeometry(geometry.leaves),
+    [geometry.leaves],
+  );
+  const leafTexture = useMemo(() => getWatercolorLeafTexture(), []);
+  const materials = useMemo(() => {
+    const wood = new MeshStandardNodeMaterial({
+      color: TREE_WOOD_COLORS.broadleaf,
+      roughness: 1,
+      metalness: 0,
+      flatShading: true,
+    });
+    const leaves = new FoliageNodeMaterial(leafTexture, preset.scale);
+    const leafShadow = createFoliageShadowMaterial(leafTexture);
+    return { wood, leaves, leafShadow };
+  }, [leafTexture, preset.scale]);
+  const meshes = useMemo(() => [
+    {
+      key: 'reference-broadleaf-wood',
+      geometry: geometry.wood,
+      material: materials.wood,
+      castShadow: true,
+      receiveShadow: true,
+    },
+    {
+      key: 'reference-broadleaf-leaves',
+      geometry: geometry.leaves,
+      material: materials.leaves,
+      castShadow: false,
+      receiveShadow: true,
+    },
+    {
+      key: 'reference-broadleaf-leaf-shadow',
+      geometry: leafShadowGeometry,
+      material: materials.leafShadow,
+      castShadow: true,
+      receiveShadow: false,
+      renderLayer: SHADOW_ONLY_LAYER,
+    },
+  ], [geometry, leafShadowGeometry, materials]);
+
+  useEffect(() => () => {
+    geometry.wood.dispose();
+    geometry.leaves.dispose();
+    leafShadowGeometry.dispose();
+    materials.wood.dispose();
+    materials.leaves.dispose();
+    materials.leafShadow.dispose();
+  }, [geometry, leafShadowGeometry, leafTexture, materials]);
+
+  return (
+    <InstancedPlanetObjects
+      name={`reference-broadleaf-${preset.key}`}
+      meshes={meshes}
+      instances={instances}
+      scale={preset.scale}
+      altitude={-1}
+      cullable
+    />
+  );
+}

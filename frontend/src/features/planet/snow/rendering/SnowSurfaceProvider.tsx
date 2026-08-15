@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
-import { SnowDepthField, type SnowDepthFieldConfig } from './snowDepthField';
-import { SnowChunkStore } from './snowChunkStore';
+import { SnowDepthField, type SnowDepthFieldConfig } from '../depth/SnowDepthField';
+import { SnowChunkStore } from '../depth/SnowChunkStore';
 import type { WebGPURenderer } from 'three/webgpu';
 
 interface SnowSurfaceProviderProps {

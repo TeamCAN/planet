@@ -2,8 +2,27 @@ import { useMemo, type ComponentType } from 'react';
 import { BiomeId } from '@/features/biome';
 import {
   InstancedTexturedFbxRenderer,
-  InstancedTreeRenderer,
 } from '@/global/components/canvas/models/TreeRenderer';
+import { ReferenceBroadleafBatch } from './tree/rendering/ReferenceBroadleafBatch';
+import {
+  BROADLEAF_PRESETS,
+  findBroadleafPreset,
+} from './tree/config/broadleafPresets';
+import { ConiferBatch } from './tree/rendering/ConiferBatch';
+import {
+  CONIFER_PRESETS,
+  findConiferPreset,
+} from './tree/config/coniferPresets';
+import { DeadTreeBatch } from './tree/rendering/DeadTreeBatch';
+import {
+  DEAD_TREE_PRESETS,
+  findDeadTreePreset,
+} from './tree/config/deadTreePresets';
+import { DeadwoodBatch } from './tree/rendering/DeadwoodBatch';
+import {
+  DEADWOOD_PRESETS,
+  findDeadwoodPreset,
+} from './tree/config/deadwoodPresets';
 import Geometry from '@/features/planet/Geometry';
 import { planetSettings } from '@/features/planet/constants';
 import {
@@ -38,10 +57,12 @@ export interface ProceduralPlanetObjectsProps {
   objects?: readonly ProceduralObjectDefinition[];
 }
 
-const TREE_VARIANTS = Array.from({ length: 20 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const TREE_VARIANTS = [
+  ...BROADLEAF_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...CONIFER_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...DEAD_TREE_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...DEADWOOD_PRESETS.map(({ key, weight }) => ({ key, weight })),
+] satisfies readonly ProceduralObjectVariant[];
 
 const BUSH_VARIANTS = Array.from({ length: 20 }, (_, index) => ({
   key: String(index + 1).padStart(3, '0'),
@@ -66,24 +87,50 @@ const PLATEAU_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
 function WinterTreeBatch({ placements }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
-    const type = placement.variantKey ?? TREE_VARIANTS[0].key;
-    const batch = batches.get(type);
+    const key = placement.variantKey ?? BROADLEAF_PRESETS[0].key;
+    const batch = batches.get(key);
     if (batch) {
       batch.push(placement);
     } else {
-      batches.set(type, [placement]);
+      batches.set(key, [placement]);
     }
   }
 
   return (
     <>
-      {[...batches].map(([type, batchPlacements]) => (
-        <InstancedTreeRenderer
-          key={type}
-          type={type}
-          instances={batchPlacements}
-        />
-      ))}
+      {[...batches].map(([key, instances]) => {
+        const coniferPreset = findConiferPreset(key);
+        if (coniferPreset) return (
+          <ConiferBatch
+            key={key}
+            preset={coniferPreset}
+            instances={instances}
+          />
+        );
+        const deadTreePreset = findDeadTreePreset(key);
+        if (deadTreePreset) return (
+          <DeadTreeBatch
+            key={key}
+            preset={deadTreePreset}
+            instances={instances}
+          />
+        );
+        const deadwoodPreset = findDeadwoodPreset(key);
+        if (deadwoodPreset) return (
+          <DeadwoodBatch
+            key={key}
+            preset={deadwoodPreset}
+            instances={instances}
+          />
+        );
+        return (
+          <ReferenceBroadleafBatch
+            key={key}
+            preset={findBroadleafPreset(key)}
+            instances={instances}
+          />
+        );
+      })}
     </>
   );
 }
@@ -224,7 +271,7 @@ function PlateauBatch({ placements }: ProceduralObjectBatchProps) {
 const DEFAULT_OBJECTS: readonly ProceduralObjectDefinition[] = [
   {
     key: 'winter-tree',
-    weight: 50,
+    weight: 65,
     variants: TREE_VARIANTS,
     renderBatch: WinterTreeBatch,
   },
@@ -343,7 +390,7 @@ export default function ProceduralPlanetObjects({
       }
     }
     return [...grouped.values()];
-  }, [objects, placements]);
+  }, [objects, placementChance, placements]);
 
   return (
     <group name="procedural-planet-objects">

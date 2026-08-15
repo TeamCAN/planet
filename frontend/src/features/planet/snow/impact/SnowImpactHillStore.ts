@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { create } from 'zustand';
-import { SnowDepthField } from './SnowDepthField';
+import { SnowDepthField } from '../depth/SnowDepthField';
 
 export const IMPACT_HILL_ANGULAR_SEGMENTS = 56;
 export const IMPACT_HILL_RADIAL_CELLS = 8;

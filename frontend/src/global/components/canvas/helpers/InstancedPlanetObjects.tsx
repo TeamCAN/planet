@@ -12,6 +12,9 @@ export interface InstancedPlanetMesh {
   readonly key: string;
   readonly geometry: THREE.BufferGeometry;
   readonly material: THREE.Material;
+  readonly castShadow?: boolean;
+  readonly receiveShadow?: boolean;
+  readonly renderLayer?: number;
 }
 
 interface InstancedPlanetObjectsProps {
@@ -88,10 +91,13 @@ export function InstancedPlanetObjects({
       {meshes.map((mesh, index) => (
         <instancedMesh
           key={mesh.key}
-          ref={(instance) => { refs.current[index] = instance; }}
+          ref={(instance) => {
+            refs.current[index] = instance;
+            instance?.layers.set(mesh.renderLayer ?? 0);
+          }}
           args={[mesh.geometry, mesh.material, instances.length]}
-          castShadow={castShadow}
-          receiveShadow={receiveShadow}
+          castShadow={mesh.castShadow ?? castShadow}
+          receiveShadow={mesh.receiveShadow ?? receiveShadow}
         />
       ))}
     </group>

@@ -8,7 +8,7 @@ import {
   type SnowImpactHill,
   useSnowImpactHillStore,
 } from './SnowImpactHillStore';
-import { sampleSnowSurfaceRadius } from './snowGeometry';
+import { sampleSnowSurfaceRadius } from '../geometry/SnowGeometry';
 
 const RADIAL_SEGMENTS = IMPACT_HILL_RADIAL_CELLS + 1;
 const RIDGE_WIDTH = 0.42;

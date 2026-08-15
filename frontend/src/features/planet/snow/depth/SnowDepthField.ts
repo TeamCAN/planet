@@ -3,7 +3,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { texture } from 'three/tsl';
 import { getRendererBackendName } from '@/features/graphic/renderer/rendererCapabilities';
 import { planetSettings } from '@/features/planet/constants';
-import { SnowChunkStore } from './snowChunkStore';
+import { SnowChunkStore } from './SnowChunkStore';
 import {
   type SnowDepthBackend,
   type SnowDepthProjection,

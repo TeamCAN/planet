@@ -25,7 +25,7 @@ import {
 } from 'three/tsl';
 import type ComputeNode from 'three/src/nodes/gpgpu/ComputeNode.js';
 import { graphicsPerformanceCounters } from '@/features/graphic/renderer/graphicsPerformanceCounters';
-import { SnowChunkStore } from './snowChunkStore';
+import { SnowChunkStore } from './SnowChunkStore';
 import {
   cloneSnowDepthProjection,
   MAX_SNOW_TRAIL_EVENTS,
