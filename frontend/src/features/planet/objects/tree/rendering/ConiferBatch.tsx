@@ -4,12 +4,12 @@ import {
   InstancedPlanetObjects,
   type PlanetInstanceTransform,
 } from '@/global/components/canvas/helpers/InstancedPlanetObjects';
-import { getWatercolorLeafTexture } from './createWatercolorLeafTexture';
+import { getWatercolorLeafTexture } from '../../foliage/createWatercolorLeafTexture';
 import {
   FoliageNodeMaterial,
   createFoliageShadowMaterial,
 } from '@/features/graphic/materials/FoliageMaterial';
-import { createFoliageShadowGeometry } from './createFoliageShadowProxy';
+import { createFoliageShadowGeometry } from '../../foliage/createFoliageShadowProxy';
 import { createConiferGeometry } from '../geometry/coniferGeometry';
 import type { ConiferPreset } from '../config/coniferPresets';
 import { SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';

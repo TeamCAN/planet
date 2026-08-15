@@ -23,6 +23,11 @@ import {
   DEADWOOD_PRESETS,
   findDeadwoodPreset,
 } from './tree/config/deadwoodPresets';
+import { BushBatch } from './bush/rendering/BushBatch';
+import {
+  BUSH_PRESETS,
+  findBushPreset,
+} from './bush/config/bushPresets';
 import Geometry from '@/features/planet/Geometry';
 import { planetSettings } from '@/features/planet/constants';
 import {
@@ -64,10 +69,7 @@ const TREE_VARIANTS = [
   ...DEADWOOD_PRESETS.map(({ key, weight }) => ({ key, weight })),
 ] satisfies readonly ProceduralObjectVariant[];
 
-const BUSH_VARIANTS = Array.from({ length: 20 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const BUSH_VARIANTS = BUSH_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
 const HILL_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
   key: String(index + 1).padStart(3, '0'),
@@ -150,30 +152,25 @@ function SnowmanBatch({ placements }: ProceduralObjectBatchProps) {
   );
 }
 
-function BushBatch({ placements }: ProceduralObjectBatchProps) {
+function WinterBushBatch({ placements }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
-    const variant = placement.variantKey ?? BUSH_VARIANTS[0].key;
-    const batch = batches.get(variant);
+    const key = placement.variantKey ?? BUSH_PRESETS[0].key;
+    const batch = batches.get(key);
     if (batch) {
       batch.push(placement);
     } else {
-      batches.set(variant, [placement]);
+      batches.set(key, [placement]);
     }
   }
 
   return (
     <>
-      {[...batches].map(([variant, batchPlacements]) => (
-        <InstancedTexturedFbxRenderer
-          key={variant}
-          name={`instanced-winter-bush-${variant}`}
-          path={`/assets/models/winter/Bush_winter_${variant}.fbx`}
-          texturePath="/assets/models/winter/T_Bush_winter.png"
-          instances={batchPlacements}
-          color={0xffffff}
-          scale={0.04}
-          flatShading
+      {[...batches].map(([key, instances]) => (
+        <BushBatch
+          key={key}
+          preset={findBushPreset(key)}
+          instances={instances}
         />
       ))}
     </>
@@ -284,7 +281,7 @@ const DEFAULT_OBJECTS: readonly ProceduralObjectDefinition[] = [
     key: 'winter-bush',
     weight: 15,
     variants: BUSH_VARIANTS,
-    renderBatch: BushBatch,
+    renderBatch: WinterBushBatch,
   },
   {
     key: 'winter-hill',
