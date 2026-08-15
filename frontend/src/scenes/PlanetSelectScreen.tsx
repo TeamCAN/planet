@@ -231,7 +231,7 @@ function SelectablePlanet({
           )}
         </>
       ) : (
-        <SnowyPlanetWorldRenderer physics={false} />
+        <SnowyPlanetWorldRenderer physics={false} icePlates />
       )}
     </group>
   );
