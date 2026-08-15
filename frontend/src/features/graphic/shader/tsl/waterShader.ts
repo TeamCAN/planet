@@ -29,7 +29,7 @@ export function createWaterShader(depthTexture: DepthTexture) {
     uColor: uniform(new Color(snowGlobePalette.water)),
     uDeepColor: uniform(new Color(snowGlobePalette.deepWater)),
     uFoamColor: uniform(new Color(snowGlobePalette.foam)),
-    uDepthColorDistance: uniform(8),
+    uDepthColorDistance: uniform(2),
     uDepthColorExponent: uniform(1),
     uWaveSpeed: uniform(0.6),
     uWaveStrength: uniform(0.2),
