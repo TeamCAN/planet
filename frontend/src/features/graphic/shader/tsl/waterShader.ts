@@ -40,6 +40,8 @@ export function createWaterShader(depthTexture: DepthTexture) {
     uPlanetCenter: uniform(new Vector3()),
   };
 
+  const _tmp = dot(normalLocal, vec3(0,0,0));
+  ;
   // const wavePhase = uniforms.uTime.mul(uniforms.uWaveSpeed);
   // const waveA = dot(positionLocal, vec3(0.73, 0.41, 0.29)).mul(0.42)
   //   .add(wavePhase)
