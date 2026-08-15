@@ -21,6 +21,7 @@ const _backgroundColor = new THREE.Color();
 const _nightLight = new THREE.Color(TIME_LIGHT_COLORS.night);
 const _horizonLight = new THREE.Color(TIME_LIGHT_COLORS.horizon);
 const _dayLight = new THREE.Color(TIME_LIGHT_COLORS.day);
+const _ambientNight = new THREE.Color(TIME_LIGHT_COLORS.ambientNight);
 const _skyNight = new THREE.Color(TIME_LIGHT_COLORS.skyNight);
 const _skyDawn = new THREE.Color(TIME_LIGHT_COLORS.skyDawn);
 const _skyDay = new THREE.Color(TIME_LIGHT_COLORS.skyDay);
@@ -31,6 +32,7 @@ const _backgroundDawn = new THREE.Color(TIME_LIGHT_COLORS.backgroundDawn);
 const _backgroundDay = new THREE.Color(TIME_LIGHT_COLORS.backgroundDay);
 
 export function TimeSystem({ config: configOverrides, paused = false }: TimeSystemProps) {
+  const ambientRef = useRef<THREE.AmbientLight>(null);
   const hemisphereRef = useRef<THREE.HemisphereLight>(null);
   const pausedTimeRef = useRef<number | null>(null);
   const previousElevationRef = useRef<number | null>(null);
@@ -70,6 +72,9 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
     light.intensity = THREE.MathUtils.lerp(0.18, 2.1, daylight);
 
     const skyDaylight = THREE.MathUtils.smoothstep(elevation, -0.2, 0.3);
+    if (ambientRef.current) {
+      ambientRef.current.intensity = THREE.MathUtils.lerp(0.42, 0, skyDaylight);
+    }
     _skyColor.copy(_skyNight).lerp(_skyDay, skyDaylight).lerp(_skyDawn, horizon * 0.55);
     _groundColor.copy(_groundNight).lerp(_groundDay, skyDaylight);
     const skyIntensity = THREE.MathUtils.lerp(0.32, 1, skyDaylight);
@@ -107,5 +112,10 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
   });
 
-  return <hemisphereLight ref={hemisphereRef} />;
+  return (
+    <>
+      <ambientLight ref={ambientRef} color={_ambientNight} intensity={0.42} />
+      <hemisphereLight ref={hemisphereRef} />
+    </>
+  );
 }
