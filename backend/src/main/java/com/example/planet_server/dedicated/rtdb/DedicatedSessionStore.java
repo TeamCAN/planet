@@ -7,7 +7,7 @@ public interface DedicatedSessionStore {
 
 	Map<String, DedicatedSessionRecord> loadAll();
 
-	void create(String sessionId, DedicatedSessionRecord record);
+	DedicatedSessionRecord create(String sessionId, DedicatedSessionRecord record);
 
 	void update(String sessionId, DedicatedSessionRecord record);
 

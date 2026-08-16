@@ -55,11 +55,9 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	public synchronized DedicatedSessionView create(String playerId, DedicatedCreateSessionPayload payload) {
 		requirePlayer(playerId);
 		verifyLease();
-		long now = System.currentTimeMillis();
 		String sessionId = UUID.randomUUID().toString();
 		DedicatedSessionRecord record = createRecord(playerId, payload);
-		store.create(sessionId, record);
-		DedicatedSessionRecord cachedRecord = withTimestamps(record, now, now);
+		DedicatedSessionRecord cachedRecord = store.create(sessionId, record);
 		sessions.put(sessionId, cachedRecord);
 		return cachedRecord.toView(sessionId);
 	}
@@ -68,8 +66,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		requirePlayer(playerId);
 		verifyLease();
 		if (sessionId == null || sessionId.isBlank()) throw api(HttpStatus.BAD_REQUEST, "sessionId is required.");
-		DedicatedSessionRecord transactionRecord = store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword));
-		DedicatedSessionRecord cachedRecord = withUpdatedAt(transactionRecord, System.currentTimeMillis());
+		DedicatedSessionRecord cachedRecord = store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword));
 		sessions.put(sessionId, cachedRecord);
 		return cachedRecord.toView(sessionId);
 	}
@@ -105,8 +102,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 			sessions.remove(sessionId);
 			return;
 		}
-		DedicatedSessionRecord cachedRecord = withUpdatedAt(transactionRecord, System.currentTimeMillis());
-		sessions.put(sessionId, cachedRecord);
+		sessions.put(sessionId, transactionRecord);
 	}
 
 	public synchronized List<DedicatedSessionView> list() {
@@ -147,10 +143,6 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				members);
 	}
 
-	private static DedicatedSessionRecord withTimestamps(DedicatedSessionRecord record, long createdAt, long updatedAt) {
-		return copy(record, createdAt, updatedAt, record.getMembers());
-	}
-
 	private DedicatedSessionRecord joinRecord(DedicatedSessionRecord record, String playerId, String invitePassword) {
 		if (record == null) throw api(HttpStatus.NOT_FOUND, "Session not found.");
 		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
@@ -170,11 +162,6 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		members.remove(playerId);
 		if (members.isEmpty()) return null;
 		return copy(record, record.getCreatedAt(), 0L, members);
-	}
-
-	private static DedicatedSessionRecord withUpdatedAt(DedicatedSessionRecord record, long updatedAt) {
-		if (record == null) return null;
-		return copy(record, record.getCreatedAt(), updatedAt, record.getMembers());
 	}
 
 	private void cleanupPreviousOwnerSessions(String previousServerId) {
