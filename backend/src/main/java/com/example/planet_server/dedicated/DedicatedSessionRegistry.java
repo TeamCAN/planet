@@ -31,6 +31,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	private final PasswordEncoder passwordEncoder;
 	private final Map<String, DedicatedSessionRecord> sessions = new ConcurrentHashMap<>();
 	private DedicatedServerLeaseState leaseState;
+	private volatile boolean ready;
 
 	public DedicatedSessionRegistry(DedicatedSessionStore store, DedicatedServerLease serverLease, PasswordEncoder passwordEncoder) {
 		this.store = store;
@@ -40,6 +41,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 
 	@Override
 	public synchronized void afterPropertiesSet() {
+		ready = false;
 		leaseState = serverLease.acquire();
 		Map<String, DedicatedSessionRecord> loadedSessions = store.loadAll();
 		cleanupPreviousOwnerSessions(leaseState.previousServerId());
@@ -48,9 +50,11 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				.filter(entry -> shouldHydrate(entry.getValue(), leaseState.previousServerId()))
 				.forEach(entry -> sessions.put(entry.getKey(), entry.getValue()));
 		serverLease.startHeartbeat();
+		ready = true;
 	}
 
 	public synchronized DedicatedSessionView create(String playerId, DedicatedCreateSessionPayload payload) {
+		requireReady();
 		requirePlayer(playerId);
 		verifyLease();
 		String sessionId = UUID.randomUUID().toString();
@@ -61,6 +65,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	public synchronized DedicatedSessionView join(String playerId, String sessionId, String invitePassword) {
+		requireReady();
 		requirePlayer(playerId);
 		verifyLease();
 		if (sessionId == null || sessionId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "sessionId is required.");
@@ -70,6 +75,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	public synchronized DedicatedSessionView autoJoin(String playerId) {
+		requireReady();
 		requirePlayer(playerId);
 		verifyLease();
 		List<Map.Entry<String, DedicatedSessionRecord>> candidates = sessions.entrySet().stream()
@@ -94,6 +100,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	public synchronized void leave(String playerId, String sessionId) {
+		requireReady();
 		if (playerId == null || sessionId == null) return;
 		verifyLease();
 		DedicatedSessionRecord transactionRecord = store.transaction(sessionId, record -> leaveRecord(record, playerId));
@@ -105,6 +112,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	public synchronized List<DedicatedSessionView> list() {
+		requireReady();
 		return sessions.entrySet().stream()
 				.map(entry -> entry.getValue().toView(entry.getKey()))
 				.sorted(Comparator.comparingLong(DedicatedSessionView::updatedAt).reversed())
@@ -112,7 +120,12 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	public synchronized boolean exists(String sessionId) {
+		requireReady();
 		return sessionId != null && sessions.containsKey(sessionId);
+	}
+
+	public boolean isReady() {
+		return ready;
 	}
 
 	private DedicatedSessionRecord createRecord(String playerId, DedicatedCreateSessionPayload payload) {
@@ -180,6 +193,12 @@ public class DedicatedSessionRegistry implements InitializingBean {
 
 	private void verifyLease() {
 		serverLease.verifyActive();
+	}
+
+	private void requireReady() {
+		if (!ready) {
+			throw new IllegalStateException("Dedicated session registry is not ready");
+		}
 	}
 
 	private static String value(String value, String fallback) {

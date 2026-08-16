@@ -25,9 +25,24 @@ class DedicatedSessionRegistryTest {
 		store.records.put("session-1", record("Hydrated", "player-a", 1000L));
 		DedicatedSessionRegistry registry = registry(store);
 
+		assertThat(registry.isReady()).isFalse();
+
 		registry.afterPropertiesSet();
 
+		assertThat(registry.isReady()).isTrue();
 		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("session-1");
+	}
+
+	@Test
+	void sessionOperationsRejectBeforeRegistryIsReady() {
+		DedicatedSessionRegistry registry = registry(new FakeStore());
+
+		assertThatThrownBy(registry::list)
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Dedicated session registry is not ready");
+		assertThatThrownBy(() -> registry.create("player-a", new DedicatedCreateSessionPayload("Room", 4, false, false, null)))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Dedicated session registry is not ready");
 	}
 
 	@Test
