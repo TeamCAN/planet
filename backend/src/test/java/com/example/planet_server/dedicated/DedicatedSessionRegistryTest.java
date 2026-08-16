@@ -230,6 +230,17 @@ class DedicatedSessionRegistryTest {
 	}
 
 	@Test
+	void afterPropertiesSetDoesNotReloadSessionsForPreviousOwnerCleanup() {
+		FakeStore store = new FakeStore();
+		store.records.put("stale", ownedRecord("Stale", "previous-server"));
+		DedicatedSessionRegistry registry = registry(store, new FakeLease("server-current", "previous-server"));
+
+		registry.afterPropertiesSet();
+
+		assertThat(store.loadCount).isEqualTo(1);
+	}
+
+	@Test
 	void afterPropertiesSetFiltersPreviousOwnerSessionsWhenCleanupFails() {
 		FakeStore store = new FakeStore();
 		store.records.put("stale", ownedRecord("Stale", "previous-server"));
@@ -292,9 +303,11 @@ class DedicatedSessionRegistryTest {
 		boolean failDeleteByOwner;
 		long nextCreatedAt = 1000L;
 		long nextUpdatedAt = 1000L;
+		int loadCount;
 
 		@Override
 		public Map<String, DedicatedSessionRecord> loadAll() {
+			loadCount++;
 			if (failLoad) throw new IllegalStateException("store unavailable");
 			return new LinkedHashMap<>(records);
 		}
@@ -345,10 +358,13 @@ class DedicatedSessionRegistryTest {
 		}
 
 		@Override
-		public void deleteByOwnerServerId(String ownerServerId) {
+		public void deleteByOwnerServerId(String ownerServerId, Map<String, DedicatedSessionRecord> sessions) {
 			if (failDeleteByOwner) throw new IllegalStateException("delete by owner failed");
 			deletedOwners.add(ownerServerId);
-			records.entrySet().removeIf(entry -> ownerServerId.equals(entry.getValue().getOwnerServerId()));
+			sessions.entrySet().stream()
+					.filter(entry -> ownerServerId.equals(entry.getValue().getOwnerServerId()))
+					.map(Map.Entry::getKey)
+					.forEach(records::remove);
 		}
 
 		@Override

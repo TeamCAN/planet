@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -85,11 +88,46 @@ class FirebaseDedicatedSessionStoreTest {
 				.isSameAs(domainError);
 	}
 
+	@Test
+	void deleteByOwnerServerIdContinuesAfterIndividualDeleteFailure() {
+		PartiallyFailingStore store = new PartiallyFailingStore("stale-a");
+		Map<String, DedicatedSessionRecord> sessions = new LinkedHashMap<>();
+		sessions.put("stale-a", ownedRecord("previous-server"));
+		sessions.put("stale-b", ownedRecord("previous-server"));
+		sessions.put("active", ownedRecord("other-server"));
+
+		store.deleteByOwnerServerId("previous-server", sessions);
+
+		assertThat(store.deleteAttempts).containsExactly("stale-a", "stale-b");
+	}
+
 	private static Object invokeAwait(Method await, CompletableFuture<DedicatedSessionRecord> future) throws Throwable {
 		try {
 			return await.invoke(null, future);
 		} catch (InvocationTargetException error) {
 			throw error.getCause();
+		}
+	}
+
+	private static DedicatedSessionRecord ownedRecord(String ownerServerId) {
+		return new DedicatedSessionRecord("Room", null, 8, false, false, 1000L, 1000L, ownerServerId, Map.of("player-a", true));
+	}
+
+	private static final class PartiallyFailingStore extends FirebaseDedicatedSessionStore {
+		private final String failedSessionId;
+		private final List<String> deleteAttempts = new ArrayList<>();
+
+		PartiallyFailingStore(String failedSessionId) {
+			super(null);
+			this.failedSessionId = failedSessionId;
+		}
+
+		@Override
+		public void delete(String sessionId) {
+			deleteAttempts.add(sessionId);
+			if (failedSessionId.equals(sessionId)) {
+				throw new IllegalStateException("delete failed");
+			}
 		}
 	}
 }
