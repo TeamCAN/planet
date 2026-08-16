@@ -10,11 +10,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedSessionView;
 import com.example.planet_server.dedicated.rtdb.DedicatedServerLease;
@@ -65,7 +63,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	public synchronized DedicatedSessionView join(String playerId, String sessionId, String invitePassword) {
 		requirePlayer(playerId);
 		verifyLease();
-		if (sessionId == null || sessionId.isBlank()) throw api(HttpStatus.BAD_REQUEST, "sessionId is required.");
+		if (sessionId == null || sessionId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "sessionId is required.");
 		DedicatedSessionRecord cachedRecord = store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword));
 		sessions.put(sessionId, cachedRecord);
 		return cachedRecord.toView(sessionId);
@@ -85,8 +83,9 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		for (Map.Entry<String, DedicatedSessionRecord> candidate : candidates) {
 			try {
 				return join(playerId, candidate.getKey(), null);
-			} catch (AuthApiException error) {
-				if (error.getStatus() != HttpStatus.CONFLICT && error.getStatus() != HttpStatus.NOT_FOUND) {
+			} catch (DedicatedSessionException error) {
+				if (!DedicatedSessionErrorCodes.SESSION_CONFLICT.equals(error.getCode())
+						&& !DedicatedSessionErrorCodes.SESSION_NOT_FOUND.equals(error.getCode())) {
 					throw error;
 				}
 			}
@@ -122,8 +121,8 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		boolean autoMatch = payload != null && Boolean.TRUE.equals(payload.autoMatch());
 		boolean inviteOnly = payload != null && Boolean.TRUE.equals(payload.inviteOnly());
 		String rawPassword = normalizePassword(payload == null ? null : payload.invitePassword());
-		if (autoMatch && inviteOnly) throw api(HttpStatus.BAD_REQUEST, "Automatic sessions cannot be invite-only.");
-		if (inviteOnly && rawPassword.isBlank()) throw api(HttpStatus.BAD_REQUEST, "Invite-only sessions require a password.");
+		if (autoMatch && inviteOnly) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "Automatic sessions cannot be invite-only.");
+		if (inviteOnly && rawPassword.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "Invite-only sessions require a password.");
 		String passwordHash = rawPassword.isBlank() ? null : passwordEncoder.encode(rawPassword);
 		Map<String, Boolean> members = new LinkedHashMap<>();
 		members.put(playerId, true);
@@ -144,13 +143,13 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	private DedicatedSessionRecord joinRecord(DedicatedSessionRecord record, String playerId, String invitePassword) {
-		if (record == null) throw api(HttpStatus.NOT_FOUND, "Session not found.");
+		if (record == null) throw sessionError(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
 		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
 		if (!record.memberIds().contains(playerId)) {
 			if (record.isInviteOnly() && !passwordEncoder.matches(normalizePassword(invitePassword), record.getPasswordHash())) {
-				throw api(HttpStatus.FORBIDDEN, "Invalid session password.");
+				throw sessionError(DedicatedSessionErrorCodes.SESSION_FORBIDDEN, "Invalid session password.");
 			}
-			if (record.memberIds().size() >= record.getMaxPlayers()) throw api(HttpStatus.CONFLICT, "Session is full.");
+			if (record.memberIds().size() >= record.getMaxPlayers()) throw sessionError(DedicatedSessionErrorCodes.SESSION_CONFLICT, "Session is full.");
 			members.put(playerId, true);
 		}
 		return copy(record, record.getCreatedAt(), 0L, members);
@@ -192,10 +191,10 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	private static void requirePlayer(String playerId) {
-		if (playerId == null || playerId.isBlank()) throw api(HttpStatus.UNAUTHORIZED, "Authentication required.");
+		if (playerId == null || playerId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.UNAUTHORIZED, "Authentication required.");
 	}
 
-	private static AuthApiException api(HttpStatus status, String message) {
-		return new AuthApiException(status, message);
+	private static DedicatedSessionException sessionError(String code, String message) {
+		return new DedicatedSessionException(code, message);
 	}
 }

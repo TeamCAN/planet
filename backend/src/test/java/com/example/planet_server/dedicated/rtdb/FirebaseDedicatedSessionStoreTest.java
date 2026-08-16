@@ -9,9 +9,9 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 
-import com.example.planet_server.auth.AuthApiException;
+import com.example.planet_server.dedicated.DedicatedSessionErrorCodes;
+import com.example.planet_server.dedicated.DedicatedSessionException;
 import com.google.firebase.database.ServerValue;
 
 class FirebaseDedicatedSessionStoreTest {
@@ -78,7 +78,7 @@ class FirebaseDedicatedSessionStoreTest {
 		Method await = FirebaseDedicatedSessionStore.class.getDeclaredMethod("await", CompletableFuture.class);
 		await.setAccessible(true);
 		CompletableFuture<DedicatedSessionRecord> future = new CompletableFuture<>();
-		AuthApiException domainError = new AuthApiException(HttpStatus.CONFLICT, "Session is full.");
+		DedicatedSessionException domainError = new DedicatedSessionException(DedicatedSessionErrorCodes.SESSION_CONFLICT, "Session is full.");
 		future.completeExceptionally(domainError);
 
 		assertThatThrownBy(() -> invokeAwait(await, future))

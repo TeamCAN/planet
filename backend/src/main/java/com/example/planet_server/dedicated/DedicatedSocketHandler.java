@@ -7,12 +7,10 @@ import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import com.corundumstudio.socketio.SocketIOClient;
 import com.corundumstudio.socketio.SocketIOServer;
-import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.dedicated.DedicatedClientRegistry.ClientState;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedJoinSessionPayload;
@@ -80,8 +78,8 @@ public class DedicatedSocketHandler {
 		try {
 			leaveCurrentSession(client, state);
 			enterSession(client, state.playerId(), sessions.create(state.playerId(), payload));
-		} catch (AuthApiException error) {
-			error(client, sessionErrorCode(error), error.getMessage());
+		} catch (DedicatedSessionException error) {
+			error(client, error.getCode(), error.getMessage());
 		} catch (ServerLockLostException error) {
 			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 		} catch (IllegalStateException error) {
@@ -99,8 +97,8 @@ public class DedicatedSocketHandler {
 		try {
 			leaveCurrentSession(client, state);
 			enterSession(client, state.playerId(), sessions.join(state.playerId(), payload.sessionId(), payload.invitePassword()));
-		} catch (AuthApiException error) {
-			error(client, sessionErrorCode(error), error.getMessage());
+		} catch (DedicatedSessionException error) {
+			error(client, error.getCode(), error.getMessage());
 		} catch (ServerLockLostException error) {
 			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 		} catch (IllegalStateException error) {
@@ -114,8 +112,8 @@ public class DedicatedSocketHandler {
 		try {
 			leaveCurrentSession(client, state);
 			enterSession(client, state.playerId(), sessions.autoJoin(state.playerId()));
-		} catch (AuthApiException error) {
-			error(client, sessionErrorCode(error), error.getMessage());
+		} catch (DedicatedSessionException error) {
+			error(client, error.getCode(), error.getMessage());
 		} catch (ServerLockLostException error) {
 			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 		} catch (IllegalStateException error) {
@@ -197,8 +195,8 @@ public class DedicatedSocketHandler {
 			try {
 				leaveCurrentSession(client, state);
 				clients.leave(client);
-			} catch (AuthApiException error) {
-				error(client, sessionErrorCode(error), error.getMessage());
+			} catch (DedicatedSessionException error) {
+				error(client, error.getCode(), error.getMessage());
 			} catch (ServerLockLostException error) {
 				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 			} catch (IllegalStateException error) {
@@ -265,16 +263,6 @@ public class DedicatedSocketHandler {
 
 	private void error(SocketIOClient client, String code, String message) {
 		client.sendEvent(DedicatedSocketEvents.SESSION_ERROR, Map.of("code", code, "message", message));
-	}
-
-	private String sessionErrorCode(AuthApiException error) {
-		HttpStatus status = error.getStatus();
-		if (status == HttpStatus.NOT_FOUND) return "SESSION_NOT_FOUND";
-		if (status == HttpStatus.CONFLICT) return "SESSION_CONFLICT";
-		if (status == HttpStatus.FORBIDDEN) return "SESSION_FORBIDDEN";
-		if (status == HttpStatus.BAD_REQUEST) return "INVALID_PAYLOAD";
-		if (status == HttpStatus.UNAUTHORIZED) return "UNAUTHORIZED";
-		return "SESSION_STORE_UNAVAILABLE";
 	}
 
 	@PreDestroy

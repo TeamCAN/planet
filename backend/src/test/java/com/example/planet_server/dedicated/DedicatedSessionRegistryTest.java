@@ -8,10 +8,8 @@ import java.util.Map;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
-import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedSessionView;
 import com.example.planet_server.dedicated.rtdb.DedicatedServerLease;
@@ -106,12 +104,12 @@ class DedicatedSessionRegistryTest {
 				new DedicatedCreateSessionPayload("Private", 1, false, true, "secret"));
 
 		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), "wrong"))
-				.isInstanceOfSatisfying(AuthApiException.class,
-						error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+				.isInstanceOfSatisfying(DedicatedSessionException.class,
+						error -> assertThat(error.getCode()).isEqualTo(DedicatedSessionErrorCodes.SESSION_FORBIDDEN));
 
 		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), "secret"))
-				.isInstanceOfSatisfying(AuthApiException.class,
-						error -> assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+				.isInstanceOfSatisfying(DedicatedSessionException.class,
+						error -> assertThat(error.getCode()).isEqualTo(DedicatedSessionErrorCodes.SESSION_CONFLICT));
 	}
 
 	@Test
