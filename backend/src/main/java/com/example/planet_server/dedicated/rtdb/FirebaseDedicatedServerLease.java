@@ -183,9 +183,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 			@Override
 			public Transaction.Result doTransaction(MutableData currentData) {
 				ServerLockRecord current = currentData.getValue(ServerLockRecord.class);
-				if (state == null || current == null
-						|| !state.serverId().equals(current.getServerId())
-						|| state.leaseVersion() != current.getLeaseVersion()) {
+				if (state == null || isLockMismatch(state, current)) {
 					failure.set(new ServerLockLostException("Dedicated server lock was lost"));
 					return Transaction.abort();
 				}
@@ -259,6 +257,12 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 
 	private boolean isStale(ServerLockRecord lock, long now) {
 		return lock.getLastHeartbeatAt() <= 0L || now - lock.getLastHeartbeatAt() > staleAfterMillis;
+	}
+
+	static boolean isLockMismatch(DedicatedServerLeaseState state, ServerLockRecord current) {
+		return current != null
+				&& (!state.serverId().equals(current.getServerId())
+						|| state.leaseVersion() != current.getLeaseVersion());
 	}
 
 	private static Map<String, Object> lockValue(String serverId, long leaseVersion) {

@@ -27,6 +27,22 @@ class FirebaseDedicatedServerLeaseTest {
 		assertThat(context.closeCount).isEqualTo(1);
 	}
 
+	@Test
+	void nullHeartbeatLockSnapshotIsNotTreatedAsLockMismatch() {
+		DedicatedServerLeaseState state = new DedicatedServerLeaseState("server-current", 3L, null);
+
+		assertThat(FirebaseDedicatedServerLease.isLockMismatch(state, null)).isFalse();
+	}
+
+	@Test
+	void heartbeatLockMismatchRequiresDifferentServerIdOrLeaseVersion() {
+		DedicatedServerLeaseState state = new DedicatedServerLeaseState("server-current", 3L, null);
+
+		assertThat(FirebaseDedicatedServerLease.isLockMismatch(state, new ServerLockRecord("server-current", 3L, 1000L))).isFalse();
+		assertThat(FirebaseDedicatedServerLease.isLockMismatch(state, new ServerLockRecord("other-server", 3L, 1000L))).isTrue();
+		assertThat(FirebaseDedicatedServerLease.isLockMismatch(state, new ServerLockRecord("server-current", 4L, 1000L))).isTrue();
+	}
+
 	private static final class CloseCountingContext extends org.springframework.context.support.GenericApplicationContext {
 		int closeCount;
 
