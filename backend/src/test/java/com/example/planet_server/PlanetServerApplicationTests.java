@@ -48,7 +48,7 @@ class PlanetServerApplicationTests {
 				}
 
 				@Override
-				public void deleteByOwnerServerId(String ownerServerId) {
+				public void deleteByOwnerServerId(String ownerServerId, Map<String, DedicatedSessionRecord> sessions) {
 				}
 
 				@Override

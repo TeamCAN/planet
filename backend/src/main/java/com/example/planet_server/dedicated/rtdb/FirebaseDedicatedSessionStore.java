@@ -9,6 +9,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.example.planet_server.firebase.FirebaseAdminProvider;
@@ -23,6 +25,7 @@ import com.google.firebase.database.ValueEventListener;
 
 @Component
 public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
+	private static final Logger log = LoggerFactory.getLogger(FirebaseDedicatedSessionStore.class);
 	private static final long TIMEOUT_SECONDS = 3;
 	private static final String SESSIONS_PATH = "sessions";
 
@@ -63,12 +66,15 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 	}
 
 	@Override
-	public void deleteByOwnerServerId(String ownerServerId) {
-		if (ownerServerId == null || ownerServerId.isBlank()) return;
-		Map<String, DedicatedSessionRecord> sessions = loadAll();
+	public void deleteByOwnerServerId(String ownerServerId, Map<String, DedicatedSessionRecord> sessions) {
+		if (ownerServerId == null || ownerServerId.isBlank() || sessions == null || sessions.isEmpty()) return;
 		for (Map.Entry<String, DedicatedSessionRecord> entry : sessions.entrySet()) {
 			if (ownerServerId.equals(entry.getValue().getOwnerServerId())) {
-				delete(entry.getKey());
+				try {
+					delete(entry.getKey());
+				} catch (RuntimeException error) {
+					log.warn("Failed to delete stale dedicated session {} for owner {}", entry.getKey(), ownerServerId, error);
+				}
 			}
 		}
 	}

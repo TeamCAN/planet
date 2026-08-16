@@ -44,7 +44,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		ready = false;
 		leaseState = serverLease.acquire();
 		Map<String, DedicatedSessionRecord> loadedSessions = store.loadAll();
-		cleanupPreviousOwnerSessions(leaseState.previousServerId());
+		cleanupPreviousOwnerSessions(leaseState.previousServerId(), loadedSessions);
 		sessions.clear();
 		loadedSessions.entrySet().stream()
 				.filter(entry -> shouldHydrate(entry.getValue(), leaseState.previousServerId()))
@@ -176,10 +176,10 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		return copy(record, record.getCreatedAt(), 0L, members);
 	}
 
-	private void cleanupPreviousOwnerSessions(String previousServerId) {
+	private void cleanupPreviousOwnerSessions(String previousServerId, Map<String, DedicatedSessionRecord> loadedSessions) {
 		if (previousServerId == null || previousServerId.isBlank()) return;
 		try {
-			store.deleteByOwnerServerId(previousServerId);
+			store.deleteByOwnerServerId(previousServerId, loadedSessions);
 		} catch (RuntimeException error) {
 			log.warn("Failed to clean up stale sessions for previous dedicated server owner: {}", previousServerId, error);
 		}
