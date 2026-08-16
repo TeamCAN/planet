@@ -46,8 +46,10 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 	}
 
 	@Override
-	public void create(String sessionId, DedicatedSessionRecord record) {
-		await(ref().child(sessionId).setValueAsync(toFirebaseCreateValue(record)));
+	public DedicatedSessionRecord create(String sessionId, DedicatedSessionRecord record) {
+		DatabaseReference sessionRef = ref().child(sessionId);
+		await(sessionRef.setValueAsync(toFirebaseCreateValue(record)));
+		return await(readOnce(sessionRef)).getValue(DedicatedSessionRecord.class);
 	}
 
 	@Override

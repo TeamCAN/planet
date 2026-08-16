@@ -34,7 +34,8 @@ class PlanetServerApplicationTests {
 				}
 
 				@Override
-				public void create(String sessionId, DedicatedSessionRecord record) {
+				public DedicatedSessionRecord create(String sessionId, DedicatedSessionRecord record) {
+					return record;
 				}
 
 				@Override

@@ -46,6 +46,43 @@ class DedicatedSessionRegistryTest {
 	}
 
 	@Test
+	void createUsesPersistedStoreTimestampsInCacheAndResponse() {
+		FakeStore store = new FakeStore();
+		store.nextCreatedAt = 1234L;
+		store.nextUpdatedAt = 5678L;
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+
+		DedicatedSessionView view = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+
+		assertThat(view.createdAt()).isEqualTo(1234L);
+		assertThat(view.updatedAt()).isEqualTo(5678L);
+		assertThat(registry.list().getFirst().createdAt()).isEqualTo(1234L);
+		assertThat(registry.list().getFirst().updatedAt()).isEqualTo(5678L);
+	}
+
+	@Test
+	void joinAndLeaveUsePersistedStoreUpdatedAtInCacheAndResponse() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+
+		store.nextUpdatedAt = 9000L;
+		DedicatedSessionView joined = registry.join("player-b", created.sessionId(), null);
+
+		assertThat(joined.updatedAt()).isEqualTo(9000L);
+		assertThat(registry.list().getFirst().updatedAt()).isEqualTo(9000L);
+
+		store.nextUpdatedAt = 9500L;
+		registry.leave("player-b", created.sessionId());
+
+		assertThat(registry.list().getFirst().updatedAt()).isEqualTo(9500L);
+	}
+
+	@Test
 	void joinPersistsMemberAndKeepsPasswordHashInternal() {
 		FakeStore store = new FakeStore();
 		DedicatedSessionRegistry registry = registry(store);
@@ -240,6 +277,8 @@ class DedicatedSessionRegistryTest {
 		boolean failUpdate;
 		boolean failTransaction;
 		boolean failDeleteByOwner;
+		long nextCreatedAt = 1000L;
+		long nextUpdatedAt = 1000L;
 
 		@Override
 		public Map<String, DedicatedSessionRecord> loadAll() {
@@ -248,9 +287,20 @@ class DedicatedSessionRegistryTest {
 		}
 
 		@Override
-		public void create(String sessionId, DedicatedSessionRecord record) {
+		public DedicatedSessionRecord create(String sessionId, DedicatedSessionRecord record) {
 			if (failCreate) throw new IllegalStateException("store create failed");
-			records.put(sessionId, record);
+			DedicatedSessionRecord stored = new DedicatedSessionRecord(
+					record.getSessionName(),
+					record.getPasswordHash(),
+					record.getMaxPlayers(),
+					record.isAutoMatch(),
+					record.isInviteOnly(),
+					nextCreatedAt,
+					nextUpdatedAt,
+					record.getOwnerServerId(),
+					record.getMembers());
+			records.put(sessionId, stored);
+			return stored;
 		}
 
 		@Override
@@ -273,7 +323,7 @@ class DedicatedSessionRegistryTest {
 						next.isAutoMatch(),
 						next.isInviteOnly(),
 						next.getCreatedAt(),
-						System.currentTimeMillis(),
+						nextUpdatedAt,
 						next.getOwnerServerId(),
 						next.getMembers());
 				records.put(sessionId, stored);
