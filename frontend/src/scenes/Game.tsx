@@ -11,6 +11,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { getDefaultPlayerSpawnPosition, getRandomPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
 import { CameraSound } from "@/features/audio/CameraSound";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
+import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 
 export default function Game() {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
@@ -54,6 +55,7 @@ export default function Game() {
   return <>
     <CameraSound soundName="wind" volume={1} />
     <WorldTick />
+    <SnowGameplayTick />
     <NetworkTick />
     <NetworkEventDrainer />
     {localSpawnPositionRef.current && <PlayerRenderer key={localSpawnKey} position={localSpawnPositionRef.current} />}
