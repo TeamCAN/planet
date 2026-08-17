@@ -203,6 +203,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           smoothedPlayerSpeedRef.current = 0;
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
+          usePlayerStatsStore.getState().resetHealth();
 
           requestRespawn();
           return true;

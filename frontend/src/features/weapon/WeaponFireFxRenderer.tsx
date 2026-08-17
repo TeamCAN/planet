@@ -1,6 +1,5 @@
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { pendingWeaponFires } from "@/features/network/networkEventQueue";
 import { useWeaponFxStore, type WeaponFireFx, type WeaponImpactFx } from "@/features/weapon/stores/useWeaponFxStore";
 
 const _origin = new THREE.Vector3();
@@ -61,10 +60,6 @@ export default function WeaponFireFxRenderer() {
   const impacts = useWeaponFxStore(state => state.impacts);
 
   useFrame(() => {
-    if (pendingWeaponFires.length > 0) {
-      const { addFire } = useWeaponFxStore.getState();
-      pendingWeaponFires.splice(0).forEach((payload) => addFire(payload, true));
-    }
     useWeaponFxStore.getState().drainExpired(performance.now());
   }, 1);
 
