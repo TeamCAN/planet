@@ -11,8 +11,7 @@ import { planetSettings } from "@/features/planet/constants";
 import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
-import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
-import { MeshStandardNodeMaterial } from "three/webgpu";
+import { MeshBasicNodeMaterial } from "three/webgpu";
 
 interface SurfaceBoxProps {
   x: number;
@@ -102,13 +101,8 @@ function EmberTerrainRenderer() {
   const geo = useMemo(() => new Geometry(), []);
   const chunks = geo.snowyPlanetGeometry;
   const terrainMaterial = useMemo(
-    () => new MeshStandardNodeMaterial({
+    () => new MeshBasicNodeMaterial({
       color: "#9c432b",
-      emissive: "#2a0803",
-      emissiveIntensity: 0.22,
-      roughness: 1,
-      metalness: 0.04,
-      flatShading: true,
     }),
     [],
   );
@@ -173,13 +167,7 @@ function SurfaceBox({ x, z, size, color }: SurfaceBoxProps) {
       <CuboidCollider args={[size[0] / 2, size[1] / 2, size[2] / 2]} />
       <mesh castShadow receiveShadow>
         <boxGeometry args={size} />
-        <StandardNodeMaterial
-          color={color}
-          emissive={color}
-          emissiveIntensity={0.28}
-          roughness={0.82}
-          metalness={0.08}
-        />
+        <meshBasicMaterial color={color} />
       </mesh>
     </RigidBody>
   );
@@ -188,7 +176,7 @@ function SurfaceBox({ x, z, size, color }: SurfaceBoxProps) {
 function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
   const world = useWorld();
   const colliderRef = useRef<RapierCollider | null>(null);
-  const materialRef = useRef<MeshStandardNodeMaterial>(null);
+  const materialRef = useRef<THREE.MeshBasicMaterial>(null);
   const position: [number, number, number] = [x, surfaceYAt(x, z, 1.2), z];
 
   useEffect(() => {
@@ -211,8 +199,6 @@ function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
     if (!materialRef.current) return;
     const isFlashing = performance.now() < flashUntil;
     materialRef.current.color.set(isFlashing ? "#fff4b0" : "#f7d36b");
-    materialRef.current.emissive.set(isFlashing ? "#ff7a2b" : "#4a1508");
-    materialRef.current.emissiveIntensity = isFlashing ? 1.2 : 0.25;
   });
 
   return (
@@ -225,7 +211,7 @@ function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
       />
       <mesh castShadow receiveShadow>
         <boxGeometry args={[1.4, 2.4, 0.5]} />
-        <StandardNodeMaterial ref={materialRef} color="#f7d36b" emissive="#4a1508" emissiveIntensity={0.25} roughness={0.68} />
+        <meshBasicMaterial ref={materialRef} color="#f7d36b" />
       </mesh>
     </RigidBody>
   );
