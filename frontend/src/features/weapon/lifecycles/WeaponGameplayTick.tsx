@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useWorld } from "koota/react";
@@ -9,6 +10,9 @@ import { updateReloadSystem } from "@/features/weapon/systems/updateReloadSystem
 import { updateWeaponInputSystem } from "@/features/weapon/systems/updateWeaponInputSystem";
 import { updateWeaponSwitchSystem } from "@/features/weapon/systems/updateWeaponSwitchSystem";
 import { useWeaponInputListener } from "@/features/weapon/hooks/useWeaponInputListener";
+import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
+import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
+import { useWeaponInputStore } from "@/features/weapon/stores/useWeaponInputStore";
 
 export default function WeaponGameplayTick() {
   const world = useWorld();
@@ -16,6 +20,14 @@ export default function WeaponGameplayTick() {
   const camera = useThree(state => state.camera);
 
   useWeaponInputListener();
+
+  useEffect(() => {
+    return () => {
+      useWeaponInputStore.getState().reset();
+      useWeaponHudStore.getState().reset();
+      useWeaponFxStore.getState().clear();
+    };
+  }, []);
 
   useFrame(() => {
     updateWeaponInputSystem(world);
