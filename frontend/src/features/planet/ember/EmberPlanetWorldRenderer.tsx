@@ -9,27 +9,44 @@ import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { COLLISION_GROUPS } from "@/global/constants";
 
 interface SurfaceBoxProps {
-  position: [number, number, number];
+  x: number;
+  z: number;
   size: [number, number, number];
   color: string;
 }
 
-function SurfaceBox({ position, size, color }: SurfaceBoxProps) {
+const surfaceYAt = (x: number, z: number, heightOffset = 0) => {
+  const radius = planetSettings.radius;
+  const horizontalDistanceSq = x * x + z * z;
+  const surfaceY = Math.sqrt(Math.max(radius * radius - horizontalDistanceSq, 0));
+  return surfaceY + heightOffset;
+};
+
+function SurfaceBox({ x, z, size, color }: SurfaceBoxProps) {
+  const position: [number, number, number] = [x, surfaceYAt(x, z, size[1] / 2), z];
+
   return (
     <RigidBody type="fixed" position={position} colliders={false} collisionGroups={COLLISION_GROUPS.OBSTACLE}>
       <CuboidCollider args={[size[0] / 2, size[1] / 2, size[2] / 2]} />
       <mesh castShadow receiveShadow>
         <boxGeometry args={size} />
-        <meshStandardMaterial color={color} roughness={0.82} metalness={0.08} />
+        <meshStandardMaterial
+          color={color}
+          emissive={color}
+          emissiveIntensity={0.28}
+          roughness={0.82}
+          metalness={0.08}
+        />
       </mesh>
     </RigidBody>
   );
 }
 
-function TargetDummy({ id, position }: { id: string; position: [number, number, number] }) {
+function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
   const world = useWorld();
   const colliderRef = useRef<RapierCollider | null>(null);
   const materialRef = useRef<THREE.MeshStandardMaterial>(null);
+  const position: [number, number, number] = [x, surfaceYAt(x, z, 1.2), z];
 
   useEffect(() => {
     const entity = world.spawn(TargetDummyRef({
@@ -78,8 +95,10 @@ export default function EmberPlanetWorldRenderer() {
         <BallCollider args={[planetSettings.radius]} />
         <mesh receiveShadow>
           <sphereGeometry args={[planetSettings.radius, 128, 128]} />
-          <meshStandardMaterial
+        <meshStandardMaterial
             color="#8f3923"
+            emissive="#3b1008"
+            emissiveIntensity={0.45}
             roughness={0.92}
             metalness={0.02}
           />
@@ -98,12 +117,12 @@ export default function EmberPlanetWorldRenderer() {
         />
       </mesh>
 
-      <SurfaceBox position={[0, planetSettings.radius + 0.8, -16]} size={[8, 1.6, 2.4]} color="#5b2418" />
-      <SurfaceBox position={[8, planetSettings.radius + 1.25, -28]} size={[3.5, 2.5, 3.5]} color="#6f2c1d" />
-      <SurfaceBox position={[-10, planetSettings.radius + 0.55, -34]} size={[7, 1.1, 3]} color="#432018" />
-      <TargetDummy id="ember-dummy-center" position={[0, planetSettings.radius + 2.2, -42]} />
-      <TargetDummy id="ember-dummy-right" position={[12, planetSettings.radius + 2.2, -52]} />
-      <TargetDummy id="ember-dummy-left" position={[-14, planetSettings.radius + 2.2, -56]} />
+      <SurfaceBox x={0} z={-10} size={[8, 1.6, 2.4]} color="#7a2f20" />
+      <SurfaceBox x={8} z={-18} size={[3.5, 2.5, 3.5]} color="#8f3923" />
+      <SurfaceBox x={-9} z={-21} size={[7, 1.1, 3]} color="#67301f" />
+      <TargetDummy id="ember-dummy-center" x={0} z={-24} />
+      <TargetDummy id="ember-dummy-right" x={10} z={-31} />
+      <TargetDummy id="ember-dummy-left" x={-12} z={-34} />
 
       <Environment
         files={[
