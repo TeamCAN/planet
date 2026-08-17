@@ -10,6 +10,8 @@ export function updateReloadSystem(world: World) {
     const def = WEAPON_DEFS[weapon.currentWeaponId];
     const ammo = weapon.ammoByWeaponId[weapon.currentWeaponId];
 
+    if (weapon.isReloading) weapon.isAiming = false;
+
     if (weapon.isReloading && now - weapon.reloadStartedAt >= def.reloadTime) {
       ammo.magazineAmmo = def.magazineSize;
       weapon.isReloading = false;

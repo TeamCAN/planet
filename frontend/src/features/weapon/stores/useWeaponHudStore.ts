@@ -12,11 +12,12 @@ interface WeaponHudState {
   triggerHeld: boolean;
   reloadProgress: number;
   emptyClickUntil: number;
-  setSnapshot: (snapshot: Omit<WeaponHudState, "setSnapshot">) => void;
+  setSnapshot: (snapshot: Omit<WeaponHudState, "setSnapshot" | "reset">) => void;
+  reset: () => void;
 }
 
-export const useWeaponHudStore = create<WeaponHudState>((set) => ({
-  weaponId: "RIFLE",
+const initialWeaponHudSnapshot = {
+  weaponId: "RIFLE" as WeaponId,
   label: "Rifle",
   magazineAmmo: 24,
   reserveAmmo: Number.POSITIVE_INFINITY,
@@ -26,5 +27,10 @@ export const useWeaponHudStore = create<WeaponHudState>((set) => ({
   triggerHeld: false,
   reloadProgress: 0,
   emptyClickUntil: 0,
+};
+
+export const useWeaponHudStore = create<WeaponHudState>((set) => ({
+  ...initialWeaponHudSnapshot,
   setSnapshot: (snapshot) => set(snapshot),
+  reset: () => set(initialWeaponHudSnapshot),
 }));

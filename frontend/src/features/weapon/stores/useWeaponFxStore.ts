@@ -10,6 +10,7 @@ interface WeaponFxState {
   fires: WeaponFireFx[];
   addFire: (payload: WeaponFirePayload, remote: boolean) => void;
   drainExpired: (now: number) => void;
+  clear: () => void;
 }
 
 export const useWeaponFxStore = create<WeaponFxState>((set) => ({
@@ -20,4 +21,5 @@ export const useWeaponFxStore = create<WeaponFxState>((set) => ({
   drainExpired: (now) => set((state) => ({
     fires: state.fires.filter((fire) => now - fire.receivedAt < 140),
   })),
+  clear: () => set({ fires: [] }),
 }));

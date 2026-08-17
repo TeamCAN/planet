@@ -31,5 +31,12 @@ export const useWeaponInputStore = create<WeaponInputState>((set) => ({
     switchWeaponRequestId,
     switchWeaponRequestSeq: state.switchWeaponRequestSeq + 1,
   })),
-  reset: () => set({ triggerHeld: false, aimHeld: false }),
+  reset: () => set({
+    triggerHeld: false,
+    aimHeld: false,
+    triggerPressSeq: 0,
+    reloadPressSeq: 0,
+    switchWeaponRequestSeq: 0,
+    switchWeaponRequestId: "RIFLE",
+  }),
 }));
