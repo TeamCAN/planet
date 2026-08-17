@@ -11,6 +11,8 @@ import { planetSettings } from "@/features/planet/constants";
 import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
+import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
+import { MeshStandardNodeMaterial } from "three/webgpu";
 
 interface SurfaceBoxProps {
   x: number;
@@ -100,7 +102,7 @@ function EmberTerrainRenderer() {
   const geo = useMemo(() => new Geometry(), []);
   const chunks = geo.snowyPlanetGeometry;
   const terrainMaterial = useMemo(
-    () => new THREE.MeshStandardMaterial({
+    () => new MeshStandardNodeMaterial({
       color: "#9c432b",
       emissive: "#2a0803",
       emissiveIntensity: 0.22,
@@ -171,7 +173,7 @@ function SurfaceBox({ x, z, size, color }: SurfaceBoxProps) {
       <CuboidCollider args={[size[0] / 2, size[1] / 2, size[2] / 2]} />
       <mesh castShadow receiveShadow>
         <boxGeometry args={size} />
-        <meshStandardMaterial
+        <StandardNodeMaterial
           color={color}
           emissive={color}
           emissiveIntensity={0.28}
@@ -186,7 +188,7 @@ function SurfaceBox({ x, z, size, color }: SurfaceBoxProps) {
 function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
   const world = useWorld();
   const colliderRef = useRef<RapierCollider | null>(null);
-  const materialRef = useRef<THREE.MeshStandardMaterial>(null);
+  const materialRef = useRef<MeshStandardNodeMaterial>(null);
   const position: [number, number, number] = [x, surfaceYAt(x, z, 1.2), z];
 
   useEffect(() => {
@@ -223,7 +225,7 @@ function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
       />
       <mesh castShadow receiveShadow>
         <boxGeometry args={[1.4, 2.4, 0.5]} />
-        <meshStandardMaterial ref={materialRef} color="#f7d36b" emissive="#4a1508" emissiveIntensity={0.25} roughness={0.68} />
+        <StandardNodeMaterial ref={materialRef} color="#f7d36b" emissive="#4a1508" emissiveIntensity={0.25} roughness={0.68} />
       </mesh>
     </RigidBody>
   );
