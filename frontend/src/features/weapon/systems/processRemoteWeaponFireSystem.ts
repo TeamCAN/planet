@@ -22,17 +22,16 @@ export function processRemoteWeaponFireSystem(world: World, rapierWorld: RapierW
 
   const payloads = pendingWeaponFires.splice(0);
   const { addFire } = useWeaponFxStore.getState();
-  const playerDeath = usePlayerDeathStore.getState();
   const playerStats = usePlayerStatsStore.getState();
 
-  let localPlayerColliderHandle: number | null = null;
+  let localPlayerRigidBodyHandle: number | null = null;
   world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
-    localPlayerColliderHandle = character.characterCollider.handle;
+    localPlayerRigidBodyHandle = character.rigidBody.handle;
   });
 
   payloads.forEach((payload) => {
     addFire(payload, true);
-    if (localPlayerColliderHandle === null || playerDeath.status === "dead") return;
+    if (localPlayerRigidBodyHandle === null || usePlayerDeathStore.getState().status === "dead") return;
 
     _origin.set(payload.origin.x, payload.origin.y, payload.origin.z);
     _direction.set(payload.direction.x, payload.direction.y, payload.direction.z).normalize();
@@ -44,7 +43,9 @@ export function processRemoteWeaponFireSystem(world: World, rapierWorld: RapierW
       undefined,
       REMOTE_FIRE_RAY_GROUPS,
     );
-    if (!hit || hit.collider.handle !== localPlayerColliderHandle) return;
+    const hitRigidBodyHandle = (hit?.collider as unknown as { parent?: () => { handle: number } | null })
+      ?.parent?.()?.handle ?? null;
+    if (!hit || hitRigidBodyHandle !== localPlayerRigidBodyHandle) return;
 
     const nextHealth = playerStats.applyDamage(REMOTE_FIRE_DAMAGE[payload.weaponId]);
     if (nextHealth <= 0) {
