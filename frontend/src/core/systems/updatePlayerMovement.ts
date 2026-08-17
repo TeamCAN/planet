@@ -2,6 +2,7 @@ import type { World } from "koota";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { updateDefaultPlayerMovement } from "@/core/systems/updateDefaultPlayerMovement";
+import { updateEmberPlayerMovement } from "@/core/systems/updateEmberPlayerMovement";
 import { updateSnowPlayerMovement } from "@/core/systems/updateSnowPlayerMovement";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
@@ -30,6 +31,8 @@ export const updatePlayerMovement = (world: World, delta: number) => {
 
   if (currentScene === "SNOW" || currentScene === "PLANET") {
     updateSnowPlayerMovement(world, delta);
+  } else if (currentScene === "EMBER_PLANET") {
+    updateEmberPlayerMovement(world, delta);
   } else {
     updateDefaultPlayerMovement(world, delta);
   }
