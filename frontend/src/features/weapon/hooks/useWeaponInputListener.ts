@@ -14,11 +14,11 @@ function canCaptureWeaponInput() {
 
 export function useWeaponInputListener() {
   useEffect(() => {
-    const reset = () => useWeaponInputStore.getState().reset();
+    const release = () => useWeaponInputStore.getState().release();
 
     const onMouseDown = (event: MouseEvent) => {
       if (!canCaptureWeaponInput()) {
-        reset();
+        release();
         return;
       }
       if (event.button === 0) useWeaponInputStore.getState().pressTrigger();
@@ -31,7 +31,7 @@ export function useWeaponInputListener() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
       if (!canCaptureWeaponInput()) {
-        reset();
+        release();
         return;
       }
       if (event.code === "KeyR") useWeaponInputStore.getState().pressReload();
@@ -42,26 +42,26 @@ export function useWeaponInputListener() {
       if (canCaptureWeaponInput()) event.preventDefault();
     };
     const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") reset();
+      if (document.visibilityState === "hidden") release();
     };
     const onPointerLockChange = () => {
-      if (!document.pointerLockElement) reset();
+      if (!document.pointerLockElement) release();
     };
 
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("blur", reset);
+    window.addEventListener("blur", release);
     window.addEventListener("contextmenu", onContextMenu);
     document.addEventListener("visibilitychange", onVisibilityChange);
     document.addEventListener("pointerlockchange", onPointerLockChange);
 
     return () => {
-      reset();
+      release();
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mouseup", onMouseUp);
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("blur", reset);
+      window.removeEventListener("blur", release);
       window.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("pointerlockchange", onPointerLockChange);

@@ -13,6 +13,7 @@ interface WeaponInputState {
   pressTrigger: () => void;
   pressReload: () => void;
   requestWeaponSwitch: (weaponId: WeaponId) => void;
+  release: () => void;
   reset: () => void;
 }
 
@@ -31,6 +32,7 @@ export const useWeaponInputStore = create<WeaponInputState>((set) => ({
     switchWeaponRequestId,
     switchWeaponRequestSeq: state.switchWeaponRequestSeq + 1,
   })),
+  release: () => set({ triggerHeld: false, aimHeld: false }),
   reset: () => set({
     triggerHeld: false,
     aimHeld: false,

@@ -12,6 +12,7 @@ import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
 
 const HITSCAN_RAY_GROUPS = (0x8000 << 16) | 0x0189;
 const EMPTY_CLICK_MS = 260;
+const SURFACE_HIT_MEMBERSHIP = 0x0001 | 0x0008;
 
 const _origin = new THREE.Vector3();
 const _direction = new THREE.Vector3();
@@ -71,7 +72,11 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       if (target.colliderHandle === colliderHandle) targetId = target.id;
     });
 
+    const membership = (hit.collider.collisionGroups() >>> 16) & 0xffff;
+    const isSurfaceHit = (membership & SURFACE_HIT_MEMBERSHIP) !== 0;
+
     if (!targetId) {
+      if (!isSurfaceHit) return;
       useWeaponFxStore.getState().addImpact({ x: _hitPosition.x, y: _hitPosition.y, z: _hitPosition.z });
       return;
     }
