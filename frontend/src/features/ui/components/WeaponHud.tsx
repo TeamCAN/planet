@@ -4,9 +4,10 @@ import "@/features/ui/styles/weapon-hud.css";
 export function WeaponHud() {
   const snapshot = useWeaponHudStore();
   const reserveText = Number.isFinite(snapshot.reserveAmmo) ? String(snapshot.reserveAmmo) : "INF";
+  const isEmptyWarning = performance.now() < snapshot.emptyClickUntil;
 
   return (
-    <section className="weapon-hud" aria-label="Weapon status">
+    <section className={`weapon-hud${isEmptyWarning ? " weapon-hud--empty" : ""}`} aria-label="Weapon status">
       <div className="weapon-hud__row">
         <span className="weapon-hud__name">{snapshot.label}</span>
         <span className="weapon-hud__mode">{snapshot.isAiming ? "ADS" : snapshot.triggerHeld ? "READY" : snapshot.weaponId}</span>
@@ -18,6 +19,7 @@ export function WeaponHud() {
         <span style={{ transform: `scaleX(${snapshot.isReloading ? snapshot.reloadProgress : 1})` }} />
       </div>
       {snapshot.isReloading && <div className="weapon-hud__status">Reloading</div>}
+      {isEmptyWarning && <div className="weapon-hud__status">Empty</div>}
     </section>
   );
 }

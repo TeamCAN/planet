@@ -1,0 +1,73 @@
+import type { World } from "koota";
+import * as THREE from "three";
+import { Ray, type World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { CharacterRef } from "@/core/traits/CharacterRef";
+import { HitscanHit } from "@/core/events/HitscanHit";
+import { IsPlayer } from "@/core/traits/IsPlayer";
+import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
+import { WeaponRef } from "@/core/traits/WeaponRef";
+import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+
+const HITSCAN_RAY_GROUPS = (0x8000 << 16) | 0x0189;
+const EMPTY_CLICK_MS = 260;
+
+const _origin = new THREE.Vector3();
+const _direction = new THREE.Vector3();
+const _hitPosition = new THREE.Vector3();
+
+export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, camera: THREE.Camera) {
+  const now = performance.now();
+
+  world.query(IsPlayer, WeaponRef, CharacterRef).updateEach(([, weapon, character]) => {
+    const def = WEAPON_DEFS[weapon.currentWeaponId];
+    const ammo = weapon.ammoByWeaponId[weapon.currentWeaponId];
+    const shouldFire = def.fireMode === "auto" ? weapon.triggerHeld : weapon.triggerPressedThisFrame;
+
+    if (!shouldFire || weapon.isReloading || now < weapon.fireCooldownUntil) return;
+
+    if (ammo.magazineAmmo <= 0) {
+      weapon.emptyClickUntil = now + EMPTY_CLICK_MS;
+      weapon.fireCooldownUntil = now + 120;
+      return;
+    }
+
+    ammo.magazineAmmo -= 1;
+    weapon.shotSequence += 1;
+    weapon.fireCooldownUntil = now + 1000 / def.fireRate;
+
+    camera.getWorldPosition(_origin);
+    camera.getWorldDirection(_direction).normalize();
+
+    const hit = rapierWorld.castRay(
+      new Ray(_origin, _direction),
+      def.range,
+      true,
+      undefined,
+      HITSCAN_RAY_GROUPS,
+      undefined,
+      character.rigidBody,
+    );
+
+    if (!hit) return;
+
+    _hitPosition.copy(_origin).addScaledVector(_direction, hit.timeOfImpact);
+    const colliderHandle = hit.collider.handle;
+    let targetId: string | null = null;
+
+    world.query(TargetDummyRef).updateEach(([target]) => {
+      if (target.colliderHandle === colliderHandle) targetId = target.id;
+    });
+
+    if (!targetId) return;
+
+    world.spawn(HitscanHit({
+      ownerEntity: null,
+      targetKind: "targetDummy",
+      targetId,
+      hitPosition: _hitPosition.clone(),
+      weaponId: weapon.currentWeaponId,
+      ownerProcessed: false,
+      targetProcessed: false,
+    }));
+  });
+}

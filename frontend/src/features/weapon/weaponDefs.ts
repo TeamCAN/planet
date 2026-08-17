@@ -9,8 +9,10 @@ export interface WeaponDefinition {
   id: WeaponId;
   label: string;
   fireMode: "auto" | "single";
+  fireRate: number;
   magazineSize: number;
   reloadTime: number;
+  range: number;
 }
 
 export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
@@ -18,15 +20,19 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     id: "RIFLE",
     label: "Rifle",
     fireMode: "auto",
+    fireRate: 9,
     magazineSize: 24,
     reloadTime: 1450,
+    range: 900,
   },
   PISTOL: {
     id: "PISTOL",
     label: "Pistol",
     fireMode: "single",
+    fireRate: 3,
     magazineSize: 12,
     reloadTime: 1100,
+    range: 1200,
   },
 };
 
