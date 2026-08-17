@@ -11,6 +11,7 @@ import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -53,7 +54,6 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
     useDissolveEntry(meshRef, {
       duration: 3.0,
       freq: 4.0,
-      edgeColor: '#7cf3ff',
       edgeIntensity: 2.0,
     });
 
@@ -155,7 +155,11 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
                 <NameTagLabel displayName={displayName} />
             </group>
 
-            <mesh ref={meshRef} castShadow>
+            <mesh
+                ref={meshRef}
+                onUpdate={(mesh) => mesh.layers.set(WATER_DEPTH_EXCLUDED_LAYER)}
+                castShadow
+            >
                 <capsuleGeometry args={[0.5, 1, 16, 32]} />
                 <StandardNodeMaterial color="cyan" />
             </mesh>

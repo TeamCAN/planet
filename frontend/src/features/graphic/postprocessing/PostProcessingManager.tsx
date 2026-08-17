@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { Camera } from 'three';
 import { PostProcessing, WebGPURenderer } from 'three/webgpu';
@@ -13,6 +13,8 @@ import {
   depthOfFieldUniforms,
   depthOfField,
 } from '@/features/graphic/shader/tsl/depthOfFieldShader';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 
 type ScenePassNode = ReturnType<typeof pass>;
 
@@ -27,7 +29,9 @@ interface PostProcessingManagerProps {
 export default function PostProcessingManager({
   active = true,
 }: PostProcessingManagerProps) {
-  const { gl, scene, camera: initialCamera } = useThree();
+  const { gl, scene, camera: initialCamera, get } = useThree();
+  const registerGpuPreparation = useGpuPreparationRegistration();
+  const isPreparingGpu = useLoadingStore((state) => state.shaderStatus === 'compiling');
   const activeRef = useRef(active);
   useEffect(() => {
     activeRef.current = active;
@@ -60,7 +64,21 @@ export default function PostProcessingManager({
 
   useEffect(() => () => pipeline.dispose(), [pipeline]);
 
+  useLayoutEffect(() => {
+    if (!registerGpuPreparation) return;
+    return registerGpuPreparation({
+      label: 'Post-processing pipeline',
+      meshes: [],
+      prepare: async () => {
+        updateScenePassCamera(pipeline.scenePass, get().camera);
+        pipeline.postProcessing.render();
+      },
+      reveal: () => undefined,
+    });
+  }, [get, pipeline, registerGpuPreparation]);
+
   useFrame(({ clock, camera }, delta) => {
+    if (isPreparingGpu) return;
     if (pipeline.scenePass) updateScenePassCamera(pipeline.scenePass, camera);
     depthOfFieldUniforms.enabled.value = camera.name === 'DebugCamera' ? 0 : 1;
     updateDashEffect(clock.elapsedTime, delta);

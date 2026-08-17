@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test:snow-depth": "tsx src/scripts/_test-snow-depth-compute.ts",
+    "test:terrain-surface": "tsx src/scripts/_test-terrain-surface-index.ts",
     "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"
   },
   "dependencies": {

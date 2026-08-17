@@ -1,6 +1,6 @@
 // Measures full SnowGeometry build (indexer + noise + normals) at various details.
 // Run via:  npx tsx src/scripts/_test-snow-geometry.ts
-import { getSnowShellChunks } from '../features/planet/snow/snowGeometry';
+import { getSnowShellChunks } from '../features/planet/snow/geometry/SnowGeometry';
 
 for (const N of [256, 384, 512, 768]) {
     // Force rebuild by toggling maxSnowHeight.

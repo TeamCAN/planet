@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { findChunkForSphereUp } from './snow/indexedIcosahedron';
+import { findChunkForSphereUp } from './snow/geometry/IndexedIcosahedron';
 
 type SupportedArray =
   | Float32Array
