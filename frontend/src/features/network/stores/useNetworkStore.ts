@@ -6,6 +6,7 @@ import type {
   SnowImpactHillCreateRequest,
   SnowImpactHillSyncPayload,
   SnowTrailSyncPayload,
+  WeaponFirePayload,
 } from '../types';
 import type { NetworkRole } from '../types';
 
@@ -17,12 +18,13 @@ export const useNetworkStore = create<{
   syncSnowball: ((p: SnowballSyncPayload) => void) | null;
   syncSnowImpactHill: ((p: SnowImpactHillSyncPayload) => void) | null;
   syncSnowTrail: ((p: SnowTrailSyncPayload) => void) | null;
+  syncWeaponFire: ((p: WeaponFirePayload) => void) | null;
   requestSnowImpactHillCreate: ((p: SnowImpactHillCreateRequest) => void) | null;
   requestSnowImpactHillCarve: ((p: SnowImpactHillCarveRequest) => void) | null;
   broadcastPlayerLeave: (() => void) | null; disconnectAll: (() => Promise<void>) | null;
 }>(() => ({ playerId: '', roomId: '', role: 'solo', connectionState: 'disconnected', spawnRequestId: 0,
   syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null,
-  syncSnowImpactHill: null, syncSnowTrail: null,
+  syncSnowImpactHill: null, syncSnowTrail: null, syncWeaponFire: null,
   requestSnowImpactHillCreate: null, requestSnowImpactHillCarve: null,
   broadcastPlayerLeave: null, disconnectAll: null,
 }));

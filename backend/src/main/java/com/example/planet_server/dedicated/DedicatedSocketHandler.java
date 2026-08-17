@@ -179,7 +179,7 @@ public class DedicatedSocketHandler {
 	private boolean isSupportedMessage(String type) {
 		return switch (type) {
 			case "transform", "snowballSync", "snowImpactHill", "snowImpactHillCarveResult",
-					"snowImpactHillRemove", "snowTrail", "chat", "nameTagSync", "playerLeave" -> true;
+					"snowImpactHillRemove", "snowTrail", "weaponFire", "chat", "nameTagSync", "playerLeave" -> true;
 			default -> false;
 		};
 	}

@@ -6,6 +6,8 @@ import { HitscanHit } from "@/core/events/HitscanHit";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { WeaponRef } from "@/core/traits/WeaponRef";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
 
 const HITSCAN_RAY_GROUPS = (0x8000 << 16) | 0x0189;
@@ -37,6 +39,17 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
 
     camera.getWorldPosition(_origin);
     camera.getWorldDirection(_direction).normalize();
+
+    const playerId = useNetworkStore.getState().playerId || "local";
+    const payload = {
+      shotId: `${playerId}:${weapon.shotSequence}`,
+      weaponId: weapon.currentWeaponId,
+      origin: { x: _origin.x, y: _origin.y, z: _origin.z },
+      direction: { x: _direction.x, y: _direction.y, z: _direction.z },
+      firedAt: Date.now(),
+    };
+    useWeaponFxStore.getState().addFire(payload, false);
+    useNetworkStore.getState().syncWeaponFire?.(payload);
 
     const hit = rapierWorld.castRay(
       new Ray(_origin, _direction),

@@ -52,6 +52,14 @@ export interface SnowTrailSyncPayload {
     sourcePeerId?: string;
 }
 
+export interface WeaponFirePayload {
+    shotId: string;
+    weaponId: "RIFLE" | "PISTOL";
+    origin: { x: number; y: number; z: number };
+    direction: { x: number; y: number; z: number };
+    firedAt: number;
+}
+
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
     players: Record<string, NetworkTransform>;
@@ -100,5 +108,6 @@ export type NetworkMessage =
     | { type: "snowImpactHillCarveResult"; data: SnowImpactHillCarveResult; senderId?: string }
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
+    | { type: "weaponFire"; data: WeaponFirePayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
     | { type: "worldState"; data: WorldStateData; senderId?: string };
