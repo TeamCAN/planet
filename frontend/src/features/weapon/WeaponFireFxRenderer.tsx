@@ -1,7 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { pendingWeaponFires } from "@/features/network/networkEventQueue";
-import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
+import { useWeaponFxStore, type WeaponFireFx, type WeaponImpactFx } from "@/features/weapon/stores/useWeaponFxStore";
 
 const _origin = new THREE.Vector3();
 const _direction = new THREE.Vector3();
@@ -9,7 +9,7 @@ const _midpoint = new THREE.Vector3();
 const _quaternion = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 
-function WeaponTracer({ fire }: { fire: ReturnType<typeof useWeaponFxStore.getState>["fires"][number] }) {
+function WeaponTracer({ fire }: { fire: WeaponFireFx }) {
   const age = performance.now() - fire.receivedAt;
   const opacity = Math.max(0, 1 - age / 140);
   const length = fire.weaponId === "PISTOL" ? 28 : 20;
@@ -43,8 +43,22 @@ function WeaponTracer({ fire }: { fire: ReturnType<typeof useWeaponFxStore.getSt
   );
 }
 
-export default function RemoteWeaponFireRenderer() {
+function WeaponImpact({ impact }: { impact: WeaponImpactFx }) {
+  const age = performance.now() - impact.receivedAt;
+  const opacity = Math.max(0, 1 - age / 120);
+  const scale = 0.35 + age / 120;
+
+  return (
+    <mesh position={[impact.position.x, impact.position.y, impact.position.z]} scale={scale}>
+      <sphereGeometry args={[0.28, 12, 12]} />
+      <meshBasicMaterial color="#ffefb8" transparent opacity={opacity} depthWrite={false} />
+    </mesh>
+  );
+}
+
+export default function WeaponFireFxRenderer() {
   const fires = useWeaponFxStore(state => state.fires);
+  const impacts = useWeaponFxStore(state => state.impacts);
 
   useFrame(() => {
     if (pendingWeaponFires.length > 0) {
@@ -58,6 +72,9 @@ export default function RemoteWeaponFireRenderer() {
     <>
       {fires.map((fire) => (
         <WeaponTracer key={`${fire.remote ? "remote" : "local"}:${fire.shotId}:${fire.receivedAt}`} fire={fire} />
+      ))}
+      {impacts.map((impact) => (
+        <WeaponImpact key={impact.id} impact={impact} />
       ))}
     </>
   );

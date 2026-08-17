@@ -11,7 +11,7 @@ import NetworkTick from "@/global/lifecycles/NetworkTick";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import WeaponGameplayTick from "@/features/weapon/lifecycles/WeaponGameplayTick";
-import RemoteWeaponFireRenderer from "@/features/weapon/RemoteWeaponFireRenderer";
+import WeaponFireFxRenderer from "@/features/weapon/WeaponFireFxRenderer";
 
 const EMBER_PLAYER_SPAWN: [number, number, number] = [0, planetSettings.radius + 1.1, 0];
 
@@ -34,7 +34,7 @@ export default function EmberPlanetScene() {
       <pointLight position={[-280, 180, -320]} intensity={2} color="#ff5d2c" />
       <PlayerRenderer position={EMBER_PLAYER_SPAWN} />
       <EmberPlanetWorldRenderer />
-      <RemoteWeaponFireRenderer />
+      <WeaponFireFxRenderer />
       {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
         <RemotePlayerRenderer
           key={peerId}
