@@ -137,16 +137,16 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
       <VFXParticles
         name="ground-weather-blizzard"
         geometry={blizzardGeometry}
-        maxParticles={1150}
+        maxParticles={1500}
         autoStart={false}
         startPosition={[[0, 0], [0, 0], [0, 0]]}
         emitterShape={EmitterShape.SPHERE}
         emitterRadius={[10, 28]}
         emitterDirection={[0, 1, 0]}
-        speed={[175, 225]}
+        speed={[260, 340]}
         gravity={[0, 0, 0]}
         lifetime={[1.65, 2.35]}
-        size={[0.86, 4.12]}
+        size={[1.29, 6.18]}
         colorStart={['#ffffff', '#dff3fb']}
         colorEnd={['#cde8f3', '#ffffff']}
         fadeSize={[1, 0.5]}
@@ -290,12 +290,12 @@ export default function LowPolyWeather() {
   // Keep the steady-state live count below the circular pool capacity. Overlap
   // strengthens weather without allowing intensity=2 to double a saturated pool.
   const overlapRateMultiplier = 1 + (weatherIntensity - 1) * 0.35;
-  const windSpeed = (blizzard ? 108 : heavySnow ? 11 : 0.7)
+  const windSpeed = (blizzard ? 162 : heavySnow ? 11 : 0.7)
     * (1 + (weatherIntensity - 1) * 0.35);
-  const fallSpeed = (blizzard ? 70 : heavySnow ? 13 : 8.5)
+  const fallSpeed = (blizzard ? 105 : heavySnow ? 13 : 8.5)
     * (1 + (weatherIntensity - 1) * 0.35);
   const directionSpread = blizzard ? 0.025 : heavySnow ? 0.055 : 0.14;
-  const targetParticleSpeed = (blizzard ? 200 : heavySnow ? 63.5 : 16.5)
+  const targetParticleSpeed = (blizzard ? 300 : heavySnow ? 63.5 : 16.5)
     * (1 + (weatherIntensity - 1) * 0.22);
 
   useFrame((_, delta) => {
@@ -781,9 +781,9 @@ export default function LowPolyWeather() {
         },
         {
           name: 'ground-weather-blizzard',
-          rate: 380,
+          rate: 560,
           weight: weatherMix.blizzard,
-          size: [0.86 * coverageScale, 4.12 * coverageScale],
+          size: [1.29 * coverageScale, 6.18 * coverageScale],
         },
       ];
       systems.forEach(({ name, rate, weight, size }) => {
