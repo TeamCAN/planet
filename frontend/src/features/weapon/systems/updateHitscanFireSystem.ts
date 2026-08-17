@@ -71,7 +71,10 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       if (target.colliderHandle === colliderHandle) targetId = target.id;
     });
 
-    if (!targetId) return;
+    if (!targetId) {
+      useWeaponFxStore.getState().addImpact({ x: _hitPosition.x, y: _hitPosition.y, z: _hitPosition.z });
+      return;
+    }
 
     world.spawn(HitscanHit({
       ownerEntity: null,
