@@ -1,12 +1,16 @@
-import { BallCollider, CuboidCollider, RigidBody, type RapierCollider } from "@react-three/rapier";
+import { CuboidCollider, RigidBody, TrimeshCollider, type RapierCollider } from "@react-three/rapier";
 import { Environment } from "@react-three/drei";
 import * as THREE from "three";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
+import Geometry from "@/features/planet/Geometry";
+import { PlanetCullingRoot } from "@/features/planet/culling/PlanetCullingRoot";
+import { useCullableGeometry } from "@/features/planet/hooks/useCullableObject";
 import { planetSettings } from "@/features/planet/constants";
 import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 
 interface SurfaceBoxProps {
   x: number;
@@ -21,6 +25,143 @@ const surfaceYAt = (x: number, z: number, heightOffset = 0) => {
   const surfaceY = Math.sqrt(Math.max(radius * radius - horizontalDistanceSq, 0));
   return surfaceY + heightOffset;
 };
+
+function EmberTerrainChunkMesh({
+  geometry,
+  index,
+  material,
+  setChunkRef,
+}: {
+  geometry: THREE.BufferGeometry;
+  index: number;
+  material: THREE.Material;
+  setChunkRef: (index: number, element: THREE.Mesh | null) => void;
+}) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  useCullableGeometry(meshRef, geometry, { insideBehavior: "show" });
+
+  return (
+    <mesh
+      ref={(element) => {
+        meshRef.current = element;
+        setChunkRef(index, element);
+      }}
+      geometry={geometry}
+      material={material}
+      receiveShadow
+      castShadow={false}
+    />
+  );
+}
+
+function EmberTerrainChunk({
+  geometry,
+  index,
+  material,
+  setChunkRef,
+  onReady,
+}: {
+  geometry: THREE.BufferGeometry;
+  index: number;
+  material: THREE.Material;
+  setChunkRef: (index: number, element: THREE.Mesh | null) => void;
+  onReady: (index: number) => void;
+}) {
+  const position = geometry.getAttribute("position");
+  const colliderIndices = useMemo(() => {
+    const geometryIndex = geometry.getIndex();
+    if (geometryIndex) return geometryIndex.array;
+
+    const indices = new Uint32Array(position.count);
+    for (let i = 0; i < indices.length; i += 1) indices[i] = i;
+    return indices;
+  }, [geometry, position.count]);
+  const isReadyQueued = useRef(false);
+  const handleColliderRef = useCallback((collider: RapierCollider | null) => {
+    if (!collider || isReadyQueued.current) return;
+    isReadyQueued.current = true;
+    queueMicrotask(() => onReady(index));
+  }, [index, onReady]);
+
+  return (
+    <RigidBody type="fixed" colliders={false} collisionGroups={COLLISION_GROUPS.GROUND}>
+      <TrimeshCollider ref={handleColliderRef} args={[position.array, colliderIndices]} />
+      <EmberTerrainChunkMesh
+        geometry={geometry}
+        index={index}
+        material={material}
+        setChunkRef={setChunkRef}
+      />
+    </RigidBody>
+  );
+}
+
+function EmberTerrainRenderer() {
+  const geo = useMemo(() => new Geometry(), []);
+  const chunks = geo.snowyPlanetGeometry;
+  const terrainMaterial = useMemo(
+    () => new THREE.MeshStandardMaterial({
+      color: "#9c432b",
+      emissive: "#2a0803",
+      emissiveIntensity: 0.22,
+      roughness: 1,
+      metalness: 0.04,
+      flatShading: true,
+    }),
+    [],
+  );
+  const [visibleChunkCount, setVisibleChunkCount] = useState(1);
+  const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const confirmedChunkCount = useRef(0);
+  const nextChunkFrame = useRef(0);
+  const setChunkRef = useCallback((index: number, element: THREE.Mesh | null) => {
+    chunkRefs.current[index] = element;
+  }, []);
+
+  useEffect(() => () => terrainMaterial.dispose(), [terrainMaterial]);
+
+  useEffect(() => {
+    confirmedChunkCount.current = 0;
+    useLoadingStore.getState().beginScenePreparation();
+    if (chunks.length === 0) {
+      useLoadingStore.getState().completeScenePreparation();
+      return;
+    }
+    return () => cancelAnimationFrame(nextChunkFrame.current);
+  }, [chunks]);
+
+  const handleChunkReady = useCallback((index: number) => {
+    if (index !== confirmedChunkCount.current) return;
+
+    const completedCount = index + 1;
+    confirmedChunkCount.current = completedCount;
+    useLoadingStore.getState().setSceneProgress(completedCount / chunks.length * 100);
+
+    if (completedCount >= chunks.length) {
+      useLoadingStore.getState().completeScenePreparation();
+      return;
+    }
+
+    nextChunkFrame.current = requestAnimationFrame(() => {
+      setVisibleChunkCount(completedCount + 1);
+    });
+  }, [chunks.length]);
+
+  return (
+    <group>
+      {chunks.slice(0, visibleChunkCount).map((chunkGeo, index) => (
+        <EmberTerrainChunk
+          key={index}
+          geometry={chunkGeo}
+          index={index}
+          material={terrainMaterial}
+          setChunkRef={setChunkRef}
+          onReady={handleChunkReady}
+        />
+      ))}
+    </group>
+  );
+}
 
 function SurfaceBox({ x, z, size, color }: SurfaceBoxProps) {
   const position: [number, number, number] = [x, surfaceYAt(x, z, size[1] / 2), z];
@@ -91,31 +232,9 @@ function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
 export default function EmberPlanetWorldRenderer() {
   return (
     <>
-      <RigidBody type="fixed" colliders={false} collisionGroups={COLLISION_GROUPS.GROUND}>
-        <BallCollider args={[planetSettings.radius]} />
-        <mesh receiveShadow>
-          <sphereGeometry args={[planetSettings.radius, 128, 128]} />
-        <meshStandardMaterial
-            color="#8f3923"
-            emissive="#3b1008"
-            emissiveIntensity={0.45}
-            roughness={0.92}
-            metalness={0.02}
-          />
-        </mesh>
-      </RigidBody>
-
-      <mesh scale={1.018}>
-        <sphereGeometry args={[planetSettings.radius, 128, 128]} />
-        <meshStandardMaterial
-          color="#ffd1a1"
-          transparent
-          opacity={0.08}
-          roughness={0.95}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
+      <PlanetCullingRoot occluderRadius={planetSettings.radius + planetSettings.seaLevel}>
+        <EmberTerrainRenderer />
+      </PlanetCullingRoot>
 
       <SurfaceBox x={0} z={-10} size={[8, 1.6, 2.4]} color="#7a2f20" />
       <SurfaceBox x={8} z={-18} size={[3.5, 2.5, 3.5]} color="#8f3923" />
