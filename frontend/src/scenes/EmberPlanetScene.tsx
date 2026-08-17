@@ -10,6 +10,7 @@ import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import WorldTick from "@/global/lifecycles/WorldTick";
+import WeaponGameplayTick from "@/features/weapon/lifecycles/WeaponGameplayTick";
 
 const EMBER_PLAYER_SPAWN: [number, number, number] = [0, planetSettings.radius + 1.1, 0];
 
@@ -24,6 +25,7 @@ export default function EmberPlanetScene() {
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
       <PhysicsTick />
+      <WeaponGameplayTick />
       <NetworkTick />
       <NetworkEventDrainer />
       <ambientLight intensity={0.7} color="#ffd1a1" />

@@ -3,6 +3,7 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import { CharacterRef, type Character } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { SnowballRef } from "@/core/traits/SnowballRef";
+import { WeaponRef } from "@/core/traits/WeaponRef";
 import * as Three from "three";
 import { cameraSettings, debugCameraSettings } from "@/features/camera/constants";
 import type { World } from "koota";
@@ -82,8 +83,12 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   });
 
   let playerCtrl: Character | undefined;
+  let isAiming = false;
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     playerCtrl = ctrl as Character;
+  });
+  world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
+    isAiming = weapon.isAiming;
   });
 
   const activePlayer = playerCtrl;
@@ -139,7 +144,8 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _combinedQuat.setFromRotationMatrix(_rotationMat);
 
   // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
-  _cameraYOffset.copy(_localUp).multiplyScalar(cameraSettings.yOffset);
+  const targetYOffset = isAiming ? cameraSettings.aimYOffset : cameraSettings.yOffset;
+  _cameraYOffset.copy(_localUp).multiplyScalar(targetYOffset);
   _rayOrigin.copy(_playerPos).add(_cameraYOffset);
   const dashDistanceStrength = Three.MathUtils.smoothstep(
     dashSpeedLinesUniforms.playerSpeed.value,
@@ -152,10 +158,10 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
     cameraSettings.dashDistanceLerpFactor,
     delta,
   );
-  const dynamicDistance =
-    cameraSettings.initialDistance +
-    (snowballRadius * cameraSettings.radiusDistanceMultiplier) +
-    _dashDistanceOffset;
+  const baseDistance = isAiming
+    ? cameraSettings.aimDistance
+    : cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
+  const dynamicDistance = baseDistance + _dashDistanceOffset;
 
   _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
   _idealTarget.copy(_rayOrigin).add(_camOffset);
@@ -185,5 +191,10 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       cam.position.copy(finalTarget);
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
+      const targetFov = isAiming ? cameraSettings.aimFov : cameraSettings.defaultFov;
+      if (Math.abs(cam.fov - targetFov) > 0.001) {
+        cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);
+        cam.updateProjectionMatrix();
+      }
   });
 };
