@@ -2,7 +2,6 @@ import { useRef, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
 import { COLLISION_GROUPS } from "@/global/constants";
-import { useSnowballStore } from "./stores/useSnowballStore";
 import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
@@ -15,6 +14,7 @@ import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
+import { CollisionPopEmitter } from "@/features/effects/CollisionPopEmitter";
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -48,6 +48,11 @@ export default function SnowballRenderer() {
     // snow carving용 직전 프레임 위치
     const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
     const snowLastStampTimeRef = useRef(0);
+
+    // 충돌 시 "펑" 터지는 눈 파티클
+    const collisionPopEmitter = useMemo(() => new CollisionPopEmitter(), []);
+    const wasCollidingRef = useRef(false);
+    useEffect(() => () => collisionPopEmitter.dispose(), [collisionPopEmitter]);
 
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
@@ -137,6 +142,21 @@ export default function SnowballRenderer() {
         }
     });
 
+    // Fires a one-shot snow burst the instant the snowball starts touching an obstacle/player
+    // (isColliding stays true for the whole overlap duration, so we edge-detect false->true here).
+    useFrame((_, delta) => {
+        const snowball = snowballRef.current;
+        if (!snowball) return;
+
+        const isColliding = snowball.isColliding;
+        if (isColliding && !wasCollidingRef.current) {
+            collisionPopEmitter.burst(snowball.targetPosition);
+        }
+        wasCollidingRef.current = isColliding;
+
+        collisionPopEmitter.update(delta);
+    });
+
     // Applies the snowball's simulated position/rotation/scale to the visual group,
     // running at low priority (-100) so it executes after physics/systems have updated
     useFrame(() => {
@@ -192,54 +212,12 @@ export default function SnowballRenderer() {
                 >
                     <SnowballMaterial />
                 </mesh>
-                <SnowballEffects snowballRef={snowballRef} />
             </group>
+
+            {/* visualRef 밖에 렌더링 — 터진 파편이 계속 굴러가는 눈덩이를 따라가지 않고 월드 공간에 남도록.
+                frustumCulled=false: 위치를 매 프레임 직접 갱신하지만 바운딩 스피어는 마운트 시점(주차 위치)
+                한 번만 계산되므로, 끄지 않으면 영원히 화면 밖으로 컬링된다 */}
+            <points geometry={collisionPopEmitter.geometry} material={collisionPopEmitter.material} frustumCulled={false} />
         </>
-    );
-}
-
-// Visual-only feedback (glow ring / drag ring) shown while the snowball is
-// accelerating or decelerating, sized to match the current snowball radius.
-function SnowballEffects({ snowballRef }: { snowballRef: React.MutableRefObject<Snowball | null> }) {
-    const isAccelerating = useSnowballStore(state => state.isAccelerating);
-    const isDecelerating = useSnowballStore(state => state.isDecelerating);
-    const accelRef = useRef<THREE.Mesh>(null);
-    const decelRef = useRef<THREE.Mesh>(null);
-
-    // Keep effect mesh scale/position in sync with the snowball's current radius each frame
-    useFrame(() => {
-        const r = snowballRef.current?.radius ?? snowballSettings.initialRadius;
-        if (accelRef.current) accelRef.current.scale.setScalar(r * 1.2);
-        if (decelRef.current) {
-            decelRef.current.scale.set(r * 1.1, r * 0.3, r * 1.1);
-            decelRef.current.position.setY(-r * 0.8);
-        }
-    });
-
-    return (
-        <group>
-            {isAccelerating && (
-                <mesh
-                    ref={(mesh) => {
-                        accelRef.current = mesh;
-                        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
-                    }}
-                >
-                    <sphereGeometry args={[1, 16, 16]} />
-                    <meshBasicMaterial color="#aaddff" transparent opacity={0.3} wireframe />
-                </mesh>
-            )}
-            {isDecelerating && (
-                <mesh
-                    ref={(mesh) => {
-                        decelRef.current = mesh;
-                        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
-                    }}
-                >
-                    <cylinderGeometry args={[1, 1, 1, 16]} />
-                    <meshBasicMaterial color="#ffaa55" transparent opacity={0.6} wireframe={true} />
-                </mesh>
-            )}
-        </group>
     );
 }
