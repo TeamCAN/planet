@@ -9,6 +9,7 @@ import { updateHitscanFireSystem } from "@/features/weapon/systems/updateHitscan
 import { updateReloadSystem } from "@/features/weapon/systems/updateReloadSystem";
 import { updateWeaponInputSystem } from "@/features/weapon/systems/updateWeaponInputSystem";
 import { updateWeaponSwitchSystem } from "@/features/weapon/systems/updateWeaponSwitchSystem";
+import { processRemoteWeaponFireSystem } from "@/features/weapon/systems/processRemoteWeaponFireSystem";
 import { useWeaponInputListener } from "@/features/weapon/hooks/useWeaponInputListener";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
@@ -34,6 +35,7 @@ export default function WeaponGameplayTick() {
     updateWeaponSwitchSystem(world);
     updateReloadSystem(world);
     updateHitscanFireSystem(world, rapierWorld, camera);
+    processRemoteWeaponFireSystem(world, rapierWorld);
     processHitscanFeedback(world);
     clearWeaponFrameInputSystem(world);
     syncWeaponHudSystem(world);

@@ -4,6 +4,7 @@ import { SnowHud } from './SnowHud';
 import { PositionDisplay } from './PositionDisplay';
 import { WeaponHud } from './WeaponHud';
 import { Crosshair } from './Crosshair';
+import { PlayerHealthHud } from './PlayerHealthHud';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 export function DebugHudManager() {
@@ -29,6 +30,7 @@ export function DebugHudManager() {
       {isSnowGameplay && <SnowHud />}
       {isEmberGameplay && (
         <>
+          <PlayerHealthHud />
           <WeaponHud />
           <Crosshair />
         </>
