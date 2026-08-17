@@ -34,10 +34,10 @@ const PLANETS: PlanetOption[] = [
   {
     scene: "EMBER_PLANET",
     name: "Ember Planet",
-    subtitle: "Coming Soon",
-    description: "This destination is still being formed in orbit.",
+    subtitle: "Hitscan Test",
+    description: "TPS hitscan shooting test planet.",
     theme: "ember",
-    locked: true,
+    locked: false,
   },
   {
     scene: "VIOLET_PLANET",
@@ -192,7 +192,7 @@ function SelectablePlanet({
 
   return (
     <group ref={groupRef} scale={PLANET_PREVIEW_SCALE}>
-      {isLocked ? (
+      {isLocked || planet.theme !== "snow" ? (
         <>
           <mesh>
             <sphereGeometry args={[planetSettings.radius, 72, 72]} />
