@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SnowHud } from './SnowHud';
 import { PositionDisplay } from './PositionDisplay';
+import { WeaponHud } from './WeaponHud';
+import { Crosshair } from './Crosshair';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 export function DebugHudManager() {
   const [container, setContainer] = useState<HTMLElement | null>(null);
+  const currentScene = useSceneStore(state => state.currentScene);
 
   useEffect(() => {
     const el = document.createElement('div');
@@ -14,11 +18,22 @@ export function DebugHudManager() {
     return () => { document.body.removeChild(el); };
   }, []);
 
-  return container ? createPortal(
+  if (!container) return null;
+
+  const isSnowGameplay = currentScene === 'PLANET' || currentScene === 'GAME';
+  const isEmberGameplay = currentScene === 'EMBER_PLANET';
+
+  return createPortal(
     <>
-      <PositionDisplay />
-      <SnowHud />
+      {(isSnowGameplay || isEmberGameplay) && <PositionDisplay />}
+      {isSnowGameplay && <SnowHud />}
+      {isEmberGameplay && (
+        <>
+          <WeaponHud />
+          <Crosshair />
+        </>
+      )}
     </>,
     container,
-  ) : null;
+  );
 }
