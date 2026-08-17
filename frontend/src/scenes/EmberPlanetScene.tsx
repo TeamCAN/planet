@@ -4,7 +4,6 @@ import { CameraSound } from "@/features/audio/CameraSound";
 import EmberPlanetWorldRenderer from "@/features/planet/ember/EmberPlanetWorldRenderer";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { planetSettings } from "@/features/planet/constants";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
@@ -12,8 +11,9 @@ import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import WeaponGameplayTick from "@/features/weapon/lifecycles/WeaponGameplayTick";
 import WeaponFireFxRenderer from "@/features/weapon/WeaponFireFxRenderer";
+import { getDefaultPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
 
-const EMBER_PLAYER_SPAWN: [number, number, number] = [0, planetSettings.radius + 1.1, 0];
+const EMBER_PLAYER_SPAWN = getDefaultPlayerSpawnPosition();
 
 export default function EmberPlanetScene() {
   const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
