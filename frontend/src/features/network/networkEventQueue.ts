@@ -18,3 +18,12 @@ export const pendingRemoteSnowballs = new Map<string, SnowballSyncPayload>();
 export const pendingWeaponFires: WeaponFirePayload[] = [];
 export const pendingNameTags = new Map<string, NameTagSyncPayload>();
 export const pendingPeerRemovals = new Set<string>();
+
+const MAX_PENDING_WEAPON_FIRES = 200;
+
+export const queueWeaponFire = (payload: WeaponFirePayload) => {
+  pendingWeaponFires.push(payload);
+  if (pendingWeaponFires.length > MAX_PENDING_WEAPON_FIRES) {
+    pendingWeaponFires.splice(0, pendingWeaponFires.length - MAX_PENDING_WEAPON_FIRES);
+  }
+};

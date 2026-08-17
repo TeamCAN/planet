@@ -12,7 +12,7 @@ import {
   pendingPeerRemovals,
   pendingRemoteSnowballs,
   pendingRemoteTransforms,
-  pendingWeaponFires,
+  queueWeaponFire,
 } from '../networkEventQueue';
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
@@ -44,7 +44,6 @@ import type { ChatMessage } from '@/features/social/chat/types';
 
 const queueTransform = (id: string, transform: NetworkTransform) => pendingRemoteTransforms.set(id, transform);
 const queueSnowball = (payload: SnowballSyncPayload) => pendingRemoteSnowballs.set(payload.ownerPeerId, payload);
-const queueWeaponFire = (payload: WeaponFirePayload) => pendingWeaponFires.push(payload);
 const queueNameTag = (payload: NameTagSyncPayload) => pendingNameTags.set(payload.peerId, payload);
 const applyHill = (payload: SnowImpactHillSyncPayload) => useSnowImpactHillStore.getState().applyHill(payload);
 const applyHillCarveResult = (payload: SnowImpactHillCarveResult, playerId?: string | null) => {
