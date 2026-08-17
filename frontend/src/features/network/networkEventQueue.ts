@@ -1,4 +1,4 @@
-import type { NetworkTransform, SnowballSyncPayload } from '@/features/network/types';
+import type { NetworkTransform, SnowballSyncPayload, WeaponFirePayload } from '@/features/network/types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
 
 /**
@@ -15,5 +15,6 @@ import type { NameTagSyncPayload } from '@/features/nameTag/types';
  */
 export const pendingRemoteTransforms = new Map<string, NetworkTransform>();
 export const pendingRemoteSnowballs = new Map<string, SnowballSyncPayload>();
+export const pendingWeaponFires: WeaponFirePayload[] = [];
 export const pendingNameTags = new Map<string, NameTagSyncPayload>();
 export const pendingPeerRemovals = new Set<string>();
