@@ -7,6 +7,10 @@ import * as THREE from "three";
 import { useCameraInput } from "@/features/camera/hooks/useCameraInput";
 import { usePersistCameraPosition } from "./hooks/usePersistCameraPosition";
 import { useCameraStore } from "./stores/useCameraStore";
+import {
+  VEGETATION_RENDER_LAYER,
+  WATER_DEPTH_EXCLUDED_LAYER,
+} from '@/features/planet/renderLayers';
 
 export interface CameraProps {
   initialPosition?: [number, number, number];
@@ -31,6 +35,8 @@ const BasicCamera = ({
 
   // On unmount, save the camera ref into the store so other systems can access it.
   useLayoutEffect(() => {
+    cameraRef.current.layers.enable(VEGETATION_RENDER_LAYER);
+    cameraRef.current.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
     useCameraStore.getState().setBasicCameraRef(cameraRef.current);
     return () => {
       useCameraStore.getState().setBasicCameraRef(null);

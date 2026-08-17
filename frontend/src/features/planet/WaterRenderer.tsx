@@ -8,6 +8,9 @@ import Geometry from './Geometry';
 import { useCullableGeometry } from './hooks/useCullableObject';
 import { CULLING_PREPARE_FRAME_PRIORITY } from './culling/PlanetCullingRoot';
 import { getRendererBackendName } from '@/features/graphic/renderer/rendererCapabilities';
+import {
+  WATER_RENDER_LAYER,
+} from './renderLayers';
 
 const DEPTH_PASS_SCALE = 1;
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
@@ -15,7 +18,6 @@ const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
   depthWrite: true,
   depthTest: true,
 });
-const WATER_RENDER_LAYER = 1;
 
 interface WaterRendererProps {
   physics?: boolean;

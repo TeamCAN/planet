@@ -15,7 +15,8 @@ import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/feat
 import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
-import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
@@ -81,7 +82,6 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     useDissolveEntry(visualRef, {
       duration: 3.0,
       freq: 4.0,
-      edgeColor: '#7cf3ff',
       edgeIntensity: 2.0,
     });
 
@@ -230,8 +230,16 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             </RigidBody>
 
             <group ref={visualRef}>
-                <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
-                    <StandardNodeMaterial color="#b0e0ff" roughness={0.8} />
+                <mesh
+                    ref={(mesh) => {
+                        meshRef.current = mesh;
+                        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+                    }}
+                    castShadow
+                    receiveShadow
+                    geometry={noisyGeometry}
+                >
+                    <SnowballMaterial color="#b0e0ff" />
                 </mesh>
             </group>
         </>

@@ -1,7 +1,7 @@
-export { SnowDepthField, type SnowDepthFieldConfig } from './snowDepthField';
-export { SnowSurfaceProvider } from './SnowSurfaceProvider';
-export { getSnowShellChunks, sampleSnowSurfaceRadius, type SnowGeometryConfig, type SnowShellChunk } from './snowGeometry';
-export { default as SnowShellRenderer } from './SnowShellRenderer';
+export { SnowDepthField, type SnowDepthFieldConfig } from './depth/SnowDepthField';
+export { SnowSurfaceProvider } from './rendering/SnowSurfaceProvider';
+export { getSnowShellChunks, sampleSnowSurfaceRadius, type SnowGeometryConfig, type SnowShellChunk } from './geometry/SnowGeometry';
+export { default as SnowShellRenderer } from './rendering/SnowShellRenderer';
 export {
   createSnowImpactHillData,
   getSnowImpactHillRadialNoise,
@@ -11,9 +11,9 @@ export {
   isSnowImpactHillCellCarved,
   serializeSnowImpactHill,
   useSnowImpactHillStore,
-} from './SnowImpactHillStore';
-export type { SnowImpactHillData } from './SnowImpactHillStore';
-export { default as SnowImpactHillRenderer } from './SnowImpactHillRenderer';
-export { attachSnowableAttribute } from './snowableAttribute';
-export { SnowChunkStore, SNOW_CHUNK_RES } from './snowChunkStore';
-export { snowShellSettings } from './constants';
+} from './impact/SnowImpactHillStore';
+export type { SnowImpactHillData } from './impact/SnowImpactHillStore';
+export { default as SnowImpactHillRenderer } from './impact/SnowImpactHillRenderer';
+export { attachSnowableAttribute } from './geometry/SnowableAttribute';
+export { SnowChunkStore, SNOW_CHUNK_RES } from './depth/SnowChunkStore';
+export { snowShellSettings } from './config/constants';
