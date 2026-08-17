@@ -1,5 +1,6 @@
 import type { NetworkTransform, SnowballSyncPayload, WeaponFirePayload } from '@/features/network/types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 /**
  * 원격 네트워크 이벤트 큐
@@ -22,6 +23,8 @@ export const pendingPeerRemovals = new Set<string>();
 const MAX_PENDING_WEAPON_FIRES = 200;
 
 export const queueWeaponFire = (payload: WeaponFirePayload) => {
+  if (useSceneStore.getState().currentScene !== 'EMBER_PLANET') return;
+
   pendingWeaponFires.push(payload);
   if (pendingWeaponFires.length > MAX_PENDING_WEAPON_FIRES) {
     pendingWeaponFires.splice(0, pendingWeaponFires.length - MAX_PENDING_WEAPON_FIRES);
