@@ -160,7 +160,16 @@ export function CSMProvider({
     ].join(':');
     if (cameraProjectionKeyRef.current !== projectionKey) {
       cameraProjectionKeyRef.current = projectionKey;
-      csm.updateFrustums();
+      try {
+        csm.updateFrustums();
+      } catch (error) {
+        console.warn('[CSMProvider] Falling back to the basic directional shadow path.', error);
+        (light.shadow as unknown as DirectionalShadowWithNode).shadowNode = null;
+        csm.dispose();
+        csmRef.current = null;
+        configuredLightsRef.current = new WeakSet();
+        return;
+      }
     }
 
     csm.lights.forEach((cascadeLight, index) => {
