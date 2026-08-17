@@ -6,6 +6,7 @@ import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
@@ -244,7 +245,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         if (!anyCollision && snowball.lastPosition) {
             const dist = targetPos.distanceTo(snowball.lastPosition);
-            if (isOnGround && dist > 0.001) {
+            // Growth only accumulates on Snow biome; other biomes freeze rollingTime in place.
+            if (isOnGround && dist > 0.001 && useBiomeStore.getState().growthEnabled) {
                 snowball.rollingTime += delta;
                 updatedRadius = snowballSettings.initialRadius
                     + snowball.rollingTime * snowballSettings.growthFactor;
