@@ -62,6 +62,15 @@
   margin-top: 8px;
 }
 
+.weapon-hud--empty {
+  border-color: rgba(255, 85, 54, 0.72);
+}
+
+.weapon-hud--empty .weapon-hud__ammo,
+.weapon-hud--empty .weapon-hud__status {
+  color: #ff6f55;
+}
+
 .crosshair {
   position: fixed;
   left: 50%;
