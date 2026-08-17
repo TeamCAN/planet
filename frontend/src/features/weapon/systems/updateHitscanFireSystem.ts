@@ -8,6 +8,7 @@ import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { WeaponRef } from "@/core/traits/WeaponRef";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
+import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
 import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
 
 const HITSCAN_RAY_GROUPS = (0x8000 << 16) | 0x0189;
@@ -17,6 +18,7 @@ const SURFACE_HIT_MEMBERSHIP = 0x0001 | 0x0008;
 const _origin = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 const _hitPosition = new THREE.Vector3();
+const _muzzleOrigin = new THREE.Vector3();
 
 export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, camera: THREE.Camera) {
   const now = performance.now();
@@ -40,12 +42,13 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
 
     camera.getWorldPosition(_origin);
     camera.getWorldDirection(_direction).normalize();
+    getHeldWeaponMuzzleWorldPosition(character, camera, weapon.isAiming, _muzzleOrigin);
 
     const playerId = useNetworkStore.getState().playerId || "local";
     const payload = {
       shotId: `${playerId}:${weapon.shotSequence}`,
       weaponId: weapon.currentWeaponId,
-      origin: { x: _origin.x, y: _origin.y, z: _origin.z },
+      origin: { x: _muzzleOrigin.x, y: _muzzleOrigin.y, z: _muzzleOrigin.z },
       direction: { x: _direction.x, y: _direction.y, z: _direction.z },
       firedAt: Date.now(),
     };
