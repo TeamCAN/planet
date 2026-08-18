@@ -32,6 +32,9 @@ const fallbackLightDirection = new THREE.Vector3();
 const fallbackShadowCenter = new THREE.Vector3();
 
 type DirectionalShadowWithNode = { shadowNode: CSMShadowNode | null };
+type CSMShadowNodeInitState = CSMShadowNode & {
+  mainFrustum?: unknown;
+};
 type CascadeShadowWithFilter = THREE.LightShadow & {
   filterNode?: typeof BasicShadowFilter;
 };
@@ -148,7 +151,10 @@ export function CSMProvider({
       return;
     }
 
-    if (csm.camera !== perspectiveCamera) {
+    const initializedCsm = csm as CSMShadowNodeInitState;
+    const isCsmInitialized = initializedCsm.mainFrustum !== null && initializedCsm.mainFrustum !== undefined;
+
+    if (isCsmInitialized && csm.camera !== perspectiveCamera) {
       csm.camera = perspectiveCamera;
     }
 
@@ -158,18 +164,9 @@ export function CSMProvider({
       perspectiveCamera.fov,
       perspectiveCamera.aspect,
     ].join(':');
-    if (cameraProjectionKeyRef.current !== projectionKey) {
+    if (isCsmInitialized && cameraProjectionKeyRef.current !== projectionKey) {
       cameraProjectionKeyRef.current = projectionKey;
-      try {
-        csm.updateFrustums();
-      } catch (error) {
-        console.warn('[CSMProvider] Falling back to the basic directional shadow path.', error);
-        (light.shadow as unknown as DirectionalShadowWithNode).shadowNode = null;
-        csm.dispose();
-        csmRef.current = null;
-        configuredLightsRef.current = new WeakSet();
-        return;
-      }
+      csm.updateFrustums();
     }
 
     csm.lights.forEach((cascadeLight, index) => {
