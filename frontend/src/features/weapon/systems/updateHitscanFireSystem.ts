@@ -11,6 +11,7 @@ import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
 import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
 
+// Ray hits GROUND(0x0001), OBSTACLE(0x0008), REMOTE_PLAYER(0x0080), TARGET_DUMMY(0x0100).
 const HITSCAN_RAY_GROUPS = (0x8000 << 16) | 0x0189;
 const EMPTY_CLICK_MS = 260;
 const SURFACE_HIT_MEMBERSHIP = 0x0001 | 0x0008;
@@ -48,7 +49,8 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     const payload = {
       shotId: `${playerId}:${weapon.shotSequence}`,
       weaponId: weapon.currentWeaponId,
-      origin: { x: _muzzleOrigin.x, y: _muzzleOrigin.y, z: _muzzleOrigin.z },
+      origin: { x: _origin.x, y: _origin.y, z: _origin.z },
+      muzzleOrigin: { x: _muzzleOrigin.x, y: _muzzleOrigin.y, z: _muzzleOrigin.z },
       direction: { x: _direction.x, y: _direction.y, z: _direction.z },
       firedAt: Date.now(),
     };

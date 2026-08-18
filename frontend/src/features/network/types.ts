@@ -56,6 +56,7 @@ export interface WeaponFirePayload {
     shotId: string;
     weaponId: "RIFLE" | "PISTOL";
     origin: { x: number; y: number; z: number };
+    muzzleOrigin?: { x: number; y: number; z: number };
     direction: { x: number; y: number; z: number };
     firedAt: number;
 }
