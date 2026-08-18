@@ -1,5 +1,9 @@
 import { useEffect } from "react";
+import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
 import { useWeaponInputStore } from "@/features/weapon/stores/useWeaponInputStore";
+import { WEAPON_ORDER } from "@/features/weapon/weaponDefs";
+
+const WHEEL_SWITCH_THROTTLE_MS = 120;
 
 function canCaptureWeaponInput() {
   const active = document.activeElement;
@@ -15,6 +19,7 @@ function canCaptureWeaponInput() {
 export function useWeaponInputListener() {
   useEffect(() => {
     const release = () => useWeaponInputStore.getState().release();
+    let lastWheelSwitchAt = 0;
 
     const onMouseDown = (event: MouseEvent) => {
       if (!canCaptureWeaponInput()) {
@@ -38,6 +43,26 @@ export function useWeaponInputListener() {
       if (event.code === "Digit1") useWeaponInputStore.getState().requestWeaponSwitch("RIFLE");
       if (event.code === "Digit2") useWeaponInputStore.getState().requestWeaponSwitch("PISTOL");
     };
+    const onWheel = (event: WheelEvent) => {
+      if (!canCaptureWeaponInput()) {
+        release();
+        return;
+      }
+      event.preventDefault();
+      if (event.deltaY === 0) return;
+
+      const now = performance.now();
+      if (now - lastWheelSwitchAt < WHEEL_SWITCH_THROTTLE_MS) return;
+      lastWheelSwitchAt = now;
+
+      const currentWeaponId = useWeaponHudStore.getState().weaponId;
+      const currentIndex = WEAPON_ORDER.indexOf(currentWeaponId);
+      const fallbackIndex = 0;
+      const baseIndex = currentIndex >= 0 ? currentIndex : fallbackIndex;
+      const direction = event.deltaY > 0 ? 1 : -1;
+      const nextIndex = (baseIndex + direction + WEAPON_ORDER.length) % WEAPON_ORDER.length;
+      useWeaponInputStore.getState().requestWeaponSwitch(WEAPON_ORDER[nextIndex]);
+    };
     const onContextMenu = (event: MouseEvent) => {
       if (canCaptureWeaponInput()) event.preventDefault();
     };
@@ -51,6 +76,7 @@ export function useWeaponInputListener() {
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("blur", release);
     window.addEventListener("contextmenu", onContextMenu);
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -61,6 +87,7 @@ export function useWeaponInputListener() {
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mouseup", onMouseUp);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wheel", onWheel);
       window.removeEventListener("blur", release);
       window.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("visibilitychange", onVisibilityChange);
