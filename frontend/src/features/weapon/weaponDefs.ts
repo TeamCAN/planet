@@ -1,5 +1,7 @@
 export type WeaponId = "RIFLE" | "PISTOL";
 
+export const WEAPON_ORDER = ["RIFLE", "PISTOL"] as const satisfies readonly WeaponId[];
+
 export interface WeaponAmmo {
   magazineAmmo: number;
   reserveAmmo: number;
