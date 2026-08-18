@@ -113,7 +113,7 @@ function GameCanvas() {
                 <RuntimeCameraRig />
                 <SceneManager current={currentScene} />
                 <TimeSystem />
-                {currentScene !== "SOUND" && currentScene !== "EMBER_PLANET" &&
+                {currentScene !== "SOUND" &&
                   <CSMProvider
                     lightIntensity={1.5}
                     lightColor={snowGlobePalette.sunlight}
