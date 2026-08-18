@@ -8,6 +8,7 @@ import { usePlayerDeathStore } from "@/features/player/death";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 
+// Ray hits GROUND(0x0001), PLAYER(0x0002), OBSTACLE(0x0008).
 const REMOTE_FIRE_RAY_GROUPS = (0x8000 << 16) | 0x000b;
 const REMOTE_FIRE_DAMAGE = {
   RIFLE: 18,
@@ -16,6 +17,10 @@ const REMOTE_FIRE_DAMAGE = {
 
 const _origin = new THREE.Vector3();
 const _direction = new THREE.Vector3();
+
+function getColliderRigidBodyHandle(collider: { parent?: () => { handle: number } | null }) {
+  return collider.parent?.()?.handle ?? null;
+}
 
 export function processRemoteWeaponFireSystem(world: World, rapierWorld: RapierWorld) {
   if (pendingWeaponFires.length === 0) return;
@@ -43,8 +48,7 @@ export function processRemoteWeaponFireSystem(world: World, rapierWorld: RapierW
       undefined,
       REMOTE_FIRE_RAY_GROUPS,
     );
-    const hitRigidBodyHandle = (hit?.collider as unknown as { parent?: () => { handle: number } | null })
-      ?.parent?.()?.handle ?? null;
+    const hitRigidBodyHandle = hit ? getColliderRigidBodyHandle(hit.collider) : null;
     if (!hit || hitRigidBodyHandle !== localPlayerRigidBodyHandle) return;
 
     const nextHealth = playerStats.applyDamage(REMOTE_FIRE_DAMAGE[payload.weaponId]);

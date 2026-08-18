@@ -12,8 +12,9 @@ function WeaponTracer({ fire }: { fire: WeaponFireFx }) {
   const age = performance.now() - fire.receivedAt;
   const opacity = Math.max(0, 1 - age / 140);
   const length = fire.weaponId === "PISTOL" ? 28 : 20;
+  const visualOrigin = fire.muzzleOrigin ?? fire.origin;
 
-  _origin.set(fire.origin.x, fire.origin.y, fire.origin.z);
+  _origin.set(visualOrigin.x, visualOrigin.y, visualOrigin.z);
   _direction.set(fire.direction.x, fire.direction.y, fire.direction.z).normalize();
   _midpoint.copy(_origin).addScaledVector(_direction, length / 2);
   _quaternion.setFromUnitVectors(_up, _direction);
