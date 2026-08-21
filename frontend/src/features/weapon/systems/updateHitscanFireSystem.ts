@@ -9,7 +9,8 @@ import { WeaponRef } from "@/core/traits/WeaponRef";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
-import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { getWeaponRecoilSettings, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { addCameraRecoil } from "@/features/camera/cameraInputBuffer";
 
 // Ray hits GROUND(0x0001), OBSTACLE(0x0008), REMOTE_PLAYER(0x0080), TARGET_DUMMY(0x0100).
 const HITSCAN_RAY_GROUPS = (0x8000 << 16) | 0x0189;
@@ -56,6 +57,8 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     };
     useWeaponFxStore.getState().addFire(payload, false);
     useNetworkStore.getState().syncWeaponFire?.(payload);
+    const recoil = getWeaponRecoilSettings(weapon.currentWeaponId);
+    addCameraRecoil(recoil.recoilPitch, recoil.recoilYaw, recoil.recoilRecovery);
 
     const hit = rapierWorld.castRay(
       new Ray(_origin, _direction),
