@@ -13,6 +13,7 @@ import { COLLISION_GROUPS } from "@/global/constants";
 import { dashSpeedLinesUniforms } from "@/features/graphic/postprocessing/DashSpeedLinesEffect";
 import {
   consumeCameraMouseDelta,
+  consumeCameraRecoil,
   getCameraAbsolutePitch,
   resetCameraInput,
   setCameraAbsolutePitch,
@@ -111,9 +112,10 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
   const absolutePitch = getCameraAbsolutePitch();
   const { dx, dy } = consumeCameraMouseDelta();
+  const recoil = consumeCameraRecoil(delta);
 
-  const yawDelta = -dx * debugCameraSettings.mouseSensitivity;
-  const pitchDelta = -dy * debugCameraSettings.mouseSensitivity;
+  const yawDelta = (-dx * debugCameraSettings.mouseSensitivity) + recoil.yaw;
+  const pitchDelta = (-dy * debugCameraSettings.mouseSensitivity) + recoil.pitch;
 
   if (yawDelta !== 0) {
     _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
