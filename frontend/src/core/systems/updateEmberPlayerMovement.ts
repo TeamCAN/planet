@@ -21,6 +21,7 @@ export const updateEmberPlayerMovement = (world: World, delta: number) => {
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     const forwardInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
     const strafeInput = (inputs.right ? 1 : 0) - (inputs.left ? 1 : 0);
+    const isSprinting = inputs.sprint && forwardInput > 0 && !inputs.prone;
 
     if (camera) {
       camera.getWorldDirection(_cameraForward);
@@ -53,7 +54,8 @@ export const updateEmberPlayerMovement = (world: World, delta: number) => {
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
-    const speed = playerSettings.movementSpeed * delta;
+    const speed = playerSettings.movementSpeed * (isSprinting ? playerSettings.sprintMultiplier : 1) * delta;
+    ctrl.tryJump(inputs.up, playerSettings.jumpVelocity);
     ctrl.move(_moveVec.multiplyScalar(speed), delta, _targetQuat);
   });
 };
