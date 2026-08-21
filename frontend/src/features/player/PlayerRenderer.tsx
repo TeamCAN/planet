@@ -27,6 +27,7 @@ import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import { playerSettings } from '@/features/player/constants';
 
 const _targetPos = new THREE.Vector3();
 const _playerFramePosition = new THREE.Vector3();
@@ -34,6 +35,9 @@ const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
 const PLAYER_ENTRY_FREEZE_MS = 1000;
+const _standingScale = new THREE.Vector3(1, 1, 1);
+const _proneScale = new THREE.Vector3(1.35, 0.45, 1.35);
+const _visualOffset = new THREE.Vector3();
 
 
 const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
@@ -141,6 +145,13 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
         const pos = ctrl.visualPosition;
         visualRef.current!.position.set(pos.x, pos.y, pos.z);
+
+        if (meshRef.current) {
+          const targetScale = ctrl.isProne ? _proneScale : _standingScale;
+          meshRef.current.scale.lerp(targetScale, 1 - Math.exp(-delta * 14));
+          _visualOffset.set(0, ctrl.isProne ? playerSettings.proneVisualYOffset : 0, 0);
+          meshRef.current.position.lerp(_visualOffset, 1 - Math.exp(-delta * 14));
+        }
 
         if (ctrl.planarForward.lengthSq() > 0.001) {
           _targetPos.copy(pos).add(ctrl.planarForward);

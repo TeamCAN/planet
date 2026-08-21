@@ -24,6 +24,9 @@ export class Character {
 
   readonly gravity: number = playerSettings.gravity;
   verticalVelocity: number = 0;
+  jumpInputWasHeld: boolean = false;
+  proneInputWasHeld: boolean = false;
+  isProne: boolean = false;
   steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
   targetRotation: THREE.Quaternion | null = null;
@@ -101,6 +104,22 @@ export class Character {
       this.targetRotation = targetRotation.clone();
       this.characterRigidBody.setNextKinematicRotation(targetRotation);
     }
+  }
+
+  tryJump(inputHeld: boolean, jumpVelocity: number) {
+    if (inputHeld && !this.jumpInputWasHeld && !this.isProne && this.isGrounded) {
+      this.verticalVelocity = jumpVelocity;
+    }
+
+    this.jumpInputWasHeld = inputHeld;
+  }
+
+  tryToggleProne(inputHeld: boolean) {
+    if (inputHeld && !this.proneInputWasHeld && this.isGrounded) {
+      this.isProne = !this.isProne;
+    }
+
+    this.proneInputWasHeld = inputHeld;
   }
 
   // Grounded check: cast a small downward movement and see if the controller actually moved that far

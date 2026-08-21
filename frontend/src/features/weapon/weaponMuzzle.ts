@@ -9,6 +9,8 @@ const _up = new THREE.Vector3();
 
 const hipOffset = new THREE.Vector3(0.48, 1.15, 0.88);
 const aimOffset = new THREE.Vector3(0.34, 1.24, 0.96);
+const proneHipOffset = new THREE.Vector3(0.46, 0.58, 0.98);
+const proneAimOffset = new THREE.Vector3(0.32, 0.64, 1.06);
 
 export function getHeldWeaponMuzzleWorldPosition(
   character: Character,
@@ -16,7 +18,9 @@ export function getHeldWeaponMuzzleWorldPosition(
   isAiming: boolean,
   target: THREE.Vector3,
 ) {
-  const offset = isAiming ? aimOffset : hipOffset;
+  const offset = character.isProne
+    ? (isAiming ? proneAimOffset : proneHipOffset)
+    : (isAiming ? aimOffset : hipOffset);
   _playerPosition.copy(character.visualPosition);
   _up.copy(character.up).normalize();
   if (camera) {
