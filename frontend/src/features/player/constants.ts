@@ -6,6 +6,8 @@ export const playerSettings = {
   turnAcceleration: 3.5,
   turnDeceleration: 8.0,
   gravity: -30,
+  jumpVelocity: 12,
+  sprintMultiplier: 1.6,
 
   dash: {
     duration: 1.2,

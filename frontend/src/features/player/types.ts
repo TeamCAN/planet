@@ -4,7 +4,11 @@ export interface CharacterInputState {
   backward: boolean;
   left: boolean;
   right: boolean;
-  shift: boolean;
+  up: boolean;
+  down: boolean;
+  sprint: boolean;
+  dash: boolean;
+  prone: boolean;
 
   setInputs: (inputs: Partial<Omit<CharacterInputState, 'setInputs'>>) => void;
 }

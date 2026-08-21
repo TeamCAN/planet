@@ -42,7 +42,16 @@ export const G = {
 //     CAMERA_SENSOR:   physicsGroups([G.CAMERA_SENSOR],   [G.WATER]),
 // };
 
-export type KeyboardControlType = "left" | "right" | "forward" | "backward" | "up" | "down" | "shift";
+export type KeyboardControlType =
+    | "left"
+    | "right"
+    | "forward"
+    | "backward"
+    | "up"
+    | "down"
+    | "sprint"
+    | "dash"
+    | "prone";
 
 export { useKeyboardControls };
 
@@ -53,7 +62,9 @@ export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = 
     {name: "backward", keys: ["KeyS"]},
     {name: "up", keys: ["Space"]},
     {name: "down", keys: ["KeyC"]},
-    {name: "shift", keys: ["ShiftLeft", "ShiftRight"]},
+    {name: "sprint", keys: ["ShiftLeft", "ShiftRight"]},
+    {name: "dash", keys: ["KeyQ"]},
+    {name: "prone", keys: ["KeyZ"]},
 ]
 
 export const renderSettings = {
