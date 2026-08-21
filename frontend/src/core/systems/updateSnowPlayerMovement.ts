@@ -98,7 +98,8 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
-    const isSprinting = inputs.sprint && moveInput > 0 && !inputs.prone && !isDashing;
+    ctrl.tryToggleProne(inputs.prone);
+    const isSprinting = inputs.sprint && moveInput > 0 && !ctrl.isProne && !isDashing;
 
     if (freeTurnActive) {
       // Instant response with no acceleration/deceleration (same approach as updateDefaultPlayerMovement)
@@ -133,7 +134,9 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
 
     const baseMaxSpeed = isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
-      : playerSettings.maxMovementSpeed * (isSprinting ? playerSettings.sprintMultiplier : 1);
+      : playerSettings.maxMovementSpeed
+        * (isSprinting ? playerSettings.sprintMultiplier : 1)
+        * (ctrl.isProne ? playerSettings.proneSpeedMultiplier : 1);
     const maxSpeed = (baseMaxSpeed + speedBonus) * speedMultiplier;
     const baseAccel = 5.0;
     const acceleration = baseAccel + (currentVelocity * 0.8);

@@ -8,6 +8,9 @@ export const playerSettings = {
   gravity: -30,
   jumpVelocity: 12,
   sprintMultiplier: 1.6,
+  proneSpeedMultiplier: 0.35,
+  proneVisualScaleY: 0.45,
+  proneVisualYOffset: -0.28,
 
   dash: {
     duration: 1.2,

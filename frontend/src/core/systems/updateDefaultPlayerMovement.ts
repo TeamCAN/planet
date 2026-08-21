@@ -21,7 +21,8 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
     // Car-like steering: A/D rotates the character's heading
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
-    const isSprinting = inputs.sprint && moveInput > 0 && !inputs.prone;
+    ctrl.tryToggleProne(inputs.prone);
+    const isSprinting = inputs.sprint && moveInput > 0 && !ctrl.isProne;
 
     if (turnInput !== 0) {
       ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
@@ -33,7 +34,9 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
     _moveVec.set(0, 0, -moveInput).applyEuler(_rotationEuler);
     _moveVec.projectOnPlane(ctrl.up).normalize();
 
-    const movementSpeed = playerSettings.movementSpeed * (isSprinting ? playerSettings.sprintMultiplier : 1);
+    const movementSpeed = playerSettings.movementSpeed
+      * (isSprinting ? playerSettings.sprintMultiplier : 1)
+      * (ctrl.isProne ? playerSettings.proneSpeedMultiplier : 1);
     const targetVelocity = _moveVec.multiplyScalar(Math.abs(moveInput) * movementSpeed * delta);
 
     // Derive the facing rotation from the same heading, projected onto the local up plane
