@@ -9,9 +9,9 @@ export function createNoisySnowballGeometry(): THREE.SphereGeometry {
         const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
         // Layered sine waves along different axis pairs produce pseudo-random noise
         const noise =
-            Math.sin(x * 3.3 + y * 7.1) * 0.02 +
-            Math.sin(y * 2.7 + z * 8.3) * 0.02 +
-            Math.sin(z * 2.1 + x * 10.7) * 0.02;
+            Math.sin(x * 3.3 + y * 7.1) * 0.01 +
+            Math.sin(y * 2.7 + z * 8.3) * 0.01 +
+            Math.sin(z * 2.1 + x * 10.7) * 0.01;
         pos.setXYZ(i, x * (1 + noise), y * (1 + noise), z * (1 + noise));
     }
     // Recompute normals so lighting reflects the displaced surface

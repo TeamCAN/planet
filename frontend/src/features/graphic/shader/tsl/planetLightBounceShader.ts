@@ -20,6 +20,8 @@ export function createPlanetLightBounceNode(): Node {
     .onFrameUpdate(() => planetBounceUniforms.uSurfaceRadiusRange.value);
   const falloff = uniform(planetBounceUniforms.uBounceFalloff.value)
     .onFrameUpdate(() => planetBounceUniforms.uBounceFalloff.value);
+  const maxAltitude = uniform(planetBounceUniforms.uBounceMaxAltitude.value)
+    .onFrameUpdate(() => planetBounceUniforms.uBounceMaxAltitude.value);
   const strength = uniform(planetBounceUniforms.uBounceStrength.value)
     .onFrameUpdate(() => planetBounceUniforms.uBounceStrength.value);
   const wrap = uniform(planetBounceUniforms.uBounceWrap.value)
@@ -49,6 +51,9 @@ export function createPlanetLightBounceNode(): Node {
   const facingCenter = dot(normalWorld, planetDirection.negate());
   const bounceFactor = facingCenter.add(wrap).div(wrap.add(1)).clamp(0, 1);
   const distanceFactor = altitude.div(falloff.max(0.0001)).clamp(0, 1).oneMinus();
+  const heightLimitFactor = altitude
+    .smoothstep(maxAltitude.mul(0.5), maxAltitude.max(0.0001))
+    .oneMinus();
   const luminance = dot(surfaceSample.rgb, vec3(0.2126, 0.7152, 0.0722));
   const bounceColor = mix(vec3(luminance), surfaceSample.rgb, saturation).max(0);
   const surfaceSunlight = dot(planetDirection, sunDirection).max(0);
@@ -56,7 +61,12 @@ export function createPlanetLightBounceNode(): Node {
     .add(skyColor.mul(skyIntensity))
     .mul(0.31830988618);
   const vertexBounce = varying(
-    bounceColor.mul(irradiance).mul(bounceFactor).mul(distanceFactor).mul(strength),
+    bounceColor
+      .mul(irradiance)
+      .mul(bounceFactor)
+      .mul(distanceFactor)
+      .mul(heightLimitFactor)
+      .mul(strength),
     'vPlanetBounce',
   );
   const materialResponse = mix(vec3(1), materialColor, 0.65);

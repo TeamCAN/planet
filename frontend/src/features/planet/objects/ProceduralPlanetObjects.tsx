@@ -1,14 +1,42 @@
 import { useMemo, type ComponentType } from 'react';
 import { BiomeId } from '@/features/biome';
+import { ReferenceBroadleafBatch } from './tree/rendering/ReferenceBroadleafBatch';
 import {
-  InstancedTexturedFbxRenderer,
-  InstancedTreeRenderer,
-} from '@/global/components/canvas/models/TreeRenderer';
+  BROADLEAF_PRESETS,
+  findBroadleafPreset,
+} from './tree/config/broadleafPresets';
+import { ConiferBatch } from './tree/rendering/ConiferBatch';
+import {
+  CONIFER_PRESETS,
+  findConiferPreset,
+} from './tree/config/coniferPresets';
+import { DeadTreeBatch } from './tree/rendering/DeadTreeBatch';
+import {
+  DEAD_TREE_PRESETS,
+  findDeadTreePreset,
+} from './tree/config/deadTreePresets';
+import { DeadwoodBatch } from './tree/rendering/DeadwoodBatch';
+import {
+  DEADWOOD_PRESETS,
+  findDeadwoodPreset,
+} from './tree/config/deadwoodPresets';
+import { BushBatch } from './bush/rendering/BushBatch';
+import {
+  BUSH_PRESETS,
+  findBushPreset,
+} from './bush/config/bushPresets';
+import { RockBatch } from './rock/rendering/RockBatch';
+import {
+  ROCK_PRESETS,
+  findRockPreset,
+} from './rock/config/rockPresets';
 import Geometry from '@/features/planet/Geometry';
 import { planetSettings } from '@/features/planet/constants';
 import {
   createPlanetObjectPlacements,
+  getCachedPlanetObjectPlacements,
   type PlanetObjectPlacement,
+  type PlanetPlacementOptions,
 } from './proceduralPlacement';
 
 export interface ProceduralObjectDefinition {
@@ -38,228 +66,148 @@ export interface ProceduralPlanetObjectsProps {
   objects?: readonly ProceduralObjectDefinition[];
 }
 
-const TREE_VARIANTS = Array.from({ length: 20 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const TREE_VARIANTS = [
+  ...BROADLEAF_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...CONIFER_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...DEAD_TREE_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...DEADWOOD_PRESETS.map(({ key, weight }) => ({ key, weight })),
+] satisfies readonly ProceduralObjectVariant[];
 
-const BUSH_VARIANTS = Array.from({ length: 20 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const BUSH_VARIANTS = BUSH_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
-const HILL_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
-
-const MOUNTAIN_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 6).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
-
-const PLATEAU_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const ROCK_VARIANTS = ROCK_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
 function WinterTreeBatch({ placements }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
-    const type = placement.variantKey ?? TREE_VARIANTS[0].key;
-    const batch = batches.get(type);
+    const key = placement.variantKey ?? BROADLEAF_PRESETS[0].key;
+    const batch = batches.get(key);
     if (batch) {
       batch.push(placement);
     } else {
-      batches.set(type, [placement]);
+      batches.set(key, [placement]);
     }
   }
 
   return (
     <>
-      {[...batches].map(([type, batchPlacements]) => (
-        <InstancedTreeRenderer
-          key={type}
-          type={type}
-          instances={batchPlacements}
-        />
-      ))}
+      {[...batches].map(([key, instances]) => {
+        const coniferPreset = findConiferPreset(key);
+        if (coniferPreset) return (
+          <ConiferBatch
+            key={key}
+            preset={coniferPreset}
+            instances={instances}
+          />
+        );
+        const deadTreePreset = findDeadTreePreset(key);
+        if (deadTreePreset) return (
+          <DeadTreeBatch
+            key={key}
+            preset={deadTreePreset}
+            instances={instances}
+          />
+        );
+        const deadwoodPreset = findDeadwoodPreset(key);
+        if (deadwoodPreset) return (
+          <DeadwoodBatch
+            key={key}
+            preset={deadwoodPreset}
+            instances={instances}
+          />
+        );
+        return (
+          <ReferenceBroadleafBatch
+            key={key}
+            preset={findBroadleafPreset(key)}
+            instances={instances}
+          />
+        );
+      })}
     </>
   );
 }
 
-function SnowmanBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <InstancedTexturedFbxRenderer
-      name="instanced-snowman"
-      path="/assets/models/winter/Snowman.fbx"
-      texturePath="/assets/models/winter/Snowman.png"
-      instances={placements}
-      rotationX={-Math.PI / 2}
-      color={0xffffff}
-      scale={0.05}
-      flatShading
-    />
-  );
-}
-
-function BushBatch({ placements }: ProceduralObjectBatchProps) {
+function WinterBushBatch({ placements }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
-    const variant = placement.variantKey ?? BUSH_VARIANTS[0].key;
-    const batch = batches.get(variant);
+    const key = placement.variantKey ?? BUSH_PRESETS[0].key;
+    const batch = batches.get(key);
     if (batch) {
       batch.push(placement);
     } else {
-      batches.set(variant, [placement]);
+      batches.set(key, [placement]);
     }
   }
 
   return (
     <>
-      {[...batches].map(([variant, batchPlacements]) => (
-        <InstancedTexturedFbxRenderer
-          key={variant}
-          name={`instanced-winter-bush-${variant}`}
-          path={`/assets/models/winter/Bush_winter_${variant}.fbx`}
-          texturePath="/assets/models/winter/T_Bush_winter.png"
-          instances={batchPlacements}
-          color={0xffffff}
-          scale={0.04}
-          flatShading
+      {[...batches].map(([key, instances]) => (
+        <BushBatch
+          key={key}
+          preset={findBushPreset(key)}
+          instances={instances}
         />
       ))}
     </>
   );
 }
 
-interface WinterTerrainBatchProps extends ProceduralObjectBatchProps {
-  readonly filePrefix: string;
-  readonly name: string;
-  readonly scale?: number;
-  readonly altitude?: number;
-}
-
-function WinterTerrainBatch({
-  placements,
-  filePrefix,
-  name,
-  scale = 0.04,
-  altitude = -4,
-}: WinterTerrainBatchProps) {
+function WinterRockBatch({ placements }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
-    const variant = placement.variantKey ?? '001';
-    const batch = batches.get(variant);
+    const [x, y, z] = placement.position;
+    const [normalX, normalY, normalZ] = placement.normal;
+    const positionLength = Math.hypot(x, y, z);
+    const normalLength = Math.hypot(normalX, normalY, normalZ);
+    const slopeAlignment = Math.abs(
+      (x * normalX + y * normalY + z * normalZ)
+      / Math.max(0.0001, positionLength * normalLength),
+    );
+    if (slopeAlignment < 0.82) continue;
+
+    const key = placement.variantKey ?? ROCK_PRESETS[0].key;
+    const batch = batches.get(key);
     if (batch) {
       batch.push(placement);
     } else {
-      batches.set(variant, [placement]);
+      batches.set(key, [placement]);
     }
   }
 
   return (
     <>
-      {[...batches].map(([variant, batchPlacements]) => (
-        <InstancedTexturedFbxRenderer
-          key={variant}
-          name={`instanced-${name}-${variant}`}
-          path={`/assets/models/winter/${filePrefix}_${variant}.fbx`}
-          texturePath="/assets/models/winter/T_Mountains_winter_32.png"
-          instances={batchPlacements}
-          color={0xffffff}
-          scale={scale}
-          altitude={altitude}
-          flatShading
-          receiveShadow={false}
-          alignToSurfaceNormal
+      {[...batches].map(([key, instances]) => (
+        <RockBatch
+          key={key}
+          preset={findRockPreset(key)}
+          instances={instances}
         />
       ))}
     </>
-  );
-}
-
-function HillBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <WinterTerrainBatch
-      placements={placements}
-      filePrefix="Hill_winter"
-      name="winter-hill"
-      scale={0.012}
-      altitude={-3}
-    />
-  );
-}
-
-function MountainBatch({ placements }: ProceduralObjectBatchProps) {
-  const minimumRadius =
-    planetSettings.radius + planetSettings.seaLevel + 15;
-  const minimumRadiusSquared = minimumRadius * minimumRadius;
-  const inlandPlacements = placements.filter(({ position: [x, y, z] }) =>
-    x * x + y * y + z * z >= minimumRadiusSquared);
-
-  return (
-    <WinterTerrainBatch
-      placements={inlandPlacements}
-      filePrefix="Mountain_winter"
-      name="winter-mountain"
-      scale={0.012}
-      altitude={-5}
-    />
-  );
-}
-
-function PlateauBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <WinterTerrainBatch
-      placements={placements}
-      filePrefix="Plateau_winter"
-      name="winter-plateau"
-      scale={0.009}
-      altitude={-4}
-    />
   );
 }
 
 const DEFAULT_OBJECTS: readonly ProceduralObjectDefinition[] = [
   {
     key: 'winter-tree',
-    weight: 50,
+    weight: 65,
     variants: TREE_VARIANTS,
     renderBatch: WinterTreeBatch,
-  },
-  {
-    key: 'snowman',
-    weight: 5,
-    renderBatch: SnowmanBatch,
   },
   {
     key: 'winter-bush',
     weight: 15,
     variants: BUSH_VARIANTS,
-    renderBatch: BushBatch,
+    renderBatch: WinterBushBatch,
   },
   {
-    key: 'winter-hill',
-    weight: 12,
-    variants: HILL_VARIANTS,
-    renderBatch: HillBatch,
-  },
-  {
-    key: 'winter-plateau',
-    weight: 10,
-    variants: PLATEAU_VARIANTS,
-    renderBatch: PlateauBatch,
-  },
-  {
-    key: 'winter-mountain',
-    weight: 8,
-    variants: MOUNTAIN_VARIANTS,
-    renderBatch: MountainBatch,
+    key: 'winter-rock',
+    weight: 24,
+    variants: ROCK_VARIANTS,
+    renderBatch: WinterRockBatch,
   },
 ];
-
-const placementCache = new Map<string, PlanetObjectPlacement[]>();
 
 function selectDefinition(
   definitions: readonly ProceduralObjectDefinition[],
@@ -304,19 +252,16 @@ export default function ProceduralPlanetObjects({
   const terrain = useMemo(() => new Geometry().snowyPlanetGeometry, []);
   const placements = useMemo(
     () => {
-      const cacheKey = `${sampleCount}:${seed}:${placementChance}`;
-      const cached = placementCache.get(cacheKey);
-      if (cached) return cached;
-
-      const created = createPlanetObjectPlacements(terrain, {
+      const options: PlanetPlacementOptions = {
         sampleCount,
         seed,
         placementChance,
         allowedBiomes: [BiomeId.Snow],
         rayStartRadius: planetSettings.radius + planetSettings.mountainHeight + 100,
-      });
-      placementCache.set(cacheKey, created);
-      return created;
+      };
+      const cached = getCachedPlanetObjectPlacements(options);
+      if (cached) return cached;
+      return createPlanetObjectPlacements(terrain, options);
     },
     [terrain, sampleCount, seed, placementChance],
   );
@@ -343,8 +288,7 @@ export default function ProceduralPlanetObjects({
       }
     }
     return [...grouped.values()];
-  }, [objects, placements]);
-
+  }, [objects, placementChance, placements]);
   return (
     <group name="procedural-planet-objects">
       {batches.map(({ definition, placements: batchPlacements }) => {

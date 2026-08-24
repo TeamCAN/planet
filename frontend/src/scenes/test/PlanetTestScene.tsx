@@ -1,7 +1,7 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
-import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
+import SnowyPlanetWorldRenderer from '@/features/planet/snow/rendering/SnowyPlanetWorldRenderer';
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
@@ -32,7 +32,7 @@ export default function PlanetTestScene() {
         <SnowballRenderer />
       </PlayerRenderer>
     )}
-    <SnowyPlanetWorldRenderer />
+    <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />
     <LowPolyWeather />
     {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
       <RemotePlayerRenderer

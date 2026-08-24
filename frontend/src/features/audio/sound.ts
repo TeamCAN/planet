@@ -53,9 +53,10 @@ class SoundService {
     }
     const entry = soundCatalog[name];
     try {
+      const bufferPromise = this.load(entry.url);
       if (listener.context.state === "suspended") await listener.context.resume();
       const audio = new THREE.Audio(listener);
-      audio.setBuffer(await this.load(entry.url));
+      audio.setBuffer(await bufferPromise);
       audio.setLoop(options.loop ?? false);
       const categoryVolume = entry.category === "sfx" ? this.sfxVolume : this.musicVolume;
       audio.setVolume((options.volume ?? 1) * categoryVolume * this.masterVolume);
