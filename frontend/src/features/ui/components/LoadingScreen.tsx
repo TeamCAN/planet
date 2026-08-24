@@ -3,20 +3,30 @@ import { useProgress } from '@react-three/drei';
 import '@/features/ui/styles/loading-screen.css';
 import { useLoadingStore } from '../stores/useLoadingStore';
 
-type LoadingPhase = 'resources' | 'scene' | 'shaders' | 'finalizing';
+type LoadingPhase = 'resources' | 'terrain' | 'physics' | 'shaders' | 'finalizing';
 
 const PHASE_LABEL: Record<LoadingPhase, string> = {
   resources: 'Loading resources',
-  scene: 'Preparing scene',
+  terrain: 'Preparing terrain',
+  physics: 'Building physics',
   shaders: 'Compiling shaders',
   finalizing: 'Finalizing',
 };
 
 const PHASE_ORDER: Record<LoadingPhase, number> = {
   resources: 0,
-  scene: 1,
-  shaders: 2,
-  finalizing: 3,
+  terrain: 1,
+  physics: 2,
+  shaders: 3,
+  finalizing: 4,
+};
+
+const PHASE_BASE_PROGRESS: Record<LoadingPhase, number> = {
+  resources: 0,
+  terrain: 20,
+  physics: 60,
+  shaders: 90,
+  finalizing: 100,
 };
 
 const SETTLE_MS = 250;
@@ -26,8 +36,13 @@ const MIN_VISIBLE_MS = 600;
 export default function LoadingScreen() {
   const { active, progress, item, loaded, total } = useProgress();
   const shaderStatus = useLoadingStore((state) => state.shaderStatus);
+  const geometryStage = useLoadingStore((state) => state.geometryStage);
   const geometryProgress = useLoadingStore((state) => state.geometryProgress);
   const sceneProgress = useLoadingStore((state) => state.sceneProgress);
+  const gpuPreparationCompleted = useLoadingStore((state) => state.gpuPreparationCompleted);
+  const gpuPreparationTotal = useLoadingStore((state) => state.gpuPreparationTotal);
+  const gpuPreparationLabel = useLoadingStore((state) => state.gpuPreparationLabel);
+  const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
   const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
   const [visible, setVisible] = useState(true);
   const [fading, setFading] = useState(false);
@@ -44,21 +59,26 @@ export default function LoadingScreen() {
   const geometryComplete = geometryProgress >= 100;
   const sceneComplete = sceneProgress >= 100;
   const shadersComplete = shaderStatus === 'complete';
+  const gpuPreparationProgress = gpuPreparationTotal > 0
+    ? gpuPreparationCompleted / gpuPreparationTotal * 100
+    : 0;
   const isLoading = !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete;
 
   const actualProgress =
     resourceProgress * 0.2 +
     geometryProgress * 0.4 +
     sceneProgress * 0.3 +
-    (shadersComplete ? 10 : 0);
+    (shadersComplete ? 10 : gpuPreparationProgress * 0.1);
   const nextProgress = Math.min(100, Math.max(0, Math.round(actualProgress)));
   const nextPhase: LoadingPhase = shadersComplete
     ? 'finalizing'
     : shaderStatus === 'compiling'
       ? 'shaders'
-      : resourcesComplete && (!geometryComplete || !sceneComplete)
-        ? 'scene'
-        : 'resources';
+      : !resourcesComplete
+        ? 'resources'
+        : !geometryComplete
+          ? 'terrain'
+          : 'physics';
 
   useEffect(() => {
     if (mountedAt.current === 0) mountedAt.current = performance.now();
@@ -117,9 +137,14 @@ export default function LoadingScreen() {
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      setDisplayedPhase((current) => PHASE_ORDER[nextPhase] > PHASE_ORDER[current]
-        ? nextPhase
-        : current);
+      setDisplayedPhase((current) => {
+        if (PHASE_ORDER[nextPhase] <= PHASE_ORDER[current]) return current;
+        const phaseBase = PHASE_BASE_PROGRESS[nextPhase];
+        displayedProgressRef.current = Math.max(displayedProgressRef.current, phaseBase);
+        targetProgressRef.current = Math.max(targetProgressRef.current, phaseBase);
+        setDisplayedProgress((displayed) => Math.max(displayed, phaseBase));
+        return nextPhase;
+      });
     });
     return () => cancelAnimationFrame(frame);
   }, [nextPhase]);
@@ -130,12 +155,20 @@ export default function LoadingScreen() {
   const lastSegment = item ? item.split(/[\\/]/).pop() : '';
   const phaseDetail = displayedPhase === 'resources'
     ? lastSegment || (total > 0 ? `${loaded} / ${total}` : 'Discovering resources')
-    : displayedPhase === 'scene'
-      ? !geometryComplete
-        ? `${Math.round(geometryProgress)}% · Generating planet terrain`
-        : `${Math.round(sceneProgress)}% · Building physics scene`
+    : displayedPhase === 'terrain'
+      ? geometryStage === 'checking-cache'
+        ? 'Checking planet terrain cache'
+        : geometryStage === 'loading-cache'
+          ? `${Math.round(geometryProgress)}% · Restoring cached planet terrain`
+          : `${Math.round(geometryProgress)}% · Generating planet terrain`
+      : displayedPhase === 'physics'
+        ? sceneComplete && playerSpawnStatus === 'resolving'
+          ? 'Positioning player on terrain'
+          : `${Math.round(sceneProgress)}% · Building physics scene`
       : displayedPhase === 'shaders'
-        ? 'Warming up GPU programs'
+        ? gpuPreparationTotal > 0
+          ? `${gpuPreparationCompleted} / ${gpuPreparationTotal} · ${gpuPreparationLabel || 'Preparing GPU programs'}`
+          : 'Preparing GPU programs'
         : 'Ready to enter';
 
   return (

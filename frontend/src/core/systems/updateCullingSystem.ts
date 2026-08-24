@@ -107,31 +107,37 @@ export function createTransformTrackedCullingTarget(
 }
 
 export function createInstancedCullingTarget(
-  object: THREE.InstancedMesh,
+  objects: readonly THREE.InstancedMesh[],
   coordinateRoot: THREE.Object3D,
   matrices: readonly THREE.Matrix4[],
   options: CullingTargetOptions,
 ): CullingInstancedTarget {
-  const geometry = object.geometry;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  const bounds = geometry.boundingBox;
-  if (!bounds) {
+  _box.makeEmpty();
+  for (const object of objects) {
+    const geometry = object.geometry;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    if (geometry.boundingBox) _box.union(geometry.boundingBox);
+  }
+  if (_box.isEmpty() || objects.length === 0) {
     return {
       kind: 'instanced',
-      object,
+      objects,
       coordinateRoot,
       occluderRadius: options.occluderRadius,
       insideBehavior: options.insideBehavior,
       instances: [],
       isEnabled: options.isEnabled ?? (() => true),
+      lastCameraPosition: new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN),
+      lastEnabled: undefined,
       visibleIndices: [],
     };
   }
+  const bounds = _box.clone();
 
   coordinateRoot.updateWorldMatrix(true, false);
-  object.updateWorldMatrix(true, false);
+  objects[0].updateWorldMatrix(true, false);
   _rootInverseMatrix.copy(coordinateRoot.matrixWorld).invert();
-  _relativeMatrix.multiplyMatrices(_rootInverseMatrix, object.matrixWorld);
+  _relativeMatrix.multiplyMatrices(_rootInverseMatrix, objects[0].matrixWorld);
 
   const instances: CullingInstance[] = matrices.map((matrix) => {
     _combinedMatrix.multiplyMatrices(_relativeMatrix, matrix);
@@ -144,12 +150,14 @@ export function createInstancedCullingTarget(
 
   return {
     kind: 'instanced',
-    object,
+    objects,
     coordinateRoot,
     occluderRadius: options.occluderRadius,
     insideBehavior: options.insideBehavior,
     instances,
     isEnabled: options.isEnabled ?? (() => true),
+    lastCameraPosition: new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN),
+    lastEnabled: undefined,
     visibleIndices: matrices.map((_, index) => index),
   };
 }
@@ -196,10 +204,18 @@ function updateInstancedTarget(
   target: CullingInstancedTarget,
   cameraPosition: THREE.Vector3,
 ): void {
-  if (!target.isEnabled()) {
-    applyVisibleInstances(target, []);
+  const enabled = target.isEnabled();
+  if (!enabled) {
+    if (target.lastEnabled !== false) applyVisibleInstances(target, []);
+    target.lastEnabled = false;
     return;
   }
+  if (
+    target.lastEnabled === true
+    && target.lastCameraPosition.distanceToSquared(cameraPosition) <= 1e-8
+  ) return;
+  target.lastEnabled = true;
+  target.lastCameraPosition.copy(cameraPosition);
 
   const visibleIndices: number[] = [];
   for (let index = 0; index < target.instances.length; index += 1) {
@@ -219,12 +235,14 @@ function updateInstancedTarget(
 function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: number[]): void {
   if (arraysEqual(target.visibleIndices, visibleIndices)) return;
 
-  for (let visibleIndex = 0; visibleIndex < visibleIndices.length; visibleIndex += 1) {
-    const sourceIndex = visibleIndices[visibleIndex];
-    target.object.setMatrixAt(visibleIndex, target.instances[sourceIndex].matrix);
+  for (const object of target.objects) {
+    for (let visibleIndex = 0; visibleIndex < visibleIndices.length; visibleIndex += 1) {
+      const sourceIndex = visibleIndices[visibleIndex];
+      object.setMatrixAt(visibleIndex, target.instances[sourceIndex].matrix);
+    }
+    object.count = visibleIndices.length;
+    object.instanceMatrix.needsUpdate = true;
   }
-  target.object.count = visibleIndices.length;
-  target.object.instanceMatrix.needsUpdate = true;
   target.visibleIndices = visibleIndices;
 }
 

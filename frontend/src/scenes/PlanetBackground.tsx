@@ -6,7 +6,7 @@ import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import Geometry from "@/features/planet/Geometry";
 import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import { planetSettings } from "@/features/planet/constants";
-import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
+import SnowyPlanetWorldRenderer from '@/features/planet/snow/rendering/SnowyPlanetWorldRenderer';
 import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 
 /**

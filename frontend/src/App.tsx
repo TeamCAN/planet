@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useEffect, useRef, type ReactNode } from "react"
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -32,6 +32,9 @@ import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time
 import { AudioManager } from "@/features/audio/AudioManager";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import { WeatherScreenOverlay } from "@/features/weather";
+import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import BrowserTab from '@/features/ui/components/BrowserTab';
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -92,6 +95,9 @@ function TransitionVeil() {
 }
 
 function GameCanvas() {
+  useLayoutEffect(() => {
+    useLoadingStore.getState().beginLoadingSession();
+  }, []);
   const currentScene = useSceneStore((state) => state.currentScene);
 
   return (
@@ -109,21 +115,23 @@ function GameCanvas() {
           <AudioManager />
           <Suspense>
             <PlanetGeometryBoundary>
-              <RuntimePostProcessing />
-              <PhysicsWrapper>
-                <RuntimeCameraRig />
-                <SceneManager current={currentScene} />
-                <TimeSystem />
-                {currentScene !== "SOUND" &&
-                  <CSMProvider
-                    lightIntensity={1.5}
-                    lightColor={snowGlobePalette.sunlight}
-                    getLightState={getTimeLightState}
-                  />
-                }
-                <ScenePreparationTracker />
-                <ShaderCompileTracker />
-              </PhysicsWrapper>
+              <GpuPreparationProvider>
+                <RuntimePostProcessing />
+                <PhysicsWrapper>
+                  <RuntimeCameraRig />
+                  <SceneManager current={currentScene} />
+                  <TimeSystem />
+                  {currentScene !== "SOUND" &&
+                    <CSMProvider
+                      lightIntensity={1.5}
+                      lightColor={snowGlobePalette.sunlight}
+                      getLightState={getTimeLightState}
+                    />
+                  }
+                  <ScenePreparationTracker />
+                  <ShaderCompileTracker />
+                </PhysicsWrapper>
+              </GpuPreparationProvider>
             </PlanetGeometryBoundary>
           </Suspense>
         </Canvas>
@@ -196,6 +204,7 @@ function App() {
 
   return (
     <>
+      <BrowserTab />
       {showPlanetBackground && <PlanetBackground />}
       {scene}
       {showNetwork && <NetworkManager sceneName={currentScene} />}

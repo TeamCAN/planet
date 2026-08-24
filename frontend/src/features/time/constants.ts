@@ -14,6 +14,7 @@ export const TIME_LIGHT_COLORS = {
   night: snowGlobePalette.timeLighting.sunNight,
   horizon: snowGlobePalette.timeLighting.sunHorizon,
   day: snowGlobePalette.timeLighting.sunDay,
+  ambientNight: snowGlobePalette.timeLighting.ambientNight,
   skyNight: snowGlobePalette.timeLighting.skyNight,
   skyDawn: snowGlobePalette.timeLighting.skyDawn,
   skyDay: snowGlobePalette.timeLighting.skyDay,

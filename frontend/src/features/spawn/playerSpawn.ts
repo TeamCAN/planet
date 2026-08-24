@@ -4,6 +4,8 @@ import type { World as RapierWorld } from '@react-three/rapier/node_modules/@dim
 import { COLLISION_GROUPS } from '@/global/constants';
 import { planetSettings } from '@/features/planet/constants';
 import type { NetworkTransform } from '@/features/network/types';
+import Geometry from '@/features/planet/Geometry';
+import { samplePlanetColliderSurface } from '@/features/planet/planetColliderGeometry';
 
 export const PLAYER_SPAWN_RADIUS = 90;
 export const PLAYER_SPAWN_SURFACE_OFFSET = 1.1;
@@ -61,6 +63,7 @@ export function pickSpawnDirection(existingPlayers: Record<string, NetworkTransf
 export function resolveSpawnPosition(
   direction: THREE.Vector3,
   rapierWorld: RapierWorld,
+  groundOnly = true,
 ): PlayerSpawnPosition | null {
   const unitDirection = direction.clone().normalize();
 
@@ -73,12 +76,29 @@ export function resolveSpawnPosition(
     RAY_START_OFFSET * 2,
     true,
     undefined,
-    COLLISION_GROUPS.GROUND_RAY_FILTER,
+    groundOnly ? COLLISION_GROUPS.GROUND_RAY_FILTER : undefined,
   );
   if (!hit) return null;
 
   _hitPosition.copy(_rayOrigin).addScaledVector(_rayDirection, hit.timeOfImpact);
   _hitPosition.addScaledVector(unitDirection, PLAYER_SPAWN_SURFACE_OFFSET);
+  return [_hitPosition.x, _hitPosition.y, _hitPosition.z];
+}
+
+export function resolveSpawnPositionFromTerrain(
+  direction: THREE.Vector3,
+): PlayerSpawnPosition | null {
+  const unitDirection = direction.clone().normalize();
+  const surfacePosition = samplePlanetColliderSurface(
+    new Geometry().planetColliderTiles,
+    unitDirection.toArray(),
+    planetSettings.radius + RAY_START_OFFSET,
+  );
+  if (!surfacePosition) return null;
+  _hitPosition.fromArray(surfacePosition).addScaledVector(
+    unitDirection,
+    PLAYER_SPAWN_SURFACE_OFFSET,
+  );
   return [_hitPosition.x, _hitPosition.y, _hitPosition.z];
 }
 
