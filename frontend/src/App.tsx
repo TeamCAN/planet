@@ -31,6 +31,7 @@ import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePre
 import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
+import { WeatherScreenOverlay } from "@/features/weather";
 import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import BrowserTab from '@/features/ui/components/BrowserTab';
@@ -136,6 +137,7 @@ function GameCanvas() {
         </Canvas>
       </KeyboardControls>
       {currentScene === "PLANET" && <SnowballScoreboard />}
+      {currentScene === "PLANET" && <WeatherScreenOverlay />}
       <LoadingScreen />
       <AuthManager />
       <DebugHudManager />
