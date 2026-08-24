@@ -49,7 +49,7 @@ export function CSMProvider({
   shadowMapSize = 4096,
   cascadeShadowMapSizes = DEFAULT_CASCADE_SHADOW_MAP_SIZES,
   maxFar = 150,
-  shadowBias = -0.00005,
+  shadowBias = -0.001,
   shadowNormalBias = 0.03,
   mode = 'practical',
   fade = false,
