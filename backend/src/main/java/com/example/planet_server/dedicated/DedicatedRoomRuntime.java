@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
@@ -12,6 +14,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 @Component
 public class DedicatedRoomRuntime {
+	private static final Logger log = LoggerFactory.getLogger(DedicatedRoomRuntime.class);
+
 	private static final class RoomState {
 		final Map<String, JsonNode> players = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> snowballs = new ConcurrentHashMap<>();
@@ -76,7 +80,11 @@ public class DedicatedRoomRuntime {
 	}
 
 	public void removeRoom(String sessionId) {
-		rooms.remove(sessionId);
+		try {
+			rooms.remove(sessionId);
+		} catch (RuntimeException error) {
+			log.warn("Failed to remove dedicated room runtime state for session: {}", sessionId, error);
+		}
 	}
 
 	public Iterable<String> sessionIds() {
