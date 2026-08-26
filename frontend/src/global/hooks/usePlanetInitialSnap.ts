@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { type World } from 'koota';
-import { World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { World as RapierWorld } from "@dimforge/rapier3d-compat";
 import * as THREE from 'three';
 
 // 다른 컴포넌트가 렌더링될 수 있도록 지연 실행
