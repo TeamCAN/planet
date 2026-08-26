@@ -3,7 +3,7 @@ import { PlanetTransform } from "@/core/traits/PlanetTransform";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { type World } from "koota";
 import * as THREE from "three";
-import { World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { World as RapierWorld } from "@dimforge/rapier3d-compat";
 
 // Snaps objects with a PlanetTransform to the planet's surface at the configured altitude,
 // and orients them so their local "up" faces away from the planet's center.

@@ -1,4 +1,4 @@
-import { World, Ray } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { World, Ray } from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 
 export const PhysicsService = {
