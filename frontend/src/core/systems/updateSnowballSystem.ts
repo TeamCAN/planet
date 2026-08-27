@@ -8,7 +8,7 @@ import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStor
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
-import { World as RapierWorld, Ball } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { World as RapierWorld, Ball } from "@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
 
 // Reused scratch vectors to avoid per-frame allocations

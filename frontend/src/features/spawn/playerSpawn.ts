@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Ray } from '@react-three/rapier/node_modules/@dimforge/rapier3d-compat';
-import type { World as RapierWorld } from '@react-three/rapier/node_modules/@dimforge/rapier3d-compat';
+import { Ray } from '@dimforge/rapier3d-compat';
+import type { World as RapierWorld } from '@dimforge/rapier3d-compat';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { planetSettings } from '@/features/planet/constants';
 import type { NetworkTransform } from '@/features/network/types';
