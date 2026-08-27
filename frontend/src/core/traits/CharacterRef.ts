@@ -1,6 +1,6 @@
 import { trait } from "koota";
-import type { Collider, World, KinematicCharacterController } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
-import { QueryFilterFlags } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import type { Collider, World, KinematicCharacterController } from "@dimforge/rapier3d-compat";
+import { QueryFilterFlags } from "@dimforge/rapier3d-compat";
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { playerSettings } from "@/features/player/constants";
