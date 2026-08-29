@@ -1,12 +1,19 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { DEFAULT_TIME_CONFIG, TIME_LIGHT_COLORS } from "./constants";
+import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "./constants";
 import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "./timeMath";
-import { getSharedTimeSeconds, getTimeLightState } from "./timeRuntime";
+import {
+  getSharedTimeSeconds,
+  getTimeLightState,
+  getTimeScale,
+  getVisualTimeSnapRevision,
+} from "./timeRuntime";
 import { useTimeStore } from "./stores/useTimeStore";
 import type { TimeSystemConfig } from "./types";
 import { updatePlanetBounceLighting } from '@/features/graphic/planetBounceTexture';
+import { updateTimeColorGrading } from '@/features/graphic/postprocessing/TimeColorGradingEffect';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 
 interface TimeSystemProps {
   config?: Partial<TimeSystemConfig>;
@@ -14,28 +21,44 @@ interface TimeSystemProps {
 }
 
 const _playerNormal = new THREE.Vector3();
+const _observerPosition = new THREE.Vector3();
 const _toSun = new THREE.Vector3();
+const _toMoon = new THREE.Vector3();
+const _moonTangent = new THREE.Vector3();
+const _orbitAxis = new THREE.Vector3();
+const _keyLightDirection = new THREE.Vector3();
 const _skyColor = new THREE.Color();
 const _groundColor = new THREE.Color();
 const _backgroundColor = new THREE.Color();
+const _fogColor = new THREE.Color();
 const _nightLight = new THREE.Color(TIME_LIGHT_COLORS.night);
 const _horizonLight = new THREE.Color(TIME_LIGHT_COLORS.horizon);
 const _dayLight = new THREE.Color(TIME_LIGHT_COLORS.day);
+const _moonLight = new THREE.Color(TIME_LIGHT_COLORS.moon);
+const _sunLight = new THREE.Color();
 const _ambientNight = new THREE.Color(TIME_LIGHT_COLORS.ambientNight);
 const _skyNight = new THREE.Color(TIME_LIGHT_COLORS.skyNight);
 const _skyDawn = new THREE.Color(TIME_LIGHT_COLORS.skyDawn);
 const _skyDay = new THREE.Color(TIME_LIGHT_COLORS.skyDay);
 const _groundNight = new THREE.Color(TIME_LIGHT_COLORS.groundNight);
+const _groundHorizon = new THREE.Color(TIME_LIGHT_COLORS.groundHorizon);
 const _groundDay = new THREE.Color(TIME_LIGHT_COLORS.groundDay);
 const _backgroundNight = new THREE.Color(TIME_LIGHT_COLORS.backgroundNight);
 const _backgroundDawn = new THREE.Color(TIME_LIGHT_COLORS.backgroundDawn);
 const _backgroundDay = new THREE.Color(TIME_LIGHT_COLORS.backgroundDay);
+const _fogNight = new THREE.Color(TIME_FOG_COLORS.night);
+const _fogDawn = new THREE.Color(TIME_FOG_COLORS.dawn);
+const _fogDay = new THREE.Color(TIME_FOG_COLORS.day);
+const _fogDusk = new THREE.Color(TIME_FOG_COLORS.dusk);
+const VISUAL_ELEVATION_SPEED = 0.12;
 
 export function TimeSystem({ config: configOverrides, paused = false }: TimeSystemProps) {
   const ambientRef = useRef<THREE.AmbientLight>(null);
   const hemisphereRef = useRef<THREE.HemisphereLight>(null);
   const pausedTimeRef = useRef<number | null>(null);
   const previousElevationRef = useRef<number | null>(null);
+  const visualElevationRef = useRef<number | null>(null);
+  const visualTimeSnapRevisionRef = useRef(getVisualTimeSnapRevision());
   const storeUpdateRef = useRef(0);
   const config = useMemo(
     () => ({ ...DEFAULT_TIME_CONFIG, ...configOverrides }),
@@ -52,59 +75,107 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
     const light = getTimeLightState();
     calculateOrbitPoint(progress, config, light.position);
 
-    state.camera.getWorldPosition(light.target);
+    _observerPosition.fromArray(usePlayerStatsStore.getState().position);
+    if (_observerPosition.lengthSq() < 0.000001) {
+      state.camera.getWorldPosition(_observerPosition);
+    }
+    light.target.copy(_observerPosition);
 
     _playerNormal.copy(light.target).normalize();
     _toSun.copy(light.position).sub(light.target).normalize();
-    light.direction.copy(_toSun).negate();
 
     const elevation = _playerNormal.dot(_toSun);
     const previousElevation = previousElevationRef.current;
     const elevationDelta = previousElevation === null ? 0 : elevation - previousElevation;
-    const isRising = Math.abs(elevationDelta) < 0.000001
+    const isTimeJump = Math.abs(elevationDelta) > 0.1;
+    const isRising = Math.abs(elevationDelta) < 0.000001 || isTimeJump
       ? useTimeStore.getState().isRising
       : elevationDelta > 0;
     previousElevationRef.current = elevation;
+    const visualTimeSnapRevision = getVisualTimeSnapRevision();
+    const shouldSnapVisualTime =
+      visualTimeSnapRevision !== visualTimeSnapRevisionRef.current;
+    visualTimeSnapRevisionRef.current = visualTimeSnapRevision;
 
-    const daylight = THREE.MathUtils.smoothstep(elevation, -0.12, 0.35);
-    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(elevation), 0.04, 0.42);
-    light.color.copy(_nightLight).lerp(_dayLight, daylight).lerp(_horizonLight, horizon * 0.72);
-    light.intensity = THREE.MathUtils.lerp(0.18, 2.1, daylight);
+    const previousVisualElevation = visualElevationRef.current ?? elevation;
+    const maxVisualStep = VISUAL_ELEVATION_SPEED * Math.max(1, getTimeScale()) * delta;
+    const visualElevation = shouldSnapVisualTime
+      ? elevation
+      : previousVisualElevation + THREE.MathUtils.clamp(
+        elevation - previousVisualElevation,
+        -maxVisualStep,
+        maxVisualStep,
+      );
+    visualElevationRef.current = visualElevation;
+    const daylight = THREE.MathUtils.smoothstep(visualElevation, -0.2, 0.32);
+    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(visualElevation), 0.25, 0.58);
+    const moonlight = 1 - THREE.MathUtils.smoothstep(visualElevation, -0.42, -0.08);
+    updateTimeColorGrading(daylight, horizon, isRising);
 
-    const skyDaylight = THREE.MathUtils.smoothstep(elevation, -0.2, 0.3);
+    _sunLight.copy(_nightLight).lerp(_dayLight, daylight).lerp(_horizonLight, horizon * 0.72);
+    const sunlightIntensity = daylight * 2.2 + horizon * 0.9;
+    const moonlightIntensity = moonlight * 1.35;
+
+    _orbitAxis.fromArray(config.orbitAxis).normalize();
+    _moonTangent.crossVectors(_orbitAxis, _playerNormal);
+    if (_moonTangent.lengthSq() < 0.000001) _moonTangent.set(1, 0, 0);
+    _moonTangent.normalize();
+    _toMoon.copy(_playerNormal).multiplyScalar(0.7)
+      .addScaledVector(_moonTangent, 0.714)
+      .normalize();
+    const keyLightIntensity = sunlightIntensity + moonlightIntensity;
+    const moonWeight = keyLightIntensity > 0.000001
+      ? moonlightIntensity / keyLightIntensity
+      : 0;
+    _keyLightDirection.copy(_toSun).lerp(_toMoon, moonWeight).normalize();
+    light.position.copy(_observerPosition)
+      .addScaledVector(_keyLightDirection, config.orbitRadius);
+    light.direction.copy(_keyLightDirection).negate();
+    light.color.copy(_sunLight).lerp(_moonLight, moonWeight);
+    light.intensity = keyLightIntensity;
+
     if (ambientRef.current) {
-      ambientRef.current.intensity = THREE.MathUtils.lerp(0.42, 0, skyDaylight);
+      ambientRef.current.color.copy(_ambientNight).lerp(_horizonLight, horizon * 0.85);
+      ambientRef.current.intensity = THREE.MathUtils.lerp(0.26, 0, daylight)
+        + horizon * 0.45;
     }
-    _skyColor.copy(_skyNight).lerp(_skyDay, skyDaylight).lerp(_skyDawn, horizon * 0.55);
-    _groundColor.copy(_groundNight).lerp(_groundDay, skyDaylight);
-    const skyIntensity = THREE.MathUtils.lerp(0.32, 1, skyDaylight);
+    _skyColor.copy(_skyNight).lerp(_skyDay, daylight).lerp(_skyDawn, horizon * 0.7);
+    _groundColor.copy(_groundNight).lerp(_groundDay, daylight).lerp(_groundHorizon, horizon * 0.75);
+    const skyIntensity = THREE.MathUtils.lerp(0.38, 1, daylight) + horizon * 0.45;
     if (hemisphereRef.current) {
       hemisphereRef.current.color.copy(_skyColor);
       hemisphereRef.current.groundColor.copy(_groundColor);
       hemisphereRef.current.intensity = skyIntensity;
     }
     updatePlanetBounceLighting(
-      _toSun,
+      _keyLightDirection,
       light.color,
       light.intensity,
       _skyColor,
       skyIntensity,
     );
-    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.28, 1.15, skyDaylight);
+    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.32, 1.15, daylight);
     if (state.scene.background instanceof THREE.Color) {
       _backgroundColor
         .copy(_backgroundNight)
-        .lerp(_backgroundDay, skyDaylight)
-        .lerp(_backgroundDawn, horizon * 0.45);
+        .lerp(_backgroundDay, daylight)
+        .lerp(_backgroundDawn, horizon * 0.68);
       state.scene.background.copy(_backgroundColor);
+    }
+    if (state.scene.fog instanceof THREE.Fog) {
+      _fogColor
+        .copy(_fogNight)
+        .lerp(_fogDay, daylight)
+        .lerp(isRising ? _fogDawn : _fogDusk, horizon * 0.68);
+      state.scene.fog.color.copy(_fogColor);
     }
 
     storeUpdateRef.current += delta;
     if (storeUpdateRef.current >= 0.2) {
       storeUpdateRef.current = 0;
       useTimeStore.getState().setTime({
-        phase: classifyTimeOfDay(elevation, isRising, config),
-        solarElevation: elevation,
+        phase: classifyTimeOfDay(visualElevation, isRising, config),
+        solarElevation: visualElevation,
         orbitProgress: progress,
         isRising,
       });
@@ -114,7 +185,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
   return (
     <>
-      <ambientLight ref={ambientRef} color={_ambientNight} intensity={0.42} />
+      <ambientLight ref={ambientRef} color={_ambientNight} intensity={0.26} />
       <hemisphereLight ref={hemisphereRef} />
     </>
   );

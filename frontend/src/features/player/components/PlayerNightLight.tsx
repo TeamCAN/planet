@@ -11,7 +11,7 @@ export function PlayerNightLight() {
     if (!lightRef.current) return;
     lightRef.current.intensity = THREE.MathUtils.damp(
       lightRef.current.intensity,
-      isActive ? 14 : 0,
+      isActive ? 8 : 0,
       2.5,
       delta,
     );
@@ -21,9 +21,9 @@ export function PlayerNightLight() {
     <pointLight
       ref={lightRef}
       position={[0, 3, 0]}
-      color="#ffd29a"
+      color="#aebcff"
       intensity={0}
-      distance={42}
+      distance={36}
       decay={2}
     />
   );

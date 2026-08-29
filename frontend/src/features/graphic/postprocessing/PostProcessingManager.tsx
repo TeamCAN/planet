@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
+import type Node from 'three/src/nodes/core/Node.js';
 import { pass } from 'three/tsl';
 import { dashRadialBlur } from './DashRadialBlurEffect';
 import { dashSpeedLines, updateDashEffect } from './DashSpeedLinesEffect';
@@ -9,6 +10,7 @@ import { depthOfFieldUniforms, depthOfField } from '../shader/tsl/depthOfFieldSh
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useGpuPreparationRegistration } from '../gpuPreparation/GpuPreparationRegistry';
 import { useGraphicsRuntime } from '../settings/GraphicsRuntimeContext';
+import { timeColorGrading } from './TimeColorGradingEffect';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
@@ -43,10 +45,11 @@ export default function PostProcessingManager() {
       if (!scenePass) throw new Error('scene pass 준비 필요');
       const source = scenePass.getTextureNode();
       // WebGPU의 transmission 복사 경로를 유지하되 OFF 효과 노드는 생성하지 않음
-      let output = enabled ? source.add(toonOutline(source).sub(source)) : source;
+      let output: Node = enabled ? source.add(toonOutline(source).sub(source)) : source;
       if (enabled && radialBlurEnabled) output = output.add(dashRadialBlur(source).sub(source));
       if (enabled && speedLinesEnabled) output = output.add(dashSpeedLines(source).sub(source));
       if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
+      if (enabled) output = timeColorGrading(output);
       pipeline = { scenePass, postProcessing: new PostProcessing(renderer, output) };
       pipelineRef.current = pipeline;
     });
