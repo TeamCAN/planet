@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { requestCameraPointerLock } from '@/features/camera/requestCameraPointerLock';
 import GraphicsSettingsPanel from '@/features/graphic/settings/GraphicsSettingsPanel';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
@@ -11,8 +12,15 @@ export default function EscapeMenu() {
   const isTransitionComplete = useLoadingStore((state) => state.isTransitionComplete);
   const [openedScene, setOpenedScene] = useState<string | null>(null);
   const [tab, setTab] = useState<'general' | 'graphics'>('graphics');
+  const previousPointerLockElementRef = useRef<HTMLCanvasElement | null>(null);
   const hidden = HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
+
+  const resume = () => {
+    const previousElement = previousPointerLockElementRef.current;
+    if (previousElement?.isConnected) void requestCameraPointerLock(previousElement);
+    setOpenedScene(null);
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -22,11 +30,22 @@ export default function EscapeMenu() {
       event.preventDefault();
       setOpenedScene((current) => current === currentScene ? null : currentScene);
     };
-    let wasPointerLocked = document.pointerLockElement !== null;
+    let previousPointerLockElement = document.pointerLockElement;
+    if (previousPointerLockElement instanceof HTMLCanvasElement) {
+      previousPointerLockElementRef.current = previousPointerLockElement;
+    }
     const onPointerLockChange = () => {
-      const isPointerLocked = document.pointerLockElement !== null;
-      if (wasPointerLocked && !isPointerLocked && !hidden) setOpenedScene(currentScene);
-      wasPointerLocked = isPointerLocked;
+      const currentPointerLockElement = document.pointerLockElement;
+      if (currentPointerLockElement instanceof HTMLCanvasElement) {
+        previousPointerLockElementRef.current = currentPointerLockElement;
+      }
+      if (previousPointerLockElement && !currentPointerLockElement && !hidden) {
+        if (previousPointerLockElement instanceof HTMLCanvasElement) {
+          previousPointerLockElementRef.current = previousPointerLockElement;
+        }
+        setOpenedScene(currentScene);
+      }
+      previousPointerLockElement = currentPointerLockElement;
     };
     window.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerlockchange', onPointerLockChange);
@@ -45,7 +64,7 @@ export default function EscapeMenu() {
           <button type="button" role="tab" aria-selected={tab === 'graphics'} onClick={() => setTab('graphics')}>그래픽</button>
         </nav>
         {tab === 'general'
-          ? <section role="tabpanel"><button type="button" onClick={() => setOpenedScene(null)}>계속하기</button></section>
+          ? <section role="tabpanel"><button type="button" onClick={resume}>계속하기</button></section>
           : <div role="tabpanel"><GraphicsSettingsPanel /></div>}
       </div>
     </div>
