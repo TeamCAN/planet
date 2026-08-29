@@ -3,11 +3,13 @@ import * as THREE from "three";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { DEFAULT_TIME_CONFIG } from "@/features/time/constants";
 import {
+  requestVisualTimeSnap,
   setOrbitProgress,
   setTimeScale,
   useTimeStore,
 } from "@/features/time";
 import type { TimeOfDay, TimeSystemConfig } from "@/features/time";
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 
 const TIME_DEBUG_SCENES = new Set([
   "GAME",
@@ -17,6 +19,7 @@ const TIME_DEBUG_SCENES = new Set([
   "INTEGRATED",
 ]);
 const _cameraPosition = new THREE.Vector3();
+const _playerPosition = new THREE.Vector3();
 const _observerNormal = new THREE.Vector3();
 const _orbitAxis = new THREE.Vector3();
 const _reference = new THREE.Vector3();
@@ -79,31 +82,32 @@ function findOrbitProgressForTimeOfDay(
 }
 
 function moveToTimeOfDay(phase: TimeOfDay) {
-  const cameraState = useCameraStore.getState();
-  const camera = cameraState.isDebugCamera
-    ? cameraState.debugCameraRef
-    : cameraState.basicCameraRef;
-  if (!camera) return;
-
-  camera.updateMatrixWorld(true);
-  camera.getWorldPosition(_cameraPosition);
+  _playerPosition.fromArray(usePlayerStatsStore.getState().position);
+  let observerPosition = _playerPosition;
+  if (_playerPosition.lengthSq() < 0.000001) {
+    const cameraState = useCameraStore.getState();
+    const camera = cameraState.isDebugCamera
+      ? cameraState.debugCameraRef
+      : cameraState.basicCameraRef;
+    if (!camera) return;
+    camera.updateMatrixWorld(true);
+    camera.getWorldPosition(_cameraPosition);
+    observerPosition = _cameraPosition;
+  }
   const progress = findOrbitProgressForTimeOfDay(
-    _cameraPosition,
+    observerPosition,
     phase,
     DEFAULT_TIME_CONFIG,
   );
   setOrbitProgress(progress, DEFAULT_TIME_CONFIG.dayDuration);
+  requestVisualTimeSnap();
   const previousIsRising = useTimeStore.getState().isRising;
   const isRising = phase === "dawn"
     ? true
     : phase === "dusk"
       ? false
       : previousIsRising;
-  useTimeStore.setState({
-    phase,
-    orbitProgress: progress,
-    isRising,
-  });
+  useTimeStore.setState({ orbitProgress: progress, isRising });
 }
 
 export function useTimeLeva() {
