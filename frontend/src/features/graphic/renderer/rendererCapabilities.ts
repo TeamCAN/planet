@@ -3,6 +3,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 export type RendererBackendName = 'webgpu' | 'webgl2';
 
 export interface RendererLimits {
+  readonly maxTextureSize: number | null;
   readonly maxStorageBufferBindingSize: number | null;
   readonly maxComputeInvocationsPerWorkgroup: number | null;
   readonly maxComputeWorkgroupSizeX: number | null;
@@ -17,11 +18,13 @@ export interface RendererCapabilities {
 }
 
 interface BackendIntrospection {
+  gl?: WebGL2RenderingContext;
   trackTimestamp?: boolean;
   disjoint?: unknown;
   device?: {
     features?: ReadonlySet<string>;
     limits?: {
+      maxTextureDimension2D?: number;
       maxStorageBufferBindingSize?: number;
       maxComputeInvocationsPerWorkgroup?: number;
       maxComputeWorkgroupSizeX?: number;
@@ -50,6 +53,8 @@ export function readRendererCapabilities(renderer: WebGPURenderer): RendererCapa
       : backend.disjoint != null,
     indirectFirstInstance: device?.features?.has('indirect-first-instance') ?? false,
     limits: {
+      maxTextureSize: device?.limits?.maxTextureDimension2D
+        ?? (backend.gl ? backend.gl.getParameter(backend.gl.MAX_TEXTURE_SIZE) as number : null),
       maxStorageBufferBindingSize: device?.limits?.maxStorageBufferBindingSize ?? null,
       maxComputeInvocationsPerWorkgroup:
         device?.limits?.maxComputeInvocationsPerWorkgroup ?? null,

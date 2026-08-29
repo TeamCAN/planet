@@ -11,7 +11,7 @@ export const useSceneMonitorLeva = () => {
       value: isActive,
       onChange: setIsActive,
     },
-  });
+  }, { collapsed: true });
 
   return { isSceneMonitorActive: isActive };
 }

@@ -1,4 +1,5 @@
 import { Canvas, useFrame } from "@react-three/fiber";
+import GraphicsRuntimeBridge from '@/features/graphic/settings/GraphicsRuntimeBridge';
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -526,7 +527,9 @@ export default function PlanetBackground() {
     >
       <Suspense fallback={null}>
         <PlanetGeometryBoundary>
-          <Scene />
+          <GraphicsRuntimeBridge scope="menu">
+            <Scene />
+          </GraphicsRuntimeBridge>
         </PlanetGeometryBoundary>
       </Suspense>
     </Canvas>

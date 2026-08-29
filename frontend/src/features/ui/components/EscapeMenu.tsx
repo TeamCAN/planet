@@ -1,0 +1,53 @@
+import { useEffect, useState } from 'react';
+import GraphicsSettingsPanel from '@/features/graphic/settings/GraphicsSettingsPanel';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import '@/features/ui/styles/escape-menu.css';
+
+const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
+
+export default function EscapeMenu() {
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const isTransitionComplete = useLoadingStore((state) => state.isTransitionComplete);
+  const [openedScene, setOpenedScene] = useState<string | null>(null);
+  const [tab, setTab] = useState<'general' | 'graphics'>('graphics');
+  const hidden = HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
+  const open = openedScene === currentScene;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat || hidden) return;
+      // 포인터 잠금 중 ESC는 브라우저의 잠금 해제를 우선 사용
+      if (document.pointerLockElement) return;
+      event.preventDefault();
+      setOpenedScene((current) => current === currentScene ? null : currentScene);
+    };
+    let wasPointerLocked = document.pointerLockElement !== null;
+    const onPointerLockChange = () => {
+      const isPointerLocked = document.pointerLockElement !== null;
+      if (wasPointerLocked && !isPointerLocked && !hidden) setOpenedScene(currentScene);
+      wasPointerLocked = isPointerLocked;
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
+    };
+  }, [currentScene, hidden]);
+
+  if (!open || hidden) return null;
+  return (
+    <div className="escape-menu" role="dialog" aria-modal="true" aria-label="게임 메뉴">
+      <div className="escape-menu__panel">
+        <nav role="tablist" aria-label="설정 탭">
+          <button type="button" role="tab" aria-selected={tab === 'general'} onClick={() => setTab('general')}>일반</button>
+          <button type="button" role="tab" aria-selected={tab === 'graphics'} onClick={() => setTab('graphics')}>그래픽</button>
+        </nav>
+        {tab === 'general'
+          ? <section role="tabpanel"><button type="button" onClick={() => setOpenedScene(null)}>계속하기</button></section>
+          : <div role="tabpanel"><GraphicsSettingsPanel /></div>}
+      </div>
+    </div>
+  );
+}

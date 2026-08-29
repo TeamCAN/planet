@@ -2,7 +2,6 @@ import { Color, DepthTexture, Vector2, Vector3 } from 'three';
 import {
   cameraProjectionMatrixInverse,
   cameraWorldMatrix,
-  dot,
   floor,
   fract,
   fwidth,
@@ -10,7 +9,6 @@ import {
   getViewPosition,
   mix,
   modelWorldMatrix,
-  normalLocal,
   positionLocal,
   screenUV,
   smoothstep,
@@ -23,7 +21,7 @@ import {
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { valueNoise3D } from './proceduralNoise';
 
-export function createWaterShader(depthTexture: DepthTexture) {
+export function createWaterShader(depthTexture: DepthTexture, depthEnabled = true) {
   const uniforms = {
     uTime: uniform(0),
     uColor: uniform(new Color(snowGlobePalette.water)),
@@ -40,8 +38,6 @@ export function createWaterShader(depthTexture: DepthTexture) {
     uPlanetCenter: uniform(new Vector3()),
   };
 
-  const _tmp = dot(normalLocal, vec3(0,0,0));
-  ;
   // const wavePhase = uniforms.uTime.mul(uniforms.uWaveSpeed);
   // const waveA = dot(positionLocal, vec3(0.73, 0.41, 0.29)).mul(0.42)
   //   .add(wavePhase)
@@ -55,6 +51,8 @@ export function createWaterShader(depthTexture: DepthTexture) {
   // const wave = waveA.mul(0.5).add(waveB.mul(0.3)).add(waveC.mul(0.2));
   // const positionNode = positionLocal.add(normalLocal.mul(wave).mul(uniforms.uWaveStrength));
   const positionNode = positionLocal;
+
+  if (!depthEnabled) return { uniforms, positionNode, colorNode: uniforms.uColor };
 
   const colorNode = Fn(() => {
     const worldPosition = modelWorldMatrix.mul(vec4(positionNode, 1)).xyz;

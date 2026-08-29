@@ -122,7 +122,7 @@ export function useTimeLeva() {
       Dusk: button(() => moveToTimeOfDay("dusk"), { disabled: false }),
       Night: button(() => moveToTimeOfDay("night"), { disabled: false }),
     }, {
-      render: (get) => TIME_DEBUG_SCENES.has(get("scene")),
+      render: (get) => TIME_DEBUG_SCENES.has(get("Runtime.scene")),
       collapsed: true,
     }),
   }));

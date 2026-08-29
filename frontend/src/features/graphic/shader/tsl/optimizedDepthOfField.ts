@@ -36,12 +36,12 @@ export function optimizedDepthOfField(
   enabled: Node,
 ): Node {
   const inputTexture = convertToTexture(input);
-  const viewZTexture = convertToTexture(viewZ);
 
   return Fn(() => {
     const source = inputTexture.sample(screenUV);
     const output = vec4(source).toVar();
-    const distance = viewZTexture.sample(screenUV).r.abs();
+    // scene pass의 깊이를 직접 사용해 별도 RTT 생성 방지
+    const distance = viewZ.abs();
     const farDistance = distance.sub(focusDistance).max(0);
     const circleOfConfusion = smoothstep(0, focalLength, farDistance)
       .mul(enabled);

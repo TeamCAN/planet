@@ -9,7 +9,7 @@ export function useAudioLeva() {
     masterVolume: { value: initial.masterVolume, min: 0, max: 1, step: 0.01 },
     sfxVolume: { value: initial.sfxVolume, min: 0, max: 1, step: 0.01 },
     musicVolume: { value: initial.musicVolume, min: 0, max: 1, step: 0.01 },
-  });
+  }, { collapsed: true });
 
   useEffect(() => {
     const store = useSettingsStore.getState();
