@@ -25,7 +25,7 @@ export default function PlayerBiomeTracker() {
   }, []);
 
   useFrame(({ clock }, delta) => {
-    const now = clock.getElapsedTime();
+    const now = clock.elapsedTime;
     if (now - lastCheckedAt.current >= CHECK_INTERVAL_SECONDS) {
       lastCheckedAt.current = now;
 

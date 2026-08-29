@@ -16,6 +16,7 @@ export const snowGlobePalette = {
     sunNight: '#91a9e8',
     sunHorizon: '#ff9b61',
     sunDay: '#fffaf0',
+    ambientNight: '#ffffff',
     skyNight: '#30446f',
     skyDawn: '#a66f83',
     skyDay: '#b9a8c4',
