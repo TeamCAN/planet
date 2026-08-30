@@ -7,6 +7,7 @@ import {
 import { createDeadwoodGeometry } from '../geometry/deadwoodGeometry';
 import type { DeadwoodPreset } from '../config/deadwoodPresets';
 import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
+import { TreeColliderBatch } from '../../rendering/PlanetObjectColliders';
 
 interface DeadwoodBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -37,13 +38,16 @@ export function DeadwoodBatch({ instances, preset }: DeadwoodBatchProps) {
   }, [geometry, material]);
 
   return (
-    <InstancedPlanetObjects
-      name={preset.key}
-      meshes={meshes}
-      instances={instances}
-      scale={preset.scale}
-      altitude={-1}
-      cullable
-    />
+    <>
+      <InstancedPlanetObjects
+        name={preset.key}
+        meshes={meshes}
+        instances={instances}
+        scale={preset.scale}
+        altitude={-1}
+        cullable
+      />
+      <TreeColliderBatch trunkGeometry={geometry} instances={instances} scale={preset.scale} altitude={-1} />
+    </>
   );
 }

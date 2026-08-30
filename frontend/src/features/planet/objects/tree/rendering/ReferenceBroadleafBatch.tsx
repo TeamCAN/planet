@@ -15,6 +15,7 @@ import type { BroadleafPreset } from '../config/broadleafPresets';
 import { NEAR_SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
 import { TREE_WOOD_COLORS } from '../config/treePalette';
 import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
+import { TreeColliderBatch } from '../../rendering/PlanetObjectColliders';
 
 interface ReferenceBroadleafBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -79,13 +80,16 @@ export function ReferenceBroadleafBatch({ instances, preset }: ReferenceBroadlea
   }, [geometry, leafShadowGeometry, leafTexture, materials]);
 
   return (
-    <InstancedPlanetObjects
-      name={`reference-broadleaf-${preset.key}`}
-      meshes={meshes}
-      instances={instances}
-      scale={preset.scale}
-      altitude={-1}
-      cullable
-    />
+    <>
+      <InstancedPlanetObjects
+        name={`reference-broadleaf-${preset.key}`}
+        meshes={meshes}
+        instances={instances}
+        scale={preset.scale}
+        altitude={-1}
+        cullable
+      />
+      <TreeColliderBatch trunkGeometry={geometry.wood} instances={instances} scale={preset.scale} altitude={-1} />
+    </>
   );
 }

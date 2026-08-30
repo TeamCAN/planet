@@ -15,6 +15,7 @@ import type { ConiferPreset } from '../config/coniferPresets';
 import { NEAR_SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
 import { TREE_WOOD_COLORS } from '../config/treePalette';
 import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
+import { TreeColliderBatch } from '../../rendering/PlanetObjectColliders';
 
 interface ConiferBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -76,13 +77,16 @@ export function ConiferBatch({ instances, preset }: ConiferBatchProps) {
   }, [geometry, leafShadowGeometry, leafTexture, materials]);
 
   return (
-    <InstancedPlanetObjects
-      name={preset.key}
-      meshes={meshes}
-      instances={instances}
-      scale={preset.scale}
-      altitude={-1}
-      cullable
-    />
+    <>
+      <InstancedPlanetObjects
+        name={preset.key}
+        meshes={meshes}
+        instances={instances}
+        scale={preset.scale}
+        altitude={-1}
+        cullable
+      />
+      <TreeColliderBatch trunkGeometry={geometry.wood} instances={instances} scale={preset.scale} altitude={-1} />
+    </>
   );
 }
