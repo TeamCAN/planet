@@ -1,4 +1,5 @@
 import { Canvas, useFrame } from "@react-three/fiber";
+import GraphicsRuntimeBridge from '@/features/graphic/settings/GraphicsRuntimeBridge';
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
@@ -258,6 +259,7 @@ function PlanetPreview({
       gl={createWebGPURenderer}
       className="ps__canvas"
     >
+      <GraphicsRuntimeBridge scope="menu">
       <color attach="background" args={[snowGlobePalette.space]} />
       <ambientLight intensity={0.72} color={snowGlobePalette.skyLight} />
       <directionalLight position={[900, 700, 650]} intensity={3.2} color={lightColor} />
@@ -265,6 +267,7 @@ function PlanetPreview({
       <pointLight position={[360, -520, 420]} intensity={0.86} color={snowGlobePalette.ice} />
       <Stars />
       <SelectablePlanet planet={planet} launching={launching} arriving={arriving} leaving={leaving} />
+      </GraphicsRuntimeBridge>
     </Canvas>
   );
 }

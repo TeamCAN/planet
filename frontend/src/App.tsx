@@ -6,7 +6,9 @@ import { SceneManager } from "@/scenes/SceneManager";
 import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
 import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
-import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
+import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
+import GraphicsRuntimeBridge from '@/features/graphic/settings/GraphicsRuntimeBridge';
+import GraphicsApplyOverlay from '@/features/graphic/settings/GraphicsApplyOverlay';
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
@@ -35,6 +37,7 @@ import { WeatherScreenOverlay } from "@/features/weather";
 import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import BrowserTab from '@/features/ui/components/BrowserTab';
+import EscapeMenu from '@/features/ui/components/EscapeMenu';
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -116,21 +119,23 @@ function GameCanvas() {
           <Suspense>
             <PlanetGeometryBoundary>
               <GpuPreparationProvider>
-                <RuntimePostProcessing />
-                <PhysicsWrapper>
-                  <RuntimeCameraRig />
-                  <SceneManager current={currentScene} />
-                  <TimeSystem />
-                  {currentScene !== "SOUND" &&
-                    <CSMProvider
-                      lightIntensity={1.5}
-                      lightColor={snowGlobePalette.sunlight}
-                      getLightState={getTimeLightState}
-                    />
-                  }
-                  <ScenePreparationTracker />
-                  <ShaderCompileTracker />
-                </PhysicsWrapper>
+                <GraphicsRuntimeBridge>
+                  <PostProcessingManager />
+                  <PhysicsWrapper>
+                    <RuntimeCameraRig />
+                    <SceneManager current={currentScene} />
+                    <TimeSystem />
+                    {currentScene !== "SOUND" &&
+                      <CSMProvider
+                        lightIntensity={1.5}
+                        lightColor={snowGlobePalette.sunlight}
+                        getLightState={getTimeLightState}
+                      />
+                    }
+                    <ScenePreparationTracker />
+                    <ShaderCompileTracker />
+                  </PhysicsWrapper>
+                </GraphicsRuntimeBridge>
               </GpuPreparationProvider>
             </PlanetGeometryBoundary>
           </Suspense>
@@ -149,11 +154,6 @@ function GameCanvas() {
 function RuntimeSceneMonitor() {
   const active = useLevaRuntimeStore((state) => state.sceneMonitor);
   return active ? <SceneMonitor /> : null;
-}
-
-function RuntimePostProcessing() {
-  const active = useLevaRuntimeStore((state) => state.postprocessing);
-  return <PostProcessingManager active={active} />;
 }
 
 function RuntimeCameraRig() {
@@ -205,10 +205,12 @@ function App() {
   return (
     <>
       <BrowserTab />
+      <EscapeMenu />
       {showPlanetBackground && <PlanetBackground />}
       {scene}
       {showNetwork && <NetworkManager sceneName={currentScene} />}
       <TransitionVeil />
+      <GraphicsApplyOverlay />
     </>
   );
 }
