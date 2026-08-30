@@ -11,7 +11,7 @@ export const CharacterRef = trait(() => ({}) as unknown as Character);
 
 const _transportQuat = new THREE.Quaternion();
 const _colliderLocalOffset = { x: 0, y: 0, z: 0 };
-const STAND_UP_CLEARANCE_GROUPS = (0x8000 << 16) | 0x0009;
+const STAND_UP_CLEARANCE_GROUPS = (0x8000 << 16) | 0x0008;
 const _standingClearanceShape = new Capsule(
   playerSettings.standingCollider.halfHeight + playerSettings.standUpClearancePadding,
   playerSettings.standingCollider.radius + playerSettings.standUpClearancePadding
