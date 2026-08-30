@@ -34,7 +34,11 @@ const _castOrigin = new THREE.Vector3();
 const _targetOffset = new THREE.Vector3();
 const _pullBack = new THREE.Vector3();
 const _correctedPlayerPos = new THREE.Vector3();
+const _growthDisplacement = new THREE.Vector3();
 let _lastPlayerPos: THREE.Vector3 | null = null;
+
+const MIN_GROWTH_SPEED = 0.01;
+const MIN_GROWTH_DISTANCE = 0.001;
 
 // Cached collision shapes sized to the snowball's radius, rebuilt only when the radius changes
 let _cachedRadius = -1;
@@ -244,9 +248,16 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         snowball.targetRotation.copy(_upAlignRotation);
 
         if (!anyCollision && snowball.lastPosition) {
-            const dist = targetPos.distanceTo(snowball.lastPosition);
-            // Growth only accumulates on Snow biome; other biomes freeze rollingTime in place.
-            if (isOnGround && dist > 0.001 && useBiomeStore.getState().growthEnabled) {
+            // 지면 높이 보정으로 생기는 수직 흔들림을 제외한 실제 구름 거리
+            const rollingDistance = _growthDisplacement
+                .copy(targetPos)
+                .sub(snowball.lastPosition)
+                .projectOnPlane(_playerUp)
+                .length();
+            const isActuallyRolling = Math.abs(snowball.currentVelocity) > MIN_GROWTH_SPEED
+                && rollingDistance > MIN_GROWTH_DISTANCE;
+
+            if (isOnGround && isActuallyRolling && useBiomeStore.getState().growthEnabled) {
                 snowball.rollingTime += delta;
                 updatedRadius = snowballSettings.initialRadius
                     + snowball.rollingTime * snowballSettings.growthFactor;
