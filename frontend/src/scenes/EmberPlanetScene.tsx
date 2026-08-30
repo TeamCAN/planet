@@ -51,6 +51,7 @@ export default function EmberPlanetScene() {
           peerId={peerId}
           position={transform.position}
           rotation={transform.rotation}
+          isProne={transform.isProne}
         />
       ))}
     </>

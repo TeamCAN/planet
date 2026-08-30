@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { ChatMessage } from '@/features/social/chat/types';
 import type {
+  NetworkTransform,
   SnowballSyncPayload,
   SnowImpactHillCarveRequest,
   SnowImpactHillCreateRequest,
@@ -13,7 +14,7 @@ import type { NetworkRole } from '../types';
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 export const useNetworkStore = create<{
   playerId: string; roomId: string; role: NetworkRole; connectionState: ConnectionState; spawnRequestId: number;
-  syncTransform: ((p: {x:number;y:number;z:number}, q: {x:number;y:number;z:number;w:number}) => void) | null;
+  syncTransform: ((p: NetworkTransform['position'], q: NetworkTransform['rotation'], isProne?: boolean) => void) | null;
   syncChat: ((m: ChatMessage) => void) | null; syncNameTag: ((name: string) => void) | null;
   syncSnowball: ((p: SnowballSyncPayload) => void) | null;
   syncSnowImpactHill: ((p: SnowImpactHillSyncPayload) => void) | null;

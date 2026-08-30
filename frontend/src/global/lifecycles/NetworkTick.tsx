@@ -45,7 +45,7 @@ export default function NetworkTick() {
                 const rot = ctrl.rigidBody.rotation();
                 _quat.set(rot.x, rot.y, rot.z, rot.w);
 
-                syncTransform(_vec3, _quat);
+                syncTransform(_vec3, _quat, ctrl.isProne);
             });
         }
 
