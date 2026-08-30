@@ -52,15 +52,6 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     currentVelocity = playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier;
   }
 
-  const isDashing = dashTimer > 0;
-
-  usePlayerStatsStore.getState().setDashState(
-    isDashing,
-    isDashing,
-    Math.max(0, dashCooldownTimer),
-  );
-  // ────────────────────────────────────────────────────────────────────────
-
   let currentRadius = snowballSettings.initialRadius;
   let isCollidingObstacle = false;
   let isCollidingRemotePlayer = false;
@@ -70,6 +61,22 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     isCollidingObstacle = snowball.isCollidingObstacle;
     isCollidingRemotePlayer = snowball.isCollidingRemotePlayer;
   });
+
+  // 장애물 충돌 시 대시 즉시 종료 및 정상 쿨다운 전환
+  if (dashTimer > 0 && isCollidingObstacle) {
+    dashTimer = 0;
+    currentVelocity = preDashVelocity;
+    dashCooldownTimer = playerSettings.dash.cooldown;
+  }
+
+  const isDashing = dashTimer > 0;
+
+  usePlayerStatsStore.getState().setDashState(
+    isDashing,
+    isDashing,
+    Math.max(0, dashCooldownTimer),
+  );
+  // ────────────────────────────────────────────────────────────────────────
 
   // 장애물 충돌은 대쉬 여부와 무관하게 항상 막힘. 원격 플레이어 충돌은 대쉬 중일 때만 무시(통과)한다.
   const isBlocked = isCollidingObstacle || (isCollidingRemotePlayer && !isDashing);
