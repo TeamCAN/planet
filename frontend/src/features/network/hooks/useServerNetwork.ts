@@ -246,7 +246,10 @@ export const useServerNetwork = () => {
 
   useEffect(() => {
     const uid = playerId;
-    const syncTransform = (position: {x:number;y:number;z:number}, rotation: {x:number;y:number;z:number;w:number}) => emitMessage({ type: 'transform', data: { position: {...position}, rotation: {...rotation} } });
+    const syncTransform = (position: NetworkTransform['position'], rotation: NetworkTransform['rotation'], isProne?: boolean) => emitMessage({
+      type: 'transform',
+      data: { position: {...position}, rotation: {...rotation}, isProne: Boolean(isProne) },
+    });
     const syncNameTag = (displayName: string) => uid && emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName, updatedAt: Date.now() } });
     const syncWeaponFire = (data: WeaponFirePayload) => emitMessage({ type: 'weaponFire', data });
     const requestSnowImpactHillCreate = (request: SnowImpactHillCreateRequest) => {

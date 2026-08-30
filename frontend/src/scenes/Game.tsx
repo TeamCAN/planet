@@ -68,6 +68,7 @@ export default function Game() {
         peerId={peerId}
         position={transform.position}
         rotation={transform.rotation}
+        isProne={transform.isProne}
       />
     ))}
 

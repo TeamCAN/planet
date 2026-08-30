@@ -6,6 +6,7 @@ import type { SnowImpactHillData } from "@/features/planet/snow";
 export interface NetworkTransform {
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
+    isProne?: boolean;
 }
 
 // 눈덩이 오브젝트의 네트워크 동기화 페이로드
