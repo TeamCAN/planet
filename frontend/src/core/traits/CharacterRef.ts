@@ -32,6 +32,7 @@ export class Character {
   verticalVelocity: number = 0;
   jumpInputWasHeld: boolean = false;
   proneInputWasHeld: boolean = false;
+  proneReentryBlockedUntilRelease: boolean = false;
   isProne: boolean = false;
   steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
@@ -121,6 +122,7 @@ export class Character {
           return;
         }
         this.isProne = false;
+        this.proneReentryBlockedUntilRelease = true;
         this.applyPostureCollider();
         this.verticalVelocity = jumpVelocity;
       } else {
@@ -132,12 +134,15 @@ export class Character {
   }
 
   tryToggleProne(inputHeld: boolean) {
-    if (inputHeld && !this.proneInputWasHeld && this.isGrounded) {
-      const wantsProne = !this.isProne;
-      if (wantsProne || this.canStandUp()) {
-        this.isProne = wantsProne;
+    if (!inputHeld) {
+      this.proneReentryBlockedUntilRelease = false;
+      if (this.isProne && this.canStandUp()) {
+        this.isProne = false;
         this.applyPostureCollider();
       }
+    } else if (!this.proneReentryBlockedUntilRelease && !this.isProne && this.isGrounded) {
+      this.isProne = true;
+      this.applyPostureCollider();
     }
 
     this.proneInputWasHeld = inputHeld;
@@ -147,6 +152,7 @@ export class Character {
     this.isProne = false;
     this.jumpInputWasHeld = false;
     this.proneInputWasHeld = false;
+    this.proneReentryBlockedUntilRelease = false;
     this.applyPostureCollider();
   }
 
