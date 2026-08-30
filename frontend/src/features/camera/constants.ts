@@ -6,6 +6,8 @@ export const cameraSettings = {
   initialDistance: 5,
   aimDistance: 3.1,
   aimYOffset: 1.25,
+  proneYOffset: 0.45,
+  proneAimYOffset: 0.62,
   aimFov: 50,
   defaultFov: 75,
   dashDistanceSpeedThreshold: 10,
