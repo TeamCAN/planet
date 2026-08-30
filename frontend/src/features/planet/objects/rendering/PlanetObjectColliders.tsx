@@ -78,7 +78,7 @@ function measureTrunkCapsule(geometry: THREE.BufferGeometry) {
   if (!bounds) return { centerY: 0.5, halfHeight: 0.25, radius: 0.25 };
 
   const height = Math.max(0.01, bounds.max.y - bounds.min.y);
-  const lowerTrunkLimit = bounds.min.y + height * 0.2;
+  const lowerTrunkLimit = bounds.min.y + height * 0.1;
   const positions = geometry.getAttribute('position');
   let lowerRadius = 0;
   for (let index = 0; index < positions.count; index += 1) {
