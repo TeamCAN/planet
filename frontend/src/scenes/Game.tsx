@@ -6,6 +6,7 @@ import WorldTick from "@/global/lifecycles/WorldTick";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { getDefaultPlayerSpawnPosition, getRandomPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
@@ -55,6 +56,7 @@ export default function Game() {
   return <>
     <CameraSound soundName="wind" volume={1} />
     <WorldTick />
+    <PhysicsTick />
     <SnowGameplayTick />
     <NetworkTick />
     <NetworkEventDrainer />
