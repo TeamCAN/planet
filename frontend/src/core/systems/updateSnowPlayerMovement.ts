@@ -36,19 +36,19 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   if (dashTimer > 0) dashTimer -= delta;
   if (dashCooldownTimer > 0) dashCooldownTimer -= delta;
 
-  // If the dash just ended, restore the pre-dash velocity
+  // 대시 종료 시 이전 속도 복원 및 쿨다운 시작
   if (wasDashing && dashTimer <= 0) {
     currentVelocity = preDashVelocity;
+    dashCooldownTimer = playerSettings.dash.cooldown;
   }
 
   const canDash = dashTimer <= 0 && dashCooldownTimer <= 0;
 
   if (shiftJustPressed && canDash) {
     dashTimer = playerSettings.dash.duration;
-    dashCooldownTimer = playerSettings.dash.cooldown;
-    // Save the velocity before the dash starts
+    // 대시 시작 전 속도 저장
     preDashVelocity = currentVelocity;
-    // Instant speed boost
+    // 즉시 속도 증가
     currentVelocity = playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier;
   }
 
