@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Character } from "@/core/traits/CharacterRef";
+import { playerSettings } from "@/features/player/constants";
 
 const _playerPosition = new THREE.Vector3();
 const _forward = new THREE.Vector3();
@@ -7,10 +8,26 @@ const _cameraForward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
 
-const hipOffset = new THREE.Vector3(0.48, 1.15, 0.88);
-const aimOffset = new THREE.Vector3(0.34, 1.24, 0.96);
-const proneHipOffset = new THREE.Vector3(0.46, 0.58, 0.98);
-const proneAimOffset = new THREE.Vector3(0.32, 0.64, 1.06);
+const hipOffset = new THREE.Vector3(
+  playerSettings.weaponMuzzleOffsets.standing.hip.x,
+  playerSettings.weaponMuzzleOffsets.standing.hip.y,
+  playerSettings.weaponMuzzleOffsets.standing.hip.z,
+);
+const aimOffset = new THREE.Vector3(
+  playerSettings.weaponMuzzleOffsets.standing.aim.x,
+  playerSettings.weaponMuzzleOffsets.standing.aim.y,
+  playerSettings.weaponMuzzleOffsets.standing.aim.z,
+);
+const proneHipOffset = new THREE.Vector3(
+  playerSettings.weaponMuzzleOffsets.prone.hip.x,
+  playerSettings.weaponMuzzleOffsets.prone.hip.y,
+  playerSettings.weaponMuzzleOffsets.prone.hip.z,
+);
+const proneAimOffset = new THREE.Vector3(
+  playerSettings.weaponMuzzleOffsets.prone.aim.x,
+  playerSettings.weaponMuzzleOffsets.prone.aim.y,
+  playerSettings.weaponMuzzleOffsets.prone.aim.z,
+);
 
 export function getHeldWeaponMuzzleWorldPosition(
   character: Character,
