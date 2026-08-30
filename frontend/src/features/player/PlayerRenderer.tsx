@@ -36,7 +36,11 @@ const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
 const PLAYER_ENTRY_FREEZE_MS = 1000;
 const _standingScale = new THREE.Vector3(1, 1, 1);
-const _proneScale = new THREE.Vector3(1.35, 0.45, 1.35);
+const _proneScale = new THREE.Vector3(
+  playerSettings.proneVisualScale.x,
+  playerSettings.proneVisualScale.y,
+  playerSettings.proneVisualScale.z,
+);
 const _visualOffset = new THREE.Vector3();
 
 
@@ -210,6 +214,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
           controller.oldUp.copy(controller.currentUp);
           controller.planarForward.set(0, 0, -1);
+          controller.resetPosture();
           previousFramePositionRef.current = null;
           smoothedPlayerSpeedRef.current = 0;
           dashSpeedLinesUniforms.playerSpeed.value = 0;
@@ -269,7 +274,10 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       >
         <PlayerNightLight />
         {/* userData: RemoteSnowballRenderer 충돌 핸들러에서 로컬 플레이어를 식별할 때 사용 */}
-        <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.PLAYER} />
+        <CapsuleCollider
+          args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
+          collisionGroups={COLLISION_GROUPS.PLAYER}
+        />
         <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
         {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
         <group ref={visualRef} position={[0, 2.2, 0]}>

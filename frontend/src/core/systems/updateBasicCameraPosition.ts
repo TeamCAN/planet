@@ -146,7 +146,9 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _combinedQuat.setFromRotationMatrix(_rotationMat);
 
   // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
-  const targetYOffset = isAiming ? cameraSettings.aimYOffset : cameraSettings.yOffset;
+  const targetYOffset = activePlayer.isProne
+    ? (isAiming ? cameraSettings.proneAimYOffset : cameraSettings.proneYOffset)
+    : (isAiming ? cameraSettings.aimYOffset : cameraSettings.yOffset);
   _cameraYOffset.copy(_localUp).multiplyScalar(targetYOffset);
   _rayOrigin.copy(_playerPos).add(_cameraYOffset);
   const dashDistanceStrength = Three.MathUtils.smoothstep(
