@@ -46,5 +46,5 @@ export const useSnowImpactHillLeva = () => {
       });
     }),
     clear: button(() => useSnowImpactHillStore.getState().clear()),
-  }, { render: (get) => get('scene') === 'SNOW' || get('scene') === 'PLANET', collapsed: true });
+  }, { render: (get) => get('Runtime.scene') === 'SNOW' || get('Runtime.scene') === 'PLANET', collapsed: true });
 };

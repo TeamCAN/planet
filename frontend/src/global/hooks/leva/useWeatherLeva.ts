@@ -31,7 +31,7 @@ export function useWeatherLeva() {
       value: true,
       label: '눈 날씨 영역 표시',
     },
-  });
+  }, { collapsed: true });
 
   useEffect(() => {
     useGroundWeatherStore.getState().setControls(
@@ -54,7 +54,7 @@ export function useWeatherLeva() {
       step: 5,
       label: '영역 반경',
     },
-  });
+  }, { collapsed: true });
 
   // Leva keeps button callbacks from the control schema. Reading the values
   // directly from that callback can therefore capture the initial selection.
@@ -74,5 +74,5 @@ export function useWeatherLeva() {
     '테스트 영역 전체 삭제': button(() => {
       useGroundWeatherStore.getState().clearTestRegions();
     }),
-  });
+  }, { collapsed: true });
 }

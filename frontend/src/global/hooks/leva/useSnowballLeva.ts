@@ -32,7 +32,7 @@ export const useSnowballLeva = () => {
             lastDamage: { value: 0, label: "Last Dmg", editable: false },
             kineticEnergy: { value: 0, label: "Energy", editable: false },
         }, {
-            render: (get) => get("scene") === "SNOW",
+            render: (get) => get("Runtime.scene") === "SNOW",
             collapsed: true,
         })
     }));
