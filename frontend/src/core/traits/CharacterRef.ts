@@ -1,6 +1,6 @@
 import { trait } from "koota";
 import type { Collider, World, KinematicCharacterController } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
-import { QueryFilterFlags } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { Capsule, QueryFilterFlags } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { playerSettings } from "@/features/player/constants";
@@ -10,6 +10,12 @@ import { COLLISION_GROUPS } from "@/global/constants";
 export const CharacterRef = trait(() => ({}) as unknown as Character);
 
 const _transportQuat = new THREE.Quaternion();
+const _colliderLocalOffset = { x: 0, y: 0, z: 0 };
+const STAND_UP_CLEARANCE_GROUPS = (0x8000 << 16) | 0x0009;
+const _standingClearanceShape = new Capsule(
+  playerSettings.standingCollider.halfHeight + playerSettings.standUpClearancePadding,
+  playerSettings.standingCollider.radius + playerSettings.standUpClearancePadding
+);
 
 // Wraps a Rapier kinematic character controller with planet-surface-aware movement
 // (gravity toward the local up vector, ground snapping/autostep, steering yaw).
@@ -63,6 +69,7 @@ export class Character {
     }
 
     this.characterController.setUp(this.currentUp);
+    this.applyPostureCollider();
   }
 
   get collider() {
@@ -107,8 +114,18 @@ export class Character {
   }
 
   tryJump(inputHeld: boolean, jumpVelocity: number) {
-    if (inputHeld && !this.jumpInputWasHeld && !this.isProne && this.isGrounded) {
-      this.verticalVelocity = jumpVelocity;
+    if (inputHeld && !this.jumpInputWasHeld && this.isGrounded) {
+      if (this.isProne) {
+        if (!this.canStandUp()) {
+          this.jumpInputWasHeld = inputHeld;
+          return;
+        }
+        this.isProne = false;
+        this.applyPostureCollider();
+        this.verticalVelocity = jumpVelocity;
+      } else {
+        this.verticalVelocity = jumpVelocity;
+      }
     }
 
     this.jumpInputWasHeld = inputHeld;
@@ -116,10 +133,54 @@ export class Character {
 
   tryToggleProne(inputHeld: boolean) {
     if (inputHeld && !this.proneInputWasHeld && this.isGrounded) {
-      this.isProne = !this.isProne;
+      const wantsProne = !this.isProne;
+      if (wantsProne || this.canStandUp()) {
+        this.isProne = wantsProne;
+        this.applyPostureCollider();
+      }
     }
 
     this.proneInputWasHeld = inputHeld;
+  }
+
+  resetPosture() {
+    this.isProne = false;
+    this.jumpInputWasHeld = false;
+    this.proneInputWasHeld = false;
+    this.applyPostureCollider();
+  }
+
+  private applyPostureCollider() {
+    const settings = this.isProne ? playerSettings.proneCollider : playerSettings.standingCollider;
+    const standingExtent = playerSettings.standingCollider.halfHeight + playerSettings.standingCollider.radius;
+    const postureExtent = settings.halfHeight + settings.radius;
+    const collider = this.collider;
+    collider.setHalfHeight(settings.halfHeight);
+    collider.setRadius(settings.radius);
+    _colliderLocalOffset.y = postureExtent - standingExtent;
+    collider.setTranslationWrtParent(_colliderLocalOffset);
+    collider.clearShapeCache();
+  }
+
+  private canStandUp() {
+    const currentPos = this.characterRigidBody.translation();
+    const currentRot = this.characterRigidBody.rotation();
+    const hit = this.world.intersectionWithShape(
+      currentPos,
+      currentRot,
+      _standingClearanceShape,
+      QueryFilterFlags.EXCLUDE_SENSORS,
+      STAND_UP_CLEARANCE_GROUPS,
+      this.collider,
+      this.characterRigidBody,
+      (collider) => {
+        const membership = (collider.collisionGroups() >>> 16) & 0xffff;
+        const remotePlayerGroup = (COLLISION_GROUPS.REMOTE_PLAYER >>> 16) & 0xffff;
+        return (membership & remotePlayerGroup) === 0;
+      }
+    );
+
+    return hit === null;
   }
 
   // Grounded check: cast a small downward movement and see if the controller actually moved that far
