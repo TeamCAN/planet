@@ -49,12 +49,12 @@ export default function WeaponGameplayTick() {
 
   useFrame(() => {
     updateWeaponInputSystem(world);
+    updateWeaponSwitchSystem(world);
     routeGrenadeInputSystem(world);
     updateThrowableInputSystem(world);
-    updateThrowableSystem(world, camera);
-    updateWeaponSwitchSystem(world);
     updateReloadSystem(world);
     updateHitscanFireSystem(world, rapierWorld, camera);
+    updateThrowableSystem(world, camera);
     processRemoteWeaponFireSystem(world, rapierWorld);
     processRemoteGrenadeSystem();
     updateGrenadeSystem(world, rapierWorld);
