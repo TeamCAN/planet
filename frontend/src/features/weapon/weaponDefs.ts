@@ -7,9 +7,14 @@ export interface WeaponAmmo {
   reserveAmmo: number;
 }
 
-export interface WeaponDefinition {
+export interface WeaponDefinitionBase {
   id: WeaponId;
   label: string;
+  slotType: "firearm" | "throwable";
+}
+
+export interface FirearmWeaponDefinition extends WeaponDefinitionBase {
+  slotType: "firearm";
   fireMode: "auto" | "single";
   fireRate: number;
   magazineSize: number;
@@ -20,16 +25,33 @@ export interface WeaponDefinition {
   recoilRecovery: number;
 }
 
+export interface ThrowableWeaponDefinition extends WeaponDefinitionBase {
+  slotType: "throwable";
+  throwSpeed: number;
+  throwUpAngle: number;
+  fuseTimeMs: number;
+  cookMaxMs: number;
+  tapThresholdMs: number;
+  explosionRadius: number;
+  maxDamage: number;
+  minDamage: number;
+  maxCarryCount: number;
+  radius: number;
+}
+
+export type WeaponDefinition = FirearmWeaponDefinition | ThrowableWeaponDefinition;
+
 export interface WeaponRecoilSettings {
   recoilPitch: number;
   recoilYaw: number;
   recoilRecovery: number;
 }
 
-export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
+export const WEAPON_DEFS = {
   RIFLE: {
     id: "RIFLE",
     label: "Rifle",
+    slotType: "firearm",
     fireMode: "auto",
     fireRate: 9,
     magazineSize: 24,
@@ -42,6 +64,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
   PISTOL: {
     id: "PISTOL",
     label: "Pistol",
+    slotType: "firearm",
     fireMode: "single",
     fireRate: 3,
     magazineSize: 12,
@@ -51,7 +74,7 @@ export const WEAPON_DEFS: Record<WeaponId, WeaponDefinition> = {
     recoilYaw: 0.022,
     recoilRecovery: 17,
   },
-};
+} satisfies Record<WeaponId, WeaponDefinition>;
 
 let weaponRecoilSettings: Record<WeaponId, WeaponRecoilSettings> = {
   RIFLE: pickWeaponRecoilSettings(WEAPON_DEFS.RIFLE),
@@ -79,7 +102,7 @@ export function updateWeaponRecoilSettings(weaponId: WeaponId, settings: Partial
   };
 }
 
-function pickWeaponRecoilSettings(def: WeaponDefinition): WeaponRecoilSettings {
+function pickWeaponRecoilSettings(def: FirearmWeaponDefinition): WeaponRecoilSettings {
   return {
     recoilPitch: def.recoilPitch,
     recoilYaw: def.recoilYaw,
