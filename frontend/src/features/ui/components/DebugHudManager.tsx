@@ -32,6 +32,8 @@ function MovementControlsHint() {
     >
       <span style={{ color: '#9fb2c8' }}>Z</span>
       <span>Prone</span>
+      <span style={{ color: '#9fb2c8' }}>G</span>
+      <span>Grenade</span>
     </div>
   );
 }

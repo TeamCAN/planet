@@ -12,6 +12,7 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { WeaponRef } from '@/core/traits/WeaponRef';
+import { ThrowableRef } from '@/core/traits/ThrowableRef';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
@@ -199,6 +200,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           ThreeRef(meshRef.current),
           ReceivesPlanetLightBounce(),
           WeaponRef(),
+          ThrowableRef(),
         );
         resetBasicCameraState();
 
