@@ -11,6 +11,8 @@ import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import WeaponGameplayTick from "@/features/weapon/lifecycles/WeaponGameplayTick";
 import WeaponFireFxRenderer from "@/features/weapon/WeaponFireFxRenderer";
+import { GrenadeExplosionFxRenderer } from "@/features/weapon/GrenadeExplosionFxRenderer";
+import { GrenadeRenderer } from "@/features/weapon/GrenadeRenderer";
 import PlayerHeldWeaponRenderer from "@/features/weapon/PlayerHeldWeaponRenderer";
 import { getDefaultPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
 
@@ -45,6 +47,8 @@ export default function EmberPlanetScene() {
       <EmberPlanetWorldRenderer />
       <PlayerHeldWeaponRenderer />
       <WeaponFireFxRenderer />
+      <GrenadeRenderer />
+      <GrenadeExplosionFxRenderer />
       {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
         <RemotePlayerRenderer
           key={peerId}

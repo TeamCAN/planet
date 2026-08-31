@@ -88,6 +88,9 @@ export const COLLISION_GROUPS = {
   // 대쉬 중 PLAYER 캐릭터 컨트롤러가 REMOTE_PLAYER만 무시하도록: membership은 PLAYER와 동일,
   // filter는 PLAYER의 0xffff에서 REMOTE_PLAYER 비트(0x0080)만 제외
   PLAYER_IGNORE_REMOTE: (0x0002 << 16) | 0xff7f,
+  GRENADE:           (0x0200 << 16) | 0x008b,
+  GRENADE_IGNORE_PLAYER: (0x0200 << 16) | 0x0089,
+  GRENADE_IGNORE_REMOTE_PLAYER: (0x0200 << 16) | 0x000b,
 } as const;
 
 export const planetSettings = {
