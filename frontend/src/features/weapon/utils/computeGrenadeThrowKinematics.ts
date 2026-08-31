@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import type { Character } from "@/core/traits/CharacterRef";
 import { playerSettings } from "@/features/player/constants";
-import type { ThrowableDefinition } from "@/features/weapon/throwableDefs";
 
 const MIN_FORWARD_UP_DOT = -0.35;
 
@@ -16,10 +15,15 @@ export interface GrenadeThrowKinematics {
   velocity: THREE.Vector3;
 }
 
+export interface GrenadeThrowKinematicsDefinition {
+  throwSpeed: number;
+  radius: number;
+}
+
 export function computeGrenadeThrowKinematics(
   character: Character,
   camera: THREE.Camera,
-  def: ThrowableDefinition,
+  def: GrenadeThrowKinematicsDefinition,
   target: GrenadeThrowKinematics,
 ): GrenadeThrowKinematics {
   _up.copy(character.up).normalize();
