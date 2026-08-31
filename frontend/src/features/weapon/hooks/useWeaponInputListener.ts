@@ -47,10 +47,6 @@ export function useWeaponInputListener() {
       if (event.code === "Digit1") useWeaponInputStore.getState().requestWeaponSwitch("RIFLE");
       if (event.code === "Digit2") useWeaponInputStore.getState().requestWeaponSwitch("PISTOL");
       if (event.code === "Digit3") useWeaponInputStore.getState().requestWeaponSwitch("GRENADE");
-      if (event.code === "KeyG") useThrowableInputStore.getState().pressThrow();
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === "KeyG") useThrowableInputStore.getState().releaseThrow();
     };
     const onWheel = (event: WheelEvent) => {
       if (!canCaptureWeaponInput()) {
@@ -85,7 +81,6 @@ export function useWeaponInputListener() {
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
     window.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("blur", release);
     window.addEventListener("contextmenu", onContextMenu);
@@ -97,7 +92,6 @@ export function useWeaponInputListener() {
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mouseup", onMouseUp);
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("blur", release);
       window.removeEventListener("contextmenu", onContextMenu);
