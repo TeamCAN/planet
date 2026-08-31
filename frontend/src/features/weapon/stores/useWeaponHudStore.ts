@@ -1,12 +1,14 @@
 import { create } from "zustand";
 import type { WeaponId } from "@/features/weapon/weaponDefs";
 
+type WeaponHudAmmo =
+  | { kind: "firearm"; magazineAmmo: number; reserveAmmo: number; magazineSize: number }
+  | { kind: "throwable"; carryCount: number; maxCarryCount: number };
+
 interface WeaponHudState {
   weaponId: WeaponId;
   label: string;
-  magazineAmmo: number;
-  reserveAmmo: number;
-  magazineSize: number;
+  ammo: WeaponHudAmmo;
   isReloading: boolean;
   isAiming: boolean;
   triggerHeld: boolean;
@@ -19,9 +21,7 @@ interface WeaponHudState {
 const initialWeaponHudSnapshot = {
   weaponId: "RIFLE" as WeaponId,
   label: "Rifle",
-  magazineAmmo: 24,
-  reserveAmmo: Number.POSITIVE_INFINITY,
-  magazineSize: 24,
+  ammo: { kind: "firearm" as const, magazineAmmo: 24, reserveAmmo: Number.POSITIVE_INFINITY, magazineSize: 24 },
   isReloading: false,
   isAiming: false,
   triggerHeld: false,
