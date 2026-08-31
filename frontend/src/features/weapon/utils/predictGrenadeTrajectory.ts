@@ -2,7 +2,7 @@ import { Ray, type RigidBody, type World as RapierWorld } from "@react-three/rap
 import * as THREE from "three";
 
 const GRAVITY_STRENGTH = 9.81;
-const LINEAR_DAMPING = 0.08;
+const LINEAR_DAMPING = 0.18;
 const STEP_SECONDS = 0.05;
 const MAX_STEPS = 72;
 const MAX_DISTANCE = 170;
