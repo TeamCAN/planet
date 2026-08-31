@@ -5,6 +5,7 @@ import { useWorld } from "koota/react";
 import { pendingGrenadeExplosions, pendingGrenadeThrows } from "@/features/network/networkEventQueue";
 import { clearWeaponFrameInputSystem } from "@/features/weapon/systems/clearWeaponFrameInputSystem";
 import { processHitscanFeedback } from "@/features/weapon/systems/processHitscanFeedback";
+import { routeGrenadeInputSystem } from "@/features/weapon/systems/routeGrenadeInputSystem";
 import { syncThrowableHudSystem } from "@/features/weapon/systems/syncThrowableHudSystem";
 import { syncWeaponHudSystem } from "@/features/weapon/systems/syncWeaponHudSystem";
 import { updateThrowableInputSystem } from "@/features/weapon/systems/updateThrowableInputSystem";
@@ -48,6 +49,7 @@ export default function WeaponGameplayTick() {
 
   useFrame(() => {
     updateWeaponInputSystem(world);
+    routeGrenadeInputSystem(world);
     updateThrowableInputSystem(world);
     updateThrowableSystem(world, camera);
     updateWeaponSwitchSystem(world);
