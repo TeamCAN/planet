@@ -19,8 +19,10 @@ export const useGrenadeFxStore = create<GrenadeFxState>((set) => ({
     const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}:${Math.random()}`;
     return { explosions: [...state.explosions, { id, position, receivedAt: performance.now() }] };
   }),
-  drainExpired: (now) => set((state) => ({
-    explosions: state.explosions.filter((explosion) => now - explosion.receivedAt < 650),
-  })),
+  drainExpired: (now) => set((state) => {
+    if (state.explosions.length === 0) return state;
+    const explosions = state.explosions.filter((explosion) => now - explosion.receivedAt < 650);
+    return explosions.length === state.explosions.length ? state : { explosions };
+  }),
   clear: () => set({ explosions: [] }),
 }));
