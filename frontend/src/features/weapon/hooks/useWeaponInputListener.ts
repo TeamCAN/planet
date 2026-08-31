@@ -46,6 +46,7 @@ export function useWeaponInputListener() {
       if (event.code === "KeyR") useWeaponInputStore.getState().pressReload();
       if (event.code === "Digit1") useWeaponInputStore.getState().requestWeaponSwitch("RIFLE");
       if (event.code === "Digit2") useWeaponInputStore.getState().requestWeaponSwitch("PISTOL");
+      if (event.code === "Digit3") useWeaponInputStore.getState().requestWeaponSwitch("GRENADE");
       if (event.code === "KeyG") useThrowableInputStore.getState().pressThrow();
     };
     const onKeyUp = (event: KeyboardEvent) => {

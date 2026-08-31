@@ -1,7 +1,7 @@
 import type { World } from "koota";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
-import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { isFirearmWeaponDefinition, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
 
 export function syncWeaponHudSystem(world: World) {
@@ -9,6 +9,22 @@ export function syncWeaponHudSystem(world: World) {
 
   world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
     const def = WEAPON_DEFS[weapon.currentWeaponId];
+    if (!isFirearmWeaponDefinition(def)) {
+      useWeaponHudStore.getState().setSnapshot({
+        weaponId: weapon.currentWeaponId,
+        label: def.label,
+        magazineAmmo: 0,
+        reserveAmmo: 0,
+        magazineSize: 0,
+        isReloading: false,
+        isAiming: weapon.isAiming,
+        triggerHeld: weapon.triggerHeld,
+        reloadProgress: 0,
+        emptyClickUntil: weapon.emptyClickUntil,
+      });
+      return;
+    }
+
     const ammo = weapon.ammoByWeaponId[weapon.currentWeaponId];
     const reloadProgress = weapon.isReloading
       ? Math.min(1, (now - weapon.reloadStartedAt) / def.reloadTime)

@@ -1,13 +1,15 @@
 import type { World } from "koota";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
-import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { isFirearmWeaponDefinition, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
 
 export function updateReloadSystem(world: World) {
   const now = performance.now();
 
   world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
     const def = WEAPON_DEFS[weapon.currentWeaponId];
+    if (!isFirearmWeaponDefinition(def)) return;
+
     const ammo = weapon.ammoByWeaponId[weapon.currentWeaponId];
 
     if (weapon.isReloading) weapon.isAiming = false;

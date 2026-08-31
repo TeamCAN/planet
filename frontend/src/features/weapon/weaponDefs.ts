@@ -1,6 +1,10 @@
-export type WeaponId = "RIFLE" | "PISTOL";
+import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
 
-export const WEAPON_ORDER = ["RIFLE", "PISTOL"] as const satisfies readonly WeaponId[];
+export type WeaponId = "RIFLE" | "PISTOL" | "GRENADE";
+export type FirearmWeaponId = "RIFLE" | "PISTOL";
+export type ThrowableWeaponId = "GRENADE";
+
+export const WEAPON_ORDER = ["RIFLE", "PISTOL", "GRENADE"] as const satisfies readonly WeaponId[];
 
 export interface WeaponAmmo {
   magazineAmmo: number;
@@ -74,12 +78,40 @@ export const WEAPON_DEFS = {
     recoilYaw: 0.022,
     recoilRecovery: 17,
   },
+  GRENADE: {
+    id: "GRENADE",
+    label: THROWABLE_DEFS.FRAG_GRENADE.label,
+    slotType: "throwable",
+    throwSpeed: THROWABLE_DEFS.FRAG_GRENADE.throwSpeed,
+    throwUpAngle: THROWABLE_DEFS.FRAG_GRENADE.throwUpAngle,
+    fuseTimeMs: THROWABLE_DEFS.FRAG_GRENADE.fuseTimeMs,
+    cookMaxMs: THROWABLE_DEFS.FRAG_GRENADE.cookMaxMs,
+    tapThresholdMs: THROWABLE_DEFS.FRAG_GRENADE.tapThresholdMs,
+    explosionRadius: THROWABLE_DEFS.FRAG_GRENADE.explosionRadius,
+    maxDamage: THROWABLE_DEFS.FRAG_GRENADE.maxDamage,
+    minDamage: THROWABLE_DEFS.FRAG_GRENADE.minDamage,
+    maxCarryCount: THROWABLE_DEFS.FRAG_GRENADE.maxCarryCount,
+    radius: THROWABLE_DEFS.FRAG_GRENADE.radius,
+  },
 } satisfies Record<WeaponId, WeaponDefinition>;
 
 let weaponRecoilSettings: Record<WeaponId, WeaponRecoilSettings> = {
   RIFLE: pickWeaponRecoilSettings(WEAPON_DEFS.RIFLE),
   PISTOL: pickWeaponRecoilSettings(WEAPON_DEFS.PISTOL),
+  GRENADE: { recoilPitch: 0, recoilYaw: 0, recoilRecovery: 0 },
 };
+
+export function isFirearmWeaponDefinition(def: WeaponDefinition): def is FirearmWeaponDefinition {
+  return def.slotType === "firearm";
+}
+
+export function isThrowableWeaponDefinition(def: WeaponDefinition): def is ThrowableWeaponDefinition {
+  return def.slotType === "throwable";
+}
+
+export function isFirearmWeaponId(weaponId: WeaponId): weaponId is FirearmWeaponId {
+  return WEAPON_DEFS[weaponId].slotType === "firearm";
+}
 
 export function getWeaponRecoilSettings(weaponId: WeaponId): WeaponRecoilSettings {
   return weaponRecoilSettings[weaponId];
@@ -114,5 +146,6 @@ export function createInitialAmmoByWeaponId(): Record<WeaponId, WeaponAmmo> {
   return {
     RIFLE: { magazineAmmo: WEAPON_DEFS.RIFLE.magazineSize, reserveAmmo: Number.POSITIVE_INFINITY },
     PISTOL: { magazineAmmo: WEAPON_DEFS.PISTOL.magazineSize, reserveAmmo: Number.POSITIVE_INFINITY },
+    GRENADE: { magazineAmmo: 0, reserveAmmo: 0 },
   };
 }
