@@ -24,6 +24,7 @@ export const playerSettings = {
       aim: { x: 0.32, y: 0.64, z: 1.06 },
     },
   },
+  throwableMuzzleOffset: { x: 0.34, y: 1.05, z: 1.1 },
 
   dash: {
     duration: 1.2,
