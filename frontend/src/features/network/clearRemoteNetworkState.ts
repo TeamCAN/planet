@@ -3,8 +3,12 @@ import { remoteInterpolatedPositions, remoteInterpolatedRotations } from "@/feat
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
+import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
+import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import {
+    pendingGrenadeExplosions,
+    pendingGrenadeThrows,
     pendingNameTags,
     pendingPeerRemovals,
     pendingRemoteSnowballs,
@@ -31,7 +35,11 @@ export const clearRemoteNetworkState = () => {
     pendingRemoteTransforms.clear();
     pendingRemoteSnowballs.clear();
     pendingWeaponFires.length = 0;
+    pendingGrenadeThrows.length = 0;
+    pendingGrenadeExplosions.length = 0;
     pendingNameTags.clear();
     pendingPeerRemovals.clear();
     useWeaponFxStore.getState().clear();
+    useGrenadeStore.getState().clear();
+    useGrenadeFxStore.getState().clear();
 };

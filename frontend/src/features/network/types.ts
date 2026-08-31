@@ -62,6 +62,23 @@ export interface WeaponFirePayload {
     firedAt: number;
 }
 
+export interface GrenadeThrowPayload {
+    grenadeId: string;
+    ownerPeerId: string;
+    throwableId: "FRAG_GRENADE";
+    position: { x: number; y: number; z: number };
+    velocity: { x: number; y: number; z: number };
+    remainingFuseMs: number;
+    firedAt: number;
+}
+
+export interface GrenadeExplodePayload {
+    grenadeId: string;
+    ownerPeerId: string;
+    position: { x: number; y: number; z: number };
+    explodedAt: number;
+}
+
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
     players: Record<string, NetworkTransform>;
@@ -111,5 +128,7 @@ export type NetworkMessage =
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
     | { type: "weaponFire"; data: WeaponFirePayload; senderId?: string }
+    | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
+    | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
     | { type: "worldState"; data: WorldStateData; senderId?: string };

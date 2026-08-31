@@ -12,6 +12,8 @@ import {
   pendingPeerRemovals,
   pendingRemoteSnowballs,
   pendingRemoteTransforms,
+  queueGrenadeExplode,
+  queueGrenadeThrow,
   queueWeaponFire,
 } from '../networkEventQueue';
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
@@ -26,6 +28,8 @@ import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { calculateSnowballScore } from '@/features/snowball/score';
 import type {
   InitialSyncPayload,
+  GrenadeExplodePayload,
+  GrenadeThrowPayload,
   NetworkMessage,
   NetworkTransform,
   RoomDocument,
@@ -97,6 +101,8 @@ export const useServerNetwork = () => {
     else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
     else if (message.type === 'snowTrail') applyTrail(message.data);
     else if (message.type === 'weaponFire') queueWeaponFire(message.data);
+    else if (message.type === 'grenadeThrow') queueGrenadeThrow(message.data);
+    else if (message.type === 'grenadeExplode') queueGrenadeExplode(message.data);
     else if (message.type === 'chat') useChatStore.getState().addMessage(message.data);
     else if (message.type === 'nameTagSync') queueNameTag({ ...message.data, peerId: message.senderId });
     else if (message.type === 'playerLeave') pendingPeerRemovals.add(message.senderId);
@@ -252,6 +258,8 @@ export const useServerNetwork = () => {
     });
     const syncNameTag = (displayName: string) => uid && emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName, updatedAt: Date.now() } });
     const syncWeaponFire = (data: WeaponFirePayload) => emitMessage({ type: 'weaponFire', data });
+    const syncGrenadeThrow = (data: GrenadeThrowPayload) => emitMessage({ type: 'grenadeThrow', data });
+    const syncGrenadeExplode = (data: GrenadeExplodePayload) => emitMessage({ type: 'grenadeExplode', data });
     const requestSnowImpactHillCreate = (request: SnowImpactHillCreateRequest) => {
       const values = [request.position?.x, request.position?.y, request.position?.z];
       if (!request.id || !values.every(Number.isFinite)) return;
@@ -290,7 +298,7 @@ export const useServerNetwork = () => {
     useNetworkStore.setState({ playerId: uid, role: roomId ? 'client' : 'solo', connectionState, syncTransform,
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
       syncSnowball: data => emitMessage({type:'snowballSync', data}), syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
-      syncSnowTrail: data => emitMessage({type:'snowTrail', data}), syncWeaponFire, requestSnowImpactHillCreate,
+      syncSnowTrail: data => emitMessage({type:'snowTrail', data}), syncWeaponFire, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
       requestSnowImpactHillCarve, broadcastPlayerLeave: () => emitMessage({type:'playerLeave', data:null}), disconnectAll });
   }, [connectionState, disconnectAll, emitMessage, playerId, roomId]);
 
