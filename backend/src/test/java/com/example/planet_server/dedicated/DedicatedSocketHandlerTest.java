@@ -36,6 +36,28 @@ class DedicatedSocketHandlerTest {
 		assertThat(sanitized.data().path("shotId").asText()).isEqualTo("client-forged:7");
 	}
 
+	@Test
+	void grenadeEventsAreSupportedAndOwnerPeerIdIsTrustedFromServerPlayer() throws Exception {
+		DedicatedSocketHandler handler = new DedicatedSocketHandler(null, null, null, null, null);
+
+		assertThat(invokeSupported(handler, "grenadeThrow")).isTrue();
+		assertThat(invokeSupported(handler, "grenadeExplode")).isTrue();
+
+		ObjectNode payload = mapper.createObjectNode();
+		payload.put("grenadeId", "client-forged:1");
+		payload.put("ownerPeerId", "client-forged");
+		payload.put("throwableId", "FRAG_GRENADE");
+
+		DedicatedNetworkMessage sanitized = invokeSanitize(
+				handler,
+				new DedicatedNetworkMessage("grenadeThrow", payload, "client-forged"),
+				"server-player");
+
+		assertThat(sanitized.type()).isEqualTo("grenadeThrow");
+		assertThat(sanitized.senderId()).isEqualTo("server-player");
+		assertThat(sanitized.data().path("ownerPeerId").asText()).isEqualTo("server-player");
+	}
+
 	private static boolean invokeSupported(DedicatedSocketHandler handler, String type) throws Exception {
 		Method method = DedicatedSocketHandler.class.getDeclaredMethod("isSupportedMessage", String.class);
 		method.setAccessible(true);
