@@ -12,6 +12,10 @@ import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeM
 
 const OWNER_COLLISION_IGNORE_MS = 250;
 const GRENADE_SETUP_MAX_ATTEMPTS = 30;
+const GRENADE_LINEAR_DAMPING = 0.18;
+const GRENADE_ANGULAR_DAMPING = 0.12;
+const GRENADE_FRICTION = 0.8;
+const GRENADE_RESTITUTION = 0.1;
 
 function getInitialCollisionGroups(request: GrenadeSpawnRequest) {
   return request.isRemote ? COLLISION_GROUPS.GRENADE_IGNORE_REMOTE_PLAYER : COLLISION_GROUPS.GRENADE_IGNORE_PLAYER;
@@ -93,10 +97,15 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
       type="dynamic"
       colliders={false}
       position={[request.position.x, request.position.y, request.position.z]}
-      linearDamping={0.08}
-      angularDamping={0.12}
+      linearDamping={GRENADE_LINEAR_DAMPING}
+      angularDamping={GRENADE_ANGULAR_DAMPING}
     >
-      <BallCollider args={[def.radius]} collisionGroups={initialCollisionGroups} />
+      <BallCollider
+        args={[def.radius]}
+        collisionGroups={initialCollisionGroups}
+        friction={GRENADE_FRICTION}
+        restitution={GRENADE_RESTITUTION}
+      />
       <group ref={groupRef}>
         <mesh castShadow receiveShadow geometry={geometry}>
           <StandardNodeMaterial color="#293136" roughness={0.55} />
