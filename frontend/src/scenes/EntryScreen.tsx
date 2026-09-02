@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
@@ -9,6 +9,11 @@ import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore"
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import { supportedProviders } from "@/features/accounts/auth/constants";
 import HtmlButton from "@/features/ui/components/HtmlButton";
+import {
+  requestEntryPlanetIntro,
+  setEntryPlanetMotionTarget,
+} from "@/scenes/entry/entryPlanetTransitionState";
+import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import "@/features/ui/styles/entry-screen.css";
 
 /**
@@ -21,10 +26,22 @@ function useLaunchToPlanetSelect() {
 
   return (enter: () => void) => {
     if (useEntryUiStore.getState().transition !== "idle") return;
-    enter();
+    setEntryPlanetMotionTarget("select");
     beginTransition("enterToSelect");
     window.setTimeout(() => {
+      // Batch cleanup with the scene flag to avoid a second arrival render.
+      useEntryUiStore.getState().resetTransition();
       setCurrentScene("PLANET_SELECT");
+      // Guest Firebase auth and the game-phase subscriptions are intentionally
+      // moved out of the planet movement and the arrival paint.
+      const runSessionWork = () => enter();
+      globalThis.setTimeout(() => {
+        if ("requestIdleCallback" in window) {
+          window.requestIdleCallback(runSessionWork, { timeout: 700 });
+        } else {
+          globalThis.setTimeout(runSessionWork, 0);
+        }
+      }, 420);
     }, TRANSITION_MS.enterToSelect);
   };
 }
@@ -131,20 +148,27 @@ export default function EntryScreen() {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
   const transition = useEntryUiStore((state) => state.transition);
-  const resetTransition = useEntryUiStore((state) => state.resetTransition);
+  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const launch = useLaunchToPlanetSelect();
+  const [introActive, setIntroActive] = useState(false);
 
   const leaving = transition === "enterToSelect";
-  const arriving = transition === "selectToEnter";
 
-  // 도착(Back) 시 행성이 배경으로 안착하면 idle로 복귀. (UI 진입 연출은 CSS es-rise가 담당)
-  useEffect(() => {
-    if (arriving) {
-      const timer = window.setTimeout(() => resetTransition(), TRANSITION_MS.entryArrive);
-      return () => window.clearTimeout(timer);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    setEntryPlanetMotionTarget("entry");
   }, []);
+
+  useEffect(() => {
+    if (!resourcesReady || !requestEntryPlanetIntro()) return;
+    setIntroActive(true);
+    // Reveal the controls while the planet is beginning its slow retreat, so
+    // the cinematic opening never blocks the player for the full duration.
+    const revealTimer = window.setTimeout(
+      () => setIntroActive(false),
+      TRANSITION_MS.entryIntro,
+    );
+    return () => window.clearTimeout(revealTimer);
+  }, [resourcesReady]);
 
   // Trigger the enter-to-select transition for a guest (no auth) session.
   const handleEnterAsGuest = () => {
@@ -152,44 +176,43 @@ export default function EntryScreen() {
   };
 
   return (
-    <div className="es">
-      {/* ── 3D planet background는 App에 상주(App.tsx)하므로 여기서 렌더하지 않는다 ── */}
+    <div className={`es${introActive ? " es--intro" : ""}`}>
+        <LoadingScreen lobby />
+        {/* ── Gradient overlay (readability) ── */}
+        <div className="es__vignette" />
 
-      {/* ── Gradient overlay (readability) ── */}
-      <div className="es__vignette" />
+        {/* ── UI overlay ── */}
+        <div className={`es__overlay${leaving ? " es__overlay--leaving" : ""}`}>
+          {/* Logo */}
+          <div className="es__brand">
+            <img className="es__logo-img" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
+            <h1 className="es__title">PLANET</h1>
+          </div>
 
-      {/* ── UI overlay ── */}
-      <div className={`es__overlay${leaving ? " es__overlay--leaving" : ""}`}>
-        {/* Logo */}
-        <div className="es__brand">
-          <img className="es__logo-img" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
-          <h1 className="es__title">PLANET</h1>
+          {/* Card */}
+          <div className="es__card">
+            {!isLoading && isAuthenticated ? (
+              <AlreadyLoggedInCard />
+            ) : (
+              <AuthCard />
+            )}
+          </div>
+
+          {/* Guest */}
+          <div className="es__guest">
+            <HtmlButton
+              variant="ghost"
+              size="md"
+              fullWidth
+              onClick={handleEnterAsGuest}
+              style={{ marginTop: "10px" }}
+            >
+              Enter as Guest
+            </HtmlButton>
+          </div>
         </div>
 
-        {/* Card */}
-        <div className="es__card">
-          {!isLoading && isAuthenticated ? (
-            <AlreadyLoggedInCard />
-          ) : (
-            <AuthCard />
-          )}
-        </div>
-
-        {/* Guest */}
-        <div className="es__guest">
-          <HtmlButton
-            variant="ghost"
-            size="md"
-            fullWidth
-            onClick={handleEnterAsGuest}
-            style={{ marginTop: "10px" }}
-          >
-            Enter as Guest
-          </HtmlButton>
-        </div>
-      </div>
-
-      <span className="es__version">v0.1.0 alpha</span>
+        <span className="es__version">v0.1.0 alpha</span>
     </div>
   );
 }

@@ -20,6 +20,7 @@ export interface TerrainSurfaceSample {
   position: [number, number, number];
   normal: [number, number, number];
   biomeId: BiomeId;
+  biomeWeights: [number, number, number, number];
 }
 
 interface TriangleHit {
@@ -240,6 +241,7 @@ export class TerrainSurfaceIndex {
       position: [dx * radius, dy * radius, dz * radius],
       normal: [nx, ny, nz],
       biomeId: this.getBiomeId(chunk, base, hit.barycentric),
+      biomeWeights: this.getBiomeWeights(chunk, base, hit.barycentric),
     };
   }
 
@@ -248,13 +250,22 @@ export class TerrainSurfaceIndex {
     base: number,
     barycentric: [number, number, number],
   ): BiomeId {
+    const [snow, rock, ice, underwater] = this.getBiomeWeights(chunk, base, barycentric);
+    return getDominantBiomeId(snow, rock, ice, underwater);
+  }
+
+  private getBiomeWeights(
+    chunk: TerrainChunkData,
+    base: number,
+    barycentric: [number, number, number],
+  ): [number, number, number, number] {
     const weights = chunk.biomeWeights;
-    if (!weights) return 0 as BiomeId;
+    if (!weights) return [1, 0, 0, 0];
     const [wa, wb, wc] = barycentric;
     const snow = weights.getX(base) * wa + weights.getX(base + 1) * wb + weights.getX(base + 2) * wc;
     const rock = weights.getY(base) * wa + weights.getY(base + 1) * wb + weights.getY(base + 2) * wc;
     const ice = weights.getZ(base) * wa + weights.getZ(base + 1) * wb + weights.getZ(base + 2) * wc;
     const underwater = weights.getW(base) * wa + weights.getW(base + 1) * wb + weights.getW(base + 2) * wc;
-    return getDominantBiomeId(snow, rock, ice, underwater);
+    return [snow, rock, ice, underwater];
   }
 }
