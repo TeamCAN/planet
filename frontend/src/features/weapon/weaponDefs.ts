@@ -27,6 +27,9 @@ export interface FirearmWeaponDefinition extends WeaponDefinitionBase {
   recoilPitch: number;
   recoilYaw: number;
   recoilRecovery: number;
+  hipSpreadDeg: number;
+  adsSpreadDeg: number;
+  adsRecoilMultiplier: number;
 }
 
 export interface ThrowableWeaponDefinition extends WeaponDefinitionBase {
@@ -64,6 +67,9 @@ export const WEAPON_DEFS = {
     recoilPitch: 0.013,
     recoilYaw: 0.014,
     recoilRecovery: 13,
+    hipSpreadDeg: 1.8,
+    adsSpreadDeg: 0.15,
+    adsRecoilMultiplier: 0.65,
   },
   PISTOL: {
     id: "PISTOL",
@@ -77,6 +83,9 @@ export const WEAPON_DEFS = {
     recoilPitch: 0.034,
     recoilYaw: 0.022,
     recoilRecovery: 17,
+    hipSpreadDeg: 1.2,
+    adsSpreadDeg: 0.1,
+    adsRecoilMultiplier: 0.75,
   },
   GRENADE: {
     id: "GRENADE",
