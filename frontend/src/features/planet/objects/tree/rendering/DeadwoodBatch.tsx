@@ -12,9 +12,10 @@ import { TreeColliderBatch } from '../../rendering/PlanetObjectColliders';
 interface DeadwoodBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
   readonly preset: DeadwoodPreset;
+  readonly colliders?: boolean;
 }
 
-export function DeadwoodBatch({ instances, preset }: DeadwoodBatchProps) {
+export function DeadwoodBatch({ instances, preset, colliders = true }: DeadwoodBatchProps) {
   const geometry = useMemo(
     () => createDeadwoodGeometry(preset.kind, preset.seed),
     [preset.kind, preset.seed],
@@ -47,7 +48,14 @@ export function DeadwoodBatch({ instances, preset }: DeadwoodBatchProps) {
         altitude={-1}
         cullable
       />
-      <TreeColliderBatch trunkGeometry={geometry} instances={instances} scale={preset.scale} altitude={-1} />
+      {colliders && (
+        <TreeColliderBatch
+          trunkGeometry={geometry}
+          instances={instances}
+          scale={preset.scale}
+          altitude={-1}
+        />
+      )}
     </>
   );
 }

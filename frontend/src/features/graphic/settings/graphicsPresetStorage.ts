@@ -14,7 +14,6 @@ export function loadGraphicsPreset(storage: PresetStorage): GraphicsPresetId {
     return 'high';
   }
 }
-
 export function saveGraphicsPreset(storage: PresetStorage, preset: GraphicsPresetId): void {
   try {
     storage.setItem(STORAGE_KEY, preset);
@@ -22,4 +21,3 @@ export function saveGraphicsPreset(storage: PresetStorage, preset: GraphicsPrese
     // Storage can be unavailable in private browsing or when the quota is exhausted.
   }
 }
-
