@@ -153,6 +153,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       return;
     }
 
+    useWeaponFxStore.getState().markHit();
     world.spawn(HitscanHit({
       ownerEntity: null,
       targetKind: "targetDummy",

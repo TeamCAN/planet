@@ -82,6 +82,7 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
+  transition: border-color 80ms ease, transform 80ms ease;
 }
 
 .crosshair::before,
@@ -92,6 +93,7 @@
   top: 50%;
   background: #ffbd7d;
   transform: translate(-50%, -50%);
+  transition: background 80ms ease;
 }
 
 .crosshair::before {
@@ -102,4 +104,14 @@
 .crosshair::after {
   width: 20px;
   height: 2px;
+}
+
+.crosshair--hit {
+  border-color: #fff6c7;
+  transform: translate(-50%, -50%) scale(1.28);
+}
+
+.crosshair--hit::before,
+.crosshair--hit::after {
+  background: #fff6c7;
 }
