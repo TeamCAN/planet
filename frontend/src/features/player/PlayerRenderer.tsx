@@ -19,6 +19,7 @@ import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
+import PlayerWindEffect from '@/features/weather/PlayerWindEffect';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { useTimeStore } from '@/features/time';
@@ -234,6 +235,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     <group ref={groupRef}>
       <PlayerBiomeTracker />
       <PlayerMovementVFX />
+      <PlayerWindEffect />
       <RigidBody
         ref={rbRef}
         type="kinematicPosition"
