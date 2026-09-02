@@ -1,6 +1,6 @@
 /* ===== Entry Screen — Dark Space Glass ===== */
 
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Manrope:wght@400;500;600;700;800&family=Sora:wght@400;500;600;700;800&display=swap');
 
 /* ─────────────────────────────────────
    TOKENS
@@ -92,11 +92,29 @@
 .es__overlay.es__overlay--leaving {
   animation: es-fade-out 0.5s ease forwards;
   pointer-events: none;
+  will-change: opacity;
+}
+
+.es--intro .es__overlay,
+.es--intro .es__version {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+
+.es:not(.es--intro) .es__overlay,
+.es:not(.es--intro) .es__version {
+  transition: opacity 0.9s ease-out;
+}
+
+/* Allocate the overlay compositor layer before the button is clicked. */
+.es__overlay {
+  will-change: opacity, transform;
 }
 
 @keyframes es-fade-out {
-  from { opacity: 1; transform: scale(1); }
-  to   { opacity: 0; transform: scale(1.1); }
+  from { opacity: 1; }
+  to   { opacity: 0; }
 }
 
 /* ─────────────────────────────────────
@@ -1476,9 +1494,38 @@
 
 .es__vignette {
   background:
-    radial-gradient(ellipse 50% 56% at 50% 48%, rgba(0, 0, 0, 0.04) 0%, rgba(0, 0, 0, 0.42) 58%, rgba(0, 0, 0, 0.9) 100%),
-    radial-gradient(circle at 50% 36%, rgba(196, 220, 255, 0.08), transparent 34%),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.42), transparent 32%, rgba(0, 0, 0, 0.8));
+    radial-gradient(ellipse 62% 68% at 58% 46%, rgba(80, 94, 190, 0.06) 0%, rgba(9, 12, 42, 0.24) 62%, rgba(5, 7, 28, 0.72) 100%),
+    radial-gradient(circle at 58% 38%, rgba(130, 151, 255, 0.12), transparent 42%),
+    linear-gradient(to bottom, rgba(13, 15, 53, 0.28), transparent 38%, rgba(4, 6, 24, 0.62));
+}
+
+.es__vignette.es__vignette--leaving {
+  animation: es-vignette-out 2s ease-in-out forwards;
+  will-change: opacity;
+}
+
+/* Avoid recomputing a large live backdrop blur over the WebGPU canvas on
+   every transition frame. The card is already fading out at this point. */
+.es__overlay.es__overlay--leaving .es__card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.es--active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.es--inactive {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@keyframes es-vignette-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 .es__overlay {
@@ -1518,9 +1565,7 @@
   width: clamp(48px, 6.5vw, 68px);
   height: auto;
   flex: 0 0 auto;
-  filter:
-    drop-shadow(0 0 22px rgba(255, 255, 255, 0.16))
-    drop-shadow(0 16px 30px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.48));
 }
 
 .es__title {
@@ -1535,10 +1580,7 @@
   background: none;
   -webkit-background-clip: initial;
   background-clip: initial;
-  text-shadow:
-    0 0 22px rgba(255, 255, 255, 0.12),
-    0 0 46px rgba(88, 139, 255, 0.18),
-    0 8px 30px rgba(0, 0, 0, 0.78);
+  text-shadow: 0 8px 26px rgba(0, 0, 0, 0.72);
 }
 
 .es__tagline {
@@ -1564,8 +1606,7 @@
   box-shadow:
     0 34px 96px rgba(0, 0, 0, 0.7),
     0 0 0 1px rgba(255, 255, 255, 0.035) inset,
-    0 1px 0 rgba(255, 255, 255, 0.1) inset,
-    0 0 80px rgba(89, 130, 210, 0.07);
+    0 1px 0 rgba(255, 255, 255, 0.1) inset;
   backdrop-filter: blur(28px) saturate(138%);
   -webkit-backdrop-filter: blur(28px) saturate(138%);
 }
@@ -1687,4 +1728,726 @@
 /* 배경 행성 Canvas(App 상주)가 비치도록 Entry 루트는 투명하게 둔다 */
 .es {
   background: transparent;
+}
+
+/* Friendly miniature-planet wordmark */
+.es__title {
+  font-family: 'Fredoka', 'Sora', 'Manrope', system-ui, sans-serif;
+  font-size: clamp(2.35rem, 4.5vw, 3.75rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.025em;
+  color: rgba(255, 253, 248, 0.9);
+  -webkit-text-stroke: 0;
+  text-shadow:
+    0 6px 18px rgba(17, 37, 73, 0.24),
+    0 1px 2px rgba(0, 0, 0, 0.36);
+}
+
+@media (max-width: 560px) {
+  .es__title {
+    font-size: 2.3rem;
+    letter-spacing: 0.02em;
+  }
+}
+
+/* Performance pass: avoid full-screen dark compositing over the WebGPU lobby planet. */
+.es__vignette {
+  background: none;
+}
+
+.es__card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Initial resident-lobby loading screen. It is driven by the WebGPU/asset
+   readiness signal and is only shown once per application session. */
+.es-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 7000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(45, 86, 150, 0.2), transparent 30%),
+    radial-gradient(circle at 50% 120%, rgba(21, 128, 164, 0.13), transparent 42%),
+    #030711;
+  opacity: 1;
+  transition: opacity 0.56s cubic-bezier(.22, 1, .36, 1);
+  will-change: opacity;
+}
+
+.es-loader--fade {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.es-loader__space,
+.es-loader__space::before,
+.es-loader__space::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.es-loader__space::before,
+.es-loader__space::after {
+  content: '';
+  background-image: radial-gradient(circle, rgba(225, 240, 255, 0.72) 0 1px, transparent 1.5px);
+  background-size: 83px 83px;
+  opacity: 0.2;
+}
+
+.es-loader__space::after {
+  background-size: 137px 137px;
+  background-position: 31px 19px;
+  opacity: 0.12;
+}
+
+.es-loader__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 25px;
+}
+
+.es-loader__planet {
+  position: relative;
+  width: 112px;
+  height: 112px;
+}
+
+.es-loader__planet-body {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.92), transparent 11%),
+    linear-gradient(145deg, #a9e7f4 0 32%, #568bc5 33% 56%, #dcecf5 57% 72%, #315d9b 73%);
+  box-shadow: 0 0 42px rgba(99, 190, 232, 0.28);
+  animation: es-loader-spin 4.8s linear infinite;
+}
+
+.es-loader__orbit {
+  position: absolute;
+  inset: 7px -8px;
+  border: 1px solid rgba(202, 232, 255, 0.28);
+  border-radius: 50%;
+  transform: rotate(-18deg) scaleY(0.42);
+}
+
+.es-loader__moon {
+  position: absolute;
+  top: 26px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #edf8ff;
+  box-shadow: 0 0 14px rgba(208, 239, 255, 0.72);
+  animation: es-loader-moon 2.1s ease-in-out infinite alternate;
+}
+
+.es-loader__brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: rgba(244, 249, 255, 0.92);
+  font-family: 'Sora', 'Manrope', system-ui, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+}
+
+.es-loader__brand img {
+  width: 27px;
+  height: auto;
+}
+
+.es-loader__track {
+  width: 190px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(220, 238, 255, 0.1);
+}
+
+.es-loader__track-fill {
+  display: block;
+  width: 44%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, #92e8f5, transparent);
+  animation: es-loader-progress 1.2s ease-in-out infinite;
+}
+
+@keyframes es-loader-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes es-loader-moon {
+  to { transform: translate(-8px, 5px) scale(0.82); opacity: 0.62; }
+}
+
+@keyframes es-loader-progress {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(330%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-loader__planet-body,
+  .es-loader__moon,
+  .es-loader__track-fill {
+    animation-duration: 4s;
+  }
+}
+
+/* Snow-globe lobby loading art direction. The background deliberately matches
+   the resident Entry canvas, making the final fade feel like a camera reveal. */
+.es-loader {
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 50% 43%, rgba(238, 250, 255, 0.48) 0 8%, transparent 31%),
+    linear-gradient(155deg, #a8d1ee 0%, #82b9e2 48%, #6da6d7 100%);
+}
+
+.es-loader::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 16% 20%, rgba(255,255,255,0.25), transparent 22%),
+    radial-gradient(circle at 84% 76%, rgba(51, 101, 164, 0.12), transparent 28%);
+  mix-blend-mode: soft-light;
+}
+
+.es-loader::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -31vh;
+  width: min(1150px, 118vw);
+  height: min(560px, 56vw);
+  border-radius: 50% 50% 0 0;
+  transform: translateX(-50%);
+  background:
+    radial-gradient(ellipse at 45% 4%, rgba(255,255,255,0.86) 0 3%, transparent 4%),
+    linear-gradient(172deg, rgba(242, 249, 253, 0.76), rgba(197, 222, 240, 0.52));
+  box-shadow: 0 -18px 80px rgba(231, 246, 255, 0.28);
+  opacity: 0.72;
+}
+
+.es-loader__atmosphere {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.es-loader__cloud {
+  position: absolute;
+  width: 210px;
+  height: 54px;
+  border-radius: 999px;
+  background: rgba(239, 248, 253, 0.42);
+  filter: blur(0.4px);
+  opacity: 0.58;
+}
+
+.es-loader__cloud::before,
+.es-loader__cloud::after {
+  content: '';
+  position: absolute;
+  bottom: 8px;
+  border-radius: 50%;
+  background: inherit;
+}
+
+.es-loader__cloud::before { left: 33px; width: 82px; height: 82px; }
+.es-loader__cloud::after { right: 28px; width: 108px; height: 108px; }
+.es-loader__cloud--left { left: -62px; top: 23%; transform: scale(0.8); }
+.es-loader__cloud--right { right: -35px; bottom: 20%; transform: scale(1.15); opacity: 0.36; }
+
+.es-loader__snow {
+  position: absolute;
+  inset: -40px;
+  background-image: radial-gradient(circle, rgba(255,255,255,0.82) 0 1.4px, transparent 1.8px);
+  background-size: 79px 91px;
+  opacity: 0.34;
+  animation: es-loader-snowfall 8s linear infinite;
+}
+
+.es-loader__snow--two {
+  background-size: 127px 113px;
+  background-position: 39px 18px;
+  opacity: 0.18;
+  animation-duration: 13s;
+}
+
+.es-loader__content {
+  gap: 0;
+  transform: translateY(-2vh);
+}
+
+.es-loader__emblem {
+  position: relative;
+  width: 184px;
+  height: 184px;
+  margin-bottom: 27px;
+  filter: drop-shadow(0 24px 36px rgba(30, 70, 125, 0.22));
+}
+
+.es-loader__planet {
+  position: absolute;
+  inset: 26px;
+  width: auto;
+  height: auto;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,0.58);
+  border-radius: 50%;
+  background:
+    linear-gradient(145deg, rgba(224,248,255,0.72), transparent 34%),
+    linear-gradient(155deg, #72c8e5 0%, #4a9bce 56%, #3477b8 100%);
+  box-shadow:
+    0 0 0 8px rgba(226, 246, 255, 0.12),
+    0 0 54px rgba(222, 247, 255, 0.38),
+    inset -24px -26px 34px rgba(37, 82, 151, 0.3);
+  animation: es-loader-float 2.8s ease-in-out infinite alternate;
+}
+
+.es-loader__ice-cap {
+  position: absolute;
+  left: -10%;
+  top: -9%;
+  width: 120%;
+  height: 49%;
+  border-radius: 45% 58% 42% 52%;
+  background: linear-gradient(165deg, #f8fcff, #cfe9f4 70%);
+  clip-path: polygon(0 0,100% 0,100% 48%,83% 60%,68% 51%,54% 76%,35% 57%,18% 73%,0 56%);
+}
+
+.es-loader__island {
+  position: absolute;
+  border-radius: 45% 55% 52% 48%;
+  background: linear-gradient(145deg, #bde1d2, #6fb59f);
+  box-shadow: inset -7px -8px 9px rgba(42, 102, 104, 0.2);
+}
+
+.es-loader__island--one { left: 16%; top: 49%; width: 46%; height: 29%; transform: rotate(12deg); }
+.es-loader__island--two { right: 4%; bottom: 9%; width: 31%; height: 22%; transform: rotate(-21deg); }
+
+.es-loader__orbit {
+  position: absolute;
+  border: 1px solid rgba(239, 250, 255, 0.48);
+  border-radius: 50%;
+}
+
+.es-loader__orbit--outer { inset: 4px -10px; transform: rotate(-18deg) scaleY(0.42); }
+.es-loader__orbit--inner { inset: 15px 0; opacity: 0.28; transform: rotate(32deg) scaleY(0.64); }
+
+.es-loader__moon {
+  top: 34px;
+  right: 5px;
+  width: 12px;
+  height: 12px;
+  background: #f8fdff;
+  box-shadow: 0 0 18px rgba(255,255,255,0.76);
+}
+
+.es-loader__brand {
+  gap: 13px;
+  color: rgba(250, 253, 255, 0.94);
+  font-size: clamp(1.15rem, 2.2vw, 1.42rem);
+  font-weight: 800;
+  letter-spacing: 0.19em;
+  text-shadow: 0 3px 16px rgba(33, 73, 128, 0.26);
+}
+
+.es-loader__brand img {
+  width: 34px;
+  filter: brightness(0) invert(1) drop-shadow(0 5px 10px rgba(38, 81, 137, 0.2));
+}
+
+.es-loader__tagline {
+  margin-top: 10px;
+  color: rgba(245, 251, 255, 0.58);
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.34em;
+}
+
+.es-loader__track {
+  width: 154px;
+  height: 2px;
+  margin-top: 27px;
+  background: rgba(246, 252, 255, 0.18);
+  box-shadow: 0 1px 0 rgba(43, 91, 145, 0.08);
+}
+
+.es-loader__track-fill {
+  width: 36%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.96), transparent);
+}
+
+.es-loader__track-fill--progress {
+  transform: none;
+  animation: none;
+  background: linear-gradient(90deg, #dff8ff, rgba(255,255,255,0.98));
+  box-shadow: 0 0 10px rgba(226, 249, 255, 0.6);
+  transition: width 0.18s ease-out;
+}
+
+@keyframes es-loader-float {
+  from { transform: translateY(-3px) rotate(-2deg); }
+  to { transform: translateY(4px) rotate(2deg); }
+}
+
+@keyframes es-loader-snowfall {
+  to { transform: translate3d(-18px, 91px, 0); }
+}
+
+@media (max-width: 560px) {
+  .es-loader__emblem { width: 154px; height: 154px; }
+  .es-loader__brand { font-size: 1.08rem; }
+  .es-loader::after { bottom: -20vh; height: 38vh; }
+}
+
+/* Premium finish: restrained color, dimensional ice and editorial type. */
+.es-loader {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(239, 249, 255, 0.42) 0 7%, transparent 29%),
+    radial-gradient(circle at 18% 14%, rgba(216, 236, 249, 0.2), transparent 26%),
+    linear-gradient(148deg, #9bbfd9 0%, #7ca9ca 47%, #5f8fb8 100%);
+}
+
+.es-loader::before {
+  background:
+    linear-gradient(115deg, transparent 18%, rgba(255,255,255,0.09) 38%, transparent 57%),
+    radial-gradient(circle at 50% 48%, transparent 0 28%, rgba(28, 62, 103, 0.08) 74%, rgba(17, 42, 77, 0.18) 100%);
+  mix-blend-mode: normal;
+}
+
+.es-loader::after {
+  bottom: -36vh;
+  opacity: 0.42;
+  filter: blur(1px);
+  background: linear-gradient(174deg, rgba(244, 250, 253, 0.8), rgba(185, 212, 231, 0.34));
+  box-shadow: 0 -1px 0 rgba(255,255,255,0.34), 0 -28px 100px rgba(230,245,253,0.18);
+}
+
+.es-loader__content::before,
+.es-loader__content::after {
+  content: '';
+  position: absolute;
+  top: 218px;
+  width: 54px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(247,252,255,0.46));
+}
+
+.es-loader__content::before { right: calc(100% + 24px); }
+.es-loader__content::after { left: calc(100% + 24px); transform: scaleX(-1); }
+
+.es-loader__emblem {
+  width: 204px;
+  height: 204px;
+  margin-bottom: 31px;
+  filter:
+    drop-shadow(0 34px 48px rgba(26, 57, 94, 0.2))
+    drop-shadow(0 2px 1px rgba(255,255,255,0.24));
+}
+
+.es-loader__planet {
+  inset: 31px;
+  border-color: rgba(250,253,255,0.64);
+  background:
+    linear-gradient(135deg, rgba(255,255,255,0.48), transparent 24%),
+    conic-gradient(from 205deg at 58% 44%, #376fa5, #68acd1 19%, #8bc9df 36%, #477fae 58%, #2f6298 78%, #376fa5);
+  box-shadow:
+    0 0 0 1px rgba(49, 96, 138, 0.12),
+    0 0 0 10px rgba(232, 247, 253, 0.075),
+    0 0 58px rgba(225, 246, 255, 0.3),
+    inset -30px -28px 42px rgba(26, 62, 112, 0.3),
+    inset 15px 12px 24px rgba(255,255,255,0.12);
+}
+
+.es-loader__planet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  background:
+    linear-gradient(32deg, transparent 0 44%, rgba(255,255,255,0.14) 45% 46%, transparent 47%),
+    linear-gradient(132deg, transparent 0 58%, rgba(19,64,109,0.16) 59% 60%, transparent 61%),
+    conic-gradient(from 22deg at 48% 52%, transparent 0 11%, rgba(228,247,255,0.12) 12% 18%, transparent 19% 41%, rgba(21,69,112,0.1) 42% 49%, transparent 50%);
+  clip-path: polygon(0 0, 52% 0, 45% 34%, 100% 17%, 100% 100%, 57% 79%, 23% 100%, 0 71%);
+  pointer-events: none;
+}
+
+.es-loader__planet::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  z-index: 5;
+  border-radius: 50%;
+  background: radial-gradient(circle at 29% 24%, rgba(255,255,255,0.28), transparent 18%);
+  box-shadow:
+    inset 12px 12px 22px rgba(255,255,255,0.16),
+    inset -15px -18px 26px rgba(21,54,101,0.18);
+  pointer-events: none;
+}
+
+.es-loader__ice-cap {
+  z-index: 2;
+  background: linear-gradient(152deg, #fbfdff 0%, #dcecf3 56%, #b9d9e7 100%);
+  filter: drop-shadow(0 4px 4px rgba(40,91,126,0.16));
+  box-shadow: inset -18px -8px 20px rgba(99,153,181,0.16);
+}
+
+.es-loader__island {
+  z-index: 3;
+  background: linear-gradient(145deg, #a9d4c5, #5e9d91);
+  box-shadow: inset -8px -10px 12px rgba(31, 82, 89, 0.22), 0 2px 4px rgba(28, 73, 102, 0.13);
+}
+
+.es-loader__orbit {
+  border-color: rgba(245, 252, 255, 0.38);
+  box-shadow: 0 0 14px rgba(228,246,255,0.06);
+}
+
+.es-loader__orbit--outer { inset: 3px -13px; }
+.es-loader__orbit--inner { inset: 17px 4px; opacity: 0.19; }
+
+.es-loader__moon {
+  top: 35px;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 0 4px rgba(245,252,255,0.08), 0 0 20px rgba(255,255,255,0.6);
+}
+
+.es-loader__brand {
+  gap: 14px;
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+}
+
+.es-loader__brand img {
+  width: 30px;
+  opacity: 0.9;
+}
+
+.es-loader__edition {
+  margin-top: 12px;
+  color: rgba(246,251,255,0.72);
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-size: 0.48rem;
+  font-weight: 800;
+  letter-spacing: 0.42em;
+}
+
+.es-loader__tagline {
+  margin-top: 8px;
+  color: rgba(239,248,253,0.48);
+  font-size: 0.52rem;
+  letter-spacing: 0.24em;
+}
+
+.es-loader__status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  margin-top: 15px;
+  color: rgba(245,251,255,0.62);
+  letter-spacing: 0.32em;
+}
+
+.es-loader__status-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 9px;
+}
+
+.es-loader__status-dots i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.88);
+  box-shadow: 0 0 7px rgba(231,248,255,0.54);
+  animation: es-loader-status-dot 1.35s ease-in-out infinite;
+}
+
+.es-loader__status-dots i:nth-child(2) { animation-delay: 0.18s; }
+.es-loader__status-dots i:nth-child(3) { animation-delay: 0.36s; }
+
+@keyframes es-loader-status-dot {
+  0%, 70%, 100% { opacity: 0.2; transform: translateY(0) scale(0.8); }
+  35% { opacity: 1; transform: translateY(-2px) scale(1); }
+}
+
+.es-loader__track {
+  width: 176px;
+  height: 1px;
+  margin-top: 25px;
+  background: rgba(243,250,254,0.16);
+}
+
+.es-loader__track-fill {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.96), transparent);
+  box-shadow: 0 0 8px rgba(240,251,255,0.44);
+}
+
+.es-loader__cloud {
+  opacity: 0.3;
+  filter: blur(2px);
+}
+
+.es-loader__snow { opacity: 0.2; }
+.es-loader__snow--two { opacity: 0.1; }
+
+@media (max-width: 560px) {
+  .es-loader__emblem { width: 168px; height: 168px; }
+  .es-loader__content::before,
+  .es-loader__content::after { width: 28px; top: 187px; }
+  .es-loader__brand { font-size: 1.02rem; }
+}
+
+/* Cinematic polar-night loading title. */
+.es-loader {
+  background:
+    radial-gradient(ellipse 58% 46% at 50% 44%, rgba(47, 94, 132, 0.34), transparent 72%),
+    radial-gradient(ellipse 90% 70% at 50% 105%, rgba(80, 132, 164, 0.2), transparent 58%),
+    linear-gradient(152deg, #0b1b2c 0%, #071421 46%, #030a12 100%);
+}
+
+.es-loader::before {
+  opacity: 0.65;
+  background:
+    radial-gradient(1px 1px at 16% 21%, rgba(255,255,255,0.65), transparent 70%),
+    radial-gradient(1px 1px at 82% 28%, rgba(220,241,250,0.48), transparent 70%),
+    radial-gradient(1px 1px at 68% 73%, rgba(255,255,255,0.34), transparent 70%),
+    linear-gradient(112deg, transparent 25%, rgba(116, 184, 190, 0.08) 47%, transparent 66%);
+}
+
+.es-loader::after {
+  bottom: -31vh;
+  height: 46vh;
+  opacity: 0.22;
+  filter: blur(2px);
+  background: linear-gradient(176deg, rgba(210, 235, 245, 0.72), rgba(61, 105, 139, 0.08));
+  box-shadow: 0 -1px rgba(225, 244, 251, 0.2), 0 -40px 120px rgba(76, 139, 167, 0.12);
+}
+
+.es-loader__content {
+  width: min(360px, calc(100vw - 48px));
+  isolation: isolate;
+}
+
+.es-loader__content::before,
+.es-loader__content::after { display: none; }
+
+.es-loader__eyebrow {
+  margin-bottom: 25px;
+  color: rgba(211, 235, 245, 0.48);
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-size: 0.46rem;
+  font-weight: 700;
+  letter-spacing: 0.46em;
+}
+
+.es-loader__emblem {
+  width: 188px;
+  height: 188px;
+  margin-bottom: 30px;
+  filter: drop-shadow(0 28px 42px rgba(0, 5, 13, 0.44));
+}
+
+.es-loader__planet {
+  inset: 36px;
+  border: 1px solid rgba(224, 243, 250, 0.34);
+  background:
+    radial-gradient(circle at 31% 24%, rgba(255,255,255,0.34), transparent 19%),
+    conic-gradient(from 210deg, #173c5c, #447fa0 23%, #79aebd 39%, #315f82 62%, #102e4b 82%, #173c5c);
+  box-shadow:
+    0 0 0 8px rgba(202, 232, 242, 0.025),
+    0 0 48px rgba(105, 171, 193, 0.2),
+    inset -24px -20px 34px rgba(1, 13, 27, 0.54),
+    inset 12px 10px 21px rgba(224, 244, 249, 0.08);
+  animation: es-loader-float 4.5s ease-in-out infinite alternate;
+}
+
+.es-loader__orbit {
+  border-color: rgba(198, 228, 239, 0.22);
+  box-shadow: none;
+}
+
+.es-loader__orbit--outer { animation: es-loader-orbit-drift 12s linear infinite; }
+.es-loader__orbit--inner { opacity: 0.12; animation: es-loader-orbit-drift 17s linear infinite reverse; }
+
+.es-loader__moon {
+  width: 7px;
+  height: 7px;
+  background: #e8f7fb;
+  box-shadow: 0 0 12px rgba(218, 244, 250, 0.7);
+}
+
+.es-loader__brand {
+  gap: 12px;
+  color: rgba(245, 251, 253, 0.94);
+  font-size: 1.38rem;
+  font-weight: 600;
+  letter-spacing: 0.38em;
+}
+
+.es-loader__brand img { width: 26px; opacity: 0.78; }
+
+.es-loader__edition {
+  margin-top: 13px;
+  color: rgba(201, 228, 239, 0.38);
+  font-size: 0.43rem;
+  letter-spacing: 0.38em;
+}
+
+.es-loader__signal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  margin: 29px 0 15px;
+}
+
+.es-loader__signal i { width: 28px; height: 1px; background: rgba(209, 236, 244, 0.13); }
+.es-loader__signal i:nth-child(2) { width: 5px; background: rgba(232, 247, 251, 0.58); box-shadow: 0 0 9px rgba(183, 229, 239, 0.36); }
+
+.es-loader__phase {
+  display: inline-flex;
+  align-items: center;
+  min-height: 16px;
+  color: rgba(221, 239, 246, 0.5);
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-size: 0.46rem;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+}
+
+@keyframes es-loader-orbit-drift {
+  to { rotate: 360deg; }
+}
+
+@media (max-width: 560px) {
+  .es-loader__content { width: min(310px, calc(100vw - 40px)); }
+  .es-loader__emblem { width: 164px; height: 164px; }
+  .es-loader__brand { font-size: 1.08rem; }
 }

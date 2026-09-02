@@ -2,7 +2,6 @@ import { Color, DepthTexture, Vector2, Vector3 } from 'three';
 import {
   cameraProjectionMatrixInverse,
   cameraWorldMatrix,
-  dot,
   floor,
   fract,
   fwidth,
@@ -10,7 +9,6 @@ import {
   getViewPosition,
   mix,
   modelWorldMatrix,
-  normalLocal,
   positionLocal,
   screenUV,
   smoothstep,
@@ -38,10 +36,9 @@ export function createWaterShader(depthTexture: DepthTexture) {
     uResolution: uniform(new Vector2()),
     uFoamThickness: uniform(0.01),
     uPlanetCenter: uniform(new Vector3()),
+    uEffectScale: uniform(1),
   };
 
-  const _tmp = dot(normalLocal, vec3(0,0,0));
-  ;
   // const wavePhase = uniforms.uTime.mul(uniforms.uWaveSpeed);
   // const waveA = dot(positionLocal, vec3(0.73, 0.41, 0.29)).mul(0.42)
   //   .add(wavePhase)
@@ -76,16 +73,17 @@ export function createWaterShader(depthTexture: DepthTexture) {
     );
     const sceneViewPosition = getViewPosition(screenUV, rawDepth, cameraProjectionMatrixInverse);
     const sceneWorldPosition = cameraWorldMatrix.mul(vec4(sceneViewPosition, 1)).xyz;
-    const waterRadius = worldPosition.sub(uniforms.uPlanetCenter).length();
+    const waterOffset = worldPosition.sub(uniforms.uPlanetCenter);
+    const waterRadius = waterOffset.length();
     const sceneRadius = sceneWorldPosition.sub(uniforms.uPlanetCenter).length();
-    const radialDepth = waterRadius.sub(sceneRadius);
+    const radialDepth = waterRadius.sub(sceneRadius).div(uniforms.uEffectScale);
     const hasSceneDepth = rawDepth.lessThan(0.999999);
     const hasSubmergedSurface = radialDepth.greaterThan(0.0001).and(hasSceneDepth);
     const depthDifference = radialDepth.max(0)
       .mul(uniforms.uDepthEnabled)
       .mul(hasSubmergedSurface);
 
-    const foamPosition = worldPosition.sub(uniforms.uPlanetCenter).normalize().mul(waterRadius);
+    const foamPosition = waterOffset.normalize().mul(waterRadius.div(uniforms.uEffectScale));
     const coastlineNoise = valueNoise3D(foamPosition.mul(0.075));
     const detailNoise = valueNoise3D(foamPosition.mul(0.42).add(vec3(19.7, 7.1, 31.3)));
     const shoreWarpWeight = smoothstep(0, 0.75, depthDifference);
