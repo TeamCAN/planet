@@ -12,7 +12,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import { CameraSound } from "@/features/audio/CameraSound";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
-import { LowPolyWeather } from "@/features/weather";
+import { GlobalWindSystem, LowPolyWeather } from "@/features/weather";
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
 export default function PlanetTestScene() {
@@ -23,6 +23,7 @@ export default function PlanetTestScene() {
     <color attach="background" args={[snowGlobePalette.space]} />
     <CameraSound soundName="wind" volume={1} />
     <SphericalGravitySystem gravityStrength={9.81} />
+    <GlobalWindSystem />
     <WorldTick />
     <PhysicsTick />
     <NetworkTick />
