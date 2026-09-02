@@ -29,6 +29,7 @@ let recoilYawVelocity = 0;
 let recoilRecovery = 16;
 let recoilHorizontalDirection = 1;
 let recoilHorizontalShotsRemaining = 0;
+let aimBlend = 0;
 
 export function addCameraMouseDelta(dx: number, dy: number) {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
@@ -99,10 +100,25 @@ export function setCameraAbsolutePitch(pitch: number) {
   absolutePitch = pitch;
 }
 
+export function getAimBlend() {
+  return aimBlend;
+}
+
+export function resetAimBlend() {
+  aimBlend = 0;
+}
+
+export function updateAimBlend(isAiming: boolean, delta: number, lerpFactor: number) {
+  const target = isAiming ? 1 : 0;
+  aimBlend += (target - aimBlend) * (1 - Math.exp(-Math.max(0, delta) * lerpFactor));
+  return aimBlend;
+}
+
 export function resetCameraInput() {
   clearCameraMouseDelta();
   clearDebugCameraKeys();
   absolutePitch = 0;
+  resetAimBlend();
   recoilPitchVelocity = 0;
   recoilYawVelocity = 0;
   recoilRecovery = 16;
