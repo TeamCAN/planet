@@ -4,6 +4,7 @@ import { useRef } from "react";
 import * as THREE from "three";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
+import { getAimBlend } from "@/features/camera/cameraInputBuffer";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
@@ -12,6 +13,8 @@ import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle
 const _muzzlePosition = new THREE.Vector3();
 const _bodyPosition = new THREE.Vector3();
 const _forward = new THREE.Vector3();
+const _hipForward = new THREE.Vector3();
+const _aimForward = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _zero = new THREE.Vector3(0, 0, 0);
@@ -29,16 +32,21 @@ export default function PlayerHeldWeaponRenderer() {
     const camera = useCameraStore.getState().basicCameraRef;
 
     let visible = false;
+    const aimBlend = getAimBlend();
     world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
       getHeldWeaponMuzzleWorldPosition(character, camera, isAiming, _muzzlePosition);
       _up.copy(character.up).normalize();
       if (camera) {
-        camera.getWorldDirection(_forward);
-        _forward.projectOnPlane(_up).normalize();
+        camera.getWorldDirection(_aimForward).normalize();
+        _hipForward.copy(_aimForward).projectOnPlane(_up).normalize();
       } else {
-        _forward.copy(character.planarForward).projectOnPlane(_up).normalize();
+        _aimForward.copy(character.planarForward).projectOnPlane(_up).normalize();
+        _hipForward.copy(_aimForward);
       }
-      if (_forward.lengthSq() < 0.000001) _forward.set(0, 0, -1).projectOnPlane(_up).normalize();
+      if (_hipForward.lengthSq() < 0.000001) _hipForward.copy(character.planarForward).projectOnPlane(_up).normalize();
+      if (_hipForward.lengthSq() < 0.000001) _hipForward.set(0, 0, -1).projectOnPlane(_up).normalize();
+      if (_aimForward.lengthSq() < 0.000001) _aimForward.copy(_hipForward);
+      _forward.copy(_hipForward).lerp(_aimForward, aimBlend).normalize();
       _right.crossVectors(_forward, _up).normalize();
 
       _bodyPosition.copy(_muzzlePosition).addScaledVector(_forward, -0.48);
