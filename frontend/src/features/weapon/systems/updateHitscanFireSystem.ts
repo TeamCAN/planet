@@ -23,10 +23,32 @@ const _hitPosition = new THREE.Vector3();
 const _muzzleOrigin = new THREE.Vector3();
 const _intendedHitPosition = new THREE.Vector3();
 const _muzzleDirection = new THREE.Vector3();
+const _spreadAxisA = new THREE.Vector3();
+const _spreadAxisB = new THREE.Vector3();
+const _spreadReference = new THREE.Vector3(0, 1, 0);
 
 function isSurfaceCollider(collider: { collisionGroups: () => number }) {
   const membership = (collider.collisionGroups() >>> 16) & 0xffff;
   return (membership & SURFACE_HIT_MEMBERSHIP) !== 0;
+}
+
+function applyDirectionSpread(direction: THREE.Vector3, spreadDeg: number) {
+  if (spreadDeg <= 0) return;
+
+  _spreadAxisA.crossVectors(direction, _spreadReference);
+  if (_spreadAxisA.lengthSq() < 0.000001) _spreadAxisA.set(1, 0, 0).cross(direction);
+  _spreadAxisA.normalize();
+  _spreadAxisB.crossVectors(direction, _spreadAxisA).normalize();
+
+  const maxAngle = THREE.MathUtils.degToRad(spreadDeg);
+  const angle = Math.sqrt(Math.random()) * maxAngle;
+  const theta = Math.random() * Math.PI * 2;
+
+  direction
+    .multiplyScalar(Math.cos(angle))
+    .addScaledVector(_spreadAxisA, Math.cos(theta) * Math.sin(angle))
+    .addScaledVector(_spreadAxisB, Math.sin(theta) * Math.sin(angle))
+    .normalize();
 }
 
 export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, camera: THREE.Camera) {
@@ -56,6 +78,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
 
     camera.getWorldPosition(_origin);
     camera.getWorldDirection(_direction).normalize();
+    applyDirectionSpread(_direction, weapon.isAiming ? def.adsSpreadDeg : def.hipSpreadDeg);
     getHeldWeaponMuzzleWorldPosition(character, camera, weapon.isAiming, _muzzleOrigin);
 
     const playerId = useNetworkStore.getState().playerId || "local";
@@ -70,7 +93,12 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     useWeaponFxStore.getState().addFire(payload, false);
     useNetworkStore.getState().syncWeaponFire?.(payload);
     const recoil = getWeaponRecoilSettings(weaponId);
-    addCameraRecoil(recoil.recoilPitch, recoil.recoilYaw, recoil.recoilRecovery);
+    const recoilMultiplier = weapon.isAiming ? def.adsRecoilMultiplier : 1;
+    addCameraRecoil(
+      recoil.recoilPitch * recoilMultiplier,
+      recoil.recoilYaw * recoilMultiplier,
+      recoil.recoilRecovery,
+    );
 
     const cameraHit = rapierWorld.castRay(
       new Ray(_origin, _direction),
