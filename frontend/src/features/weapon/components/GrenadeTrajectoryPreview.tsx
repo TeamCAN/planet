@@ -23,6 +23,7 @@ const _circleNormal = new THREE.Vector3();
 const _ringTangent = new THREE.Vector3();
 const _ringBitangent = new THREE.Vector3();
 const _ringReference = new THREE.Vector3(0, 1, 0);
+const _ringPointPosition = new THREE.Vector3();
 const _instanceMatrix = new THREE.Matrix4();
 const _instanceRotation = new THREE.Quaternion();
 const _instanceScale = new THREE.Vector3();
@@ -97,11 +98,11 @@ export function GrenadeTrajectoryPreview() {
 
         for (let i = 0; i < IMPACT_RING_POINTS; i += 1) {
           const angle = (i / IMPACT_RING_POINTS) * Math.PI * 2;
-          _throwPosition.copy(_prediction.impactPosition)
+          _ringPointPosition.copy(_prediction.impactPosition)
             .addScaledVector(_circleNormal, 0.04)
             .addScaledVector(_ringTangent, Math.cos(angle) * def.explosionRadius)
             .addScaledVector(_ringBitangent, Math.sin(angle) * def.explosionRadius);
-          _instanceMatrix.compose(_throwPosition, _instanceRotation, _instanceScale.setScalar(1));
+          _instanceMatrix.compose(_ringPointPosition, _instanceRotation, _instanceScale.setScalar(1));
           impactRing.setMatrixAt(i, _instanceMatrix);
         }
         visibleImpactRing = true;
