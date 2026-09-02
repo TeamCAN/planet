@@ -1,102 +1,102 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import type { Camera } from 'three';
-import { PostProcessing, WebGPURenderer } from 'three/webgpu';
+import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
+import type Node from 'three/src/nodes/core/Node.js';
 import { pass } from 'three/tsl';
-import { dashRadialBlur } from '@/features/graphic/postprocessing/DashRadialBlurEffect';
-import {
-  dashSpeedLines,
-  updateDashEffect,
-} from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
-import { toonOutline } from '@/features/graphic/toon/ToonOutlineEffect';
-import {
-  depthOfFieldUniforms,
-  depthOfField,
-} from '@/features/graphic/shader/tsl/depthOfFieldShader';
+import { dashRadialBlur } from './DashRadialBlurEffect';
+import { dashSpeedLines, updateDashEffect } from './DashSpeedLinesEffect';
+import { toonOutline } from '../toon/ToonOutlineEffect';
+import { depthOfFieldUniforms, depthOfField } from '../shader/tsl/depthOfFieldShader';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
+import { useGpuPreparationRegistration } from '../gpuPreparation/GpuPreparationRegistry';
+import { useGraphicsRuntime } from '../settings/GraphicsRuntimeContext';
+import { timeColorGrading } from './TimeColorGradingEffect';
 
-type ScenePassNode = ReturnType<typeof pass>;
-
-function updateScenePassCamera(scenePass: ScenePassNode, camera: Camera): void {
-  scenePass.camera = camera;
+interface Pipeline {
+  scenePass: ReturnType<typeof pass>;
+  postProcessing: PostProcessing;
 }
 
-interface PostProcessingManagerProps {
-  active?: boolean;
-}
-
-export default function PostProcessingManager({
-  active = true,
-}: PostProcessingManagerProps) {
-  const { gl, scene, camera: initialCamera, get } = useThree();
+export default function PostProcessingManager() {
+  const { gl, scene, get } = useThree();
+  const renderer = gl as unknown as WebGPURenderer;
+  const runtime = useGraphicsRuntime();
+  const { enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled } = runtime.effective.values.postprocessing;
+  const useScenePass = enabled || runtime.effective.backend === 'webgpu';
   const registerGpuPreparation = useGpuPreparationRegistration();
-  const isPreparingGpu = useLoadingStore((state) => state.shaderStatus === 'compiling');
-  const activeRef = useRef(active);
-  useEffect(() => {
-    activeRef.current = active;
-  }, [active]);
-
-  const [pipeline] = useState(() => {
-    const renderer = gl as unknown as WebGPURenderer;
-    const scenePass = pass(scene, initialCamera);
-    const sceneOutput = scenePass.getTextureNode();
-    const toonOutput = toonOutline(sceneOutput);
-    const radialBlurOutput = dashRadialBlur(sceneOutput);
-    const speedLinesOutput = dashSpeedLines(sceneOutput);
-    const depthOfFieldOutput = depthOfField(sceneOutput, scenePass.getViewZNode());
-    const combinedOutput = sceneOutput
-      .add(toonOutput.sub(sceneOutput))
-      .add(radialBlurOutput.sub(sceneOutput))
-      .add(speedLinesOutput.sub(sceneOutput))
-      .add(depthOfFieldOutput.sub(sceneOutput));
-    const postProcessing = new PostProcessing(renderer, combinedOutput);
-
-    return {
-      postProcessing,
-      scenePass,
-      dispose: () => {
-        postProcessing.dispose();
-        scenePass.dispose();
-      },
-    };
-  });
-
-  useEffect(() => () => pipeline.dispose(), [pipeline]);
+  const pipelineRef = useRef<Pipeline | null>(null);
+  const scenePassRef = useRef<ReturnType<typeof pass> | null>(null);
 
   useLayoutEffect(() => {
-    if (!registerGpuPreparation) return;
-    return registerGpuPreparation({
-      label: 'Post-processing pipeline',
-      meshes: [],
-      // Do not compile a disabled pipeline. Its current TSL graph is invalid
-      // under WebGPU and compiling it poisons the frame before the normal
-      // scene renderer gets a chance to draw.
-      prepare: active ? async () => {
-          updateScenePassCamera(pipeline.scenePass, get().camera);
-          pipeline.postProcessing.render();
-        } : undefined,
-      reveal: () => undefined,
+    // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
+    const scenePass = pass(scene, get().camera);
+    scenePassRef.current = scenePass;
+    return () => {
+      scenePassRef.current = null;
+      scenePass.dispose();
+    };
+  }, [scene, get]);
+
+  useLayoutEffect(() => {
+    if (!useScenePass) return;
+    let pipeline: Pipeline | null = null;
+    const ready = runtime.run(() => {
+      const scenePass = scenePassRef.current;
+      if (!scenePass) throw new Error('scene pass 준비 필요');
+      const source = scenePass.getTextureNode();
+      // WebGPU의 transmission 복사 경로를 유지하되 OFF 효과 노드는 생성하지 않음
+      let output: Node = enabled ? source.add(toonOutline(source).sub(source)) : source;
+      if (enabled && radialBlurEnabled) output = output.add(dashRadialBlur(source).sub(source));
+      if (enabled && speedLinesEnabled) output = output.add(dashSpeedLines(source).sub(source));
+      if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
+      if (enabled) output = timeColorGrading(output);
+      pipeline = { scenePass, postProcessing: new PostProcessing(renderer, output) };
+      pipelineRef.current = pipeline;
     });
-  }, [active, get, pipeline, registerGpuPreparation]);
+    const unregister = ready ? registerGpuPreparation?.({
+      label: 'Post-processing pipeline', meshes: [],
+      prepare: async () => {
+        if (!pipeline) return;
+        pipeline.scenePass.camera = get().camera;
+        if (!runtime.run(() => pipeline?.postProcessing.render())) throw new Error('후처리 준비 실패');
+      },
+      reveal: () => undefined,
+    }) : undefined;
+    return () => {
+      unregister?.();
+      if (pipelineRef.current === pipeline) pipelineRef.current = null;
+      pipeline?.postProcessing.dispose();
+    };
+  }, [useScenePass, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
 
   useFrame(({ clock, camera }, delta) => {
-    if (isPreparingGpu) return;
-    if (pipeline.scenePass) updateScenePassCamera(pipeline.scenePass, camera);
-    depthOfFieldUniforms.enabled.value = camera.name === 'DebugCamera' ? 0 : 1;
-    updateDashEffect(clock.elapsedTime, delta);
-    if (activeRef.current) {
-      pipeline.postProcessing.render();
-    } else {
+    if (useLoadingStore.getState().shaderStatus === 'compiling') return;
+    if (useScenePass && !pipelineRef.current) return;
+    const success = runtime.run(() => {
+      depthOfFieldUniforms.enabled.value = enabled && dofEnabled && camera.name !== 'DebugCamera' ? 1 : 0;
+      updateDashEffect(clock.elapsedTime, delta);
       const autoClear = gl.autoClear;
+      const toneMapping = renderer.toneMapping;
+      const outputColorSpace = renderer.outputColorSpace;
+      const target = renderer.getRenderTarget();
+      const xrEnabled = renderer.xr.enabled;
       try {
-        gl.autoClear = true;
-        gl.render(scene, camera);
+        if (useScenePass && pipelineRef.current) {
+          pipelineRef.current.scenePass.camera = camera;
+          pipelineRef.current.postProcessing.render();
+        } else {
+          gl.autoClear = true;
+          gl.render(scene, camera);
+        }
       } finally {
         gl.autoClear = autoClear;
+        renderer.toneMapping = toneMapping;
+        renderer.outputColorSpace = outputColorSpace;
+        renderer.xr.enabled = xrEnabled;
+        renderer.setRenderTarget(target);
       }
-    }
+    }, useScenePass ? 'scene pass 출력' : '직접 렌더');
+    if (success) runtime.rendered();
   }, 1);
-
   return null;
 }

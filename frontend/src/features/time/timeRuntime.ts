@@ -12,6 +12,7 @@ const lightState: TimeLightState = {
 let timeScale = 1;
 let realTimeAnchorMs = Date.now();
 let sharedTimeAnchorMs = realTimeAnchorMs;
+let visualTimeSnapRevision = 0;
 
 function calculateSharedTimeMilliseconds(realTimeMs: number) {
   return sharedTimeAnchorMs + (realTimeMs - realTimeAnchorMs) * timeScale;
@@ -37,6 +38,14 @@ export function synchronizeSharedTime(sharedTimeMs: number, receivedAtMs = Date.
 
 export function getTimeScale() {
   return timeScale;
+}
+
+export function getVisualTimeSnapRevision() {
+  return visualTimeSnapRevision;
+}
+
+export function requestVisualTimeSnap() {
+  visualTimeSnapRevision += 1;
 }
 
 export function setTimeScale(nextTimeScale: number, changedAtMs = Date.now()) {

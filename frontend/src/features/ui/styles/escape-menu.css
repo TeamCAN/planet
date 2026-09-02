@@ -1,0 +1,44 @@
+.escape-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+}
+
+.escape-menu__panel {
+  box-sizing: border-box;
+  width: min(720px, calc(100% - 32px));
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 24px;
+  background: #222;
+}
+
+.escape-menu nav,
+.escape-menu section > div,
+.escape-menu section > label,
+.escape-menu details > label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.escape-menu nav,
+.escape-menu section > div {
+  margin-bottom: 16px;
+}
+
+.escape-menu details {
+  margin: 12px 0;
+}
+
+.escape-menu details > label {
+  justify-content: space-between;
+  margin: 8px 0;
+}
+
+.escape-menu output {
+  min-width: 40px;
+}

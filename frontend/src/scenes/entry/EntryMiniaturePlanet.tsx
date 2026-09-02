@@ -1181,6 +1181,7 @@ function EntryMiniaturePlanet() {
         <ReferenceBroadleafBatch
           key={preset.key}
           preset={{ ...preset, scale: preset.scale * TREE_SCALE }}
+          colliders={false}
           instances={[...visibleTreePlacements, ...guaranteedForestTrees].filter((instance) => {
             const island = getEntryIslandIndex(instance.position);
             const belongsToPreset = instance.clusterIndex % 3 === presetIndex;
@@ -1201,6 +1202,7 @@ function EntryMiniaturePlanet() {
             && isOutsideForestCampClearing(instance.position)
             && (island !== 0 || isInsideEntryIslandCore(instance.position, 0, 0.12));
         })}
+        colliders={false}
       />
       {MINIATURE_BUSH_PRESETS.map((preset, presetIndex) => (
         <BushBatch
@@ -1220,6 +1222,7 @@ function EntryMiniaturePlanet() {
         <DeadwoodBatch
           key={preset.key}
           preset={{ ...preset, scale: preset.scale * DEADWOOD_SCALE }}
+          colliders={false}
           instances={[...woodlandDetails, ...guaranteedDeadwoodIsland].filter(
             (instance) => instance.clusterIndex % DEADWOOD_PRESETS.length === presetIndex
               && getEntryIslandIndex(instance.position) === 2,
@@ -1258,6 +1261,7 @@ function EntryMiniaturePlanet() {
               instance.clusterIndex % ROCK_VARIANT_SEQUENCE.length
             ] === presetIndex,
           )}
+          colliders={false}
         />
       ))}
       <MiniatureCamp surfaceIndex={terrain.surfaceIndex} />

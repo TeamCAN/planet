@@ -15,13 +15,19 @@ import type { BroadleafPreset } from '../config/broadleafPresets';
 import { NEAR_SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
 import { TREE_WOOD_COLORS } from '../config/treePalette';
 import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
+import { TreeColliderBatch } from '../../rendering/PlanetObjectColliders';
 
 interface ReferenceBroadleafBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
   readonly preset: BroadleafPreset;
+  readonly colliders?: boolean;
 }
 
-export function ReferenceBroadleafBatch({ instances, preset }: ReferenceBroadleafBatchProps) {
+export function ReferenceBroadleafBatch({
+  instances,
+  preset,
+  colliders = true,
+}: ReferenceBroadleafBatchProps) {
   const geometry = useMemo(
     () => createReferenceBroadleafGeometry(preset.geometry),
     [preset],
@@ -79,13 +85,23 @@ export function ReferenceBroadleafBatch({ instances, preset }: ReferenceBroadlea
   }, [geometry, leafShadowGeometry, leafTexture, materials]);
 
   return (
-    <InstancedPlanetObjects
-      name={`reference-broadleaf-${preset.key}`}
-      meshes={meshes}
-      instances={instances}
-      scale={preset.scale}
-      altitude={-1}
-      cullable
-    />
+    <>
+      <InstancedPlanetObjects
+        name={`reference-broadleaf-${preset.key}`}
+        meshes={meshes}
+        instances={instances}
+        scale={preset.scale}
+        altitude={-1}
+        cullable
+      />
+      {colliders && (
+        <TreeColliderBatch
+          trunkGeometry={geometry.wood}
+          instances={instances}
+          scale={preset.scale}
+          altitude={-1}
+        />
+      )}
+    </>
   );
 }

@@ -1,12 +1,14 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useLayoutEffect, type ReactNode } from "react"
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
 import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
 import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
-import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
+import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
+import GraphicsRuntimeBridge from '@/features/graphic/settings/GraphicsRuntimeBridge';
+import GraphicsApplyOverlay from '@/features/graphic/settings/GraphicsApplyOverlay';
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
@@ -14,6 +16,7 @@ import EntryScreen from "@/scenes/EntryScreen";
 import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
+import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
@@ -30,10 +33,70 @@ import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePre
 import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
+import { WeatherScreenOverlay } from "@/features/weather";
 import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import BrowserTab from '@/features/ui/components/BrowserTab';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
+import EscapeMenu from '@/features/ui/components/EscapeMenu';
+
+/**
+ * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
+ * being replaced during the Entry <-> PlanetSelect scene transition,
+ * so the two planets appear to connect naturally.
+ * It lives in App, so it persists even when the scene changes.
+ */
+function TransitionVeil() {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let raf = 0;
+    const ramp = (x: number) => Math.max(0, Math.min(1, x));
+
+    const tick = () => {
+      const el = ref.current;
+      if (el) {
+        const { transition, transitionStart } = useEntryUiStore.getState();
+        const elapsed = performance.now() - transitionStart;
+        let opacity = 0;
+        let color = "#e9f9ff";
+
+        if (transition === "enterToSelect") {
+          // Enter: right after the planet fills the screen, brighten and cover it, then lift the cover in the select scene.
+          const E = TRANSITION_MS.enterToSelect;
+          const S = TRANSITION_MS.selectArrive;
+          color = "#e9f9ff";
+          if (elapsed < 0.72 * E) opacity = 0;
+          else if (elapsed < E) opacity = ramp((elapsed - 0.72 * E) / (0.28 * E));
+          else opacity = ramp(1 - (elapsed - E) / (0.5 * S));
+        }
+        // selectToEnter (Back) does not cover the whole screen, since the main planet continues on and settles into place as-is.
+        // (Removed because the veil flash caused a flicker by hiding and then restoring the UI/background planet.)
+
+        el.style.opacity = String(opacity);
+        el.style.background = color;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      style={{
+        position: "fixed",
+        inset: 0,
+        opacity: 0,
+        pointerEvents: "none",
+        zIndex: 60,
+      }}
+    />
+  );
+}
 
 function GameCanvas() {
   useLayoutEffect(() => {
@@ -57,27 +120,30 @@ function GameCanvas() {
           <Suspense>
             <PlanetGeometryBoundary>
               <GpuPreparationProvider>
-                <RuntimePostProcessing />
-                <PhysicsWrapper>
-                  <RuntimeCameraRig />
-                  <SceneManager current={currentScene} />
-                  <TimeSystem />
-                  {currentScene !== "SOUND" &&
-                    <CSMProvider
-                      lightIntensity={1.5}
-                      lightColor={snowGlobePalette.sunlight}
-                      getLightState={getTimeLightState}
-                    />
-                  }
-                  <ScenePreparationTracker />
-                  <ShaderCompileTracker />
-                </PhysicsWrapper>
+                <GraphicsRuntimeBridge>
+                  <PostProcessingManager />
+                  <PhysicsWrapper>
+                    <RuntimeCameraRig />
+                    <SceneManager current={currentScene} />
+                    <TimeSystem />
+                    {currentScene !== "SOUND" &&
+                      <CSMProvider
+                        lightIntensity={1.5}
+                        lightColor={snowGlobePalette.sunlight}
+                        getLightState={getTimeLightState}
+                      />
+                    }
+                    <ScenePreparationTracker />
+                    <ShaderCompileTracker />
+                  </PhysicsWrapper>
+                </GraphicsRuntimeBridge>
               </GpuPreparationProvider>
             </PlanetGeometryBoundary>
           </Suspense>
         </Canvas>
       </KeyboardControls>
       {currentScene === "PLANET" && <SnowballScoreboard />}
+      {currentScene === "PLANET" && <WeatherScreenOverlay />}
       <LoadingScreen />
       <AuthManager />
       <DebugHudManager />
@@ -89,13 +155,6 @@ function GameCanvas() {
 function RuntimeSceneMonitor() {
   const active = useLevaRuntimeStore((state) => state.sceneMonitor);
   return active ? <SceneMonitor /> : null;
-}
-
-function RuntimePostProcessing() {
-  const active = useLevaRuntimeStore((state) => state.postprocessing);
-  // Do not construct the WebGPU post-processing graph while disabled. Merely
-  // passing active=false still builds its invalid TSL nodes during mount.
-  return active ? <PostProcessingManager active /> : null;
 }
 
 function RuntimeCameraRig() {
@@ -152,12 +211,15 @@ function App() {
   return (
     <>
       <BrowserTab />
+      <EscapeMenu />
       {showPlanetBackground && <PlanetBackground />}
       {scene}
       {showPlanetBackground && (
         <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
       )}
       {showNetwork && <NetworkManager sceneName={currentScene} />}
+      <TransitionVeil />
+      <GraphicsApplyOverlay />
     </>
   );
 }

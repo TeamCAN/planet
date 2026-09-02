@@ -2,6 +2,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { memo, Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
+import GraphicsRuntimeBridge from "@/features/graphic/settings/GraphicsRuntimeBridge";
 import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
@@ -168,12 +169,11 @@ function GamePlanetMiniature() {
   const selectedPlanetIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
   const spinRef = useRef(getEntryPlanetSpin());
   const sideRef = useRef(585);
-  const presenceRef = useRef(
-    useSceneStore.getState().currentScene === "PLANET_SELECT" ? 1 : 0,
-  );
+  const initialPresence = useSceneStore.getState().currentScene === "PLANET_SELECT" ? 1 : 0;
+  const presenceRef = useRef(initialPresence);
   const motionVersionRef = useRef(getEntryPlanetMotion().version);
   const motionStartRef = useRef(0);
-  const motionFromRef = useRef(presenceRef.current);
+  const motionFromRef = useRef(initialPresence);
   const sweepStartRef = useRef<number | null>(null);
   const cameraHomePositionRef = useRef(camera.position.clone());
   const cameraHomeLookRef = useRef(
@@ -514,7 +514,9 @@ function PlanetBackground() {
       <color attach="background" args={["#78b9f2"]} />
       <Suspense fallback={<LoadingPlanetPlaceholder />}>
         <PlanetGeometryBoundary>
-          <Scene />
+          <GraphicsRuntimeBridge scope="menu">
+            <Scene />
+          </GraphicsRuntimeBridge>
         </PlanetGeometryBoundary>
       </Suspense>
     </Canvas>

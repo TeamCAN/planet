@@ -54,8 +54,11 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
 
   useEffect(() => {
     if (!active) return;
-    setIsLeaving(false);
-    setIsLaunching(false);
+    const resetTimer = window.setTimeout(() => {
+      setIsLeaving(false);
+      setIsLaunching(false);
+    }, 0);
+    return () => window.clearTimeout(resetTimer);
   }, [active]);
 
   const moveSelection = (direction: -1 | 1) => {

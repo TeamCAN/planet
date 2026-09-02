@@ -5,16 +5,18 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import com.corundumstudio.socketio.SocketIOClient;
 import com.corundumstudio.socketio.SocketIOServer;
-import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.dedicated.DedicatedClientRegistry.ClientState;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedJoinSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
 import com.example.planet_server.dedicated.dto.DedicatedSessionView;
+import com.example.planet_server.dedicated.rtdb.ServerLockLostException;
 import com.example.planet_server.firebase.FirebaseAdminProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -25,6 +27,8 @@ import jakarta.annotation.PreDestroy;
 
 @Component
 public class DedicatedSocketHandler {
+	private static final Logger log = LoggerFactory.getLogger(DedicatedSocketHandler.class);
+
 	private final SocketIOServer server;
 	private final FirebaseAdminProvider firebase;
 	private final DedicatedClientRegistry clients;
@@ -74,8 +78,12 @@ public class DedicatedSocketHandler {
 		try {
 			leaveCurrentSession(client, state);
 			enterSession(client, state.playerId(), sessions.create(state.playerId(), payload));
-		} catch (AuthApiException error) {
-			error(client, "SESSION_CREATE_FAILED", error.getMessage());
+		} catch (DedicatedSessionException error) {
+			error(client, error.getCode(), error.getMessage());
+		} catch (ServerLockLostException error) {
+			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+		} catch (IllegalStateException error) {
+			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 		}
 	}
 
@@ -89,8 +97,12 @@ public class DedicatedSocketHandler {
 		try {
 			leaveCurrentSession(client, state);
 			enterSession(client, state.playerId(), sessions.join(state.playerId(), payload.sessionId(), payload.invitePassword()));
-		} catch (AuthApiException error) {
-			error(client, "SESSION_JOIN_FAILED", error.getMessage());
+		} catch (DedicatedSessionException error) {
+			error(client, error.getCode(), error.getMessage());
+		} catch (ServerLockLostException error) {
+			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+		} catch (IllegalStateException error) {
+			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 		}
 	}
 
@@ -100,8 +112,12 @@ public class DedicatedSocketHandler {
 		try {
 			leaveCurrentSession(client, state);
 			enterSession(client, state.playerId(), sessions.autoJoin(state.playerId()));
-		} catch (AuthApiException error) {
-			error(client, "SESSION_JOIN_FAILED", error.getMessage());
+		} catch (DedicatedSessionException error) {
+			error(client, error.getCode(), error.getMessage());
+		} catch (ServerLockLostException error) {
+			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+		} catch (IllegalStateException error) {
+			error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 		}
 	}
 
@@ -176,21 +192,38 @@ public class DedicatedSocketHandler {
 
 	private void leave(SocketIOClient client) {
 		clients.get(client).ifPresent(state -> {
-			leaveCurrentSession(client, state);
-			clients.leave(client);
+			try {
+				leaveCurrentSession(client, state);
+				clients.leave(client);
+			} catch (DedicatedSessionException error) {
+				error(client, error.getCode(), error.getMessage());
+			} catch (ServerLockLostException error) {
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			} catch (IllegalStateException error) {
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			}
 		});
 	}
 
 	private void disconnect(SocketIOClient client) {
-		clients.remove(client).ifPresent(state -> leaveCurrentSession(client, state));
+		clients.remove(client).ifPresent(state -> {
+			try {
+				leaveCurrentSession(client, state);
+			} catch (RuntimeException error) {
+				log.warn("Failed to leave dedicated session during socket disconnect.", error);
+			}
+		});
 	}
 
 	private void leaveCurrentSession(SocketIOClient client, ClientState state) {
 		if (state.sessionId() == null) return;
 		String sessionId = state.sessionId();
+		sessions.leave(state.playerId(), sessionId);
 		client.leaveRoom(sessionId);
 		runtime.removePlayer(sessionId, state.playerId());
-		sessions.leave(state.playerId(), sessionId);
+		if (!sessions.exists(sessionId)) {
+			runtime.removeRoom(sessionId);
+		}
 		server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.PLAYER_LEFT, Map.of("playerId", state.playerId()));
 		client.sendEvent(DedicatedSocketEvents.SESSION_LEFT, Map.of("sessionId", sessionId));
 		broadcastSessionList();

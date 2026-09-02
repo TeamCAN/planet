@@ -1,0 +1,196 @@
+import { useFrame } from '@react-three/fiber';
+import { useRapier } from '@react-three/rapier';
+import { useRef, type RefObject } from 'react';
+import * as THREE from 'three';
+import { COLLISION_GROUPS } from '@/global/constants';
+import { PhysicsService } from '@/global/utils/PhysicsService';
+
+type CurveKey = readonly [phase: number, value: number];
+
+type ProceduralPlayerAnimationOptions = {
+  rootRef: RefObject<THREE.Group | null>;
+  slimeRef: RefObject<THREE.Group | null>;
+  faceRef: RefObject<THREE.Group | null>;
+  motionSpeedRef: RefObject<number>;
+  bodyHalfHeight: number;
+  colliderBottom: number;
+};
+
+const HOP_HEIGHT = 0.4;
+const BASE_HOP_CYCLES_PER_SECOND = 1.8;
+const DISTANCE_HOP_CYCLES_PER_UNIT = 0.13;
+const MAX_VISUAL_SLOPE = THREE.MathUtils.degToRad(28);
+const GROUND_SEARCH_HEIGHT = 2;
+const GROUND_SEARCH_DISTANCE = 5;
+
+const HOP_CURVE: readonly CurveKey[] = [
+  [0, 0],
+  [0.12, 0],
+  [0.3, 0.72],
+  [0.46, 1],
+  [0.58, 0.96],
+  [0.78, 0.55],
+  [0.94, 0.04],
+  [1, 0],
+];
+
+const STRETCH_CURVE: readonly CurveKey[] = [
+  [0, 0.72],
+  [0.08, 0.78],
+  [0.14, 0.86],
+  [0.3, 1.18],
+  [0.46, 1.02],
+  [0.68, 1.1],
+  [0.9, 1.16],
+  [1, 0.72],
+];
+
+const _worldPosition = new THREE.Vector3();
+const _worldUp = new THREE.Vector3();
+const _downDirection = new THREE.Vector3();
+const _searchOrigin = new THREE.Vector3();
+const _surfaceNormal = new THREE.Vector3();
+const _slopeAxis = new THREE.Vector3();
+const _localGroundPoint = new THREE.Vector3();
+const _localGroundNormal = new THREE.Vector3();
+const _targetPosition = new THREE.Vector3();
+const _worldQuaternion = new THREE.Quaternion();
+const _inverseWorldQuaternion = new THREE.Quaternion();
+const _slopeClampQuaternion = new THREE.Quaternion();
+const _targetSlopeQuaternion = new THREE.Quaternion();
+const _localUp = new THREE.Vector3(0, 1, 0);
+
+function sampleCurve(keys: readonly CurveKey[], phase: number) {
+  for (let index = 1; index < keys.length; index += 1) {
+    const previous = keys[index - 1];
+    const next = keys[index];
+    if (!previous || !next || phase > next[0]) continue;
+
+    const range = Math.max(next[0] - previous[0], 0.0001);
+    const linearT = THREE.MathUtils.clamp((phase - previous[0]) / range, 0, 1);
+    const smoothT = linearT * linearT * (3 - 2 * linearT);
+    return THREE.MathUtils.lerp(previous[1], next[1], smoothT);
+  }
+  return keys[keys.length - 1]?.[1] ?? 0;
+}
+
+export function useProceduralPlayerAnimation({
+  rootRef,
+  slimeRef,
+  faceRef,
+  motionSpeedRef,
+  bodyHalfHeight,
+  colliderBottom,
+}: ProceduralPlayerAnimationOptions) {
+  const { world: rapierWorld } = useRapier();
+  const phaseRef = useRef(0);
+  const motionBlendRef = useRef(0);
+  const wasMovingRef = useRef(false);
+  const previousHopRef = useRef(0);
+  const hasGroundSampleRef = useRef(false);
+  const groundPointRef = useRef(new THREE.Vector3());
+  const groundNormalRef = useRef(new THREE.Vector3(0, 1, 0));
+
+  useFrame((state, delta) => {
+    const root = rootRef.current;
+    const slime = slimeRef.current;
+    if (!root || !slime || delta <= 0) return;
+
+    const movementSpeed = Math.max(0, motionSpeedRef.current);
+    const targetMotionBlend = THREE.MathUtils.clamp(movementSpeed / 1.5, 0, 1);
+    const isMoving = targetMotionBlend > 0.04;
+    if (isMoving && !wasMovingRef.current) phaseRef.current = 0;
+    wasMovingRef.current = isMoving;
+
+    motionBlendRef.current = THREE.MathUtils.damp(
+      motionBlendRef.current,
+      targetMotionBlend,
+      targetMotionBlend > motionBlendRef.current ? 10 : 7,
+      delta,
+    );
+
+    const blend = motionBlendRef.current;
+    const phaseAdvance = BASE_HOP_CYCLES_PER_SECOND * delta
+      + movementSpeed * delta * DISTANCE_HOP_CYCLES_PER_UNIT;
+    phaseRef.current = (phaseRef.current + phaseAdvance) % 1;
+
+    const hopShape = sampleCurve(HOP_CURVE, phaseRef.current);
+    const stretchShape = sampleCurve(STRETCH_CURVE, phaseRef.current);
+    const idleBreath = Math.sin(state.clock.elapsedTime * 2.6) * 0.014 * (1 - blend);
+    const hopOffset = hopShape * HOP_HEIGHT * blend;
+    const targetScaleY = THREE.MathUtils.lerp(1, stretchShape, blend) + idleBreath;
+    const targetScaleXZ = THREE.MathUtils.clamp(1 / Math.sqrt(targetScaleY), 0.9, 1.2);
+
+    root.updateWorldMatrix(true, false);
+    root.getWorldPosition(_worldPosition);
+    _worldUp.copy(_worldPosition).normalize();
+    if (_worldUp.lengthSq() < 0.000001) _worldUp.set(0, 1, 0);
+    _searchOrigin.copy(_worldPosition).addScaledVector(_worldUp, GROUND_SEARCH_HEIGHT);
+    _downDirection.copy(_worldUp).negate();
+
+    const surfaceInfo = PhysicsService.getSurfaceInfo(
+      rapierWorld,
+      _searchOrigin,
+      _downDirection,
+      GROUND_SEARCH_DISTANCE,
+      undefined,
+      COLLISION_GROUPS.GROUND_RAY_FILTER,
+    );
+
+    if (surfaceInfo) {
+      _surfaceNormal.copy(surfaceInfo.hitNormal).normalize();
+      if (_surfaceNormal.dot(_worldUp) < 0) _surfaceNormal.negate();
+
+      const slopeAngle = _worldUp.angleTo(_surfaceNormal);
+      if (slopeAngle > MAX_VISUAL_SLOPE) {
+        _slopeAxis.crossVectors(_worldUp, _surfaceNormal).normalize();
+        if (_slopeAxis.lengthSq() > 0.000001) {
+          _slopeClampQuaternion.setFromAxisAngle(_slopeAxis, MAX_VISUAL_SLOPE);
+          _surfaceNormal.copy(_worldUp).applyQuaternion(_slopeClampQuaternion);
+        }
+      }
+
+      if (!hasGroundSampleRef.current) {
+        groundPointRef.current.copy(surfaceInfo.hitPoint);
+        groundNormalRef.current.copy(_surfaceNormal);
+        hasGroundSampleRef.current = true;
+      } else {
+        const pointAlpha = 1 - Math.exp(-24 * delta);
+        const normalAlpha = 1 - Math.exp(-10 * delta);
+        groundPointRef.current.lerp(surfaceInfo.hitPoint, pointAlpha);
+        groundNormalRef.current.lerp(_surfaceNormal, normalAlpha).normalize();
+      }
+
+      _localGroundPoint.copy(groundPointRef.current);
+      root.worldToLocal(_localGroundPoint);
+      root.getWorldQuaternion(_worldQuaternion);
+      _inverseWorldQuaternion.copy(_worldQuaternion).invert();
+      _localGroundNormal.copy(groundNormalRef.current).applyQuaternion(_inverseWorldQuaternion).normalize();
+    } else {
+      _localGroundPoint.set(0, colliderBottom, 0);
+      _localGroundNormal.set(0, 1, 0);
+      hasGroundSampleRef.current = false;
+    }
+
+    _targetSlopeQuaternion.setFromUnitVectors(_localUp, _localGroundNormal);
+    slime.quaternion.slerp(_targetSlopeQuaternion, 1 - Math.exp(-12 * delta));
+
+    _targetPosition
+      .copy(_localGroundPoint)
+      .addScaledVector(_localGroundNormal, bodyHalfHeight * targetScaleY + hopOffset);
+    slime.position.x = THREE.MathUtils.damp(slime.position.x, _targetPosition.x, 22, delta);
+    slime.position.y = THREE.MathUtils.damp(slime.position.y, _targetPosition.y, 22, delta);
+    slime.position.z = THREE.MathUtils.damp(slime.position.z, _targetPosition.z, 22, delta);
+    slime.scale.x = THREE.MathUtils.damp(slime.scale.x, targetScaleXZ, 24, delta);
+    slime.scale.y = THREE.MathUtils.damp(slime.scale.y, targetScaleY, 24, delta);
+    slime.scale.z = THREE.MathUtils.damp(slime.scale.z, targetScaleXZ, 24, delta);
+
+    const face = faceRef.current;
+    if (face) {
+      const hopVelocity = (hopOffset - previousHopRef.current) / delta;
+      const targetEyeLag = THREE.MathUtils.clamp(-hopVelocity * 0.035, -0.09, 0.09);
+      face.position.y = THREE.MathUtils.damp(face.position.y, targetEyeLag, 14, delta);
+    }
+    previousHopRef.current = hopOffset;
+  });
+}
