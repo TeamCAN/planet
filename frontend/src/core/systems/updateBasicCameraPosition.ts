@@ -37,9 +37,11 @@ const _rayOrigin = new Three.Vector3();
 const _playerPos = new Three.Vector3();
 const _negCamForward = new Three.Vector3();
 const _cameraYOffset = new Three.Vector3();
+const _shoulderOffset = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _waterCollisionFallback = new Three.Vector3();
 let _dashDistanceOffset = 0;
+let _aimBlend = 0;
 
 const MIN_CAMERA_WATER_RADIUS =
   planetSettings.radius +
@@ -71,6 +73,7 @@ export const resetBasicCameraState = () => {
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
   _dashDistanceOffset = 0;
+  _aimBlend = 0;
   resetCameraInput();
 };
 
@@ -144,13 +147,20 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _negCamForward.copy(_camForward).negate();
   _rotationMat.makeBasis(_right, _camUp, _negCamForward);
   _combinedQuat.setFromRotationMatrix(_rotationMat);
+  _aimBlend = Three.MathUtils.damp(
+    _aimBlend,
+    isAiming ? 1 : 0,
+    cameraSettings.aimBlendLerpFactor,
+    delta,
+  );
 
   // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
-  const targetYOffset = activePlayer.isProne
-    ? (isAiming ? cameraSettings.proneAimYOffset : cameraSettings.proneYOffset)
-    : (isAiming ? cameraSettings.aimYOffset : cameraSettings.yOffset);
+  const relaxedYOffset = activePlayer.isProne ? cameraSettings.proneYOffset : cameraSettings.yOffset;
+  const aimedYOffset = activePlayer.isProne ? cameraSettings.proneAimYOffset : cameraSettings.aimYOffset;
+  const targetYOffset = Three.MathUtils.lerp(relaxedYOffset, aimedYOffset, _aimBlend);
   _cameraYOffset.copy(_localUp).multiplyScalar(targetYOffset);
-  _rayOrigin.copy(_playerPos).add(_cameraYOffset);
+  _shoulderOffset.copy(_right).multiplyScalar(cameraSettings.aimShoulderOffset * _aimBlend);
+  _rayOrigin.copy(_playerPos).add(_cameraYOffset).add(_shoulderOffset);
   const dashDistanceStrength = Three.MathUtils.smoothstep(
     dashSpeedLinesUniforms.playerSpeed.value,
     cameraSettings.dashDistanceSpeedThreshold,
@@ -162,9 +172,8 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
     cameraSettings.dashDistanceLerpFactor,
     delta,
   );
-  const baseDistance = isAiming
-    ? cameraSettings.aimDistance
-    : cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
+  const relaxedDistance = cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
+  const baseDistance = Three.MathUtils.lerp(relaxedDistance, cameraSettings.aimDistance, _aimBlend);
   const dynamicDistance = baseDistance + _dashDistanceOffset;
 
   _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
@@ -195,7 +204,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       cam.position.copy(finalTarget);
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
-      const targetFov = isAiming ? cameraSettings.aimFov : cameraSettings.defaultFov;
+      const targetFov = Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, _aimBlend);
       if (Math.abs(cam.fov - targetFov) > 0.001) {
         cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);
         cam.updateProjectionMatrix();
