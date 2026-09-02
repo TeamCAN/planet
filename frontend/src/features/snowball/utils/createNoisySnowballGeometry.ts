@@ -1,20 +1,27 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Builds a unit-radius sphere with per-vertex sine noise displacement so the
-// snowball mesh looks lumpy/irregular instead of a perfectly smooth sphere.
-export function createNoisySnowballGeometry(): THREE.SphereGeometry {
-    const geo = new THREE.SphereGeometry(1, 32, 32);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        // Layered sine waves along different axis pairs produce pseudo-random noise
+export function createNoisySnowballGeometry(): THREE.BufferGeometry {
+    const sphere = new THREE.SphereGeometry(1, 32, 32);
+
+    // 구면 UV 경계의 중복 정점 병합을 위해 사용하지 않는 속성 제거
+    sphere.deleteAttribute('uv');
+    sphere.deleteAttribute('normal');
+    const geometry = mergeVertices(sphere);
+    sphere.dispose();
+
+    const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
         const noise =
             Math.sin(x * 3.3 + y * 7.1) * 0.01 +
             Math.sin(y * 2.7 + z * 8.3) * 0.01 +
             Math.sin(z * 2.1 + x * 10.7) * 0.01;
-        pos.setXYZ(i, x * (1 + noise), y * (1 + noise), z * (1 + noise));
+        position.setXYZ(i, x * (1 + noise), y * (1 + noise), z * (1 + noise));
     }
-    // Recompute normals so lighting reflects the displaced surface
-    geo.computeVertexNormals();
-    return geo;
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+
+    return geometry;
 }

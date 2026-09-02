@@ -5,6 +5,8 @@ export {
   getSharedTimeSeconds,
   getTimeScale,
   getTimeLightState,
+  getVisualTimeSnapRevision,
+  requestVisualTimeSnap,
   setOrbitProgress,
   setTimeScale,
   synchronizeSharedTime,

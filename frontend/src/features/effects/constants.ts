@@ -1,14 +1,5 @@
-// Tunable parameters for the player's movement-feedback VFX (accel trail, decel snow flurry, collision pop).
+// 감속 눈보라와 충돌 파편 효과 설정
 export const playerMovementVFXSettings = {
-  accelTrail: {
-    color: "#8fdcff",
-    // drei's <Trail> renders at `0.1 * width` world units wide — 10 ≈ a 1-unit-wide ribbon,
-    // matching the player capsule's ~1 unit diameter.
-    width: 10,
-    length: 4,
-    decay: 1,
-  },
-
   decelSnow: {
     maxParticles: 250,
     spawnPerFrame: 8,

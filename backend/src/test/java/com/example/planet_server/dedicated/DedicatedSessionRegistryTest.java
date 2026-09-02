@@ -1,0 +1,405 @@
+package com.example.planet_server.dedicated;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Function;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
+import com.example.planet_server.dedicated.dto.DedicatedSessionView;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLease;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLeaseState;
+import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
+import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
+
+class DedicatedSessionRegistryTest {
+
+	@Test
+	void afterPropertiesSetHydratesCacheFromStore() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-1", record("Hydrated", "player-a", 1000L));
+		DedicatedSessionRegistry registry = registry(store);
+
+		assertThat(registry.isReady()).isFalse();
+
+		registry.afterPropertiesSet();
+
+		assertThat(registry.isReady()).isTrue();
+		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("session-1");
+	}
+
+	@Test
+	void sessionOperationsRejectBeforeRegistryIsReady() {
+		DedicatedSessionRegistry registry = registry(new FakeStore());
+
+		assertThatThrownBy(registry::list)
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Dedicated session registry is not ready");
+		assertThatThrownBy(() -> registry.create("player-a", new DedicatedCreateSessionPayload("Room", 4, false, false, null)))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Dedicated session registry is not ready");
+	}
+
+	@Test
+	void createPersistsSessionAndUpdatesCache() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+
+		DedicatedSessionView view = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+
+		assertThat(store.records).containsKey(view.sessionId());
+		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly(view.sessionId());
+	}
+
+	@Test
+	void createUsesPersistedStoreTimestampsInCacheAndResponse() {
+		FakeStore store = new FakeStore();
+		store.nextCreatedAt = 1234L;
+		store.nextUpdatedAt = 5678L;
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+
+		DedicatedSessionView view = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+
+		assertThat(view.createdAt()).isEqualTo(1234L);
+		assertThat(view.updatedAt()).isEqualTo(5678L);
+		assertThat(registry.list().getFirst().createdAt()).isEqualTo(1234L);
+		assertThat(registry.list().getFirst().updatedAt()).isEqualTo(5678L);
+	}
+
+	@Test
+	void joinAndLeaveUsePersistedStoreUpdatedAtInCacheAndResponse() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+
+		store.nextUpdatedAt = 9000L;
+		DedicatedSessionView joined = registry.join("player-b", created.sessionId(), null);
+
+		assertThat(joined.updatedAt()).isEqualTo(9000L);
+		assertThat(registry.list().getFirst().updatedAt()).isEqualTo(9000L);
+
+		store.nextUpdatedAt = 9500L;
+		registry.leave("player-b", created.sessionId());
+
+		assertThat(registry.list().getFirst().updatedAt()).isEqualTo(9500L);
+	}
+
+	@Test
+	void joinPersistsMemberAndKeepsPasswordHashInternal() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Private", 4, false, true, "secret"));
+
+		DedicatedSessionView joined = registry.join("player-b", created.sessionId(), "secret");
+
+		assertThat(joined.members()).containsExactly("player-a", "player-b");
+		assertThat(store.records.get(created.sessionId()).getPasswordHash()).isNotEqualTo("secret");
+		assertThat(store.records.get(created.sessionId()).getPasswordHash()).isNotBlank();
+	}
+
+	@Test
+	void joinRejectsWrongPasswordAndFullSession() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Private", 1, false, true, "secret"));
+
+		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), "wrong"))
+				.isInstanceOfSatisfying(DedicatedSessionException.class,
+						error -> assertThat(error.getCode()).isEqualTo(DedicatedSessionErrorCodes.SESSION_FORBIDDEN));
+
+		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), "secret"))
+				.isInstanceOfSatisfying(DedicatedSessionException.class,
+						error -> assertThat(error.getCode()).isEqualTo(DedicatedSessionErrorCodes.SESSION_CONFLICT));
+	}
+
+	@Test
+	void leaveDeletesEmptySession() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+
+		registry.leave("player-a", created.sessionId());
+
+		assertThat(store.records).doesNotContainKey(created.sessionId());
+		assertThat(registry.list()).isEmpty();
+		assertThat(registry.exists(created.sessionId())).isFalse();
+	}
+
+	@Test
+	void joinTransactionFailureDoesNotMutateCache() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+		store.failTransaction = true;
+
+		assertThatThrownBy(() -> registry.join("player-b", created.sessionId(), null))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("store transaction failed");
+
+		assertThat(registry.list().getFirst().members()).containsExactly("player-a");
+	}
+
+	@Test
+	void leaveTransactionFailureDoesNotMutateCache() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		DedicatedSessionView created = registry.create("player-a",
+				new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+		registry.join("player-b", created.sessionId(), null);
+		store.failTransaction = true;
+
+		assertThatThrownBy(() -> registry.leave("player-b", created.sessionId()))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("store transaction failed");
+
+		assertThat(registry.list().getFirst().members()).containsExactly("player-a", "player-b");
+	}
+
+	@Test
+	void autoJoinFallsBackToNextCandidateWhenFirstCandidateIsFullAtTransactionTime() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-full", autoMatchRecord("Full", 2, 1000L, "player-a"));
+		store.records.put("session-next", autoMatchRecord("Next", 2, 2000L, "player-b"));
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		store.records.get("session-full").setMemberIds(java.util.List.of("player-a", "player-c"));
+
+		DedicatedSessionView joined = registry.autoJoin("player-new");
+
+		assertThat(joined.sessionId()).isEqualTo("session-next");
+		assertThat(joined.members()).containsExactly("player-b", "player-new");
+	}
+
+	@Test
+	void autoJoinUsesCreatedAtAscendingWhenVacanciesTie() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-later", autoMatchRecord("Later", 4, 2000L, "player-b"));
+		store.records.put("session-earlier", autoMatchRecord("Earlier", 4, 1000L, "player-a"));
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+
+		DedicatedSessionView joined = registry.autoJoin("player-new");
+
+		assertThat(joined.sessionId()).isEqualTo("session-earlier");
+	}
+
+	@Test
+	void storeFailureIsNotConvertedToEmptyListFallback() {
+		FakeStore store = new FakeStore();
+		store.failLoad = true;
+		DedicatedSessionRegistry registry = registry(store);
+
+		assertThatThrownBy(registry::afterPropertiesSet)
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("store unavailable");
+	}
+
+	@Test
+	void afterPropertiesSetDeletesPreviousOwnerSessionsBeforeHydrate() {
+		FakeStore store = new FakeStore();
+		store.records.put("stale", ownedRecord("Stale", "previous-server"));
+		store.records.put("active", ownedRecord("Active", "other-server"));
+		FakeLease lease = new FakeLease("server-current", "previous-server");
+		DedicatedSessionRegistry registry = registry(store, lease);
+
+		registry.afterPropertiesSet();
+
+		assertThat(store.deletedOwners).containsExactly("previous-server");
+		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("active");
+		assertThat(lease.heartbeatStarted).isTrue();
+	}
+
+	@Test
+	void afterPropertiesSetDoesNotReloadSessionsForPreviousOwnerCleanup() {
+		FakeStore store = new FakeStore();
+		store.records.put("stale", ownedRecord("Stale", "previous-server"));
+		DedicatedSessionRegistry registry = registry(store, new FakeLease("server-current", "previous-server"));
+
+		registry.afterPropertiesSet();
+
+		assertThat(store.loadCount).isEqualTo(1);
+	}
+
+	@Test
+	void afterPropertiesSetFiltersPreviousOwnerSessionsWhenCleanupFails() {
+		FakeStore store = new FakeStore();
+		store.records.put("stale", ownedRecord("Stale", "previous-server"));
+		store.records.put("active", ownedRecord("Active", "other-server"));
+		store.failDeleteByOwner = true;
+		DedicatedSessionRegistry registry = registry(store, new FakeLease("server-current", "previous-server"));
+
+		registry.afterPropertiesSet();
+
+		assertThat(store.records).containsKeys("stale", "active");
+		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("active");
+	}
+
+	@Test
+	void createRejectsWhenLeaseIsLost() {
+		FakeStore store = new FakeStore();
+		FakeLease lease = new FakeLease("server-current", null);
+		DedicatedSessionRegistry registry = registry(store, lease);
+		registry.afterPropertiesSet();
+		lease.active = false;
+
+		assertThatThrownBy(() -> registry.create("player-a", new DedicatedCreateSessionPayload("Room", 4, false, false, null)))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Dedicated server lock was lost");
+	}
+
+	private static DedicatedSessionRegistry registry(FakeStore store) {
+		return registry(store, new FakeLease("server-current", null));
+	}
+
+	private static DedicatedSessionRegistry registry(FakeStore store, FakeLease lease) {
+		return new DedicatedSessionRegistry(store, lease, new BCryptPasswordEncoder());
+	}
+
+	private static DedicatedSessionRecord record(String sessionName, String playerId, long updatedAt) {
+		Map<String, Boolean> members = new LinkedHashMap<>();
+		members.put(playerId, true);
+		return new DedicatedSessionRecord(sessionName, null, 8, false, false, 1000L, updatedAt, null, members);
+	}
+
+	private static DedicatedSessionRecord autoMatchRecord(String sessionName, int maxPlayers, long createdAt, String playerId) {
+		Map<String, Boolean> members = new LinkedHashMap<>();
+		members.put(playerId, true);
+		return new DedicatedSessionRecord(sessionName, null, maxPlayers, true, false, createdAt, createdAt, null, members);
+	}
+
+	private static DedicatedSessionRecord ownedRecord(String sessionName, String ownerServerId) {
+		Map<String, Boolean> members = new LinkedHashMap<>();
+		members.put("player-a", true);
+		return new DedicatedSessionRecord(sessionName, null, 8, false, false, 1000L, 1000L, ownerServerId, members);
+	}
+
+	private static final class FakeStore implements DedicatedSessionStore {
+		final Map<String, DedicatedSessionRecord> records = new LinkedHashMap<>();
+		final java.util.List<String> deletedOwners = new java.util.ArrayList<>();
+		boolean failLoad;
+		boolean failCreate;
+		boolean failUpdate;
+		boolean failTransaction;
+		boolean failDeleteByOwner;
+		long nextCreatedAt = 1000L;
+		long nextUpdatedAt = 1000L;
+		int loadCount;
+
+		@Override
+		public Map<String, DedicatedSessionRecord> loadAll() {
+			loadCount++;
+			if (failLoad) throw new IllegalStateException("store unavailable");
+			return new LinkedHashMap<>(records);
+		}
+
+		@Override
+		public DedicatedSessionRecord create(String sessionId, DedicatedSessionRecord record) {
+			if (failCreate) throw new IllegalStateException("store create failed");
+			DedicatedSessionRecord stored = new DedicatedSessionRecord(
+					record.getSessionName(),
+					record.getPasswordHash(),
+					record.getMaxPlayers(),
+					record.isAutoMatch(),
+					record.isInviteOnly(),
+					nextCreatedAt,
+					nextUpdatedAt,
+					record.getOwnerServerId(),
+					record.getMembers());
+			records.put(sessionId, stored);
+			return stored;
+		}
+
+		@Override
+		public void update(String sessionId, DedicatedSessionRecord record) {
+			if (failUpdate) throw new IllegalStateException("store update failed");
+			records.put(sessionId, record);
+		}
+
+		@Override
+		public DedicatedSessionRecord transaction(String sessionId, Function<DedicatedSessionRecord, DedicatedSessionRecord> mutation) {
+			if (failTransaction) throw new IllegalStateException("store transaction failed");
+			DedicatedSessionRecord next = mutation.apply(records.get(sessionId));
+			if (next == null) {
+				records.remove(sessionId);
+			} else {
+				DedicatedSessionRecord stored = new DedicatedSessionRecord(
+						next.getSessionName(),
+						next.getPasswordHash(),
+						next.getMaxPlayers(),
+						next.isAutoMatch(),
+						next.isInviteOnly(),
+						next.getCreatedAt(),
+						nextUpdatedAt,
+						next.getOwnerServerId(),
+						next.getMembers());
+				records.put(sessionId, stored);
+			}
+			return records.get(sessionId);
+		}
+
+		@Override
+		public void deleteByOwnerServerId(String ownerServerId, Map<String, DedicatedSessionRecord> sessions) {
+			if (failDeleteByOwner) throw new IllegalStateException("delete by owner failed");
+			deletedOwners.add(ownerServerId);
+			sessions.entrySet().stream()
+					.filter(entry -> ownerServerId.equals(entry.getValue().getOwnerServerId()))
+					.map(Map.Entry::getKey)
+					.forEach(records::remove);
+		}
+
+		@Override
+		public void delete(String sessionId) {
+			records.remove(sessionId);
+		}
+	}
+
+	private static final class FakeLease implements DedicatedServerLease {
+		private final DedicatedServerLeaseState state;
+		boolean active = true;
+		boolean heartbeatStarted;
+
+		FakeLease(String serverId, String previousServerId) {
+			this.state = new DedicatedServerLeaseState(serverId, 1L, previousServerId);
+		}
+
+		@Override
+		public DedicatedServerLeaseState acquire() {
+			return state;
+		}
+
+		@Override
+		public void startHeartbeat() {
+			heartbeatStarted = true;
+		}
+
+		@Override
+		public void verifyActive() {
+			if (!active) throw new IllegalStateException("Dedicated server lock was lost");
+		}
+
+		@Override
+		public void stopHeartbeat() {
+			active = false;
+		}
+	}
+}

@@ -16,7 +16,7 @@ export const useDebugCameraLeva = () => {
       showCulling: {
         value: true,
       }
-    });
+    }, { collapsed: true });
 
   useEffect(() => {
     useCameraStore.getState().setDebugCameraSpeed(speed);

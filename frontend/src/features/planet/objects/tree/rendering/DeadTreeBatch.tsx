@@ -8,6 +8,7 @@ import { createDeadTreeGeometry } from '../geometry/deadTreeGeometry';
 import type { DeadTreePreset } from '../config/deadTreePresets';
 import { TREE_WOOD_COLORS } from '../config/treePalette';
 import { VEGETATION_RENDER_LAYER } from '@/features/planet/renderLayers';
+import { TreeColliderBatch } from '../../rendering/PlanetObjectColliders';
 
 interface DeadTreeBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -35,13 +36,16 @@ export function DeadTreeBatch({ instances, preset }: DeadTreeBatchProps) {
   }, [geometry, material]);
 
   return (
-    <InstancedPlanetObjects
-      name={preset.key}
-      meshes={meshes}
-      instances={instances}
-      scale={preset.scale}
-      altitude={-1}
-      cullable
-    />
+    <>
+      <InstancedPlanetObjects
+        name={preset.key}
+        meshes={meshes}
+        instances={instances}
+        scale={preset.scale}
+        altitude={-1}
+        cullable
+      />
+      <TreeColliderBatch trunkGeometry={geometry} instances={instances} scale={preset.scale} altitude={-1} />
+    </>
   );
 }

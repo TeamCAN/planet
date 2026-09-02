@@ -1,0 +1,107 @@
+import { useId, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import type { WebGPURenderer } from 'three/webgpu';
+import { readRendererCapabilities } from '../renderer/rendererCapabilities';
+import { resolveGraphicsSettings } from './resolveGraphicsSettings';
+import { useGraphicsSettingsStore } from './useGraphicsSettingsStore';
+import { GraphicsRuntimeContext } from './GraphicsRuntimeContext';
+import type { EffectiveGraphics } from './types';
+
+interface ValidationDevice {
+  pushErrorScope: (filter: 'validation') => void;
+  popErrorScope: () => Promise<{ message: string } | null>;
+  queue: { onSubmittedWorkDone: () => Promise<void> };
+}
+
+function subscribeDpr(notify: () => void) {
+  let query: MediaQueryList;
+  const update = () => {
+    query?.removeEventListener('change', update);
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    query.addEventListener('change', update);
+    notify();
+  };
+  update();
+  window.addEventListener('resize', update);
+  return () => {
+    query.removeEventListener('change', update);
+    window.removeEventListener('resize', update);
+  };
+}
+
+function createSession(renderer: WebGPURenderer, id: string, revision: number, effective: EffectiveGraphics) {
+  let active = true;
+  let failed = false;
+  let frames = 0;
+  let submitted = false;
+  const checks: Promise<void>[] = [];
+  const device = (renderer.backend as unknown as { device?: ValidationDevice }).device;
+  const fail = (error: unknown) => {
+    failed = true;
+    if (active) useGraphicsSettingsStore.getState().failApply(revision, error);
+  };
+  return {
+    effective,
+    activate: () => { active = true; },
+    deactivate: () => { active = false; },
+    run: (operation: () => void, label = '그래픽') => {
+      if (failed) return false;
+      const validate = device && !submitted;
+      if (validate) device.pushErrorScope('validation');
+      try {
+        operation();
+        return true;
+      } catch (error) {
+        fail(new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`));
+        return false;
+      } finally {
+        if (validate) {
+          checks.push(device.popErrorScope().then((error) => { if (error) fail(new Error(`${label}: ${error.message}`)); }).catch(fail));
+        }
+      }
+    },
+    rendered: () => {
+      frames += 1;
+      if (submitted || failed || frames < 2) return;
+      submitted = true;
+      // 첫 렌더의 지연 생성 자원까지 GPU 제출 완료 후 적용 확인
+      void Promise.all([...checks, device?.queue.onSubmittedWorkDone()]).then(() => {
+        if (!active || failed) return;
+        checks.length = 0;
+        useGraphicsSettingsStore.getState().reportRuntime(id, revision, effective);
+      }).catch(fail);
+    },
+  };
+}
+
+export default function GraphicsRuntimeBridge({ children, scope = 'game' }: {
+  children: ReactNode;
+  scope?: 'game' | 'menu';
+}) {
+  const id = useId();
+  const { gl, size, setDpr } = useThree();
+  const renderer = gl as unknown as WebGPURenderer;
+  const capabilities = useMemo(() => readRendererCapabilities(renderer), [renderer]);
+  const deviceDpr = useSyncExternalStore(subscribeDpr, () => window.devicePixelRatio, () => 1);
+  const requested = useGraphicsSettingsStore((state) => state.requested);
+  const revision = useGraphicsSettingsStore((state) => state.revision);
+  const effective = useMemo(() => resolveGraphicsSettings(requested, {
+    backend: capabilities.backend, maxTextureSize: capabilities.limits.maxTextureSize,
+    deviceDpr, width: size.width, height: size.height, scope,
+    postprocessingDisabled: new URLSearchParams(window.location.search).get('postprocessing') === 'false',
+  }), [requested, capabilities, deviceDpr, size.width, size.height, scope]);
+  const session = useMemo(() => createSession(renderer, id, revision, effective), [renderer, id, revision, effective]);
+
+  useLayoutEffect(() => useGraphicsSettingsStore.getState().registerRuntime(id), [id]);
+  useLayoutEffect(() => {
+    session.activate();
+    session.run(() => setDpr(effective.dpr));
+    return session.deactivate;
+  }, [session, setDpr, effective.dpr]);
+
+  useFrame(({ scene, camera }) => {
+    if (scope === 'menu' && session.run(() => gl.render(scene, camera))) session.rendered();
+  }, scope === 'menu' ? 1 : 0);
+
+  return <GraphicsRuntimeContext.Provider value={session}>{children}</GraphicsRuntimeContext.Provider>;
+}

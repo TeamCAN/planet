@@ -7,6 +7,7 @@ import {
 import type { RockPreset } from '../config/rockPresets';
 import { createProceduralRockGeometry } from '../geometry/proceduralRock';
 import { SnowCoveredNodeMaterial } from '@/features/graphic/materials/SnowCoveredMaterial';
+import { RockColliderBatch } from '../../rendering/PlanetObjectColliders';
 
 interface RockInstance extends PlanetInstanceTransform {
   readonly random: number;
@@ -16,9 +17,10 @@ interface RockInstance extends PlanetInstanceTransform {
 interface RockBatchProps {
   readonly instances: readonly RockInstance[];
   readonly preset: RockPreset;
+  readonly colliders?: boolean;
 }
 
-export function RockBatch({ instances, preset }: RockBatchProps) {
+export function RockBatch({ instances, preset, colliders = true }: RockBatchProps) {
   const geometry = useMemo(
     () => createProceduralRockGeometry(preset.geometry),
     [preset],
@@ -66,14 +68,25 @@ export function RockBatch({ instances, preset }: RockBatchProps) {
   }, [geometry, material]);
 
   return (
-    <InstancedPlanetObjects
-      name={preset.key}
-      meshes={meshes}
-      instances={transforms}
-      scale={preset.scale}
-      altitude={preset.altitude}
-      alignToSurfaceNormal
-      cullable
-    />
+    <>
+      <InstancedPlanetObjects
+        name={preset.key}
+        meshes={meshes}
+        instances={transforms}
+        scale={preset.scale}
+        altitude={preset.altitude}
+        alignToSurfaceNormal
+        cullable
+      />
+      {colliders && (
+        <RockColliderBatch
+          geometry={geometry}
+          instances={transforms}
+          scale={preset.scale}
+          altitude={preset.altitude}
+          alignToSurfaceNormal
+        />
+      )}
+    </>
   );
 }
