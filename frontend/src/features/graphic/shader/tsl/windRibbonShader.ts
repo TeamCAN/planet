@@ -12,6 +12,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { windUniforms } from '@/features/weather/windUniforms';
 
 export interface WindRibbonShader {
   vertexNode: Node;
@@ -98,7 +99,10 @@ export function createWindRibbonShader(): WindRibbonShader {
     color('#b9e5ff'),
     glowAmount,
   );
-  const opacityNode = edge.mul(taper).mul(lifecycleOpacity);
+  const opacityNode = edge
+    .mul(taper)
+    .mul(lifecycleOpacity)
+    .mul(windUniforms.visualStrength);
 
   return { vertexNode, colorNode, opacityNode };
 }

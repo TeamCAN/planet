@@ -6,6 +6,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { createWindRibbonShader } from '@/features/graphic/shader/tsl/windRibbonShader';
+import { windUniforms } from './windUniforms';
 
 interface RibbonDefinition {
   length: number;
@@ -17,16 +18,28 @@ interface RibbonDefinition {
 }
 
 const SEGMENTS = 72;
-const WORLD_WIND_DIRECTION = new THREE.Vector3(1, 0.08, 0.38).normalize();
+const GUST_SLOT_COUNT = 7;
+const MIN_SPAWN_RADIUS = 5;
+const MAX_SPAWN_RADIUS = 24;
 const RIBBONS: readonly RibbonDefinition[] = [
-  { length: 7.6, height: 2.15, lateral: -0.2, bend: 0.62, width: 0.04, phase: 0.2 },
-  { length: 5.8, height: 1.25, lateral: 0.88, bend: 0.36, width: 0.034, phase: 2.5 },
-  { length: 5.1, height: 2.7, lateral: -1.02, bend: 0.27, width: 0.031, phase: 4.1 },
-  { length: 4.2, height: 0.78, lateral: -0.72, bend: 0.21, width: 0.028, phase: 5.4 },
+  { length: 9.6, height: 1.6, lateral: -0.4, bend: 0.62, width: 0.04, phase: 0.2 },
+  { length: 7.8, height: 0.8, lateral: 1.7, bend: 0.36, width: 0.034, phase: 2.5 },
+  { length: 7.1, height: 2.6, lateral: -2.2, bend: 0.27, width: 0.031, phase: 4.1 },
+  { length: 6.2, height: 1.2, lateral: 2.8, bend: 0.21, width: 0.028, phase: 5.4 },
 ];
 
 const _target = new THREE.Vector3();
 const _wind = new THREE.Vector3();
+const _up = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _playerPosition = new THREE.Vector3();
+const _playerForward = new THREE.Vector3();
+const _spawnPosition = new THREE.Vector3();
+const _surfaceDirection = new THREE.Vector3();
+
+interface GustSlotState {
+  activeUntil: number;
+}
 
 function createWindRibbonGeometry(): THREE.BufferGeometry {
   const vertexCount = RIBBONS.length * (SEGMENTS + 1) * 2;
@@ -86,7 +99,12 @@ function createWindRibbonMaterial(): MeshBasicNodeMaterial {
 
 export default function PlayerWindEffect() {
   const world = useWorld();
-  const anchorRef = useRef<THREE.Group>(null!);
+  const gustRefs = useRef<(THREE.Group | null)[]>([]);
+  const gustStatesRef = useRef<GustSlotState[]>(
+    Array.from({ length: GUST_SLOT_COUNT }, () => ({ activeUntil: 0 })),
+  );
+  const elapsedRef = useRef(0);
+  const nextSpawnRef = useRef(0);
   const geometry = useMemo(() => createWindRibbonGeometry(), []);
   const material = useMemo(() => createWindRibbonMaterial(), []);
 
@@ -95,32 +113,96 @@ export default function PlayerWindEffect() {
     material.dispose();
   }, [geometry, material]);
 
-  useFrame(() => {
-    const anchor = anchorRef.current;
-    if (!anchor) return;
-
+  useFrame((_, delta) => {
+    const elapsed = elapsedRef.current + Math.min(delta, 0.1);
+    elapsedRef.current = elapsed;
+    let hasPlayer = false;
     world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {
-      const position = controller.visualPosition;
-      const up = controller.up;
-      anchor.position.copy(position);
-      anchor.up.copy(up);
-
-      _wind.copy(WORLD_WIND_DIRECTION).addScaledVector(up, -WORLD_WIND_DIRECTION.dot(up));
-      if (_wind.lengthSq() < 0.0001) _wind.copy(controller.planarForward);
-      _wind.normalize();
-      _target.copy(position).add(_wind);
-      anchor.lookAt(_target);
+      hasPlayer = true;
+      _playerPosition.copy(controller.visualPosition);
+      _up.copy(controller.up).normalize();
+      _playerForward.copy(controller.planarForward);
     });
+
+    gustStatesRef.current.forEach((slot, index) => {
+      if (slot.activeUntil > 0 && elapsed >= slot.activeUntil) {
+        slot.activeUntil = 0;
+        const gust = gustRefs.current[index];
+        if (gust) gust.visible = false;
+      }
+    });
+
+    if (!hasPlayer || windUniforms.visualStrength.value < 0.08) return;
+    if (elapsed < nextSpawnRef.current) return;
+
+    const slotIndex = gustStatesRef.current.findIndex((slot) => slot.activeUntil === 0);
+    if (slotIndex < 0) {
+      nextSpawnRef.current = elapsed + 0.16;
+      return;
+    }
+
+    const gust = gustRefs.current[slotIndex];
+    if (!gust) return;
+
+    _wind.copy(windUniforms.direction.value)
+      .addScaledVector(_up, -windUniforms.direction.value.dot(_up));
+    if (_wind.lengthSq() < 0.0001) _wind.copy(_playerForward);
+    _wind.normalize();
+    _side.crossVectors(_up, _wind).normalize();
+
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.sqrt(THREE.MathUtils.lerp(
+      MIN_SPAWN_RADIUS * MIN_SPAWN_RADIUS,
+      MAX_SPAWN_RADIUS * MAX_SPAWN_RADIUS,
+      Math.random(),
+    ));
+    const height = 0.35 + Math.random() * 3.8;
+    _spawnPosition.copy(_playerPosition)
+      .addScaledVector(_wind, Math.cos(angle) * radius)
+      .addScaledVector(_side, Math.sin(angle) * radius);
+    const playerRadius = _playerPosition.length();
+    if (playerRadius > MAX_SPAWN_RADIUS * 2) {
+      _surfaceDirection.copy(_spawnPosition).normalize();
+      _spawnPosition.copy(_surfaceDirection).multiplyScalar(playerRadius + height);
+      _up.copy(_surfaceDirection);
+    } else {
+      _spawnPosition.addScaledVector(_up, height);
+    }
+    _wind.copy(windUniforms.direction.value)
+      .addScaledVector(_up, -windUniforms.direction.value.dot(_up));
+    if (_wind.lengthSq() < 0.0001) _wind.copy(_playerForward);
+    _wind.normalize();
+
+    gust.position.copy(_spawnPosition);
+    gust.up.copy(_up);
+    gust.scale.setScalar(0.78 + Math.random() * 0.46);
+    _target.copy(_spawnPosition).add(_wind);
+    gust.lookAt(_target);
+    gust.rotateZ((Math.random() - 0.5) * 0.2);
+    gust.visible = true;
+
+    gustStatesRef.current[slotIndex].activeUntil = elapsed + 1.7 + Math.random() * 1.8;
+    nextSpawnRef.current = elapsed + 0.24 + Math.random() * 0.52;
   });
 
   return (
-    <group ref={anchorRef}>
-      <mesh
-        geometry={geometry}
-        material={material}
-        frustumCulled={false}
-        renderOrder={20}
-      />
+    <group>
+      {Array.from({ length: GUST_SLOT_COUNT }, (_, index) => (
+        <group
+          key={`wind-gust-${index}`}
+          ref={(gust) => {
+            gustRefs.current[index] = gust;
+          }}
+          visible={false}
+        >
+          <mesh
+            geometry={geometry}
+            material={material}
+            frustumCulled={false}
+            renderOrder={20}
+          />
+        </group>
+      ))}
     </group>
   );
 }
