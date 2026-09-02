@@ -11,44 +11,54 @@ import { predictGrenadeTrajectory, type GrenadeTrajectoryPrediction } from "@/fe
 import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
 
 const MAX_PREVIEW_POINTS = 80;
+const IMPACT_RING_POINTS = 48;
+const TRAJECTORY_POINT_RADIUS = 0.055;
+const TRAJECTORY_POINT_MIN_SCALE = 0.55;
+const IMPACT_RING_POINT_RADIUS = 0.075;
 const _throwPosition = new THREE.Vector3();
 const _throwVelocity = new THREE.Vector3();
 const _throwKinematics = { position: _throwPosition, velocity: _throwVelocity };
 const _prediction: GrenadeTrajectoryPrediction = { points: [], impactPosition: null };
 const _circleNormal = new THREE.Vector3();
-const _circleUp = new THREE.Vector3(0, 0, 1);
+const _ringTangent = new THREE.Vector3();
+const _ringBitangent = new THREE.Vector3();
+const _ringReference = new THREE.Vector3(0, 1, 0);
 
 export function GrenadeTrajectoryPreview() {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
   const camera = useThree((state) => state.camera);
-  const lineRef = useRef<THREE.Line>(null);
-  const impactRef = useRef<THREE.Mesh>(null);
+  const pointRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const impactRingRefs = useRef<(THREE.Mesh | null)[]>([]);
 
-  const geometry = useMemo(() => {
-    const positions = new Float32Array(MAX_PREVIEW_POINTS * 3);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geo.setDrawRange(0, 0);
-    return geo;
-  }, []);
-  const lineMaterial = useMemo(
-    () => new THREE.LineBasicMaterial({ color: "#ffbd7d", transparent: true, opacity: 0.82, depthWrite: false }),
+  const pointGeometry = useMemo(
+    () => new THREE.SphereGeometry(TRAJECTORY_POINT_RADIUS, 8, 6),
     [],
   );
-  const lineObject = useMemo(() => new THREE.Line(geometry, lineMaterial), [geometry, lineMaterial]);
+  const pointMaterial = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#ffbd7d", transparent: true, opacity: 0.75, depthWrite: false }),
+    [],
+  );
+  const impactRingGeometry = useMemo(
+    () => new THREE.SphereGeometry(IMPACT_RING_POINT_RADIUS, 8, 6),
+    [],
+  );
+  const impactRingMaterial = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#ff6f55", transparent: true, opacity: 0.35, depthWrite: false }),
+    [],
+  );
 
   useEffect(() => () => {
-    geometry.dispose();
-    lineMaterial.dispose();
-  }, [geometry, lineMaterial]);
+    pointGeometry.dispose();
+    pointMaterial.dispose();
+    impactRingGeometry.dispose();
+    impactRingMaterial.dispose();
+  }, [impactRingGeometry, impactRingMaterial, pointGeometry, pointMaterial]);
 
   useFrame(() => {
-    const line = lineRef.current;
-    const impact = impactRef.current;
-    if (!line || !impact) return;
-
     let visible = false;
+    let visiblePointCount = 0;
+    let visibleImpactRing = false;
     world.query(IsPlayer, CharacterRef, ThrowableRef).updateEach(([, character, throwable]) => {
       if (!throwable.isCooking) return;
 
@@ -61,41 +71,76 @@ export function GrenadeTrajectoryPreview() {
         ignoredRigidBody: character.rigidBody,
       }, _prediction);
 
-      const attribute = geometry.getAttribute("position") as THREE.BufferAttribute;
       const count = Math.min(_prediction.points.length, MAX_PREVIEW_POINTS);
       for (let i = 0; i < count; i += 1) {
+        const pointMesh = pointRefs.current[i];
+        if (!pointMesh) continue;
         const point = _prediction.points[i];
-        attribute.setXYZ(i, point.x, point.y, point.z);
+        const scale = THREE.MathUtils.lerp(1, TRAJECTORY_POINT_MIN_SCALE, i / Math.max(1, count - 1));
+        pointMesh.position.copy(point);
+        pointMesh.scale.setScalar(scale);
+        pointMesh.visible = count > 1;
       }
-      attribute.needsUpdate = true;
-      geometry.setDrawRange(0, count);
+      visiblePointCount = count > 1 ? count : 0;
 
-      const hasImpact = Boolean(_prediction.impactPosition);
-      impact.visible = hasImpact;
       if (_prediction.impactPosition) {
         _circleNormal.copy(_prediction.impactPosition).normalize();
-        impact.position.copy(_prediction.impactPosition).addScaledVector(_circleNormal, 0.04);
-        impact.quaternion.setFromUnitVectors(_circleUp, _circleNormal);
-        impact.scale.setScalar(def.explosionRadius);
+        _ringTangent.crossVectors(_ringReference, _circleNormal);
+        if (_ringTangent.lengthSq() < 0.000001) _ringTangent.set(1, 0, 0).cross(_circleNormal);
+        _ringTangent.normalize();
+        _ringBitangent.crossVectors(_circleNormal, _ringTangent).normalize();
+
+        for (let i = 0; i < IMPACT_RING_POINTS; i += 1) {
+          const ringMesh = impactRingRefs.current[i];
+          if (!ringMesh) continue;
+          const angle = (i / IMPACT_RING_POINTS) * Math.PI * 2;
+          ringMesh.position.copy(_prediction.impactPosition)
+            .addScaledVector(_circleNormal, 0.04)
+            .addScaledVector(_ringTangent, Math.cos(angle) * def.explosionRadius)
+            .addScaledVector(_ringBitangent, Math.sin(angle) * def.explosionRadius);
+          ringMesh.visible = true;
+        }
+        visibleImpactRing = true;
       }
 
       visible = count > 1;
     });
 
-    line.visible = visible;
-    if (!visible) {
-      geometry.setDrawRange(0, 0);
-      impact.visible = false;
+    for (let i = visiblePointCount; i < MAX_PREVIEW_POINTS; i += 1) {
+      const pointMesh = pointRefs.current[i];
+      if (pointMesh) pointMesh.visible = false;
+    }
+
+    if (!visibleImpactRing || !visible) {
+      for (let i = 0; i < IMPACT_RING_POINTS; i += 1) {
+        const ringMesh = impactRingRefs.current[i];
+        if (ringMesh) ringMesh.visible = false;
+      }
     }
   });
 
   return (
     <>
-      <primitive ref={lineRef} object={lineObject} frustumCulled={false} />
-      <mesh ref={impactRef} visible={false} rotation={[0, 0, 0]} frustumCulled={false}>
-        <circleGeometry args={[1, 48]} />
-        <meshBasicMaterial color="#ff6f55" transparent opacity={0.2} depthWrite={false} side={THREE.DoubleSide} />
-      </mesh>
+      {Array.from({ length: MAX_PREVIEW_POINTS }, (_, index) => (
+        <mesh
+          key={index}
+          ref={(node) => { pointRefs.current[index] = node; }}
+          geometry={pointGeometry}
+          material={pointMaterial}
+          visible={false}
+          frustumCulled={false}
+        />
+      ))}
+      {Array.from({ length: IMPACT_RING_POINTS }, (_, index) => (
+        <mesh
+          key={`impact-${index}`}
+          ref={(node) => { impactRingRefs.current[index] = node; }}
+          geometry={impactRingGeometry}
+          material={impactRingMaterial}
+          visible={false}
+          frustumCulled={false}
+        />
+      ))}
     </>
   );
 }
