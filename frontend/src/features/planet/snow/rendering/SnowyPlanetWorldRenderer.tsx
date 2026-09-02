@@ -18,6 +18,15 @@ interface SnowyPlanetWorldRendererProps {
   objects?: boolean;
   icePlates?: boolean;
   physicsAnchor?: readonly [number, number, number];
+  treeScaleMultiplier?: number;
+  treeDensity?: number;
+  treeClusterStrength?: number;
+  treeVariantMix?: 'default' | 'miniature';
+  bushScaleMultiplier?: number;
+  bushDensity?: number;
+  rockScaleMultiplier?: number;
+  rockDensity?: number;
+  objectZoneStrength?: number;
 }
 
 function EnablePlanetRenderLayers() {
@@ -37,6 +46,15 @@ export default function SnowyPlanetWorldRenderer({
   objects = true,
   icePlates = physics,
   physicsAnchor,
+  treeScaleMultiplier = 1,
+  treeDensity = 1,
+  treeClusterStrength = 0,
+  treeVariantMix = 'default',
+  bushScaleMultiplier = 1,
+  bushDensity = 1,
+  rockScaleMultiplier = 1,
+  rockDensity = 1,
+  objectZoneStrength = 0,
 }: SnowyPlanetWorldRendererProps) {
   return (
     <>
@@ -47,7 +65,19 @@ export default function SnowyPlanetWorldRenderer({
           icePlates={icePlates}
           physicsAnchor={physicsAnchor}
         />
-        {objects && <SnowyPlanetObjects />}
+        {objects && (
+          <SnowyPlanetObjects
+            treeScaleMultiplier={treeScaleMultiplier}
+            treeDensity={treeDensity}
+            treeClusterStrength={treeClusterStrength}
+            treeVariantMix={treeVariantMix}
+            bushScaleMultiplier={bushScaleMultiplier}
+            bushDensity={bushDensity}
+            rockScaleMultiplier={rockScaleMultiplier}
+            rockDensity={rockDensity}
+            objectZoneStrength={objectZoneStrength}
+          />
+        )}
       </PlanetCullingRoot>
       {physics && <SnowAtmosphere />}
       {physics && <Environment

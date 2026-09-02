@@ -19,6 +19,8 @@ interface AutomaticGpuPreparationTask {
   sources: RenderableObject[];
 }
 
+const ENABLE_SYNTHETIC_SCENE_COMPILATION = false;
+
 export default function ShaderCompileTracker() {
   const lastCompiledTotal = useRef(-1);
   const compiledKeysRef = useRef(new Set<string>());
@@ -45,7 +47,13 @@ export default function ShaderCompileTracker() {
       const loadingStore = useLoadingStore.getState();
       const camera = get().camera;
       const nextFrame = createNextFrame();
-      const automaticTasks = collectAutomaticGpuTasks(scene, compiledKeysRef.current);
+      // Compiling cloned renderables in a synthetic scene is unsafe for the
+      // current WebGPU/TSL stack: CSM nodes lose their live camera and several
+      // node materials are built in the vertex stage without uv/normal data.
+      // Let those programs compile against their real objects during loading.
+      const automaticTasks: AutomaticGpuPreparationTask[] = ENABLE_SYNTHETIC_SCENE_COMPILATION
+        ? collectAutomaticGpuTasks(scene, compiledKeysRef.current)
+        : [];
       const customTasks = preparationTasks.filter((task) => task.prepare);
       loadingStore.setShaderStatus('compiling');
       loadingStore.beginGpuPreparation(automaticTasks.length + customTasks.length);

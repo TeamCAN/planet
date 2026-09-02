@@ -12,7 +12,10 @@ import {
   WATER_RENDER_LAYER,
 } from './renderLayers';
 
-const DEPTH_PASS_SCALE = 1;
+// The depth texture is sampled for broad shoreline/refraction effects, so a
+// full-resolution pass adds substantial GPU cost without a visible benefit.
+// Keeping this stable and moderately sized also avoids transition-time stalls.
+const DEPTH_PASS_SCALE = 0.6;
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
   colorWrite: false,
   depthWrite: true,
@@ -21,6 +24,7 @@ const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
 
 interface WaterRendererProps {
   physics?: boolean;
+  shouldRenderDepthPrepass?: () => boolean;
 }
 
 interface WaterChunkProps {
@@ -45,12 +49,13 @@ function WaterChunk({ geometry, material }: WaterChunkProps) {
   );
 }
 
-function Water({ physics = true }: WaterRendererProps) {
+function Water({ physics = true, shouldRenderDepthPrepass }: WaterRendererProps) {
   const { size, camera, gl, scene } = useThree();
   const supportsDepthPrepass = getRendererBackendName(
     gl as unknown as WebGPURenderer,
   ) === 'webgpu';
   const rootRef = useRef<THREE.Group>(null);
+  const worldScaleRef = useRef(new THREE.Vector3(1, 1, 1));
   const geometry = useMemo(() => new Geometry(), []);
   const chunks = geometry.waterGeometry;
   const depthWidth = Math.max(1, Math.floor(size.width * DEPTH_PASS_SCALE));
@@ -73,13 +78,22 @@ function Water({ physics = true }: WaterRendererProps) {
   useFrame((state) => {
     camera.layers.enable(WATER_RENDER_LAYER);
 
-    if (physics && supportsDepthPrepass) {
+    const depthPrepassActive = physics
+      && supportsDepthPrepass
+      && (shouldRenderDepthPrepass?.() ?? true);
+
+    if (depthPrepassActive) {
       const originalLayerMask = camera.layers.mask;
       const originalOverrideMaterial = scene.overrideMaterial;
+      const originalShadowEnabled = gl.shadowMap.enabled;
       const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
       const oldTarget = gl.getRenderTarget();
       camera.layers.set(0);
       scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
+      // WebGPU can retain shadow nodes whose depth target was recreated while
+      // changing scenes. The water depth pass does not need lighting or shadows,
+      // so keep shadow rendering completely out of this nested render.
+      gl.shadowMap.enabled = false;
       gl.shadowMap.autoUpdate = false;
       gl.setRenderTarget(renderTarget);
       gl.clear(true, true, true);
@@ -90,6 +104,7 @@ function Water({ physics = true }: WaterRendererProps) {
         gl.setRenderTarget(oldTarget);
         camera.layers.mask = originalLayerMask;
         scene.overrideMaterial = originalOverrideMaterial;
+        gl.shadowMap.enabled = originalShadowEnabled;
         gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
       }
     }
@@ -97,8 +112,12 @@ function Water({ physics = true }: WaterRendererProps) {
     material.uniforms.uTime.value = state.clock.getElapsedTime();
     material.uniforms.uResolution.value.set(depthWidth, depthHeight);
     material.uniforms.tDepth.value = renderTarget.depthTexture ?? depthTexture;
-    material.uniforms.uDepthEnabled.value = physics && supportsDepthPrepass ? 1 : 0;
-    rootRef.current?.getWorldPosition(material.uniforms.uPlanetCenter.value);
+    material.uniforms.uDepthEnabled.value = depthPrepassActive ? 1 : 0;
+    if (rootRef.current) {
+      rootRef.current.getWorldPosition(material.uniforms.uPlanetCenter.value);
+      rootRef.current.getWorldScale(worldScaleRef.current);
+      material.uniforms.uEffectScale.value = Math.max(0.001, worldScaleRef.current.x);
+    }
   }, CULLING_PREPARE_FRAME_PRIORITY);
 
   return (

@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
+import { Suspense, useLayoutEffect, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -14,7 +14,6 @@ import EntryScreen from "@/scenes/EntryScreen";
 import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
@@ -34,64 +33,7 @@ import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURe
 import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import BrowserTab from '@/features/ui/components/BrowserTab';
-
-/**
- * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
- * being replaced during the Entry <-> PlanetSelect scene transition,
- * so the two planets appear to connect naturally.
- * It lives in App, so it persists even when the scene changes.
- */
-function TransitionVeil() {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let raf = 0;
-    const ramp = (x: number) => Math.max(0, Math.min(1, x));
-
-    const tick = () => {
-      const el = ref.current;
-      if (el) {
-        const { transition, transitionStart } = useEntryUiStore.getState();
-        const elapsed = performance.now() - transitionStart;
-        let opacity = 0;
-        let color = "#e9f9ff";
-
-        if (transition === "enterToSelect") {
-          // Enter: right after the planet fills the screen, brighten and cover it, then lift the cover in the select scene.
-          const E = TRANSITION_MS.enterToSelect;
-          const S = TRANSITION_MS.selectArrive;
-          color = "#e9f9ff";
-          if (elapsed < 0.72 * E) opacity = 0;
-          else if (elapsed < E) opacity = ramp((elapsed - 0.72 * E) / (0.28 * E));
-          else opacity = ramp(1 - (elapsed - E) / (0.5 * S));
-        }
-        // selectToEnter (Back) does not cover the whole screen, since the main planet continues on and settles into place as-is.
-        // (Removed because the veil flash caused a flicker by hiding and then restoring the UI/background planet.)
-
-        el.style.opacity = String(opacity);
-        el.style.background = color;
-      }
-      raf = requestAnimationFrame(tick);
-    };
-
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      aria-hidden="true"
-      style={{
-        position: "fixed",
-        inset: 0,
-        opacity: 0,
-        pointerEvents: "none",
-        zIndex: 60,
-      }}
-    />
-  );
-}
+import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 
 function GameCanvas() {
   useLayoutEffect(() => {
@@ -151,7 +93,9 @@ function RuntimeSceneMonitor() {
 
 function RuntimePostProcessing() {
   const active = useLevaRuntimeStore((state) => state.postprocessing);
-  return <PostProcessingManager active={active} />;
+  // Do not construct the WebGPU post-processing graph while disabled. Merely
+  // passing active=false still builds its invalid TSL nodes during mount.
+  return active ? <PostProcessingManager active /> : null;
 }
 
 function RuntimeCameraRig() {
@@ -178,35 +122,42 @@ function RuntimeCameraRig() {
 
 function App() {
   useAuthStateListener();
-  const currentScene = useSceneStore((state) => state.currentScene);
+  const storedScene = useSceneStore((state) => state.currentScene);
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
+
+  // Scene persistence is restored synchronously, while Firebase authentication
+  // is restored asynchronously. Keep the app in the resident Entry lobby until
+  // auth settles so a persisted game scene cannot briefly mount its Canvas and
+  // network connection only to tear both down again when auth sends us to Entry.
+  const currentScene = isAuthLoading ? "ENTRY" : storedScene;
 
   let scene: ReactNode;
   if (currentScene === "ENTRY") {
     scene = <EntryScreen />;
   } else if (currentScene === "PLANET_SELECT") {
-    scene = <PlanetSelectScreen />;
+    // PlanetSelect is kept mounted below while the lobby is resident so its
+    // first layout/style pass never lands on the transition frame.
+    scene = null;
   } else if (currentScene === "SESSION_SELECT") {
     scene = null;
   } else {
     scene = <GameCanvas />;
   }
 
-  // Keep the background planet Canvas resident in App during Entry <-> PlanetSelect.
-  // (If placed inside EntryScreen, the Canvas would remount every time Back is pressed,
-  //  causing a flicker where the planet disappears and reappears. Keeping it in App avoids remounting.)
+  const showNetwork =
+    currentScene !== "ENTRY" && currentScene !== "PLANET_SELECT";
   const showPlanetBackground =
     currentScene === "ENTRY" || currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
-
-  const showNetwork =
-    currentScene === "SESSION_SELECT" || !showPlanetBackground;
 
   return (
     <>
       <BrowserTab />
       {showPlanetBackground && <PlanetBackground />}
       {scene}
+      {showPlanetBackground && (
+        <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
+      )}
       {showNetwork && <NetworkManager sceneName={currentScene} />}
-      <TransitionVeil />
     </>
   );
 }

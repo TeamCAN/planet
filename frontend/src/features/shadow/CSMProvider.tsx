@@ -156,8 +156,13 @@ export function CSMProvider({
       return;
     }
 
+    // CSMShadowNode creates mainFrustum and cascade lights inside its internal
+    // setup(builder). Setting camera before that setup makes Three skip _init
+    // and leaves mainFrustum null. Wait for the first material build instead.
+    if (csm.camera === null || csm.mainFrustum === null) return;
     if (csm.camera !== perspectiveCamera) {
       csm.camera = perspectiveCamera;
+      cameraProjectionKeyRef.current = '';
     }
 
     const projectionKey = [

@@ -69,13 +69,16 @@ export default function PostProcessingManager({
     return registerGpuPreparation({
       label: 'Post-processing pipeline',
       meshes: [],
-      prepare: async () => {
-        updateScenePassCamera(pipeline.scenePass, get().camera);
-        pipeline.postProcessing.render();
-      },
+      // Do not compile a disabled pipeline. Its current TSL graph is invalid
+      // under WebGPU and compiling it poisons the frame before the normal
+      // scene renderer gets a chance to draw.
+      prepare: active ? async () => {
+          updateScenePassCamera(pipeline.scenePass, get().camera);
+          pipeline.postProcessing.render();
+        } : undefined,
       reveal: () => undefined,
     });
-  }, [get, pipeline, registerGpuPreparation]);
+  }, [active, get, pipeline, registerGpuPreparation]);
 
   useFrame(({ clock, camera }, delta) => {
     if (isPreparingGpu) return;
