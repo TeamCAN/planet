@@ -17,9 +17,10 @@ interface RockInstance extends PlanetInstanceTransform {
 interface RockBatchProps {
   readonly instances: readonly RockInstance[];
   readonly preset: RockPreset;
+  readonly colliders?: boolean;
 }
 
-export function RockBatch({ instances, preset }: RockBatchProps) {
+export function RockBatch({ instances, preset, colliders = true }: RockBatchProps) {
   const geometry = useMemo(
     () => createProceduralRockGeometry(preset.geometry),
     [preset],
@@ -77,13 +78,15 @@ export function RockBatch({ instances, preset }: RockBatchProps) {
         alignToSurfaceNormal
         cullable
       />
-      <RockColliderBatch
-        geometry={geometry}
-        instances={transforms}
-        scale={preset.scale}
-        altitude={preset.altitude}
-        alignToSurfaceNormal
-      />
+      {colliders && (
+        <RockColliderBatch
+          geometry={geometry}
+          instances={transforms}
+          scale={preset.scale}
+          altitude={preset.altitude}
+          alignToSurfaceNormal
+        />
+      )}
     </>
   );
 }
