@@ -17,6 +17,7 @@ import {
   getCameraAbsolutePitch,
   resetCameraInput,
   setCameraAbsolutePitch,
+  updateAimBlend,
 } from "@/features/camera/cameraInputBuffer";
 import { planetSettings } from "@/features/planet/constants";
 
@@ -41,7 +42,6 @@ const _shoulderOffset = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _waterCollisionFallback = new Three.Vector3();
 let _dashDistanceOffset = 0;
-let _aimBlend = 0;
 
 const MIN_CAMERA_WATER_RADIUS =
   planetSettings.radius +
@@ -73,7 +73,6 @@ export const resetBasicCameraState = () => {
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
   _dashDistanceOffset = 0;
-  _aimBlend = 0;
   resetCameraInput();
 };
 
@@ -147,19 +146,18 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _negCamForward.copy(_camForward).negate();
   _rotationMat.makeBasis(_right, _camUp, _negCamForward);
   _combinedQuat.setFromRotationMatrix(_rotationMat);
-  _aimBlend = Three.MathUtils.damp(
-    _aimBlend,
-    isAiming ? 1 : 0,
-    cameraSettings.aimBlendLerpFactor,
+  const aimBlend = updateAimBlend(
+    isAiming,
     delta,
+    cameraSettings.aimBlendLerpFactor,
   );
 
   // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
   const relaxedYOffset = activePlayer.isProne ? cameraSettings.proneYOffset : cameraSettings.yOffset;
   const aimedYOffset = activePlayer.isProne ? cameraSettings.proneAimYOffset : cameraSettings.aimYOffset;
-  const targetYOffset = Three.MathUtils.lerp(relaxedYOffset, aimedYOffset, _aimBlend);
+  const targetYOffset = Three.MathUtils.lerp(relaxedYOffset, aimedYOffset, aimBlend);
   _cameraYOffset.copy(_localUp).multiplyScalar(targetYOffset);
-  _shoulderOffset.copy(_right).multiplyScalar(cameraSettings.aimShoulderOffset * _aimBlend);
+  _shoulderOffset.copy(_right).multiplyScalar(cameraSettings.aimShoulderOffset * aimBlend);
   _rayOrigin.copy(_playerPos).add(_cameraYOffset).add(_shoulderOffset);
   const dashDistanceStrength = Three.MathUtils.smoothstep(
     dashSpeedLinesUniforms.playerSpeed.value,
@@ -173,7 +171,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
     delta,
   );
   const relaxedDistance = cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
-  const baseDistance = Three.MathUtils.lerp(relaxedDistance, cameraSettings.aimDistance, _aimBlend);
+  const baseDistance = Three.MathUtils.lerp(relaxedDistance, cameraSettings.aimDistance, aimBlend);
   const dynamicDistance = baseDistance + _dashDistanceOffset;
 
   _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
@@ -204,7 +202,7 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       cam.position.copy(finalTarget);
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
-      const targetFov = Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, _aimBlend);
+      const targetFov = Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend);
       if (Math.abs(cam.fov - targetFov) > 0.001) {
         cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);
         cam.updateProjectionMatrix();
