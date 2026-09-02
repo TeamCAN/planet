@@ -5,6 +5,7 @@ import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { calculateSnowballScore } from "@/features/snowball/score";
+import '@/features/ui/styles/snowball-scoreboard.css';
 
 // HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
@@ -51,6 +52,7 @@ export default function SnowballScoreboard() {
 
     return (
         <div
+            className="snowball-scoreboard"
             style={{
                 position: "fixed",
                 bottom: 20,

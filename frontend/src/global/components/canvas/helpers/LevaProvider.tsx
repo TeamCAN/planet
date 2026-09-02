@@ -12,11 +12,15 @@ import { useSnowImpactHillLeva } from '@/global/hooks/leva/useSnowImpactHillLeva
 import { useWeatherLeva } from '@/global/hooks/leva/useWeatherLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 
 const HIDDEN_LEVA_SCENES = new Set(['ENTRY', 'PLANET_SELECT']);
 
 export default function LevaProvider() {
   const currentScene = useSceneStore((state) => state.currentScene);
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const hidden = HIDDEN_LEVA_SCENES.has(currentScene)
+    || (currentScene === 'PLANET' && planetUiMode === 'game');
 
   return (
     <>
@@ -30,7 +34,7 @@ export default function LevaProvider() {
       <ToonRenderingControls />
       <SnowImpactHillControls />
       <WeatherControls />
-      <Leva hidden={HIDDEN_LEVA_SCENES.has(currentScene)} />
+      <Leva hidden={hidden} />
     </>
   );
 }

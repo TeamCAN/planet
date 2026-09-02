@@ -1,24 +1,26 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { SnowHud } from './SnowHud';
 import { PositionDisplay } from './PositionDisplay';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 
 export function DebugHudManager() {
-  const [container, setContainer] = useState<HTMLElement | null>(null);
+  const [container] = useState(() => {
+    const element = document.createElement('div');
+    element.id = 'debug-hud-container';
+    return element;
+  });
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const visible = currentScene !== 'PLANET' || planetUiMode === 'development';
 
   useEffect(() => {
-    const el = document.createElement('div');
-    el.id = 'debug-hud-container';
-    document.body.appendChild(el);
-    setContainer(el);
-    return () => { document.body.removeChild(el); };
-  }, []);
+    document.body.appendChild(container);
+    return () => { document.body.removeChild(container); };
+  }, [container]);
 
-  return container ? createPortal(
-    <>
-      <PositionDisplay />
-      <SnowHud />
-    </>,
+  return visible ? createPortal(
+    <PositionDisplay />,
     container,
   ) : null;
 }

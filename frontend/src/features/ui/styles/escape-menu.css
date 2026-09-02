@@ -1,44 +1,47 @@
 .escape-menu {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
   overflow: auto;
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  padding: 28px;
+  box-sizing: border-box;
+  background: radial-gradient(circle at 50% 35%, rgba(94, 155, 181, 0.14), transparent 42%), rgba(3, 11, 18, 0.76);
+  color: #eaf7fc;
+  backdrop-filter: blur(12px) saturate(0.8);
+  -webkit-backdrop-filter: blur(12px) saturate(0.8);
 }
 
 .escape-menu__panel {
   box-sizing: border-box;
-  width: min(720px, calc(100% - 32px));
-  min-height: 100%;
-  margin: 0 auto;
-  padding: 24px;
-  background: #222;
+  width: min(720px, 100%);
+  max-height: min(820px, calc(100vh - 56px));
+  overflow: auto;
+  padding: 26px;
+  border: 1px solid rgba(184, 226, 243, 0.2);
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(20, 42, 56, 0.96), rgba(6, 17, 27, 0.97));
+  box-shadow: 0 30px 90px rgba(0, 5, 10, 0.58), inset 0 1px rgba(255, 255, 255, 0.08);
 }
 
-.escape-menu nav,
+.escape-menu nav { display: flex; gap: 8px; margin-bottom: 24px; padding: 5px; border-radius: 12px; background: rgba(0, 8, 14, 0.34); }
+.escape-menu nav button { flex: 1; padding: 10px 16px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #7897a7; font-size: 13px; }
+.escape-menu nav button[aria-selected='true'] { border-color: rgba(153, 221, 247, 0.22); background: rgba(107, 190, 222, 0.14); color: #e9f9ff; }
 .escape-menu section > div,
 .escape-menu section > label,
-.escape-menu details > label {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
+.escape-menu details > label { display: flex; gap: 16px; align-items: center; }
+.escape-menu section > div { margin-bottom: 16px; }
+.escape-menu details { margin: 10px 0; padding: 12px 14px; border: 1px solid rgba(184, 226, 243, 0.1); border-radius: 11px; background: rgba(0, 10, 17, 0.26); }
+.escape-menu summary { cursor: pointer; color: #cceaf5; font-weight: 650; }
+.escape-menu details > label { justify-content: space-between; margin: 12px 0; color: #9bb7c5; }
+.escape-menu output { min-width: 44px; color: #8dd9f4; font-variant-numeric: tabular-nums; }
+.escape-menu select,
+.escape-menu input[type='number'] { border: 1px solid rgba(184, 226, 243, 0.18); border-radius: 7px; padding: 6px 9px; background: #0c202d; color: #eaf7fc; }
+.escape-menu section > button,
+.escape-menu section > div:last-child button { border: 1px solid rgba(153, 221, 247, 0.24); background: rgba(107, 190, 222, 0.15); color: #e9f9ff; }
 
-.escape-menu nav,
-.escape-menu section > div {
-  margin-bottom: 16px;
-}
-
-.escape-menu details {
-  margin: 12px 0;
-}
-
-.escape-menu details > label {
-  justify-content: space-between;
-  margin: 8px 0;
-}
-
-.escape-menu output {
-  min-width: 40px;
+@media (max-width: 600px) {
+  .escape-menu { padding: 12px; }
+  .escape-menu__panel { max-height: calc(100vh - 24px); padding: 18px; border-radius: 15px; }
 }

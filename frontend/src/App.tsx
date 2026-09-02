@@ -38,6 +38,8 @@ import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPrepara
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import BrowserTab from '@/features/ui/components/BrowserTab';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
+import { SnowHud } from '@/features/ui/components/SnowHud';
+import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -142,6 +144,8 @@ function GameCanvas() {
         </Canvas>
       </KeyboardControls>
       {currentScene === "PLANET" && <SnowballScoreboard />}
+      {currentScene === "PLANET" && <SnowHud />}
+      {currentScene === "PLANET" && <PlanetUiModeSwitch />}
       {currentScene === "PLANET" && <WeatherScreenOverlay />}
       <LoadingScreen />
       <AuthManager />

@@ -23,7 +23,7 @@ export function SnowHud() {
   const fillPct      = isDashing ? 100
     : dashReady      ? 100
     : ((MAX_COOLDOWN - cooldownLeft) / MAX_COOLDOWN) * 100;
-  const fillColor    = isDashing ? '#ff9800' : dashReady ? '#4caf50' : '#2196f3';
+  const fillColor    = isDashing ? '#ffd080' : dashReady ? '#79e6bb' : '#75cdec';
   const dashStateClass = isDashing ? 'active' : dashReady ? 'ready' : 'cooldown';
   const dashStateText  = isDashing ? '사용 중!'
     : dashReady ? '준비됨'
