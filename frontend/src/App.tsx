@@ -16,7 +16,7 @@ import EntryScreen from "@/scenes/EntryScreen";
 import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
+import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
@@ -37,6 +37,7 @@ import { WeatherScreenOverlay } from "@/features/weather";
 import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import BrowserTab from '@/features/ui/components/BrowserTab';
+import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
 import { SnowHud } from '@/features/ui/components/SnowHud';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
@@ -184,27 +185,32 @@ function RuntimeCameraRig() {
 
 function App() {
   useAuthStateListener();
-  const currentScene = useSceneStore((state) => state.currentScene);
+  const storedScene = useSceneStore((state) => state.currentScene);
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
+
+  // Scene persistence is restored synchronously, while Firebase authentication
+  // is restored asynchronously. Keep the app in the resident Entry lobby until
+  // auth settles so a persisted game scene cannot briefly mount its Canvas and
+  // network connection only to tear both down again when auth sends us to Entry.
+  const currentScene = isAuthLoading ? "ENTRY" : storedScene;
 
   let scene: ReactNode;
   if (currentScene === "ENTRY") {
     scene = <EntryScreen />;
   } else if (currentScene === "PLANET_SELECT") {
-    scene = <PlanetSelectScreen />;
+    // PlanetSelect is kept mounted below while the lobby is resident so its
+    // first layout/style pass never lands on the transition frame.
+    scene = null;
   } else if (currentScene === "SESSION_SELECT") {
     scene = null;
   } else {
     scene = <GameCanvas />;
   }
 
-  // Keep the background planet Canvas resident in App during Entry <-> PlanetSelect.
-  // (If placed inside EntryScreen, the Canvas would remount every time Back is pressed,
-  //  causing a flicker where the planet disappears and reappears. Keeping it in App avoids remounting.)
+  const showNetwork =
+    currentScene !== "ENTRY" && currentScene !== "PLANET_SELECT";
   const showPlanetBackground =
     currentScene === "ENTRY" || currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
-
-  const showNetwork =
-    currentScene === "SESSION_SELECT" || !showPlanetBackground;
 
   return (
     <>
@@ -212,6 +218,9 @@ function App() {
       <EscapeMenu />
       {showPlanetBackground && <PlanetBackground />}
       {scene}
+      {showPlanetBackground && (
+        <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
+      )}
       {showNetwork && <NetworkManager sceneName={currentScene} />}
       <TransitionVeil />
       <GraphicsApplyOverlay />

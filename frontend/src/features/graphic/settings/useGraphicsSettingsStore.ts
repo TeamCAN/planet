@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { loadGraphicsPreset, saveGraphicsPreset } from './graphicsPresetStorage';
 import { cloneGraphics, GRAPHICS_SNAPSHOTS, graphicsEqual } from './snapshots';
 import { validateGraphicsSettings } from './validateGraphicsSettings';
 import type { EffectiveGraphics, GraphicsPatch, GraphicsPresetId, GraphicsSnapshots, GraphicsValues } from './types';
@@ -32,7 +33,7 @@ interface GraphicsSettingsState {
   failApply: (revision: number, error: unknown) => void;
 }
 
-export function createGraphicsSettingsStore() {
+export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'high') {
   return create<GraphicsSettingsState>((set, get) => {
     function finishIfReady() {
       const state = get();
@@ -56,9 +57,9 @@ export function createGraphicsSettingsStore() {
     }
 
     return {
-      snapshots: structuredClone(GRAPHICS_SNAPSHOTS), selectedPreset: 'high',
-      draft: cloneGraphics(GRAPHICS_SNAPSHOTS.high.values),
-      requested: cloneGraphics(GRAPHICS_SNAPSHOTS.high.values), requestedPreset: 'high',
+      snapshots: structuredClone(GRAPHICS_SNAPSHOTS), selectedPreset: initialPreset,
+      draft: cloneGraphics(GRAPHICS_SNAPSHOTS[initialPreset].values),
+      requested: cloneGraphics(GRAPHICS_SNAPSHOTS[initialPreset].values), requestedPreset: initialPreset,
       applied: null, previousApplied: null, revision: 0, status: 'idle', error: '', message: '', runtimes: {},
       selectPreset: (preset) => set((state) => ({
         selectedPreset: preset, draft: cloneGraphics(state.snapshots[preset].values),
@@ -129,4 +130,16 @@ export function createGraphicsSettingsStore() {
   });
 }
 
-export const useGraphicsSettingsStore = createGraphicsSettingsStore();
+const browserStorage = typeof window === 'undefined' ? null : window.localStorage;
+
+export const useGraphicsSettingsStore = createGraphicsSettingsStore(
+  browserStorage ? loadGraphicsPreset(browserStorage) : 'high',
+);
+
+if (browserStorage) {
+  useGraphicsSettingsStore.subscribe((state, previousState) => {
+    if (state.applied !== previousState.applied && state.applied) {
+      saveGraphicsPreset(browserStorage, state.applied.preset);
+    }
+  });
+}
