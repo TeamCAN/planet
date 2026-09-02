@@ -21,6 +21,13 @@ const _origin = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 const _hitPosition = new THREE.Vector3();
 const _muzzleOrigin = new THREE.Vector3();
+const _intendedHitPosition = new THREE.Vector3();
+const _muzzleDirection = new THREE.Vector3();
+
+function isSurfaceCollider(collider: { collisionGroups: () => number }) {
+  const membership = (collider.collisionGroups() >>> 16) & 0xffff;
+  return (membership & SURFACE_HIT_MEMBERSHIP) !== 0;
+}
 
 export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, camera: THREE.Camera) {
   const now = performance.now();
@@ -65,7 +72,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     const recoil = getWeaponRecoilSettings(weaponId);
     addCameraRecoil(recoil.recoilPitch, recoil.recoilYaw, recoil.recoilRecovery);
 
-    const hit = rapierWorld.castRay(
+    const cameraHit = rapierWorld.castRay(
       new Ray(_origin, _direction),
       def.range,
       true,
@@ -75,21 +82,45 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       character.rigidBody,
     );
 
-    if (!hit) return;
+    if (cameraHit) {
+      _intendedHitPosition.copy(_origin).addScaledVector(_direction, cameraHit.timeOfImpact);
+    } else {
+      _intendedHitPosition.copy(_origin).addScaledVector(_direction, def.range);
+    }
 
-    _hitPosition.copy(_origin).addScaledVector(_direction, hit.timeOfImpact);
-    const colliderHandle = hit.collider.handle;
+    _muzzleDirection.subVectors(_intendedHitPosition, _muzzleOrigin);
+    const muzzleRayDistance = _muzzleDirection.length();
+    if (muzzleRayDistance > 0.000001) {
+      _muzzleDirection.multiplyScalar(1 / muzzleRayDistance);
+      const muzzleHit = rapierWorld.castRay(
+        new Ray(_muzzleOrigin, _muzzleDirection),
+        muzzleRayDistance,
+        true,
+        undefined,
+        HITSCAN_RAY_GROUPS,
+        undefined,
+        character.rigidBody,
+      );
+
+      if (muzzleHit && isSurfaceCollider(muzzleHit.collider)) {
+        _hitPosition.copy(_muzzleOrigin).addScaledVector(_muzzleDirection, muzzleHit.timeOfImpact);
+        useWeaponFxStore.getState().addImpact({ x: _hitPosition.x, y: _hitPosition.y, z: _hitPosition.z });
+        return;
+      }
+    }
+
+    if (!cameraHit) return;
+
+    _hitPosition.copy(_intendedHitPosition);
+    const colliderHandle = cameraHit.collider.handle;
     let targetId: string | null = null;
 
     world.query(TargetDummyRef).updateEach(([target]) => {
       if (target.colliderHandle === colliderHandle) targetId = target.id;
     });
 
-    const membership = (hit.collider.collisionGroups() >>> 16) & 0xffff;
-    const isSurfaceHit = (membership & SURFACE_HIT_MEMBERSHIP) !== 0;
-
     if (!targetId) {
-      if (!isSurfaceHit) return;
+      if (!isSurfaceCollider(cameraHit.collider)) return;
       useWeaponFxStore.getState().addImpact({ x: _hitPosition.x, y: _hitPosition.y, z: _hitPosition.z });
       return;
     }
