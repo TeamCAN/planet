@@ -2,18 +2,19 @@
   position: fixed;
   bottom: 24px;
   right: 24px;
-  min-width: 210px;
-  background: rgba(5, 5, 15, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 10px;
-  padding: 12px 14px;
+  min-width: 224px;
+  background: linear-gradient(145deg, rgba(20, 42, 56, 0.84), rgba(7, 18, 28, 0.9));
+  border: 1px solid rgba(184, 226, 243, 0.22);
+  border-radius: 14px;
+  padding: 14px 16px;
   color: #fff;
   font-family: 'Space Grotesk', monospace, sans-serif;
   font-size: 12px;
   pointer-events: none;
   z-index: 1000;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 14px 38px rgba(0, 8, 15, 0.3), inset 0 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -22,7 +23,7 @@
 /* ── 대시 영역 ── */
 .snow-hud__section-label {
   font-size: 10px;
-  color: #555;
+  color: #7fa1b3;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   margin-bottom: 5px;
@@ -38,7 +39,7 @@
 .snow-hud__dash-name {
   font-size: 12px;
   font-weight: 600;
-  color: #ccc;
+  color: #e9f7fc;
 }
 
 .snow-hud__dash-state {
@@ -46,14 +47,14 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.snow-hud__dash-state--ready    { color: #4caf50; }
-.snow-hud__dash-state--active   { color: #ff9800; }
-.snow-hud__dash-state--cooldown { color: #888; }
+.snow-hud__dash-state--ready    { color: #79e6bb; }
+.snow-hud__dash-state--active   { color: #ffd080; }
+.snow-hud__dash-state--cooldown { color: #8ecce7; }
 
 /* 공용 바 */
 .snow-hud__bar-bg {
-  height: 5px;
-  background: rgba(255, 255, 255, 0.07);
+  height: 6px;
+  background: rgba(183, 226, 244, 0.1);
   border-radius: 3px;
   overflow: hidden;
 }
@@ -114,4 +115,14 @@
   height: 100%;
   border-radius: 2px;
   transition: width 0.25s linear;
+}
+
+@media (max-width: 600px) {
+  .snow-hud {
+    right: 10px;
+    bottom: 64px;
+    min-width: 0;
+    width: calc(50vw - 31px);
+    padding: 11px 12px;
+  }
 }
