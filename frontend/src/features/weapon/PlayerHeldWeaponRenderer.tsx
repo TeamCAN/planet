@@ -12,7 +12,6 @@ const _muzzlePosition = new THREE.Vector3();
 const _bodyPosition = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const _up = new THREE.Vector3();
-const _right = new THREE.Vector3();
 const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
 
@@ -33,7 +32,6 @@ export default function PlayerHeldWeaponRenderer() {
       _forward.copy(character.aimForward).normalize();
       if (_forward.lengthSq() < 0.000001) _forward.copy(character.planarForward).projectOnPlane(_up).normalize();
       if (_forward.lengthSq() < 0.000001) _forward.set(0, 0, -1).projectOnPlane(_up).normalize();
-      _right.crossVectors(_forward, _up).normalize();
 
       _bodyPosition.copy(_muzzlePosition).addScaledVector(_forward, -0.48);
       group.position.copy(_bodyPosition);
