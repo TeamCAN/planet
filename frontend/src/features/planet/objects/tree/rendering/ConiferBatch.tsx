@@ -20,9 +20,10 @@ import { TreeColliderBatch } from '../../rendering/PlanetObjectColliders';
 interface ConiferBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
   readonly preset: ConiferPreset;
+  readonly colliders?: boolean;
 }
 
-export function ConiferBatch({ instances, preset }: ConiferBatchProps) {
+export function ConiferBatch({ instances, preset, colliders = true }: ConiferBatchProps) {
   const geometry = useMemo(() => createConiferGeometry(preset.seed), [preset.seed]);
   const leafShadowGeometry = useMemo(
     () => createFoliageShadowGeometry(geometry.leaves),
@@ -86,7 +87,14 @@ export function ConiferBatch({ instances, preset }: ConiferBatchProps) {
         altitude={-1}
         cullable
       />
-      <TreeColliderBatch trunkGeometry={geometry.wood} instances={instances} scale={preset.scale} altitude={-1} />
+      {colliders && (
+        <TreeColliderBatch
+          trunkGeometry={geometry.wood}
+          instances={instances}
+          scale={preset.scale}
+          altitude={-1}
+        />
+      )}
     </>
   );
 }

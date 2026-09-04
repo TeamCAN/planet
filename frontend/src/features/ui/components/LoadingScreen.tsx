@@ -2,16 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useProgress } from '@react-three/drei';
 import '@/features/ui/styles/loading-screen.css';
 import { useLoadingStore } from '../stores/useLoadingStore';
+import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 
 type LoadingPhase = 'resources' | 'terrain' | 'physics' | 'shaders' | 'finalizing';
-
-const PHASE_LABEL: Record<LoadingPhase, string> = {
-  resources: 'Loading resources',
-  terrain: 'Preparing terrain',
-  physics: 'Building physics',
-  shaders: 'Compiling shaders',
-  finalizing: 'Finalizing',
-};
 
 const PHASE_ORDER: Record<LoadingPhase, number> = {
   resources: 0,
@@ -33,20 +26,26 @@ const SETTLE_MS = 250;
 const FADE_MS = 600;
 const MIN_VISIBLE_MS = 600;
 
-export default function LoadingScreen() {
-  const { active, progress, item, loaded, total } = useProgress();
+const PHASE_LABEL: Record<LoadingPhase, string> = {
+  resources: 'INITIALIZING ORBIT',
+  terrain: 'FORMING TERRAIN',
+  physics: 'CALIBRATING WORLD',
+  shaders: 'PREPARING ATMOSPHERE',
+  finalizing: 'ARRIVAL READY',
+};
+
+export default function LoadingScreen({ lobby = false }: { lobby?: boolean }) {
+  const { active, progress, total } = useProgress();
   const shaderStatus = useLoadingStore((state) => state.shaderStatus);
-  const geometryStage = useLoadingStore((state) => state.geometryStage);
   const geometryProgress = useLoadingStore((state) => state.geometryProgress);
   const sceneProgress = useLoadingStore((state) => state.sceneProgress);
   const gpuPreparationCompleted = useLoadingStore((state) => state.gpuPreparationCompleted);
   const gpuPreparationTotal = useLoadingStore((state) => state.gpuPreparationTotal);
-  const gpuPreparationLabel = useLoadingStore((state) => state.gpuPreparationLabel);
-  const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
   const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
-  const [visible, setVisible] = useState(true);
+  const lobbyResourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const [visible, setVisible] = useState(() => !(lobby && lobbyResourcesReady));
   const [fading, setFading] = useState(false);
-  const [displayedProgress, setDisplayedProgress] = useState(0);
+  const [, setDisplayedProgress] = useState(0);
   const [displayedPhase, setDisplayedPhase] = useState<LoadingPhase>('resources');
   const displayedProgressRef = useRef(0);
   const targetProgressRef = useRef(0);
@@ -62,7 +61,10 @@ export default function LoadingScreen() {
   const gpuPreparationProgress = gpuPreparationTotal > 0
     ? gpuPreparationCompleted / gpuPreparationTotal * 100
     : 0;
-  const isLoading = !resourcesComplete
+  
+  const isLoading = lobby
+    ? !lobbyResourcesReady
+    : !resourcesComplete
     || !geometryComplete
     || !sceneComplete
     || playerSpawnStatus === 'resolving'
@@ -155,58 +157,19 @@ export default function LoadingScreen() {
 
   if (!visible) return null;
 
-  const pct = Math.round(displayedProgress);
-  const lastSegment = item ? item.split(/[\\/]/).pop() : '';
-  const phaseDetail = displayedPhase === 'resources'
-    ? lastSegment || (total > 0 ? `${loaded} / ${total}` : 'Discovering resources')
-    : displayedPhase === 'terrain'
-      ? geometryStage === 'checking-cache'
-        ? 'Checking planet terrain cache'
-        : geometryStage === 'loading-cache'
-          ? `${Math.round(geometryProgress)}% · Restoring cached planet terrain`
-          : `${Math.round(geometryProgress)}% · Generating planet terrain`
-      : displayedPhase === 'physics'
-        ? sceneComplete && playerSpawnStatus === 'resolving'
-          ? 'Positioning player on terrain'
-          : `${Math.round(sceneProgress)}% · Building physics scene`
-      : displayedPhase === 'shaders'
-        ? gpuPreparationTotal > 0
-          ? `${gpuPreparationCompleted} / ${gpuPreparationTotal} · ${gpuPreparationLabel || 'Preparing GPU programs'}`
-          : 'Preparing GPU programs'
-        : 'Ready to enter';
-
   return (
-    <div className={`loading-screen${fading ? ' loading-screen--fade' : ''}`}>
-      <div className="loading-screen__center">
-        <div className="loading-screen__brand">
-          <span className="loading-screen__dot" />
-          <h2 className="loading-screen__title">PLANET</h2>
-          <span className="loading-screen__dot" />
+    <div className={`planet-loader${fading ? ' planet-loader--fade' : ''}`} role="status" aria-live="polite">
+      <div className="planet-loader__backdrop" aria-hidden="true" />
+      <main className="planet-loader__content">
+        <img className="planet-loader__logo" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
+        <h1 className="planet-loader__title">PLANET</h1>
+        <div className="planet-loader__loading-label">
+          <span className="planet-loader__spinner" aria-hidden="true" />
+          <strong>LOADING</strong>
+          <span className="planet-loader__dots" aria-hidden="true"><i /><i /><i /></span>
         </div>
-        <p className="loading-screen__subtitle">Loading universe…</p>
-
-        <div
-          className="loading-screen__bar"
-          role="progressbar"
-          aria-valuenow={pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-label="전체 로딩 진행률"
-        >
-          <div className="loading-screen__bar-fill" style={{ width: `${displayedProgress}%` }} />
-        </div>
-
-        <div className="loading-screen__meta">
-          <span className="loading-screen__pct">{pct}%</span>
-          <span className="loading-screen__count">{PHASE_LABEL[displayedPhase]}</span>
-        </div>
-
-        <p className="loading-screen__item" title={phaseDetail}>
-          {phaseDetail}
-        </p>
-
-        <p className="loading-screen__hint">Stabilizing orbit</p>
-      </div>
+        <span className="planet-loader__phase">{PHASE_LABEL[displayedPhase]}</span>
+      </main>
     </div>
   );
 }

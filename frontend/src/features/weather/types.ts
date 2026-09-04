@@ -6,4 +6,3 @@ export const WeatherType = {
 } as const;
 
 export type WeatherType = (typeof WeatherType)[keyof typeof WeatherType];
-

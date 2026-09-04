@@ -4,6 +4,7 @@ import { GRAPHICS_PRESET_IDS, GRAPHICS_SNAPSHOTS, cloneGraphics, graphicsEqual }
 import { validateGraphicsSettings, parseGraphicsSnapshots } from '@/features/graphic/settings/validateGraphicsSettings';
 import { resolveGraphicsSettings } from '@/features/graphic/settings/resolveGraphicsSettings';
 import { createGraphicsSettingsStore } from '@/features/graphic/settings/useGraphicsSettingsStore';
+import { loadGraphicsPreset, saveGraphicsPreset } from '@/features/graphic/settings/graphicsPresetStorage';
 import { loadGraphicsSnapshots, saveGraphicsSnapshots, serializeGraphicsSnapshots } from '@/features/graphic/settings/graphicsSnapshotStorage';
 import { GraphicsCSMShadowNode } from '@/features/shadow/GraphicsCSMShadowNode';
 import type { GraphicsEnvironment } from '@/features/graphic/settings/types';
@@ -102,6 +103,11 @@ assert.equal(state().draft.water.depthScale, 0.5);
 assert.equal(state().applied?.values.water.depthScale, 0.25);
 releaseGame();
 
+const restoredStore = createGraphicsSettingsStore('medium');
+assert.equal(restoredStore.getState().selectedPreset, 'medium');
+assert.equal(restoredStore.getState().requestedPreset, 'medium');
+assert.ok(graphicsEqual(restoredStore.getState().draft, GRAPHICS_SNAPSHOTS.medium.values));
+
 const json = serializeGraphicsSnapshots(state().snapshots);
 assert.deepEqual(parseGraphicsSnapshots(json), state().snapshots);
 assert.throws(() => parseGraphicsSnapshots(json.replace('"schemaVersion": 1', '"schemaVersion": 99')));
@@ -117,6 +123,17 @@ storage.getItem = () => '{broken';
 assert.match(loadGraphicsSnapshots(storage).message, /기본값/);
 storage.setItem = () => { throw new Error('quota'); };
 assert.match(saveGraphicsSnapshots(storage, state().snapshots), /메모리/);
+
+storage.getItem = (key) => memory.get(key) ?? null;
+storage.setItem = (key, value) => { memory.set(key, value); };
+saveGraphicsPreset(storage, 'low');
+assert.equal(loadGraphicsPreset(storage), 'low');
+storage.getItem = () => 'invalid';
+assert.equal(loadGraphicsPreset(storage), 'high');
+storage.getItem = () => { throw new Error('blocked'); };
+assert.equal(loadGraphicsPreset(storage), 'high');
+storage.setItem = () => { throw new Error('quota'); };
+assert.doesNotThrow(() => saveGraphicsPreset(storage, 'medium'));
 
 // 첫 초기화의 map 크기와 미부착 cascade 해제 회귀 검사
 const light = new DirectionalLight();
