@@ -8,6 +8,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { createWindRibbonShader } from '@/features/graphic/shader/tsl/windRibbonShader';
+import { sampleSnowSurfaceRadius } from '@/features/planet/snow';
 import { windUniforms } from './windUniforms';
 
 interface RibbonDefinition {
@@ -23,6 +24,8 @@ const SEGMENTS = 72;
 const GUST_SLOT_COUNT = 8;
 const MIN_SPAWN_RADIUS = 5;
 const MAX_SPAWN_RADIUS = 60;
+const MIN_GROUND_CLEARANCE = 0.35;
+const MAX_GROUND_CLEARANCE = 1.1;
 const MEAN_SPAWN_DELAY = 0.35;
 const MIN_SPAWN_DELAY = 0.08;
 const MAX_SPAWN_DELAY = 2.2;
@@ -30,7 +33,7 @@ const MIN_GUST_DURATION = 1.7;
 const MAX_GUST_DURATION = 2.2;
 const RIBBON: RibbonDefinition = {
   length: 9.6,
-  height: 1.6,
+  height: 0.45,
   lateral: -0.4,
   bend: 0.62,
   width: 0.052,
@@ -213,14 +216,16 @@ export default function PlayerWindEffect() {
       MAX_SPAWN_RADIUS * MAX_SPAWN_RADIUS,
       Math.random(),
     ));
-    const height = 0.35 + Math.random() * 3.8;
+    const height = randomBetween(MIN_GROUND_CLEARANCE, MAX_GROUND_CLEARANCE);
     _spawnPosition.copy(_playerPosition)
       .addScaledVector(_wind, Math.cos(angle) * radius)
       .addScaledVector(_side, Math.sin(angle) * radius);
     const playerRadius = _playerPosition.length();
     if (playerRadius > MAX_SPAWN_RADIUS * 2) {
       _surfaceDirection.copy(_spawnPosition).normalize();
-      _spawnPosition.copy(_surfaceDirection).multiplyScalar(playerRadius + height);
+      _spawnPosition.copy(_surfaceDirection).multiplyScalar(
+        sampleSnowSurfaceRadius(_surfaceDirection) + height,
+      );
       _up.copy(_surfaceDirection);
     } else {
       _spawnPosition.addScaledVector(_up, height);
