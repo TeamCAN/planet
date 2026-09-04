@@ -1,4 +1,5 @@
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
+import { INFINITE_RESERVE_AMMO } from "@/features/weapon/weaponAmmo";
 
 export type WeaponId = "RIFLE" | "PISTOL" | "GRENADE";
 export type FirearmWeaponId = "RIFLE" | "PISTOL";
@@ -153,8 +154,8 @@ function pickWeaponRecoilSettings(def: FirearmWeaponDefinition): WeaponRecoilSet
 
 export function createInitialAmmoByWeaponId(): Record<WeaponId, WeaponAmmo> {
   return {
-    RIFLE: { magazineAmmo: WEAPON_DEFS.RIFLE.magazineSize, reserveAmmo: Number.POSITIVE_INFINITY },
-    PISTOL: { magazineAmmo: WEAPON_DEFS.PISTOL.magazineSize, reserveAmmo: Number.POSITIVE_INFINITY },
+    RIFLE: { magazineAmmo: WEAPON_DEFS.RIFLE.magazineSize, reserveAmmo: INFINITE_RESERVE_AMMO },
+    PISTOL: { magazineAmmo: WEAPON_DEFS.PISTOL.magazineSize, reserveAmmo: INFINITE_RESERVE_AMMO },
     GRENADE: { magazineAmmo: 0, reserveAmmo: 0 },
   };
 }
