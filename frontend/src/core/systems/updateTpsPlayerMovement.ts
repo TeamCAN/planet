@@ -14,7 +14,7 @@ const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
 
-export const updateEmberPlayerMovement = (world: World, delta: number) => {
+export const updateTpsPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
   const camera = useCameraStore.getState().basicCameraRef;
 

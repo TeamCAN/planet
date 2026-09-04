@@ -53,14 +53,14 @@ export function DebugHudManager() {
   if (!container) return null;
 
   const isSnowGameplay = currentScene === 'PLANET' || currentScene === 'GAME';
-  const isEmberGameplay = currentScene === 'EMBER_PLANET';
+  const isTpsGameplay = currentScene === 'EMBER_PLANET';
 
   return createPortal(
     <>
-      {(isSnowGameplay || isEmberGameplay) && <PositionDisplay />}
-      {(isSnowGameplay || isEmberGameplay) && <MovementControlsHint />}
+      {(isSnowGameplay || isTpsGameplay) && <PositionDisplay />}
+      {(isSnowGameplay || isTpsGameplay) && <MovementControlsHint />}
       {isSnowGameplay && <SnowHud />}
-      {isEmberGameplay && (
+      {isTpsGameplay && (
         <>
           <PlayerHealthHud />
           <WeaponHud />
