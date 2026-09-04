@@ -27,6 +27,7 @@ export class Character {
   currentUp = new THREE.Vector3(0, 1, 0);
   oldUp = new THREE.Vector3(0, 1, 0);
   planarForward = new THREE.Vector3(0, 0, -1);
+  aimForward = new THREE.Vector3(0, 0, -1);
 
   readonly gravity: number = playerSettings.gravity;
   verticalVelocity: number = 0;
@@ -67,6 +68,7 @@ export class Character {
     if (this.planarForward.lengthSq() < 0.000001) {
       this.planarForward.set(1, 0, 0).projectOnPlane(this.currentUp).normalize();
     }
+    this.aimForward.copy(this.planarForward);
 
     this.characterController.setUp(this.currentUp);
     this.applyPostureCollider();
