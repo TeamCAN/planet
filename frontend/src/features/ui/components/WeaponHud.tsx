@@ -1,11 +1,12 @@
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
+import { isInfiniteReserveAmmo } from "@/features/weapon/weaponAmmo";
 import "@/features/ui/styles/weapon-hud.css";
 
 export function WeaponHud() {
   const snapshot = useWeaponHudStore();
   const isEmptyWarning = performance.now() < snapshot.emptyClickUntil;
   const ammoText = snapshot.ammo.kind === "firearm"
-    ? `${snapshot.ammo.magazineAmmo} / ${Number.isFinite(snapshot.ammo.reserveAmmo) ? String(snapshot.ammo.reserveAmmo) : "INF"}`
+    ? `${snapshot.ammo.magazineAmmo} / ${isInfiniteReserveAmmo(snapshot.ammo.reserveAmmo) ? "INF" : String(snapshot.ammo.reserveAmmo)}`
     : `${snapshot.ammo.carryCount} / ${snapshot.ammo.maxCarryCount}`;
 
   return (
