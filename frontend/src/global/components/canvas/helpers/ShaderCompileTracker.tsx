@@ -19,8 +19,6 @@ interface AutomaticGpuPreparationTask {
   sources: RenderableObject[];
 }
 
-const ENABLE_SYNTHETIC_SCENE_COMPILATION = false;
-
 export default function ShaderCompileTracker() {
   const compiledKeysRef = useRef(new Set<string>());
   const preparedTaskIdsRef = useRef(new Set<number>());

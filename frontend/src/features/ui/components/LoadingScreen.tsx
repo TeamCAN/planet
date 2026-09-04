@@ -39,6 +39,7 @@ export default function LoadingScreen({ lobby = false }: { lobby?: boolean }) {
   const shaderStatus = useLoadingStore((state) => state.shaderStatus);
   const geometryProgress = useLoadingStore((state) => state.geometryProgress);
   const sceneProgress = useLoadingStore((state) => state.sceneProgress);
+  const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
   const gpuPreparationCompleted = useLoadingStore((state) => state.gpuPreparationCompleted);
   const gpuPreparationTotal = useLoadingStore((state) => state.gpuPreparationTotal);
   const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
