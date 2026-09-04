@@ -26,5 +26,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", ".triplex/TriplexProvider.tsx"]
+  "include": ["src", ".triplex/provider.tsx"]
 }
