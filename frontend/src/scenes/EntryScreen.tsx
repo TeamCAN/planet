@@ -160,14 +160,18 @@ export default function EntryScreen() {
 
   useEffect(() => {
     if (!resourcesReady || !requestEntryPlanetIntro()) return;
-    setIntroActive(true);
-    // Reveal the controls while the planet is beginning its slow retreat, so
-    // the cinematic opening never blocks the player for the full duration.
-    const revealTimer = window.setTimeout(
-      () => setIntroActive(false),
-      TRANSITION_MS.entryIntro,
-    );
-    return () => window.clearTimeout(revealTimer);
+    let revealTimer: number | undefined;
+    const introFrame = requestAnimationFrame(() => {
+      setIntroActive(true);
+      revealTimer = window.setTimeout(
+        () => setIntroActive(false),
+        TRANSITION_MS.entryIntro,
+      );
+    });
+    return () => {
+      cancelAnimationFrame(introFrame);
+      if (revealTimer !== undefined) window.clearTimeout(revealTimer);
+    };
   }, [resourcesReady]);
 
   // Trigger the enter-to-select transition for a guest (no auth) session.

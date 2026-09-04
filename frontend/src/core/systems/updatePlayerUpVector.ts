@@ -5,7 +5,7 @@ import { CharacterRef } from "@/core/traits/CharacterRef";
 
 // React hook that, every frame, recomputes the player's "up" vector as the
 // normalized direction from the planet center to the player (i.e. the surface normal).
-export default function updatePlayerUpVector() {
+export default function useUpdatePlayerUpVector() {
   const world = useWorld();
 
   useFrame(() => {

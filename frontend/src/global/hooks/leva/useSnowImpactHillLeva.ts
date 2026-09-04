@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { button, useControls } from 'leva';
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useWorld } from 'koota/react';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
@@ -15,13 +15,6 @@ export const useSnowImpactHillLeva = () => {
   const localPeerId = useNetworkStore((s) => s.playerId);
   const requestSnowImpactHillCreate = useNetworkStore((s) => s.requestSnowImpactHillCreate);
   const remotePlayers = useRemotePlayerStore((s) => s.remotePlayers);
-  const selectedRef = useRef(LOCAL_PLAYER_OPTION);
-  const localPeerIdRef = useRef(localPeerId);
-  const requestCreateRef = useRef(requestSnowImpactHillCreate);
-  const remotePlayersRef = useRef(remotePlayers);
-  localPeerIdRef.current = localPeerId;
-  requestCreateRef.current = requestSnowImpactHillCreate;
-  remotePlayersRef.current = remotePlayers;
   const options = useMemo(() => Object.fromEntries([
     [`Local${localPeerId ? `: ${localPeerId.slice(0, 8)}` : ''}`, LOCAL_PLAYER_OPTION],
     ...Object.keys(remotePlayers)
@@ -29,22 +22,25 @@ export const useSnowImpactHillLeva = () => {
       .map((id, index) => [`Remote ${index + 1}: ${id.slice(0, 8)}`, id]),
   ]), [localPeerId, remotePlayers]);
 
+  const controls = useControls('Snow Impact Hill', {
+    player: { value: LOCAL_PLAYER_OPTION, options },
+  }, { render: (get) => get('Runtime.scene') === 'SNOW' || get('Runtime.scene') === 'PLANET', collapsed: true }, [options]);
+  const player = controls.player as string;
+
   useControls('Snow Impact Hill', {
-    player: { value: selectedRef.current, options, onChange: (v: string) => { selectedRef.current = v; } },
     create: button(() => {
-      const id = selectedRef.current || LOCAL_PLAYER_OPTION;
-      if (!id) return;
-      const remote = remotePlayersRef.current[id];
+      const id = player || LOCAL_PLAYER_OPTION;
+      const remote = remotePlayers[id];
       const playerPosition = remote ? new THREE.Vector3(remote.position.x, remote.position.y, remote.position.z) : getPlayerLocation(world).clone();
       const surfaceDirection = playerPosition.clone().normalize();
       const surfacePosition = surfaceDirection.multiplyScalar(sampleSnowSurfaceRadius(surfaceDirection));
-      const sourcePeerId = localPeerIdRef.current;
+      const sourcePeerId = localPeerId;
       const hillId = `${sourcePeerId || 'local'}:debug:${nextDebugHillId++}`;
-      requestCreateRef.current?.({
+      requestSnowImpactHillCreate?.({
         id: hillId,
         position: { x: surfacePosition.x, y: surfacePosition.y, z: surfacePosition.z },
       });
     }),
     clear: button(() => useSnowImpactHillStore.getState().clear()),
-  }, { render: (get) => get('Runtime.scene') === 'SNOW' || get('Runtime.scene') === 'PLANET', collapsed: true });
+  }, { render: (get) => get('Runtime.scene') === 'SNOW' || get('Runtime.scene') === 'PLANET', collapsed: true }, [localPeerId, player, remotePlayers, requestSnowImpactHillCreate, world]);
 };

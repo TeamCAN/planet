@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { SpawnedItem } from '../types';
@@ -16,7 +16,7 @@ const _floatOffset = new THREE.Vector3();
 export function ItemRenderer({ item }: { item: SpawnedItem }) {
   const groupRef = useRef<THREE.Group>(null!);
   usePlanetLightBounceEntity(groupRef);
-  const phaseRef = useRef(Math.random() * Math.PI * 2);
+  const [phase] = useState(() => Math.random() * Math.PI * 2);
   const timeRef = useRef(0);
 
   const [px, py, pz] = item.position;
@@ -29,7 +29,7 @@ export function ItemRenderer({ item }: { item: SpawnedItem }) {
 
     // 표면 법선 방향으로 float
     _floatOffset.set(ux, uy, uz).multiplyScalar(
-      Math.sin(timeRef.current * FLOAT_SPEED + phaseRef.current) * FLOAT_AMP
+      Math.sin(timeRef.current * FLOAT_SPEED + phase) * FLOAT_AMP
     );
     groupRef.current.position.set(
       px + _floatOffset.x,
