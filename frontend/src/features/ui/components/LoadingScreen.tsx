@@ -62,7 +62,11 @@ export default function LoadingScreen() {
   const gpuPreparationProgress = gpuPreparationTotal > 0
     ? gpuPreparationCompleted / gpuPreparationTotal * 100
     : 0;
-  const isLoading = !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete;
+  const isLoading = !resourcesComplete
+    || !geometryComplete
+    || !sceneComplete
+    || playerSpawnStatus === 'resolving'
+    || !shadersComplete;
 
   const actualProgress =
     resourceProgress * 0.2 +
@@ -70,15 +74,15 @@ export default function LoadingScreen() {
     sceneProgress * 0.3 +
     (shadersComplete ? 10 : gpuPreparationProgress * 0.1);
   const nextProgress = Math.min(100, Math.max(0, Math.round(actualProgress)));
-  const nextPhase: LoadingPhase = shadersComplete
-    ? 'finalizing'
-    : shaderStatus === 'compiling'
-      ? 'shaders'
-      : !resourcesComplete
-        ? 'resources'
-        : !geometryComplete
-          ? 'terrain'
-          : 'physics';
+  const nextPhase: LoadingPhase = !resourcesComplete
+    ? 'resources'
+    : !geometryComplete
+      ? 'terrain'
+      : !sceneComplete || playerSpawnStatus === 'resolving'
+        ? 'physics'
+        : !shadersComplete
+          ? 'shaders'
+          : 'finalizing';
 
   useEffect(() => {
     if (mountedAt.current === 0) mountedAt.current = performance.now();
