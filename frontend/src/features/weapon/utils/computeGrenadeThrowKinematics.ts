@@ -4,7 +4,6 @@ import { playerSettings } from "@/features/player/constants";
 
 const MIN_FORWARD_UP_DOT = -0.35;
 
-const _cameraForward = new THREE.Vector3();
 const _planarForward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
@@ -22,14 +21,18 @@ export interface GrenadeThrowKinematicsDefinition {
 
 export function computeGrenadeThrowKinematics(
   character: Character,
-  camera: THREE.Camera,
   def: GrenadeThrowKinematicsDefinition,
   target: GrenadeThrowKinematics,
 ): GrenadeThrowKinematics {
   _up.copy(character.up).normalize();
-  camera.getWorldDirection(_cameraForward).normalize();
+  _throwDirection.copy(character.aimForward).normalize();
+  if (_throwDirection.lengthSq() < 0.000001) {
+    _throwDirection.copy(character.planarForward).projectOnPlane(_up).normalize();
+  }
+  if (_throwDirection.lengthSq() < 0.000001) {
+    _throwDirection.set(0, 0, -1).projectOnPlane(_up).normalize();
+  }
 
-  _throwDirection.copy(_cameraForward);
   const upDot = _throwDirection.dot(_up);
   if (upDot < MIN_FORWARD_UP_DOT) {
     _planarForward.copy(_throwDirection).projectOnPlane(_up);

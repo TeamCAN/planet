@@ -54,7 +54,7 @@ export default function WeaponGameplayTick() {
     updateThrowableInputSystem(world);
     updateReloadSystem(world);
     updateHitscanFireSystem(world, rapierWorld, camera);
-    updateThrowableSystem(world, camera);
+    updateThrowableSystem(world);
     processRemoteWeaponFireSystem(world, rapierWorld);
     processRemoteGrenadeSystem();
     updateGrenadeSystem(world, rapierWorld);
