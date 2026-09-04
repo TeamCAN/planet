@@ -2,6 +2,19 @@ import type { World } from "koota";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
 import { isFirearmWeaponDefinition, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { canReloadAmmo, completeReloadAmmo } from "@/features/weapon/weaponAmmo";
+
+interface ReloadState {
+  isReloading: boolean;
+  isAiming: boolean;
+  reloadStartedAt: number;
+}
+
+function startReload(weapon: ReloadState, now: number) {
+  weapon.isReloading = true;
+  weapon.isAiming = false;
+  weapon.reloadStartedAt = now;
+}
 
 export function updateReloadSystem(world: World) {
   const now = performance.now();
@@ -15,14 +28,12 @@ export function updateReloadSystem(world: World) {
     if (weapon.isReloading) weapon.isAiming = false;
 
     if (weapon.isReloading && now - weapon.reloadStartedAt >= def.reloadTime) {
-      ammo.magazineAmmo = def.magazineSize;
+      completeReloadAmmo(ammo, def);
       weapon.isReloading = false;
     }
 
-    if (!weapon.reloadPressedThisFrame || weapon.isReloading || ammo.magazineAmmo >= def.magazineSize) return;
+    if (!weapon.reloadPressedThisFrame || weapon.isReloading || !canReloadAmmo(ammo, def)) return;
 
-    weapon.isReloading = true;
-    weapon.isAiming = false;
-    weapon.reloadStartedAt = now;
+    startReload(weapon, now);
   });
 }
