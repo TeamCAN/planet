@@ -50,24 +50,21 @@ function ChatPanel() {
     }
   }, [messages]);
 
-  // Default to the first available whisper target when switching to that channel
-  useEffect(() => {
-    if (activeChannel === "whisper" && !whisperTarget && whisperTargets.length > 0) {
-      setWhisperTarget(whisperTargets[0].id);
-    }
-  }, [activeChannel, whisperTargets.length]);
+  const selectedWhisperTarget = whisperTargets.some((target) => target.id === whisperTarget)
+    ? whisperTarget
+    : (whisperTargets[0]?.id ?? "");
 
   // Sends the current input as either a DM (friend target) or a P2P whisper/broadcast message
   const handleSend = () => {
     if (!input.trim()) return;
-    if (activeChannel === "whisper" && !whisperTarget) return;
+    if (activeChannel === "whisper" && !selectedWhisperTarget) return;
 
     if (activeChannel === "whisper") {
-      const target = whisperTargets.find((t) => t.id === whisperTarget);
+      const target = whisperTargets.find((t) => t.id === selectedWhisperTarget);
       if (target?.type === "friend") {
-        sendDM(whisperTarget, input);
+        sendDM(selectedWhisperTarget, input);
       } else {
-        sendMessage(input, "whisper", whisperTarget);
+        sendMessage(input, "whisper", selectedWhisperTarget);
       }
     } else {
       sendMessage(input);
@@ -120,7 +117,7 @@ function ChatPanel() {
             <p style={{ color: "#888", margin: 0, fontSize: 11 }}>대상이 없습니다</p>
           ) : (
             <select
-              value={whisperTarget}
+              value={selectedWhisperTarget}
               onChange={(e) => setWhisperTarget(e.target.value)}
               style={{
                 width: "100%",
@@ -181,7 +178,7 @@ function ChatPanel() {
         />
         <button
           onClick={handleSend}
-          disabled={!input.trim() || (activeChannel === "whisper" && !whisperTarget)}
+          disabled={!input.trim() || (activeChannel === "whisper" && !selectedWhisperTarget)}
           style={{
             padding: "8px 12px",
             border: "none",
@@ -201,18 +198,8 @@ function ChatPanel() {
 
 // Mounts ChatPanel into a dedicated portal container appended to document.body
 export default function ChatTestUI() {
-  const [container, setContainer] = useState<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const el = document.createElement("div");
-    el.id = "chat-test-ui-container";
-    document.body.appendChild(el);
-    setContainer(el);
-
-    return () => {
-      document.body.removeChild(el);
-    };
-  }, []);
-
-  return container ? createPortal(<ChatPanel />, container) : null;
+  return createPortal(
+    <div id="chat-test-ui-container"><ChatPanel /></div>,
+    document.body,
+  );
 }
