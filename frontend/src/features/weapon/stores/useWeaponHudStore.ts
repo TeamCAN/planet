@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { WeaponId } from "@/features/weapon/weaponDefs";
+import { INFINITE_RESERVE_AMMO } from "@/features/weapon/weaponAmmo";
 
 type WeaponHudAmmo =
   | { kind: "firearm"; magazineAmmo: number; reserveAmmo: number; magazineSize: number }
@@ -21,7 +22,7 @@ interface WeaponHudState {
 const initialWeaponHudSnapshot = {
   weaponId: "RIFLE" as WeaponId,
   label: "Rifle",
-  ammo: { kind: "firearm" as const, magazineAmmo: 24, reserveAmmo: Number.POSITIVE_INFINITY, magazineSize: 24 },
+  ammo: { kind: "firearm" as const, magazineAmmo: 24, reserveAmmo: INFINITE_RESERVE_AMMO, magazineSize: 24 },
   isReloading: false,
   isAiming: false,
   triggerHeld: false,
