@@ -19,6 +19,7 @@ const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
 
 interface WaterRendererProps {
   physics?: boolean;
+  shouldRenderDepthPrepass?: () => boolean;
 }
 
 interface WaterChunkProps {
@@ -43,11 +44,12 @@ function WaterChunk({ geometry, material }: WaterChunkProps) {
   );
 }
 
-function Water({ physics = true }: WaterRendererProps) {
+function Water({ physics = true, shouldRenderDepthPrepass }: WaterRendererProps) {
   const { gl, scene } = useThree();
   const runtime = useGraphicsRuntime();
   const depthEnabled = physics && runtime.effective.values.water.depthEnabled;
   const rootRef = useRef<THREE.Group>(null);
+  const worldScaleRef = useRef(new THREE.Vector3(1, 1, 1));
   const geometry = useMemo(() => new Geometry(), []);
   const chunks = geometry.waterGeometry;
   const [depthWidth, depthHeight] = depthEnabled ? runtime.effective.waterSize : [1, 1];
@@ -78,14 +80,22 @@ function Water({ physics = true }: WaterRendererProps) {
     const camera = state.camera;
     camera.layers.enable(WATER_RENDER_LAYER);
 
-    if (depthEnabled && renderTarget) runtime.run(() => {
+    const depthPrepassActive = depthEnabled
+      && (shouldRenderDepthPrepass?.() ?? true);
+
+    if (depthPrepassActive && renderTarget) runtime.run(() => {
       const originalLayerMask = camera.layers.mask;
       const originalOverrideMaterial = scene.overrideMaterial;
+      const originalShadowEnabled = gl.shadowMap.enabled;
       const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
       const oldTarget = gl.getRenderTarget();
       try {
         camera.layers.set(0);
         scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
+        // The nested water depth pass does not need lighting or shadows. Keeping
+        // shadow rendering disabled also avoids stale WebGPU shadow nodes while
+        // the render target is recreated during scene transitions.
+        gl.shadowMap.enabled = false;
         gl.shadowMap.autoUpdate = false;
         gl.setRenderTarget(renderTarget);
         gl.clear(true, true, true);
@@ -94,6 +104,7 @@ function Water({ physics = true }: WaterRendererProps) {
         gl.setRenderTarget(oldTarget);
         camera.layers.mask = originalLayerMask;
         scene.overrideMaterial = originalOverrideMaterial;
+        gl.shadowMap.enabled = originalShadowEnabled;
         gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
       }
     }, '물 깊이 패스');
@@ -103,8 +114,12 @@ function Water({ physics = true }: WaterRendererProps) {
     currentMaterial.uniforms.uTime.value = state.clock.elapsedTime;
     currentMaterial.uniforms.uResolution.value.set(depthWidth, depthHeight);
     currentMaterial.uniforms.tDepth.value = renderTarget?.depthTexture ?? depthTexture;
-    currentMaterial.uniforms.uDepthEnabled.value = depthEnabled ? 1 : 0;
-    rootRef.current?.getWorldPosition(currentMaterial.uniforms.uPlanetCenter.value);
+    currentMaterial.uniforms.uDepthEnabled.value = depthPrepassActive ? 1 : 0;
+    if (rootRef.current) {
+      rootRef.current.getWorldPosition(currentMaterial.uniforms.uPlanetCenter.value);
+      rootRef.current.getWorldScale(worldScaleRef.current);
+      currentMaterial.uniforms.uEffectScale.value = Math.max(0.001, worldScaleRef.current.x);
+    }
   }, CULLING_PREPARE_FRAME_PRIORITY);
 
   return (

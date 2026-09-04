@@ -1,531 +1,518 @@
-import { Canvas, useFrame } from "@react-three/fiber";
-import GraphicsRuntimeBridge from '@/features/graphic/settings/GraphicsRuntimeBridge';
-import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
-import { Suspense, useMemo, useRef } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { memo, Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { snowGlobePalette } from "@/features/graphic/visualPalette";
-import Geometry from "@/features/planet/Geometry";
+import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
+import GraphicsRuntimeBridge from "@/features/graphic/settings/GraphicsRuntimeBridge";
 import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
-import { planetSettings } from "@/features/planet/constants";
-import SnowyPlanetWorldRenderer from '@/features/planet/snow/rendering/SnowyPlanetWorldRenderer';
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
+import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
+import EntryMiniaturePlanet from "@/scenes/entry/EntryMiniaturePlanet";
+import { ENTRY_PLANET_CONTENT_ORIENTATION } from "@/scenes/entry/entryPlanetOrientation";
+import {
+  getEntryPlanetMotion,
+  getEntryPlanetSpin,
+  setEntryPlanetSpin,
+} from "@/scenes/entry/entryPlanetTransitionState";
+import { CameraSound } from "@/features/audio/CameraSound";
 
-/**
- * Entry zoom intensity for the main planet.
- * Sized just enough to fill the screen so the planet doesn't disappear
- * as the camera (z=1720) moves toward it. (camera still stays outside the planet after zooming)
- */
-const LAUNCH_GROW = 1.7;
-const LAUNCH_DIST = 300;
-/** Starting zoom (0-1) handed off from the select-scene planet when arriving via Back */
-const ARRIVE_HANDOFF = 0.42;
-const easeIn = (t: number) => t * t * t; // starts slow, then accelerates as if being pulled in
-const easeOut = (t: number) => 1 - Math.pow(1 - t, 3); // enters fast, then settles smoothly
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const PLANET_SCALE = 0.54;
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+const easeInOut = (value: number) => value * value * (3 - 2 * value);
+const smootherStep = (value: number) => value * value * value
+  * (value * (value * 6 - 15) + 10);
+const ENTRY_OVERVIEW_SWEEP = 270;
+const ENTRY_OVERVIEW_HEIGHT = 310;
+const ENTRY_OVERVIEW_DISTANCE = 720;
+const ENTRY_OVERVIEW_END = 0.61;
+const ENTRY_ROTATION_END = 0.82;
 
-type PlanetBodyConfig = {
-  position: [number, number, number];
-  scale: number;
-  terrainTint: string;
-  waterColor: string;
-  cloudColor: string;
-  atmosphereColor: string;
-  rotationSpeed: number;
-  tilt?: [number, number, number];
-  ring?: boolean;
-  /** Whether to smoothly flip left/right (180° rotation) in sync with the login/signup tab switch */
-  reactToTab?: boolean;
-  /** Whether to swipe left/right to the opposite side on tab switch (for background planets) */
-  swipeOnTab?: boolean;
-  useSnowyRenderer?: boolean;
-};
+function seeded(seed: number) {
+  const value = Math.sin(seed * 17.17) * 43758.5453;
+  return value - Math.floor(value);
+}
 
 function Stars() {
-  const geometry = useMemo(() => {
-    const count = 2800;
+  const farRef = useRef<THREE.Points>(null);
+  const nearRef = useRef<THREE.Points>(null);
+  const geometries = useMemo(() => {
+    const createLayer = (count: number, minRadius: number, radiusSpread: number, seedOffset: number) => {
     const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-
-    for (let i = 0; i < count; i += 1) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const radius = 6800 + Math.random() * 9200;
-      const color = new THREE.Color().setHSL(0.56 + Math.random() * 0.12, 0.32, 0.72 + Math.random() * 0.2);
-
-      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-      positions[i * 3 + 2] = radius * Math.cos(phi);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
+    for (let index = 0; index < count; index += 1) {
+        const theta = seeded(seedOffset + index * 3 + 1) * Math.PI * 2;
+        const phi = Math.acos(2 * seeded(seedOffset + index * 3 + 2) - 1);
+        const radius = minRadius + seeded(seedOffset + index * 3 + 3) * radiusSpread;
+      positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta);
+      positions[index * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+      positions[index * 3 + 2] = radius * Math.cos(phi);
     }
-
-    const points = new THREE.BufferGeometry();
-    points.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    points.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    return points;
+    const result = new THREE.BufferGeometry();
+    result.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    return result;
+    };
+    return {
+      far: createLayer(210, 6200, 6800, 0),
+      near: createLayer(54, 2600, 2600, 900),
+    };
   }, []);
 
-  return (
-    <points geometry={geometry}>
-      <pointsMaterial size={3.8} sizeAttenuation vertexColors transparent opacity={0.84} />
-    </points>
-  );
-}
-
-/* ── Subtle twinkling stars (foreground accent) ── */
-function TwinkleStars() {
-  const materialRef = useRef<THREE.PointsMaterial>(null);
-
-  const geometry = useMemo(() => {
-    const count = 160;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-
-    for (let i = 0; i < count; i += 1) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const radius = 4200 + Math.random() * 4200;
-      const color = new THREE.Color().setHSL(0.58 + Math.random() * 0.08, 0.18, 0.86 + Math.random() * 0.12);
-
-      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-      positions[i * 3 + 2] = radius * Math.cos(phi);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
-    }
-
-    const points = new THREE.BufferGeometry();
-    points.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    points.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    return points;
-  }, []);
-
-  useFrame((state) => {
-    if (materialRef.current) {
-      // gentle, slow breathing so it never flickers harshly
-      materialRef.current.opacity = 0.6 + Math.sin(state.clock.elapsedTime * 0.6) * 0.18;
-    }
-  });
-
-  return (
-    <points geometry={geometry}>
-      <pointsMaterial
-        ref={materialRef}
-        size={6.5}
-        sizeAttenuation
-        vertexColors
-        transparent
-        opacity={0.7}
-        depthWrite={false}
-        blending={THREE.AdditiveBlending}
-      />
-    </points>
-  );
-}
-
-/* ── Falling meteors / shooting stars ── */
-type Meteor = {
-  head: THREE.Vector3;
-  dir: THREE.Vector3;
-  speed: number;
-  length: number;
-  timer: number; // countdown before next appearance
-  active: boolean;
-};
-
-function Meteors({ count = 7 }: { count?: number }) {
-  const tailRef = useRef<THREE.LineSegments>(null);
-  const headRef = useRef<THREE.Points>(null);
-
-  const spawn = (m: Meteor) => {
-    m.head.set(
-      -3800 + Math.random() * 7600,
-      1800 + Math.random() * 2200,
-      -2800 + Math.random() * 2400,
-    );
-    m.dir
-      .set((Math.random() - 0.5) * 0.9, -1, (Math.random() - 0.5) * 0.35)
-      .normalize();
-    m.speed = 2200 + Math.random() * 2600;
-    m.length = 240 + Math.random() * 420;
-    m.active = true;
-  };
-
-  const meteors = useMemo<Meteor[]>(() => {
-    return Array.from({ length: count }, () => {
-      const m: Meteor = {
-        head: new THREE.Vector3(),
-        dir: new THREE.Vector3(),
-        speed: 0,
-        length: 0,
-        timer: Math.random() * 6,
-        active: false,
-      };
-      return m;
-    });
-  }, [count]);
-
-  const { tailGeo, headGeo } = useMemo(() => {
-    const tail = new THREE.BufferGeometry();
-    tail.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 2 * 3), 3));
-    tail.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 2 * 3), 3));
-
-    const head = new THREE.BufferGeometry();
-    head.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-    head.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-    return { tailGeo: tail, headGeo: head };
-  }, [count]);
-
-  useFrame((_, rawDelta) => {
-    const delta = Math.min(rawDelta, 0.05);
-    const tailPos = tailGeo.getAttribute("position") as THREE.BufferAttribute;
-    const tailCol = tailGeo.getAttribute("color") as THREE.BufferAttribute;
-    const headPos = headGeo.getAttribute("position") as THREE.BufferAttribute;
-    const headCol = headGeo.getAttribute("color") as THREE.BufferAttribute;
-
-    for (let i = 0; i < meteors.length; i += 1) {
-      const m = meteors[i];
-
-      if (!m.active) {
-        m.timer -= delta;
-        if (m.timer <= 0) {
-          spawn(m);
-        }
-        // keep hidden (additive black = invisible)
-        tailPos.setXYZ(i * 2, 0, 0, 0);
-        tailPos.setXYZ(i * 2 + 1, 0, 0, 0);
-        tailCol.setXYZ(i * 2, 0, 0, 0);
-        tailCol.setXYZ(i * 2 + 1, 0, 0, 0);
-        headPos.setXYZ(i, 0, 0, 0);
-        headCol.setXYZ(i, 0, 0, 0);
-        continue;
-      }
-
-      m.head.addScaledVector(m.dir, m.speed * delta);
-
-      if (m.head.y < -2200) {
-        m.active = false;
-        m.timer = 1.5 + Math.random() * 5.5;
-        continue;
-      }
-
-      const tailEnd = m.head.clone().addScaledVector(m.dir, -m.length);
-
-      // head vertex (bright), tail vertex (fades to black via additive blending)
-      tailPos.setXYZ(i * 2, m.head.x, m.head.y, m.head.z);
-      tailPos.setXYZ(i * 2 + 1, tailEnd.x, tailEnd.y, tailEnd.z);
-      tailCol.setXYZ(i * 2, 0.85, 0.93, 1.0);
-      tailCol.setXYZ(i * 2 + 1, 0, 0, 0);
-
-      headPos.setXYZ(i, m.head.x, m.head.y, m.head.z);
-      headCol.setXYZ(i, 1.0, 1.0, 1.0);
-    }
-
-    tailPos.needsUpdate = true;
-    tailCol.needsUpdate = true;
-    headPos.needsUpdate = true;
-    headCol.needsUpdate = true;
-
-    if (tailRef.current) tailRef.current.geometry = tailGeo;
-    if (headRef.current) headRef.current.geometry = headGeo;
-  });
-
-  return (
-    <>
-      <lineSegments ref={tailRef} geometry={tailGeo}>
-        <lineBasicMaterial
-          vertexColors
-          transparent
-          opacity={0.9}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </lineSegments>
-      <points ref={headRef} geometry={headGeo}>
-        <pointsMaterial
-          size={9}
-          sizeAttenuation
-          vertexColors
-          transparent
-          opacity={0.95}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </points>
-    </>
-  );
-}
-
-function NebulaDust() {
-  const geometry = useMemo(() => {
-    const count = 360;
-    const positions = new Float32Array(count * 3);
-
-    for (let i = 0; i < count; i += 1) {
-      positions[i * 3] = -3900 + Math.random() * 7800;
-      positions[i * 3 + 1] = -1900 + Math.random() * 3800;
-      positions[i * 3 + 2] = -5000 - Math.random() * 2600;
-    }
-
-    const points = new THREE.BufferGeometry();
-    points.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    return points;
-  }, []);
-
-  return (
-    <points geometry={geometry}>
-      <pointsMaterial color="#5a76ff" size={30} sizeAttenuation transparent opacity={0.035} depthWrite={false} />
-    </points>
-  );
-}
-
-function PlanetBody({ config }: { config: PlanetBodyConfig }) {
-  const groupRef = useRef<THREE.Group>(null);
-  const cloudRef = useRef<THREE.Mesh>(null);
-  const geometry = useMemo(() => new Geometry(), []);
-  const tilt = config.tilt ?? [-0.1, 0, -0.05];
-
-  const authTab = useEntryUiStore((state) => state.authTab);
-  const transition = useEntryUiStore((state) => state.transition);
-  const transitionStart = useEntryUiStore((state) => state.transitionStart);
-  const spinRef = useRef(0);
-  const flipRef = useRef(0);
-  const baseX = config.position[0];
-  const baseZ = config.position[2];
-  const swipeRef = useRef(baseX);
-
-  // Compute the main planet's transition transform (scale / z / x-mix / spin acceleration).
-  const computeTransform = () => {
-    const idle = { scale: config.scale, z: baseZ, xMix: 1, spin: 0 };
-    if (!config.reactToTab) return idle;
-    const now = performance.now();
-
-    if (transition === "enterToSelect") {
-      // Entering from Entry: accelerate zoom toward the camera to fill the screen (leads into PlanetSelect).
-      const t = clamp01((now - transitionStart) / TRANSITION_MS.enterToSelect);
-      const z = easeIn(t);
-      return {
-        scale: config.scale * (1 + z * LAUNCH_GROW),
-        z: baseZ + z * LAUNCH_DIST,
-        xMix: 1 - z,
-        spin: z,
-      };
-    }
-    if (transition === "selectToEnter") {
-      // Arriving via Back: pick up the large planet receding from the select scene and converge it to the background position.
-      // Since the background Canvas stays mounted in App (never unmounts), this runs off the moment
-      // PlanetSelect disappears and Entry is revealed (transition start + selectLeave), not the mount time.
-      const revealStart = transitionStart + TRANSITION_MS.selectLeave;
-      const t = clamp01((now - revealStart) / TRANSITION_MS.entryArrive);
-      const z = ARRIVE_HANDOFF * (1 - easeOut(t)); // handoff size -> 0 (idle)
-      return {
-        scale: config.scale * (1 + z * LAUNCH_GROW),
-        z: baseZ + z * LAUNCH_DIST,
-        xMix: 1 - z,
-        spin: z,
-      };
-    }
-    return idle;
-  };
+  useEffect(() => () => {
+    geometries.far.dispose();
+    geometries.near.dispose();
+  }, [geometries]);
 
   useFrame((_, delta) => {
-    if (groupRef.current) {
-      const tf = computeTransform();
-
-      // Slightly accelerate rotation during the transition animation.
-      spinRef.current += delta * config.rotationSpeed * (1 + tf.spin * 5);
-
-      // When the tab changes, smoothly move toward the target angle (0 <-> π) for a left/right flip feel.
-      if (config.reactToTab) {
-        const target = authTab === "signup" ? Math.PI : 0;
-        flipRef.current = THREE.MathUtils.lerp(flipRef.current, target, 1 - Math.pow(0.0001, delta));
-      }
-
-      // Background planets slide to the opposite X position on tab switch.
-      if (config.swipeOnTab) {
-        const targetX = authTab === "signup" ? -baseX : baseX;
-        swipeRef.current = THREE.MathUtils.lerp(swipeRef.current, targetX, 1 - Math.pow(0.0009, delta));
-        groupRef.current.position.x = swipeRef.current;
-      }
-
-      // Main planet: apply the zoom-in-on-entry / rise-to-background-on-Back transform.
-      if (config.reactToTab) {
-        groupRef.current.scale.setScalar(tf.scale);
-        groupRef.current.position.z = tf.z;
-        groupRef.current.position.x = swipeRef.current * tf.xMix;
-      }
-
-      groupRef.current.rotation.x = tilt[0];
-      groupRef.current.rotation.y = spinRef.current + flipRef.current;
-      groupRef.current.rotation.z = tilt[2];
+    if (farRef.current) farRef.current.rotation.y += delta * 0.0015;
+    if (nearRef.current) {
+      nearRef.current.rotation.y += delta * 0.004;
+      nearRef.current.rotation.x += delta * 0.0007;
     }
-
-    if (cloudRef.current) {
-      cloudRef.current.rotation.y += delta * (config.rotationSpeed + 0.025);
-    }
-  }, -3);
+  });
 
   return (
-    <group ref={groupRef} position={config.position} scale={config.scale}>
-      {config.useSnowyRenderer ? (
-        <SnowyPlanetWorldRenderer physics={false} />
-      ) : (
-        <>
-          {geometry.snowyPlanetGeometry.map((chunkGeo, idx) => (
-            <mesh key={idx} geometry={chunkGeo}>
-              <meshStandardMaterial
-                vertexColors
-                color={config.terrainTint}
-                roughness={0.96}
-                metalness={0.04}
-                flatShading
-              />
-            </mesh>
-          ))}
-
-          <mesh>
-            <sphereGeometry args={[planetSettings.radius - 15, 96, 96]} />
-            <meshStandardMaterial
-              color={config.waterColor}
-              transparent
-              opacity={0.48}
-              roughness={0.42}
-              metalness={0.02}
-            />
-          </mesh>
-
-          <mesh ref={cloudRef} scale={1.018}>
-            <sphereGeometry args={[planetSettings.radius, 96, 96]} />
-            <meshStandardMaterial
-              color={config.cloudColor}
-              transparent
-              opacity={0.12}
-              roughness={0.78}
-              depthWrite={false}
-            />
-          </mesh>
-        </>
-      )}
-
-      <mesh scale={1.075}>
-        <sphereGeometry args={[planetSettings.radius, 96, 96]} />
-        <meshBasicMaterial
-          color={config.atmosphereColor}
-          transparent
-          opacity={0.07}
-          side={THREE.BackSide}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {config.ring && (
-        <mesh rotation={[Math.PI / 2.12, 0.12, -0.18]}>
-          <ringGeometry args={[planetSettings.radius * 1.2, planetSettings.radius * 1.68, 160]} />
-          <meshBasicMaterial color={config.cloudColor} transparent opacity={0.2} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
-      )}
+    <group name="layered-stars">
+      <points ref={farRef} geometry={geometries.far}>
+        <pointsMaterial color="#e7f1ff" size={5.2} sizeAttenuation transparent opacity={0.36} />
+      </points>
+      <points ref={nearRef} geometry={geometries.near}>
+        <pointsMaterial color="#ffffff" size={8.5} sizeAttenuation transparent opacity={0.52} />
+      </points>
     </group>
   );
 }
 
-function PlanetSystem() {
-  const planets = useMemo<PlanetBodyConfig[]>(
-    () => [
-      {
-        position: [470, -70, -120],
-        scale: 0.88,
-        terrainTint: snowGlobePalette.snow,
-        waterColor: snowGlobePalette.water,
-        cloudColor: snowGlobePalette.foam,
-        atmosphereColor: snowGlobePalette.ice,
-        rotationSpeed: 0.035,
-        reactToTab: true,
-        swipeOnTab: true,
-        useSnowyRenderer: true,
-      },
-      {
-        position: [-980, 330, -1700],
-        scale: 0.33,
-        terrainTint: "#f0a86d",
-        waterColor: "#7b2d1e",
-        cloudColor: "#ffd8aa",
-        atmosphereColor: "#ff9a45",
-        rotationSpeed: 0.024,
-        tilt: [-0.06, 0, 0.08],
-        ring: true,
-        swipeOnTab: true,
-      },
-      {
-        position: [1160, 420, -2300],
-        scale: 0.22,
-        terrainTint: "#b7a5ff",
-        waterColor: "#493273",
-        cloudColor: "#eee8ff",
-        atmosphereColor: "#bca7ff",
-        rotationSpeed: 0.031,
-        tilt: [-0.12, 0, -0.12],
-        swipeOnTab: true,
-      },
-      {
-        position: [-1250, -390, -1220],
-        scale: 0.16,
-        terrainTint: "#d4d0bd",
-        waterColor: "#5c6c73",
-        cloudColor: "#f4f2e8",
-        atmosphereColor: "#dbe8ff",
-        rotationSpeed: 0.047,
-        tilt: [-0.04, 0, 0.18],
-        swipeOnTab: true,
-      },
-    ],
-    [],
-  );
+type CloudProps = {
+  readonly position: [number, number, number];
+  readonly scale: number;
+};
+
+function Cloud({ position, scale }: CloudProps) {
+  const cloudRef = useRef<THREE.Group>(null);
+  const phase = useMemo(() => position[0] * 0.003 + position[1] * 0.007, [position]);
+
+  useFrame(({ clock }) => {
+    if (!cloudRef.current) return;
+    cloudRef.current.position.y = position[1] + Math.sin(clock.elapsedTime * 0.22 + phase) * 7;
+  });
 
   return (
-    <>
-      {planets.map((planet) => (
-        <PlanetBody config={planet} key={`${planet.position.join("-")}-${planet.scale}`} />
+    <group ref={cloudRef} position={position} scale={scale}>
+      {[
+        [-58, -5, 0, 48],
+        [-20, 10, 4, 62],
+        [28, 4, 0, 54],
+        [64, -8, -3, 39],
+        [5, -18, 8, 53],
+      ].map(([x, y, z, radius], index) => (
+        <mesh key={index} position={[x, y, z]} castShadow receiveShadow>
+          <icosahedronGeometry args={[radius, 3]} />
+          <meshStandardMaterial
+            color="#f8fbff"
+            roughness={0.94}
+            metalness={0}
+          />
+        </mesh>
       ))}
-    </>
+    </group>
   );
+}
+
+function PlanetClouds() {
+  const orbitRef = useRef<THREE.Group>(null);
+
+  useFrame((_, delta) => {
+    if (!orbitRef.current) return;
+    orbitRef.current.rotation.y += delta * 0.028;
+  });
+
+  return (
+    <group ref={orbitRef} name="miniature-planet-clouds" rotation={[0.08, 0, -0.04]}>
+      <Cloud position={[-250, 610, 130]} scale={0.44} />
+      <Cloud position={[360, 475, 250]} scale={0.35} />
+      <Cloud position={[-470, 175, 390]} scale={0.29} />
+      <Cloud position={[430, -120, 350]} scale={0.24} />
+    </group>
+  );
+}
+
+function PlanetRevealVeil() {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const materialRef = useRef<THREE.MeshBasicMaterial>(null);
+  const startRef = useRef<number | null>(null);
+  useFrame(() => {
+    const now = performance.now();
+    startRef.current ??= now;
+    const progress = clamp01((now - startRef.current) / 280);
+    if (materialRef.current) materialRef.current.opacity = Math.pow(1 - progress, 2);
+    if (meshRef.current && progress >= 1) meshRef.current.visible = false;
+  });
+  return (
+    <mesh ref={meshRef} renderOrder={8}>
+      <icosahedronGeometry args={[431, 5]} />
+      <meshBasicMaterial
+        ref={materialRef}
+        color="#dfeefa"
+        transparent
+        opacity={1}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
+
+function GamePlanetMiniature() {
+  const screenWidth = useThree((state) => state.size.width);
+  const camera = useThree((state) => state.camera);
+  const groupRef = useRef<THREE.Group>(null);
+  const spinGroupRef = useRef<THREE.Group>(null);
+  const planetContentRef = useRef<THREE.Group>(null);
+  const sweepLightRef = useRef<THREE.PointLight>(null);
+  const selectedPlanetIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
+  const spinRef = useRef(getEntryPlanetSpin());
+  const sideRef = useRef(585);
+  const initialPresence = useSceneStore.getState().currentScene === "PLANET_SELECT" ? 1 : 0;
+  const presenceRef = useRef(initialPresence);
+  const motionVersionRef = useRef(getEntryPlanetMotion().version);
+  const motionStartRef = useRef(0);
+  const motionFromRef = useRef(initialPresence);
+  const sweepStartRef = useRef<number | null>(null);
+  const cameraHomePositionRef = useRef(camera.position.clone());
+  const cameraHomeLookRef = useRef(
+    new THREE.Vector3(0, 0, -1)
+      .applyQuaternion(camera.quaternion)
+      .multiplyScalar(1000)
+      .add(camera.position),
+  );
+  const cameraPositionRef = useRef(new THREE.Vector3());
+  const cameraLookRef = useRef(new THREE.Vector3());
+  const overviewCameraOffsetRef = useRef(new THREE.Vector3());
+  const cameraLookAtMatrixRef = useRef(new THREE.Matrix4());
+  const cameraTargetQuaternionRef = useRef(new THREE.Quaternion());
+
+  useFrame((_, delta) => {
+    const group = groupRef.current;
+    const spinGroup = spinGroupRef.current;
+    if (!group || !spinGroup) return;
+    const now = performance.now();
+    const authTab = useEntryUiStore.getState().authTab;
+    sweepStartRef.current ??= now;
+
+    spinRef.current += delta * 0.14;
+    setEntryPlanetSpin(spinRef.current);
+    const horizontalOffset = screenWidth < 760 ? 0 : screenWidth < 1120 ? 430 : 585;
+    const targetX = authTab === "signup" ? -horizontalOffset : horizontalOffset;
+    sideRef.current = THREE.MathUtils.lerp(
+      sideRef.current,
+      targetX,
+      1 - Math.pow(0.001, delta),
+    );
+
+    const motion = getEntryPlanetMotion();
+    if (motion.version !== motionVersionRef.current) {
+      motionVersionRef.current = motion.version;
+      motionStartRef.current = now;
+      motionFromRef.current = presenceRef.current;
+    }
+    const duration = motion.target === 3
+      ? TRANSITION_MS.entryIntro
+      : motion.target === 2
+        ? TRANSITION_MS.planetLaunch
+        : motion.target === 1
+          ? TRANSITION_MS.enterToSelect
+          : TRANSITION_MS.selectLeave;
+    const motionProgress = easeInOut(clamp01((now - motionStartRef.current) / duration));
+    const rawProgress = clamp01((now - motionStartRef.current) / duration);
+    if (motion.target === 3) {
+      // Keep the planet in its authored Entry position while the camera makes
+      // one uninterrupted overview orbit around it.
+      presenceRef.current = 0;
+    } else {
+      const targetPresence = motion.target === 0 ? 0 : 1;
+      presenceRef.current = THREE.MathUtils.lerp(
+        motionFromRef.current,
+        targetPresence,
+        motionProgress,
+      );
+    }
+    const selectPresence = presenceRef.current;
+    const launchProgress = motion.target === 2 ? motionProgress : 0;
+    const launchAcceleration = launchProgress * launchProgress;
+    const introOverviewProgress = motion.target === 3
+      ? easeInOut(clamp01(rawProgress / ENTRY_OVERVIEW_END))
+      : 0;
+    const introRotationProgress = motion.target === 3
+      ? easeInOut(clamp01(rawProgress / ENTRY_ROTATION_END))
+      : 0;
+    const introRotation = introRotationProgress * Math.PI * 2;
+
+    group.position.x = sideRef.current * (1 - selectPresence);
+    group.position.y = THREE.MathUtils.lerp(-34, 0, selectPresence)
+      + launchAcceleration * 34
+      + (motion.target === 3 ? 0 : Math.sin(now * 0.00065) * 7);
+    group.position.z = THREE.MathUtils.lerp(-45, 35, selectPresence)
+      + launchAcceleration * 910;
+    group.scale.setScalar(
+      THREE.MathUtils.lerp(PLANET_SCALE, 0.74, selectPresence)
+        * THREE.MathUtils.lerp(1, 1.12, launchProgress),
+    );
+    group.rotation.set(0.2, 0, -0.15);
+    spinGroup.rotation.y = spinRef.current
+      + launchAcceleration * 0.68
+      + introRotation
+      + (authTab === "signup" ? Math.PI : 0);
+
+    if (motion.target === 3) {
+      const cameraPosition = cameraPositionRef.current;
+      const cameraLook = cameraLookRef.current;
+      const planetContent = planetContentRef.current;
+      if (planetContent) {
+        planetContent.updateWorldMatrix(true, false);
+        const sweepProgress = introOverviewProgress;
+        cameraLook.set(0, 0, 0);
+        planetContent.localToWorld(cameraLook);
+        overviewCameraOffsetRef.current.set(
+          THREE.MathUtils.lerp(-ENTRY_OVERVIEW_SWEEP, ENTRY_OVERVIEW_SWEEP, sweepProgress),
+          ENTRY_OVERVIEW_HEIGHT,
+          ENTRY_OVERVIEW_DISTANCE,
+        );
+        cameraPosition.copy(cameraLook).add(overviewCameraOffsetRef.current);
+        camera.up.set(0, 1, 0);
+        camera.position.copy(cameraPosition);
+        cameraLookAtMatrixRef.current.lookAt(cameraPosition, cameraLook, camera.up);
+        cameraTargetQuaternionRef.current.setFromRotationMatrix(cameraLookAtMatrixRef.current);
+        if (rawProgress > ENTRY_OVERVIEW_END) {
+          const returnProgress = smootherStep(clamp01(
+            (rawProgress - ENTRY_OVERVIEW_END) / (1 - ENTRY_OVERVIEW_END),
+          ));
+          camera.position.lerp(cameraHomePositionRef.current, returnProgress);
+          // Move the focal point back to the authored Entry view as the camera
+          // returns, so the planet settles into its original side placement.
+          cameraLook.lerp(cameraHomeLookRef.current, returnProgress);
+          cameraLookAtMatrixRef.current.lookAt(camera.position, cameraLook, camera.up);
+          cameraTargetQuaternionRef.current.setFromRotationMatrix(cameraLookAtMatrixRef.current);
+          camera.quaternion.copy(cameraTargetQuaternionRef.current);
+        } else {
+          camera.quaternion.copy(cameraTargetQuaternionRef.current);
+        }
+        camera.updateMatrixWorld();
+      }
+    }
+    if (sweepLightRef.current) {
+      const sweep = ((now - sweepStartRef.current) % 12000) / 12000;
+      sweepLightRef.current.position.x = THREE.MathUtils.lerp(-820, 820, sweep);
+      sweepLightRef.current.position.y = 470 + Math.sin(sweep * Math.PI) * 130;
+      sweepLightRef.current.intensity = Math.pow(Math.sin(sweep * Math.PI), 5) * 1.8;
+    }
+  }, -3);
+
+  return (
+    <group
+      ref={groupRef}
+      position={[585, -34, -45]}
+      scale={PLANET_SCALE}
+      dispose={null}
+    >
+      <pointLight
+        ref={sweepLightRef}
+        position={[-760, 380, 520]}
+        color="#d9efff"
+        intensity={0}
+        distance={1500}
+        decay={1.35}
+      />
+      <group ref={spinGroupRef} rotation={[0, -0.4, 0]}>
+        <group
+          ref={planetContentRef}
+          quaternion={ENTRY_PLANET_CONTENT_ORIENTATION}
+          visible={selectedPlanetIndex === 0}
+        >
+          <EntryMiniaturePlanet />
+        </group>
+        <LockedLobbyPlanet
+          theme="ember"
+          visible={selectedPlanetIndex === 1}
+        />
+        <LockedLobbyPlanet
+          theme="violet"
+          visible={selectedPlanetIndex === 2}
+        />
+      </group>
+      <PlanetRevealVeil />
+      <group visible={selectedPlanetIndex === 0}>
+        <PlanetClouds />
+      </group>
+    </group>
+  );
+}
+
+function LockedLobbyPlanet({
+  theme,
+  visible,
+}: {
+  theme: "ember" | "violet";
+  visible: boolean;
+}) {
+  const ember = theme === "ember";
+  return (
+    <group visible={visible} rotation={[0.08, 0, -0.04]}>
+      <mesh castShadow receiveShadow>
+        <icosahedronGeometry args={[430, 5]} />
+        <meshStandardMaterial
+          color={ember ? "#8f3923" : "#47326f"}
+          roughness={0.82}
+          metalness={0.03}
+        />
+      </mesh>
+      <mesh scale={1.018}>
+        <icosahedronGeometry args={[430, 4]} />
+        <meshStandardMaterial
+          color={ember ? "#ffe1bf" : "#eee6ff"}
+          transparent
+          opacity={0.14}
+          roughness={0.92}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh scale={1.075}>
+        <icosahedronGeometry args={[430, 4]} />
+        <meshBasicMaterial
+          color={ember ? "#ff9b4c" : "#bda9ff"}
+          transparent
+          opacity={0.1}
+          side={THREE.BackSide}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh rotation={[Math.PI / 2.08, 0.16, 0.12]}>
+        <ringGeometry args={[507, 697, 128]} />
+        <meshBasicMaterial
+          color={ember ? "#ffd59a" : "#c8b8ff"}
+          transparent
+          opacity={ember ? 0.2 : 0.28}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function LobbyReadySignal() {
+  const setResourcesReady = useEntryUiStore((state) => state.setResourcesReady);
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    let cancelled = false;
+    let secondFrame = 0;
+    let firstFrame = 0;
+
+    void gl.compileAsync(scene, camera).catch(() => undefined).then(() => {
+      if (cancelled) return;
+      firstFrame = window.requestAnimationFrame(() => {
+        secondFrame = window.requestAnimationFrame(() => setResourcesReady(true));
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+    };
+  }, [camera, gl, scene, setResourcesReady]);
+  return null;
 }
 
 function Scene() {
   return (
     <>
-      <color attach="background" args={[snowGlobePalette.space]} />
-      <ambientLight intensity={0.48} color={snowGlobePalette.skyLight} />
-      <directionalLight position={[1000, 680, 820]} intensity={3.65} color={snowGlobePalette.sunlight} />
-      <pointLight position={[-1200, -260, -700]} color={snowGlobePalette.groundBounce} intensity={1.2} />
-      <pointLight position={[0, -620, 520]} color={snowGlobePalette.ice} intensity={0.76} />
+      <fog attach="fog" args={["#6faee8", 3100, 9200]} />
+      <hemisphereLight args={["#fff5e8", "#53669a", 1.78]} />
+      <directionalLight
+        position={[900, 1050, 1250]}
+        intensity={2.48}
+        color="#fff0cf"
+        castShadow
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-bias={-0.00035}
+        shadow-camera-left={-1400}
+        shadow-camera-right={1400}
+        shadow-camera-top={1400}
+        shadow-camera-bottom={-1400}
+        shadow-camera-near={100}
+        shadow-camera-far={4200}
+      />
+      <directionalLight
+        position={[-1200, 420, 980]}
+        intensity={0.86}
+        color="#74baff"
+      />
+      <directionalLight
+        position={[280, -900, -720]}
+        intensity={0.43}
+        color="#b39bea"
+      />
+      <pointLight position={[-850, -480, 680]} intensity={0.72} color="#4fd4df" />
       <Stars />
-      <TwinkleStars />
-      <NebulaDust />
-      <Meteors />
-      <PlanetSystem />
+      <GamePlanetMiniature />
+      <CameraSound soundName="wind" volume={0.12} loop />
+      <LobbyReadySignal />
     </>
   );
 }
 
-export default function PlanetBackground() {
+function LoadingPlanetPlaceholder() {
+  return (
+    <>
+      <hemisphereLight args={["#ffffff", "#6687af", 1.6]} />
+      <directionalLight position={[900, 1050, 1250]} intensity={1.9} color="#f7fbff" />
+      <group
+        position={[585, -34, -45]}
+        scale={PLANET_SCALE}
+        rotation={[0.2, 0, -0.15]}
+      >
+        <mesh>
+          <icosahedronGeometry args={[430, 5]} />
+          <meshStandardMaterial color="#dfeefa" roughness={0.92} metalness={0} />
+        </mesh>
+        <mesh scale={1.1}>
+          <icosahedronGeometry args={[430, 4]} />
+          <meshBasicMaterial
+            color="#a8d9ff"
+            transparent
+            opacity={0.07}
+            side={THREE.BackSide}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
+function PlanetBackground() {
   return (
     <Canvas
+      shadows
       frameloop="always"
-      camera={{ position: [0, 150, 1720], fov: 46, near: 1, far: 50000 }}
+      dpr={1}
+      camera={{ position: [0, 130, 1560], fov: 43, near: 1, far: 20000 }}
       gl={createWebGPURenderer}
       style={{
         position: "fixed",
-        top: 0,
-        left: 0,
+        inset: 0,
         width: "100vw",
         height: "100vh",
+        background: "#78b9f2",
         pointerEvents: "none",
         zIndex: 0,
       }}
+      onCreated={({ gl }) => {
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = 1.04;
+      }}
     >
-      <Suspense fallback={null}>
+      <color attach="background" args={["#78b9f2"]} />
+      <Suspense fallback={<LoadingPlanetPlaceholder />}>
         <PlanetGeometryBoundary>
           <GraphicsRuntimeBridge scope="menu">
             <Scene />
@@ -535,3 +522,7 @@ export default function PlanetBackground() {
     </Canvas>
   );
 }
+
+// The lobby Canvas has no scene-dependent props. Keep App's ENTRY ↔
+// PLANET_SELECT update from reconciling the complete R3F planet tree.
+export default memo(PlanetBackground);
