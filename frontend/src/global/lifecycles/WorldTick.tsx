@@ -1,6 +1,7 @@
 import { useWorld } from "koota/react";
 import { updateBasicCameraPosition } from "@/core/systems/updateBasicCameraPosition";
 import { updateDebugCameraPosition } from "@/core/systems/updateDebugCameraPosition";
+import { updateTpsAimSystem } from "@/core/systems/updateTpsAimSystem";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
 import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
@@ -46,6 +47,7 @@ export default function WorldTick() {
     } else {
       updateBasicCameraPosition(world, delta);
     }
+    updateTpsAimSystem(world);
   }, -3);
 
 
