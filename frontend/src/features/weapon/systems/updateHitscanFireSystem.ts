@@ -79,7 +79,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     camera.getWorldPosition(_origin);
     camera.getWorldDirection(_direction).normalize();
     applyDirectionSpread(_direction, weapon.isAiming ? def.adsSpreadDeg : def.hipSpreadDeg);
-    getHeldWeaponMuzzleWorldPosition(character, camera, weapon.isAiming, _muzzleOrigin);
+    getHeldWeaponMuzzleWorldPosition(character, weapon.isAiming, _muzzleOrigin);
 
     const playerId = useNetworkStore.getState().playerId || "local";
     const payload = {

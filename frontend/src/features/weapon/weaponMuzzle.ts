@@ -4,7 +4,7 @@ import { playerSettings } from "@/features/player/constants";
 
 const _playerPosition = new THREE.Vector3();
 const _forward = new THREE.Vector3();
-const _cameraForward = new THREE.Vector3();
+const _planarForward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
 
@@ -31,7 +31,6 @@ const proneAimOffset = new THREE.Vector3(
 
 export function getHeldWeaponMuzzleWorldPosition(
   character: Character,
-  camera: THREE.Camera | null,
   isAiming: boolean,
   target: THREE.Vector3,
 ) {
@@ -40,14 +39,14 @@ export function getHeldWeaponMuzzleWorldPosition(
     : (isAiming ? aimOffset : hipOffset);
   _playerPosition.copy(character.visualPosition);
   _up.copy(character.up).normalize();
-  if (camera) {
-    camera.getWorldDirection(_cameraForward);
-    _forward.copy(_cameraForward).projectOnPlane(_up).normalize();
-  } else {
-    _forward.copy(character.planarForward).projectOnPlane(_up).normalize();
-  }
+  _forward.copy(character.aimForward).normalize();
+  if (_forward.lengthSq() < 0.000001) _forward.copy(character.planarForward).projectOnPlane(_up).normalize();
   if (_forward.lengthSq() < 0.000001) _forward.set(0, 0, -1).projectOnPlane(_up).normalize();
-  _right.crossVectors(_forward, _up).normalize();
+
+  _planarForward.copy(_forward).projectOnPlane(_up).normalize();
+  if (_planarForward.lengthSq() < 0.000001) _planarForward.copy(character.planarForward).projectOnPlane(_up).normalize();
+  if (_planarForward.lengthSq() < 0.000001) _planarForward.set(0, 0, -1).projectOnPlane(_up).normalize();
+  _right.crossVectors(_planarForward, _up).normalize();
 
   return target
     .copy(_playerPosition)

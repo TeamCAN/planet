@@ -4,7 +4,6 @@ import { useRef } from "react";
 import * as THREE from "three";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
-import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
 import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
@@ -26,11 +25,10 @@ export default function PlayerHeldWeaponRenderer() {
   useFrame(() => {
     const group = groupRef.current;
     if (!group) return;
-    const camera = useCameraStore.getState().basicCameraRef;
 
     let visible = false;
     world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
-      getHeldWeaponMuzzleWorldPosition(character, camera, isAiming, _muzzlePosition);
+      getHeldWeaponMuzzleWorldPosition(character, isAiming, _muzzlePosition);
       _up.copy(character.up).normalize();
       _forward.copy(character.aimForward).normalize();
       if (_forward.lengthSq() < 0.000001) _forward.copy(character.planarForward).projectOnPlane(_up).normalize();
