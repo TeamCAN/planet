@@ -21,10 +21,12 @@ function oneOf(value: unknown, choices: number[], path: string): void {
 }
 
 export function validateGraphicsSettings(value: unknown): asserts value is GraphicsValues {
-  const root = object(value, ['resolution', 'shadows', 'postprocessing', 'water'], 'graphics');
+  const root = object(value, ['resolution', 'particles', 'shadows', 'postprocessing', 'water'], 'graphics');
   const resolution = object(root.resolution, ['renderScale', 'maxDpr'], 'resolution');
   number(resolution.renderScale, 0.5, 1, 'renderScale');
   oneOf(resolution.maxDpr, [1, 1.5, 2], 'maxDpr');
+  const particles = object(root.particles, ['density'], 'particles');
+  number(particles.density, 0.25, 1, 'density');
   const shadows = object(root.shadows, ['enabled', 'cascades', 'mapSizes', 'maxDistance'], 'shadows');
   oneOf(shadows.cascades, [1, 2, 3], 'cascades');
   number(shadows.maxDistance, 30, 200, 'maxDistance');
@@ -42,10 +44,18 @@ export function parseGraphicsSnapshots(json: string): GraphicsSnapshots {
   const file = object(JSON.parse(json), ['schemaVersion', 'snapshots'], 'file');
   if (file.schemaVersion !== 1) throw new Error('지원하지 않는 snapshot 버전');
   const snapshots = object(file.snapshots, GRAPHICS_PRESET_IDS, 'snapshots');
+  const parsed = {} as GraphicsSnapshots;
+  const legacyDensities = { low: 0.4, medium: 0.7, high: 1 } as const;
   for (const id of GRAPHICS_PRESET_IDS) {
     const snapshot = object(snapshots[id], ['schemaVersion', 'values'], id);
     if (snapshot.schemaVersion !== 1) throw new Error(`${id}: 지원하지 않는 snapshot 버전`);
-    validateGraphicsSettings(snapshot.values);
+    const legacyValues = snapshot.values;
+    const values = legacyValues && typeof legacyValues === 'object' && !Array.isArray(legacyValues)
+      && !Object.hasOwn(legacyValues, 'particles')
+      ? { ...legacyValues, particles: { density: legacyDensities[id] } }
+      : legacyValues;
+    validateGraphicsSettings(values);
+    parsed[id] = { schemaVersion: 1, values: structuredClone(values) };
   }
-  return structuredClone(snapshots) as GraphicsSnapshots;
+  return parsed;
 }
