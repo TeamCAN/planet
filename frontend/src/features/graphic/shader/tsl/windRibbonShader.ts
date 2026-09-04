@@ -12,7 +12,6 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { windUniforms } from '@/features/weather/windUniforms';
 
 export interface WindRibbonShader {
   vertexNode: Node;
@@ -20,13 +19,15 @@ export interface WindRibbonShader {
   opacityNode: Node;
 }
 
-const LIFECYCLE_SPEED = 0.56;
 const HEAD_TRAVEL_RATE = 1.52;
 const TAIL_START_DELAY = 0.45;
 const TAIL_TRAVEL_RATE = 1 / (1 - TAIL_START_DELAY);
 const MIN_RIBBON_HALF_WIDTH = 0.038;
 
-export function createWindRibbonShader(): WindRibbonShader {
+export function createWindRibbonShader(
+  lifecycleProgress: Node,
+  shapeVariation: Node,
+): WindRibbonShader {
   const shape0 = attribute('windShape0', 'vec4');
   const shape1 = attribute('windShape1', 'vec4');
   const progressAttribute = shape0.x;
@@ -39,21 +40,25 @@ export function createWindRibbonShader(): WindRibbonShader {
   const widthAttribute = shape1.w;
 
   const centeredProgress = progressAttribute.sub(0.5);
-  const wavePhase = progressAttribute.mul(Math.PI * 2).add(phaseAttribute);
+  const scaledLength = lengthAttribute.mul(shapeVariation.x);
+  const scaledBend = bendAttribute.mul(shapeVariation.y);
+  const wavePhase = progressAttribute.mul(Math.PI * 2)
+    .add(phaseAttribute)
+    .add(shapeVariation.w);
   const center = vec3(
-    lateralAttribute.add(wavePhase.mul(0.72).sin().mul(bendAttribute)),
+    lateralAttribute.add(wavePhase.mul(0.72).sin().mul(scaledBend)),
     heightAttribute
-      .add(wavePhase.sin().mul(bendAttribute).mul(0.52))
-      .add(centeredProgress.mul(centeredProgress).mul(bendAttribute).mul(0.8)),
-    centeredProgress.mul(lengthAttribute),
+      .add(wavePhase.sin().mul(scaledBend).mul(0.52))
+      .add(centeredProgress.mul(centeredProgress).mul(scaledBend).mul(0.8)),
+    centeredProgress.mul(scaledLength),
   );
 
   const waveDerivative = Math.PI * 2;
   const tangent = vec3(
-    wavePhase.mul(0.72).cos().mul(bendAttribute).mul(waveDerivative),
-    wavePhase.cos().mul(bendAttribute).mul(0.52 * waveDerivative)
-      .add(centeredProgress.mul(bendAttribute).mul(1.6)),
-    lengthAttribute,
+    wavePhase.mul(0.72).cos().mul(scaledBend).mul(waveDerivative),
+    wavePhase.cos().mul(scaledBend).mul(0.52 * waveDerivative)
+      .add(centeredProgress.mul(scaledBend).mul(1.6)),
+    scaledLength,
   );
   const viewCenter = modelViewMatrix.mul(vec4(center, 1));
   const viewTangent = modelViewMatrix.mul(vec4(tangent, 0)).xy;
@@ -62,13 +67,13 @@ export function createWindRibbonShader(): WindRibbonShader {
   const fixedEndTaper = smoothstep(0, 0.12, progressAttribute)
     .mul(smoothstep(0.72, 1, progressAttribute).oneMinus());
 
-  const vertexLifecycle = time.mul(LIFECYCLE_SPEED).add(phaseAttribute.mul(0.137)).fract();
+  const vertexLifecycle = lifecycleProgress.clamp(0, 1);
   const vertexHead = vertexLifecycle.mul(HEAD_TRAVEL_RATE).clamp(0, 1);
   const vertexTail = vertexLifecycle.sub(TAIL_START_DELAY).mul(TAIL_TRAVEL_RATE).clamp(0, 1);
   const movingHeadTaper = smoothstep(0, 0.1, vertexHead.sub(progressAttribute));
   const movingTailTaper = smoothstep(0, 0.1, progressAttribute.sub(vertexTail));
   const vertexTaper = fixedEndTaper.mul(movingHeadTaper).mul(movingTailTaper);
-  const effectiveWidth = widthAttribute.max(MIN_RIBBON_HALF_WIDTH);
+  const effectiveWidth = widthAttribute.mul(shapeVariation.z).max(MIN_RIBBON_HALF_WIDTH);
   const ribbonOffset = perpendicular.mul(sideAttribute).mul(effectiveWidth).mul(vertexTaper);
   const viewOffset = vec4(ribbonOffset.x, ribbonOffset.y, 0, 0);
   const vertexNode = cameraProjectionMatrix.mul(viewCenter.add(viewOffset));
@@ -81,14 +86,14 @@ export function createWindRibbonShader(): WindRibbonShader {
   const endTaper = smoothstep(0.68, 1, progress).oneMinus();
   const taper = startTaper.mul(endTaper);
 
-  const lifecycle = time.mul(LIFECYCLE_SPEED).add(phase.mul(0.137)).fract();
+  const lifecycle = lifecycleProgress.clamp(0, 1);
   const head = lifecycle.mul(HEAD_TRAVEL_RATE).clamp(0, 1);
   const tail = lifecycle.sub(TAIL_START_DELAY).mul(TAIL_TRAVEL_RATE).clamp(0, 1);
   const headFade = smoothstep(progress, progress.add(0.08), head);
   const tailFade = smoothstep(tail.sub(0.5), tail, progress);
   const lifecycleOpacity = headFade.mul(tailFade);
 
-  const flow = progress.mul(8.5).sub(time.mul(2.8)).add(phase);
+  const flow = progress.mul(8.5).sub(time.mul(2.8)).add(phase).add(shapeVariation.w);
   const broadPulse = flow.sin().mul(0.5).add(0.5);
   const finePulse = flow.mul(2.13).add(phase.mul(1.7)).sin().mul(0.5).add(0.5);
   const pulse = smoothstep(0.18, 0.94, broadPulse.mul(0.76).add(finePulse.mul(0.24)));
@@ -102,7 +107,7 @@ export function createWindRibbonShader(): WindRibbonShader {
   const opacityNode = edge
     .mul(taper)
     .mul(lifecycleOpacity)
-    .mul(windUniforms.visualStrength);
+    .mul(1.2);
 
   return { vertexNode, colorNode, opacityNode };
 }

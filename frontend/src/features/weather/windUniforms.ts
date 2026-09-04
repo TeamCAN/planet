@@ -7,5 +7,4 @@ export const windUniforms = {
   direction: uniform(new THREE.Vector3(1, 0.08, 0.38).normalize()),
   strength: uniform(0),
   gust: uniform(0),
-  visualStrength: uniform(0),
 };

@@ -23,8 +23,6 @@ export default function GlobalWindSystem() {
   const effectiveWeather = groundWeather ? localWeather : manualWeather;
   const weatherIntensity = groundWeather ? Math.max(1, localIntensity) : 1;
   const elapsedRef = useRef(0);
-  const nextClearGustRef = useRef(1.25);
-  const clearGustEndRef = useRef(0);
 
   useFrame((_, delta) => {
     const elapsed = elapsedRef.current + Math.min(delta, 0.1);
@@ -49,21 +47,6 @@ export default function GlobalWindSystem() {
       delta,
     );
 
-    // Clear weather gets occasional visible gusts. Other weather still drives
-    // foliage strongly, but snow particles communicate the wind instead.
-    if (effectiveWeather === WeatherType.Clear && elapsed >= nextClearGustRef.current) {
-      clearGustEndRef.current = elapsed + 2.4 + Math.random() * 1.8;
-      nextClearGustRef.current = clearGustEndRef.current + 3.2 + Math.random() * 4.8;
-    }
-    const clearGustActive = effectiveWeather === WeatherType.Clear
-      && elapsed < clearGustEndRef.current;
-    windUniforms.visualStrength.value = THREE.MathUtils.damp(
-      windUniforms.visualStrength.value,
-      clearGustActive ? THREE.MathUtils.lerp(0.58, 1, gust) : 0,
-      clearGustActive ? 3.2 : 2.1,
-      delta,
-    );
-
     targetDirection.copy(BASE_DIRECTION);
     targetDirection.y += Math.sin(elapsed * 0.19) * 0.09;
     targetDirection.z += Math.sin(elapsed * 0.13 + 2.4) * 0.14;
@@ -75,7 +58,6 @@ export default function GlobalWindSystem() {
     windUniforms.direction.value.copy(BASE_DIRECTION);
     windUniforms.strength.value = 0;
     windUniforms.gust.value = 0;
-    windUniforms.visualStrength.value = 0;
   }, []);
 
   return null;
