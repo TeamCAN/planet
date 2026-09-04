@@ -54,19 +54,25 @@ const WARMUP_DIRECTION = [[0, 0], [-1, -1], [0, 0]] as [
   [number, number],
 ];
 
-function createLowPolyFlakeGeometry(radius: number) {
-  const geometry = new THREE.IcosahedronGeometry(radius, 1);
-  geometry.scale(1, 0.82, 1);
+function createSnowStreakGeometry(radius: number, lengthScale: number) {
+  const geometry = new THREE.OctahedronGeometry(radius, 0);
+  geometry.scale(0.48, lengthScale, 0.32);
+
+  const positions = geometry.getAttribute('position');
+  for (let index = 0; index < positions.count; index += 1) {
+    const y = positions.getY(index) / (radius * lengthScale);
+    positions.setX(index, positions.getX(index) + y * radius * 0.18);
+    positions.setZ(index, positions.getZ(index) - y * radius * 0.1);
+  }
+  positions.needsUpdate = true;
   geometry.computeVertexNormals();
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
   return geometry;
 }
 
 function createBlizzardFlakeGeometry(radius: number) {
-  const geometry = new THREE.IcosahedronGeometry(radius, 1);
-  // Keep a subtle directional silhouette without turning flakes into ellipses.
-  geometry.scale(1.15, 0.92, 1);
-  geometry.computeVertexNormals();
-  return geometry;
+  return createSnowStreakGeometry(radius, 1.4);
 }
 
 interface SnowParticleSystemsProps {
@@ -96,16 +102,18 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         speed={[14, 19]}
         gravity={[0, 0, 0]}
         lifetime={[7, 10]}
-        size={[0.85, 2]}
-        colorStart={['#f8fdff', '#eefaff']}
-        colorEnd={['#e8f7fc', '#ffffff']}
-        fadeSize={[1, 0.72]}
-        fadeOpacity={[0.68, 0]}
-        rotation={[[0, Math.PI * 2], [0, Math.PI * 2], [0, Math.PI * 2]]}
-        rotationSpeed={[[-0.55, 0.55], [-0.8, 0.8], [-0.55, 0.55]]}
+        size={[0.6, 1.35]}
+        colorStart={['#ffffff', '#eaf8ff']}
+        colorEnd={['#dceff7', '#ffffff']}
+        fadeSize={[0.72, 1]}
+        fadeOpacity={[0.86, 0]}
+        turbulence={{ intensity: 0.65, frequency: 0.42, speed: 0.48 }}
         appearance={Appearance.DEFAULT}
         lighting={Lighting.BASIC}
         blending={Blending.NORMAL}
+        orientToDirection
+        orientAxis="y"
+        stretchBySpeed={{ factor: 0.035, maxStretch: 2.2 }}
         side={Side.DOUBLE}
         depthTest
       />
@@ -121,16 +129,18 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         speed={[55, 72]}
         gravity={[0, 0, 0]}
         lifetime={[5, 7]}
-        size={[0.95, 2.35]}
-        colorStart={['#f4fbff', '#e4f5fc']}
-        colorEnd={['#d9eff8', '#ffffff']}
-        fadeSize={[1, 0.65]}
-        fadeOpacity={[0.82, 0]}
-        rotation={[[0, Math.PI * 2], [0, Math.PI * 2], [0, Math.PI * 2]]}
-        rotationSpeed={[[-0.8, 0.8], [-1.1, 1.1], [-0.8, 0.8]]}
+        size={[0.65, 1.5]}
+        colorStart={['#ffffff', '#e4f5fc']}
+        colorEnd={['#d4ebf5', '#ffffff']}
+        fadeSize={[0.72, 1]}
+        fadeOpacity={[0.92, 0]}
+        turbulence={{ intensity: 1.45, frequency: 0.32, speed: 0.62 }}
         appearance={Appearance.DEFAULT}
         lighting={Lighting.BASIC}
         blending={Blending.NORMAL}
+        orientToDirection
+        orientAxis="y"
+        stretchBySpeed={{ factor: 0.03, maxStretch: 3.4 }}
         side={Side.DOUBLE}
         depthTest
       />
@@ -146,16 +156,18 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         speed={[260, 340]}
         gravity={[0, 0, 0]}
         lifetime={[1.65, 2.35]}
-        size={[1.29, 6.18]}
+        size={[0.7, 2]}
         colorStart={['#ffffff', '#dff3fb']}
         colorEnd={['#cde8f3', '#ffffff']}
-        fadeSize={[1, 0.5]}
+        fadeSize={[0.8, 1]}
         fadeOpacity={[0.95, 0]}
-        rotation={[[0, Math.PI * 2], [0, Math.PI * 2], [0, Math.PI * 2]]}
-        rotationSpeed={[[-0.7, 0.7], [-1.05, 1.05], [-0.7, 0.7]]}
+        turbulence={{ intensity: 5.5, frequency: 0.18, speed: 0.9 }}
         appearance={Appearance.DEFAULT}
         lighting={Lighting.BASIC}
         blending={Blending.NORMAL}
+        orientToDirection
+        orientAxis="y"
+        stretchBySpeed={{ factor: 0.012, maxStretch: 5 }}
         side={Side.DOUBLE}
         depthTest
       />
@@ -204,6 +216,7 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         lighting={Lighting.BASIC}
         blending={Blending.ADDITIVE}
         orientToDirection
+        orientAxis="y"
         stretchBySpeed={{ factor: 0.08, maxStretch: 5 }}
         side={Side.DOUBLE}
         depthTest
@@ -244,7 +257,7 @@ export default function LowPolyWeather() {
   const world = useWorld();
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
-  const shardGeometry = useMemo(() => createLowPolyFlakeGeometry(0.115), []);
+  const shardGeometry = useMemo(() => createSnowStreakGeometry(0.115, 1.8), []);
   const blizzardGeometry = useMemo(() => createBlizzardFlakeGeometry(0.115), []);
   const activeWeatherRegions = useMemo(
     () => testRegions.length > 0
@@ -771,19 +784,19 @@ export default function LowPolyWeather() {
           name: 'ground-weather-snow',
           rate: 40,
           weight: weatherMix.snow,
-          size: [0.85 * coverageScale, 2 * coverageScale],
+          size: [0.6 * coverageScale, 1.35 * coverageScale],
         },
         {
           name: 'ground-weather-heavy-snow',
           rate: 100,
           weight: weatherMix.heavy,
-          size: [0.95 * coverageScale, 2.35 * coverageScale],
+          size: [0.65 * coverageScale, 1.5 * coverageScale],
         },
         {
           name: 'ground-weather-blizzard',
           rate: 560,
           weight: weatherMix.blizzard,
-          size: [1.29 * coverageScale, 6.18 * coverageScale],
+          size: [0.7 * coverageScale, 2 * coverageScale],
         },
       ];
       systems.forEach(({ name, rate, weight, size }) => {
