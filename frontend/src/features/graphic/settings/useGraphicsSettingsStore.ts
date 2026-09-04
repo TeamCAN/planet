@@ -67,6 +67,7 @@ export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'h
       editDraft: (patch) => set((state) => {
         const draft: GraphicsValues = {
           resolution: { ...state.draft.resolution, ...patch.resolution },
+          particles: { ...state.draft.particles, ...patch.particles },
           shadows: { ...state.draft.shadows, ...patch.shadows },
           postprocessing: { ...state.draft.postprocessing, ...patch.postprocessing },
           water: { ...state.draft.water, ...patch.water },

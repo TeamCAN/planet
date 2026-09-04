@@ -22,6 +22,7 @@ const badValues = [
   { ...cloneGraphics(GRAPHICS_SNAPSHOTS.high.values), unknown: true },
   { ...cloneGraphics(GRAPHICS_SNAPSHOTS.high.values), resolution: { renderScale: NaN, maxDpr: 2 } },
   { ...cloneGraphics(GRAPHICS_SNAPSHOTS.high.values), resolution: { renderScale: 1, maxDpr: 4 } },
+  { ...cloneGraphics(GRAPHICS_SNAPSHOTS.high.values), particles: { density: 0.1 } },
   { ...cloneGraphics(GRAPHICS_SNAPSHOTS.high.values), shadows: { ...GRAPHICS_SNAPSHOTS.high.values.shadows, mapSizes: [1024] } },
   { ...cloneGraphics(GRAPHICS_SNAPSHOTS.high.values), water: { depthEnabled: 'false', depthScale: 1 } },
 ];
@@ -29,6 +30,8 @@ for (const value of badValues) assert.throws(() => validateGraphicsSettings(valu
 
 const high = resolveGraphicsSettings(GRAPHICS_SNAPSHOTS.high.values, environment);
 assert.equal(high.dpr, 2);
+assert.equal(high.values.particles.density, 1);
+assert.equal(resolveGraphicsSettings(GRAPHICS_SNAPSHOTS.low.values, environment).values.particles.density, 0.4);
 assert.deepEqual(high.waterSize, [1920, 1080]);
 assert.equal(resolveGraphicsSettings(GRAPHICS_SNAPSHOTS.low.values, environment).dpr, 0.75);
 assert.equal(resolveGraphicsSettings(GRAPHICS_SNAPSHOTS.medium.values, environment).dpr, 1.5);
@@ -53,7 +56,12 @@ state().reportRuntime('game', 0, high);
 assert.equal(state().applied, null);
 state().reportRuntime('menu', 0, high);
 assert.equal(state().status, 'applied');
-state().editDraft({ shadows: { mapSizes: [512, 512, 512] }, postprocessing: { dofEnabled: false } });
+state().editDraft({
+  particles: { density: 0.8 },
+  shadows: { mapSizes: [512, 512, 512] },
+  postprocessing: { dofEnabled: false },
+});
+assert.equal(state().draft.particles.density, 0.8);
 assert.equal(state().requested.shadows.mapSizes[0], 4096);
 assert.equal(state().snapshots.high.values.shadows.mapSizes[0], 4096);
 assert.throws(() => state().saveSlot());
@@ -110,6 +118,13 @@ assert.ok(graphicsEqual(restoredStore.getState().draft, GRAPHICS_SNAPSHOTS.mediu
 
 const json = serializeGraphicsSnapshots(state().snapshots);
 assert.deepEqual(parseGraphicsSnapshots(json), state().snapshots);
+const legacySnapshots = structuredClone(GRAPHICS_SNAPSHOTS) as unknown as Record<string, { values: Record<string, unknown> }>;
+for (const snapshot of Object.values(legacySnapshots)) delete snapshot.values.particles;
+const migratedSnapshots = parseGraphicsSnapshots(JSON.stringify({ schemaVersion: 1, snapshots: legacySnapshots }));
+assert.deepEqual(
+  GRAPHICS_PRESET_IDS.map((id) => migratedSnapshots[id].values.particles.density),
+  [0.4, 0.7, 1],
+);
 assert.throws(() => parseGraphicsSnapshots(json.replace('"schemaVersion": 1', '"schemaVersion": 99')));
 assert.throws(() => parseGraphicsSnapshots('{"schemaVersion":1,"snapshots":{}}'));
 const memory = new Map<string, string>();

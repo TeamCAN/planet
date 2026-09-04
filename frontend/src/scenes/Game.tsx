@@ -9,6 +9,7 @@ import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerSt
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { CameraSound } from "@/features/audio/CameraSound";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
+import { GlobalWindSystem } from "@/features/weather";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
 
 export default function Game() {
@@ -19,6 +20,7 @@ export default function Game() {
 
   return <>
     <CameraSound soundName="wind" volume={1} />
+    <GlobalWindSystem />
     <WorldTick />
     <NetworkTick />
     <NetworkEventDrainer />
