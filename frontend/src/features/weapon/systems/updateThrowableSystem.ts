@@ -12,7 +12,7 @@ const _spawnPosition = new THREE.Vector3();
 const _velocity = new THREE.Vector3();
 const _throwKinematics = { position: _spawnPosition, velocity: _velocity };
 
-export function updateThrowableSystem(world: World, camera: THREE.Camera) {
+export function updateThrowableSystem(world: World) {
   const now = performance.now();
 
   world.query(IsPlayer, CharacterRef, ThrowableRef).updateEach(([, character, throwable]) => {
@@ -40,7 +40,7 @@ export function updateThrowableSystem(world: World, camera: THREE.Camera) {
       return;
     }
 
-    computeGrenadeThrowKinematics(character, camera, def, _throwKinematics);
+    computeGrenadeThrowKinematics(character, def, _throwKinematics);
 
     throwable.throwSequence += 1;
     throwable.carryCount -= 1;

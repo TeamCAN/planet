@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useWorld } from "koota/react";
 import * as THREE from "three";
@@ -31,7 +31,6 @@ const _instanceScale = new THREE.Vector3();
 export function GrenadeTrajectoryPreview() {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
-  const camera = useThree((state) => state.camera);
   const pointsRef = useRef<THREE.InstancedMesh>(null);
   const impactRingRef = useRef<THREE.InstancedMesh>(null);
 
@@ -71,7 +70,7 @@ export function GrenadeTrajectoryPreview() {
       if (!throwable.isCooking) return;
 
       const def = WEAPON_DEFS.GRENADE;
-      computeGrenadeThrowKinematics(character, camera, def, _throwKinematics);
+      computeGrenadeThrowKinematics(character, def, _throwKinematics);
       predictGrenadeTrajectory({
         position: _throwPosition,
         velocity: _throwVelocity,
