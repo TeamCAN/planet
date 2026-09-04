@@ -8,8 +8,6 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { createWindRibbonShader } from '@/features/graphic/shader/tsl/windRibbonShader';
-import { WeatherType } from './types';
-import { useGroundWeatherStore } from './useGroundWeatherStore';
 import { windUniforms } from './windUniforms';
 
 interface RibbonDefinition {
@@ -140,17 +138,13 @@ function createWindRibbonVisual() {
 
 export default function PlayerWindEffect() {
   const world = useWorld();
-  const localWeather = useGroundWeatherStore((state) => state.weather);
-  const manualWeather = useGroundWeatherStore((state) => state.manualWeather);
-  const groundWeather = useGroundWeatherStore((state) => state.groundWeather);
-  const effectiveWeather = groundWeather ? localWeather : manualWeather;
   const gustRefs = useRef<(THREE.Group | null)[]>([]);
   const gustStatesRef = useRef<GustSlotState[]>(
     Array.from({ length: GUST_SLOT_COUNT }, () => ({ startedAt: 0, duration: 0 })),
   );
   const elapsedRef = useRef(0);
   const nextSpawnRef = useRef(0);
-  const clearWeatherActiveRef = useRef(false);
+  const windEffectActiveRef = useRef(false);
   const geometry = useMemo(() => createWindRibbonGeometry(), []);
   const gustVisuals = useMemo(
     () => Array.from({ length: GUST_SLOT_COUNT }, createWindRibbonVisual),
@@ -188,13 +182,12 @@ export default function PlayerWindEffect() {
       }
     });
 
-    const clearWeatherActive = hasPlayer && effectiveWeather === WeatherType.Clear;
-    if (!clearWeatherActive) {
-      clearWeatherActiveRef.current = false;
+    if (!hasPlayer) {
+      windEffectActiveRef.current = false;
       return;
     }
-    if (!clearWeatherActiveRef.current) {
-      clearWeatherActiveRef.current = true;
+    if (!windEffectActiveRef.current) {
+      windEffectActiveRef.current = true;
       nextSpawnRef.current = elapsed + randomSpawnDelay();
     }
     if (elapsed < nextSpawnRef.current) return;
