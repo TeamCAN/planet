@@ -25,7 +25,7 @@ export default function WorldTick() {
     // one update (e.g. instantly growing the snowball via rollingTime)
     const delta = Math.min(rawDelta, MAX_FRAME_DELTA);
 
-    updatePlayerMovement(world, delta);
+    updatePlayerMovement(world, rapierWorld, delta);
     updateSnowballSystem(world, rapierWorld, delta);
   }, -100);
 
