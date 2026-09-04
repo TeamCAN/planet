@@ -67,6 +67,15 @@ export default function GraphicsSettingsPanel() {
       </details>
 
       <details>
+        <summary>입자</summary>
+        <Field label="입자 밀도">
+          <input type="range" min="0.25" max="1" step="0.05" value={values.particles.density}
+            onChange={(event) => edit({ particles: { density: event.target.valueAsNumber } })} />
+          <output>{Math.round(values.particles.density * 100)}%</output>
+        </Field>
+      </details>
+
+      <details>
         <summary>그림자</summary>
         <Field label="활성화"><input type="checkbox" checked={values.shadows.enabled}
           onChange={(event) => edit({ shadows: { enabled: event.target.checked } })} /></Field>
@@ -126,6 +135,7 @@ export default function GraphicsSettingsPanel() {
         <summary>실제 적용값</summary>
         <p>Backend: {effective?.backend ?? '대기'}</p>
         <p>DPR: {effective?.dpr.toFixed(2) ?? '대기'}</p>
+        <p>입자 밀도: {effective ? `${Math.round(effective.values.particles.density * 100)}%` : '대기'}</p>
         <p>그림자: {effective?.values.shadows.enabled
           ? `${effective.values.shadows.cascades} / ${effective.values.shadows.mapSizes.slice(0, effective.values.shadows.cascades).join(', ')}`
           : 'OFF'}</p>

@@ -15,6 +15,7 @@ import {
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { useGraphicsRuntime } from '@/features/graphic/settings/GraphicsRuntimeContext';
 import GroundWeatherRegions from './GroundWeatherRegions';
 import { getGroundWeatherAt, GROUND_WEATHER_REGIONS } from './groundWeatherConfig';
 import { WeatherType } from './types';
@@ -54,6 +55,43 @@ const WARMUP_DIRECTION = [[0, 0], [-1, -1], [0, 0]] as [
   [number, number],
   [number, number],
 ];
+const SNOW_SYSTEM_NAMES = [
+  'ground-weather-snow',
+  'ground-weather-heavy-snow',
+  'ground-weather-blizzard',
+] as const;
+const zeroAcceleration = new THREE.Vector3();
+
+interface SnowSimulationUniforms {
+  gravity: { value: THREE.Vector3 };
+  turbulenceIntensity: { value: number };
+  turbulenceFrequency: { value: number };
+}
+
+function scaledParticleCount(count: number, density: number): number {
+  return Math.max(1, Math.round(count * density));
+}
+
+function setSnowSimulationUniforms(
+  vfxStore: ReturnType<typeof useVFXStore.getState>,
+  acceleration: THREE.Vector3,
+  turbulenceIntensity: number,
+  turbulenceFrequency: number,
+): boolean {
+  let updatedAll = true;
+  SNOW_SYSTEM_NAMES.forEach((name) => {
+    const particles = vfxStore.getParticles(name);
+    if (!particles) {
+      updatedAll = false;
+      return;
+    }
+    const uniforms = particles.uniforms as unknown as SnowSimulationUniforms;
+    uniforms.gravity.value.copy(acceleration);
+    uniforms.turbulenceIntensity.value = turbulenceIntensity;
+    uniforms.turbulenceFrequency.value = turbulenceFrequency;
+  });
+  return updatedAll;
+}
 
 const SNOW_MOTION = {
   [WeatherType.Clear]: {
@@ -127,6 +165,7 @@ interface SnowParticleSystemsProps {
   shardGeometry: THREE.BufferGeometry;
   blizzardGeometry: THREE.BufferGeometry;
   lightningGeometry: THREE.BufferGeometry;
+  particleDensity: number;
 }
 
 // Weather state changes must not re-render the particle systems. r3f-vfx updates
@@ -135,13 +174,14 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
   shardGeometry,
   blizzardGeometry,
   lightningGeometry,
+  particleDensity,
 }: SnowParticleSystemsProps) {
   return (
     <>
       <VFXParticles
         name="ground-weather-snow"
         geometry={shardGeometry}
-        maxParticles={450}
+        maxParticles={scaledParticleCount(450, particleDensity)}
         autoStart={false}
         startPosition={[[0, 0], [0, 0], [0, 0]]}
         emitterShape={EmitterShape.SPHERE}
@@ -168,7 +208,7 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
       <VFXParticles
         name="ground-weather-heavy-snow"
         geometry={shardGeometry}
-        maxParticles={480}
+        maxParticles={scaledParticleCount(480, particleDensity)}
         autoStart={false}
         startPosition={[[0, 0], [0, 0], [0, 0]]}
         emitterShape={EmitterShape.SPHERE}
@@ -195,7 +235,7 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
       <VFXParticles
         name="ground-weather-blizzard"
         geometry={blizzardGeometry}
-        maxParticles={1500}
+        maxParticles={scaledParticleCount(1500, particleDensity)}
         autoStart={false}
         startPosition={[[0, 0], [0, 0], [0, 0]]}
         emitterShape={EmitterShape.SPHERE}
@@ -303,9 +343,13 @@ export default function LowPolyWeather() {
   const hasPreviousObserverPositionRef = useRef(false);
   const travelDirectionRef = useRef(new THREE.Vector3());
   const vfxWarmedUpRef = useRef(false);
+  const curlNoiseFrameRef = useRef(0);
+  const clearUniformsAppliedRef = useRef(false);
   const world = useWorld();
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
+  const graphicsRuntime = useGraphicsRuntime();
+  const particleDensity = graphicsRuntime.effective.values.particles.density;
   const shardGeometry = useMemo(() => createSnowStreakGeometry(0.115, 1.8), []);
   const blizzardGeometry = useMemo(() => createBlizzardFlakeGeometry(0.115), []);
   const activeWeatherRegions = useMemo(
@@ -500,9 +544,7 @@ export default function LowPolyWeather() {
     if (!vfxWarmedUpRef.current) {
       const vfxStore = useVFXStore.getState();
       const systemNames = [
-        'ground-weather-snow',
-        'ground-weather-heavy-snow',
-        'ground-weather-blizzard',
+        ...SNOW_SYSTEM_NAMES,
         'ground-weather-lightning',
         'ground-weather-thunder-sparks',
       ];
@@ -699,18 +741,14 @@ export default function LowPolyWeather() {
 
     if (!snowing) {
       const vfxStore = useVFXStore.getState();
-      [
-        'ground-weather-snow',
-        'ground-weather-heavy-snow',
-        'ground-weather-blizzard',
-      ].forEach((name) => {
-        const particles = vfxStore.getParticles(name);
-        if (!particles) return;
-        updateUniformsPartial(
-          particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
-          { gravity: [0, 0, 0] },
+      if (!clearUniformsAppliedRef.current) {
+        clearUniformsAppliedRef.current = setSnowSimulationUniforms(
+          vfxStore,
+          zeroAcceleration,
+          0,
+          0,
         );
-      });
+      }
       hasParticleTargetVelocityRef.current = false;
       randomDriftRef.current.set(0, 0);
       randomDriftTargetRef.current.set(0, 0);
@@ -719,6 +757,7 @@ export default function LowPolyWeather() {
       emissionAccumulatorRef.current = 0;
       return;
     }
+    clearUniformsAppliedRef.current = false;
 
     if (elapsedRef.current >= nextRandomDriftRef.current) {
       randomDriftTargetRef.current.set(
@@ -768,76 +807,60 @@ export default function LowPolyWeather() {
     ).multiplyScalar(1 / Math.max(delta, 0.001));
     previousParticleTargetVelocity.copy(particleTargetVelocity);
 
-    // 기존 입자에는 가속도와 컬 노이즈를 적용해 직선 궤적 반복을 완화
+    // 컬 노이즈를 격프레임으로 계산하고 강도를 보정해 평균 난류 유지
     const vfxStoreForSteering = useVFXStore.getState();
-    [
-      'ground-weather-snow',
-      'ground-weather-heavy-snow',
-      'ground-weather-blizzard',
-    ].forEach((name) => {
-      const particles = vfxStoreForSteering.getParticles(name);
-      if (!particles) return;
-      updateUniformsPartial(
-        particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
-        {
-          gravity: [
-            particleSteeringAcceleration.x,
-            particleSteeringAcceleration.y,
-            particleSteeringAcceleration.z,
-          ],
-          turbulence: {
-            intensity: snowMotion.turbulenceBase
-              + currentWindStrength * snowMotion.turbulenceWindResponse,
-            frequency: snowMotion.turbulenceFrequency,
-          },
-        },
-      );
-    });
-    const smoothedDirectionSpread = smoothedDirectionSpreadRef.current;
-    const directionOverride = [
-      [
-        emissionDirection.x - smoothedDirectionSpread,
-        emissionDirection.x + smoothedDirectionSpread,
-      ],
-      [
-        emissionDirection.y - smoothedDirectionSpread,
-        emissionDirection.y + smoothedDirectionSpread,
-      ],
-      [
-        emissionDirection.z - smoothedDirectionSpread,
-        emissionDirection.z + smoothedDirectionSpread,
-      ],
-    ] as [[number, number], [number, number], [number, number]];
-    const vfxStore = useVFXStore.getState();
-    const emitAtPlayer = (name: string, count: number, size: [number, number]) => {
-      const particles = vfxStore.getParticles(name);
-      if (!particles) return false;
-      updateUniformsPartial(
-        particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
-        {
-          direction: directionOverride,
-          speed: [
-            particleSpeed * 0.58,
-            particleSpeed * 1.35,
-          ],
-          size,
-          emitterRadius: [emitterCoverageRadius * 0.35, emitterCoverageRadius],
-          emitterDirection: [localUp.x, localUp.y, localUp.z],
-        },
-      );
-      return vfxStore.emit(name, {
-        x: emitterWorldPosition.x,
-        y: emitterWorldPosition.y,
-        z: emitterWorldPosition.z,
-        count,
-      });
-    };
+    const samplesCurlNoise = curlNoiseFrameRef.current % 2 === 0;
+    curlNoiseFrameRef.current += 1;
+    const turbulenceIntensity = snowMotion.turbulenceBase
+      + currentWindStrength * snowMotion.turbulenceWindResponse;
+    setSnowSimulationUniforms(
+      vfxStoreForSteering,
+      particleSteeringAcceleration,
+      samplesCurlNoise ? turbulenceIntensity * 2 : 0,
+      snowMotion.turbulenceFrequency,
+    );
     if (emittedWeatherKeyRef.current === 'clear') emittedWeatherKeyRef.current = 'active';
 
     emissionAccumulatorRef.current += Math.min(delta, 0.05);
     if (emissionAccumulatorRef.current >= emissionBatchInterval) {
       emissionAccumulatorRef.current %= emissionBatchInterval;
       const blend = weatherBlendRef.current * overlapRateMultiplier;
+      const smoothedDirectionSpread = smoothedDirectionSpreadRef.current;
+      const directionOverride = [
+        [
+          emissionDirection.x - smoothedDirectionSpread,
+          emissionDirection.x + smoothedDirectionSpread,
+        ],
+        [
+          emissionDirection.y - smoothedDirectionSpread,
+          emissionDirection.y + smoothedDirectionSpread,
+        ],
+        [
+          emissionDirection.z - smoothedDirectionSpread,
+          emissionDirection.z + smoothedDirectionSpread,
+        ],
+      ] as [[number, number], [number, number], [number, number]];
+      const vfxStore = useVFXStore.getState();
+      const emitAtPlayer = (name: string, count: number, size: [number, number]) => {
+        const particles = vfxStore.getParticles(name);
+        if (!particles) return false;
+        updateUniformsPartial(
+          particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
+          {
+            direction: directionOverride,
+            speed: [particleSpeed * 0.58, particleSpeed * 1.35],
+            size,
+            emitterRadius: [emitterCoverageRadius * 0.35, emitterCoverageRadius],
+            emitterDirection: [localUp.x, localUp.y, localUp.z],
+          },
+        );
+        return vfxStore.emit(name, {
+          x: emitterWorldPosition.x,
+          y: emitterWorldPosition.y,
+          z: emitterWorldPosition.z,
+          count,
+        });
+      };
       const systems: Array<{
         name: string;
         rate: number;
@@ -864,7 +887,9 @@ export default function LowPolyWeather() {
         },
       ];
       systems.forEach(({ name, rate, weight, size }) => {
-        const count = Math.round(rate * emissionBatchInterval * weight * blend);
+        const count = Math.round(
+          rate * particleDensity * emissionBatchInterval * weight * blend,
+        );
         if (count > 0) emitAtPlayer(name, count, size);
       });
     }
@@ -877,6 +902,7 @@ export default function LowPolyWeather() {
         shardGeometry={shardGeometry}
         blizzardGeometry={blizzardGeometry}
         lightningGeometry={lightningGeometry}
+        particleDensity={particleDensity}
       />
       <pointLight
         ref={thunderLightRef}
