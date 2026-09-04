@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
@@ -55,7 +55,9 @@ export function NetworkUI({
     setCurrentScene("ENTRY");
   };
 
-  const [nameInput, setNameInput]     = useState(localName);
+  const [nameDraft, setNameDraft] = useState(() => ({ base: localName, value: localName }));
+  const nameInput = nameDraft.base === localName ? nameDraft.value : localName;
+  const setNameInput = (value: string) => setNameDraft({ base: localName, value });
   const [nameError, setNameError]     = useState("");
   const [nameLoading, setNameLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -74,10 +76,6 @@ export function NetworkUI({
   const [roomError, setRoomError]         = useState("");
   const [roomLoading, setRoomLoading]     = useState(false);
   const [copiedRoomId, setCopiedRoomId]   = useState(false);
-
-  useEffect(() => {
-    setNameInput(localName);
-  }, [localName]);
 
   // ── 닉네임 변경 ──────────────────────────────────────────────
   const handleSetName = async () => {

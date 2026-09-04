@@ -69,7 +69,10 @@ export function SessionSelectScreen({
   }, [refreshSessions]);
 
   useEffect(() => {
-    void loadSessions();
+    const frame = requestAnimationFrame(() => {
+      void loadSessions();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [loadSessions]);
 
   const runAction = async (action: () => Promise<void>) => {
