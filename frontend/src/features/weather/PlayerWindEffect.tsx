@@ -2,10 +2,14 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
+import type Node from 'three/src/nodes/core/Node.js';
+import { uniform } from 'three/tsl';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { createWindRibbonShader } from '@/features/graphic/shader/tsl/windRibbonShader';
+import { WeatherType } from './types';
+import { useGroundWeatherStore } from './useGroundWeatherStore';
 import { windUniforms } from './windUniforms';
 
 interface RibbonDefinition {
@@ -18,15 +22,22 @@ interface RibbonDefinition {
 }
 
 const SEGMENTS = 72;
-const GUST_SLOT_COUNT = 7;
+const GUST_SLOT_COUNT = 8;
 const MIN_SPAWN_RADIUS = 5;
-const MAX_SPAWN_RADIUS = 24;
-const RIBBONS: readonly RibbonDefinition[] = [
-  { length: 9.6, height: 1.6, lateral: -0.4, bend: 0.62, width: 0.04, phase: 0.2 },
-  { length: 7.8, height: 0.8, lateral: 1.7, bend: 0.36, width: 0.034, phase: 2.5 },
-  { length: 7.1, height: 2.6, lateral: -2.2, bend: 0.27, width: 0.031, phase: 4.1 },
-  { length: 6.2, height: 1.2, lateral: 2.8, bend: 0.21, width: 0.028, phase: 5.4 },
-];
+const MAX_SPAWN_RADIUS = 60;
+const MEAN_SPAWN_DELAY = 0.35;
+const MIN_SPAWN_DELAY = 0.08;
+const MAX_SPAWN_DELAY = 2.2;
+const MIN_GUST_DURATION = 1.7;
+const MAX_GUST_DURATION = 2.2;
+const RIBBON: RibbonDefinition = {
+  length: 9.6,
+  height: 1.6,
+  lateral: -0.4,
+  bend: 0.62,
+  width: 0.052,
+  phase: 0.2,
+};
 
 const _target = new THREE.Vector3();
 const _wind = new THREE.Vector3();
@@ -38,40 +49,48 @@ const _spawnPosition = new THREE.Vector3();
 const _surfaceDirection = new THREE.Vector3();
 
 interface GustSlotState {
-  activeUntil: number;
+  startedAt: number;
+  duration: number;
+}
+
+function randomBetween(minimum: number, maximum: number) {
+  return THREE.MathUtils.lerp(minimum, maximum, Math.random());
+}
+
+function randomSpawnDelay() {
+  const delay = -Math.log(Math.max(Number.EPSILON, 1 - Math.random()))
+    * MEAN_SPAWN_DELAY;
+  return THREE.MathUtils.clamp(delay, MIN_SPAWN_DELAY, MAX_SPAWN_DELAY);
 }
 
 function createWindRibbonGeometry(): THREE.BufferGeometry {
-  const vertexCount = RIBBONS.length * (SEGMENTS + 1) * 2;
+  const vertexCount = (SEGMENTS + 1) * 2;
   const positions = new Float32Array(vertexCount * 3);
   const shape0 = new Float32Array(vertexCount * 4);
   const shape1 = new Float32Array(vertexCount * 4);
   const indices: number[] = [];
 
   let vertex = 0;
-  for (const ribbon of RIBBONS) {
-    const baseVertex = vertex;
-    for (let segment = 0; segment <= SEGMENTS; segment++) {
-      const t = segment / SEGMENTS;
-      for (const ribbonSide of [-1, 1]) {
-        const attributeOffset = vertex * 4;
-        shape0[attributeOffset] = t;
-        shape0[attributeOffset + 1] = ribbonSide;
-        shape0[attributeOffset + 2] = ribbon.phase;
-        shape0[attributeOffset + 3] = ribbon.length;
-        shape1[attributeOffset] = ribbon.height;
-        shape1[attributeOffset + 1] = ribbon.lateral;
-        shape1[attributeOffset + 2] = ribbon.bend;
-        shape1[attributeOffset + 3] = ribbon.width;
-        vertex += 1;
-      }
+  for (let segment = 0; segment <= SEGMENTS; segment++) {
+    const t = segment / SEGMENTS;
+    for (const ribbonSide of [-1, 1]) {
+      const attributeOffset = vertex * 4;
+      shape0[attributeOffset] = t;
+      shape0[attributeOffset + 1] = ribbonSide;
+      shape0[attributeOffset + 2] = RIBBON.phase;
+      shape0[attributeOffset + 3] = RIBBON.length;
+      shape1[attributeOffset] = RIBBON.height;
+      shape1[attributeOffset + 1] = RIBBON.lateral;
+      shape1[attributeOffset + 2] = RIBBON.bend;
+      shape1[attributeOffset + 3] = RIBBON.width;
+      vertex += 1;
     }
+  }
 
-    for (let segment = 0; segment < SEGMENTS; segment++) {
-      const current = baseVertex + segment * 2;
-      const next = current + 2;
-      indices.push(current, next, current + 1, next, next + 1, current + 1);
-    }
+  for (let segment = 0; segment < SEGMENTS; segment++) {
+    const current = segment * 2;
+    const next = current + 2;
+    indices.push(current, next, current + 1, next, next + 1, current + 1);
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -82,7 +101,10 @@ function createWindRibbonGeometry(): THREE.BufferGeometry {
   return geometry;
 }
 
-function createWindRibbonMaterial(): MeshBasicNodeMaterial {
+function createWindRibbonMaterial(
+  lifecycleProgress: Node,
+  shapeVariation: Node,
+): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -90,28 +112,55 @@ function createWindRibbonMaterial(): MeshBasicNodeMaterial {
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   });
-  const shader = createWindRibbonShader();
+  const shader = createWindRibbonShader(lifecycleProgress, shapeVariation);
   material.vertexNode = shader.vertexNode;
   material.colorNode = shader.colorNode;
   material.opacityNode = shader.opacityNode;
   return material;
 }
 
+function createWindRibbonVisual() {
+  const lifecycleProgress = uniform(0);
+  const shapeVariation = uniform(new THREE.Vector4(1, 1, 1, 0));
+  return {
+    material: createWindRibbonMaterial(lifecycleProgress, shapeVariation),
+    setLifecycle(value: number) {
+      lifecycleProgress.value = value;
+    },
+    randomizeShape() {
+      shapeVariation.value.set(
+        randomBetween(0.78, 1.28),
+        randomBetween(0.72, 1.38),
+        randomBetween(0.84, 1.22),
+        randomBetween(0, Math.PI * 2),
+      );
+    },
+  };
+}
+
 export default function PlayerWindEffect() {
   const world = useWorld();
+  const localWeather = useGroundWeatherStore((state) => state.weather);
+  const manualWeather = useGroundWeatherStore((state) => state.manualWeather);
+  const groundWeather = useGroundWeatherStore((state) => state.groundWeather);
+  const effectiveWeather = groundWeather ? localWeather : manualWeather;
   const gustRefs = useRef<(THREE.Group | null)[]>([]);
   const gustStatesRef = useRef<GustSlotState[]>(
-    Array.from({ length: GUST_SLOT_COUNT }, () => ({ activeUntil: 0 })),
+    Array.from({ length: GUST_SLOT_COUNT }, () => ({ startedAt: 0, duration: 0 })),
   );
   const elapsedRef = useRef(0);
   const nextSpawnRef = useRef(0);
+  const clearWeatherActiveRef = useRef(false);
   const geometry = useMemo(() => createWindRibbonGeometry(), []);
-  const material = useMemo(() => createWindRibbonMaterial(), []);
+  const gustVisuals = useMemo(
+    () => Array.from({ length: GUST_SLOT_COUNT }, createWindRibbonVisual),
+    [],
+  );
 
   useEffect(() => () => {
     geometry.dispose();
-    material.dispose();
-  }, [geometry, material]);
+    gustVisuals.forEach(({ material }) => material.dispose());
+  }, [geometry, gustVisuals]);
 
   useFrame((_, delta) => {
     const elapsed = elapsedRef.current + Math.min(delta, 0.1);
@@ -125,19 +174,34 @@ export default function PlayerWindEffect() {
     });
 
     gustStatesRef.current.forEach((slot, index) => {
-      if (slot.activeUntil > 0 && elapsed >= slot.activeUntil) {
-        slot.activeUntil = 0;
+      if (slot.duration <= 0) return;
+      const lifecycle = THREE.MathUtils.clamp(
+        (elapsed - slot.startedAt) / slot.duration,
+        0,
+        1,
+      );
+      gustVisuals[index].setLifecycle(lifecycle);
+      if (lifecycle >= 1) {
+        slot.duration = 0;
         const gust = gustRefs.current[index];
         if (gust) gust.visible = false;
       }
     });
 
-    if (!hasPlayer || windUniforms.visualStrength.value < 0.08) return;
+    const clearWeatherActive = hasPlayer && effectiveWeather === WeatherType.Clear;
+    if (!clearWeatherActive) {
+      clearWeatherActiveRef.current = false;
+      return;
+    }
+    if (!clearWeatherActiveRef.current) {
+      clearWeatherActiveRef.current = true;
+      nextSpawnRef.current = elapsed + randomSpawnDelay();
+    }
     if (elapsed < nextSpawnRef.current) return;
 
-    const slotIndex = gustStatesRef.current.findIndex((slot) => slot.activeUntil === 0);
+    const slotIndex = gustStatesRef.current.findIndex((slot) => slot.duration === 0);
     if (slotIndex < 0) {
-      nextSpawnRef.current = elapsed + 0.16;
+      nextSpawnRef.current = elapsed + randomBetween(0.35, 0.7);
       return;
     }
 
@@ -181,8 +245,12 @@ export default function PlayerWindEffect() {
     gust.rotateZ((Math.random() - 0.5) * 0.2);
     gust.visible = true;
 
-    gustStatesRef.current[slotIndex].activeUntil = elapsed + 1.7 + Math.random() * 1.8;
-    nextSpawnRef.current = elapsed + 0.24 + Math.random() * 0.52;
+    const slot = gustStatesRef.current[slotIndex];
+    slot.startedAt = elapsed;
+    slot.duration = randomBetween(MIN_GUST_DURATION, MAX_GUST_DURATION);
+    gustVisuals[slotIndex].setLifecycle(0);
+    gustVisuals[slotIndex].randomizeShape();
+    nextSpawnRef.current = elapsed + randomSpawnDelay();
   });
 
   return (
@@ -197,7 +265,7 @@ export default function PlayerWindEffect() {
         >
           <mesh
             geometry={geometry}
-            material={material}
+            material={gustVisuals[index].material}
             frustumCulled={false}
             renderOrder={20}
           />
