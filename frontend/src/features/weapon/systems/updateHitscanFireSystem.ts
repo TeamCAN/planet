@@ -10,6 +10,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
 import { getWeaponRecoilSettings, isFirearmWeaponDefinition, isFirearmWeaponId, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { canReloadAmmo } from "@/features/weapon/weaponAmmo";
 import { addCameraRecoil } from "@/features/camera/cameraInputBuffer";
 
 // Ray hits GROUND(0x0001), OBSTACLE(0x0008), REMOTE_PLAYER(0x0080), TARGET_DUMMY(0x0100).
@@ -51,6 +52,18 @@ function applyDirectionSpread(direction: THREE.Vector3, spreadDeg: number) {
     .normalize();
 }
 
+interface ReloadState {
+  isReloading: boolean;
+  isAiming: boolean;
+  reloadStartedAt: number;
+}
+
+function startReload(weapon: ReloadState, now: number) {
+  weapon.isReloading = true;
+  weapon.isAiming = false;
+  weapon.reloadStartedAt = now;
+}
+
 export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, camera: THREE.Camera) {
   const now = performance.now();
 
@@ -67,6 +80,10 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     if (!shouldFire || weapon.isReloading || now < weapon.fireCooldownUntil) return;
 
     if (ammo.magazineAmmo <= 0) {
+      if (canReloadAmmo(ammo, def)) {
+        startReload(weapon, now);
+        return;
+      }
       weapon.emptyClickUntil = now + EMPTY_CLICK_MS;
       weapon.fireCooldownUntil = now + 120;
       return;
@@ -75,6 +92,9 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     ammo.magazineAmmo -= 1;
     weapon.shotSequence += 1;
     weapon.fireCooldownUntil = now + 1000 / def.fireRate;
+    if (ammo.magazineAmmo <= 0 && canReloadAmmo(ammo, def)) {
+      startReload(weapon, now);
+    }
 
     camera.getWorldPosition(_origin);
     camera.getWorldDirection(_direction).normalize();
