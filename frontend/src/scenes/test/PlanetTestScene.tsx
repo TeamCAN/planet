@@ -12,6 +12,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import { CameraSound } from "@/features/audio/CameraSound";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
+import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 import { GlobalWindSystem, LowPolyWeather } from "@/features/weather";
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
@@ -26,6 +27,7 @@ export default function PlanetTestScene() {
     <GlobalWindSystem />
     <WorldTick />
     <PhysicsTick />
+    <SnowGameplayTick />
     <NetworkTick />
     <NetworkEventDrainer />
     {localSpawnPosition && (

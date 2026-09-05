@@ -11,6 +11,8 @@ import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
+import { WeaponRef } from '@/core/traits/WeaponRef';
+import { ThrowableRef } from '@/core/traits/ThrowableRef';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
@@ -25,6 +27,7 @@ import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStor
 import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import { playerSettings } from '@/features/player/constants';
 import {
   PLAYER_NAME_TAG_HEIGHT,
   ProceduralPlayerModel,
@@ -35,7 +38,6 @@ const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
 const PLAYER_ENTRY_FREEZE_MS = 1000;
-
 
 const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
@@ -135,7 +137,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
 
       previousFramePositionRef.current.copy(_playerFramePosition);
     }
-
   }, 1);
 
   useEffect(() => () => {
@@ -169,6 +170,8 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           CharacterRef(controller),
           ThreeRef(meshRef.current),
           ReceivesPlanetLightBounce(),
+          WeaponRef(),
+          ThrowableRef(),
         );
         resetBasicCameraState();
         useLoadingStore.getState().completePlayerSpawn();
@@ -185,10 +188,12 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
           controller.oldUp.copy(controller.currentUp);
           controller.planarForward.set(0, 0, -1);
+          controller.resetPosture();
           previousFramePositionRef.current = null;
           smoothedPlayerSpeedRef.current = 0;
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
+          usePlayerStatsStore.getState().resetHealth();
 
           requestRespawn();
           return true;
@@ -244,7 +249,10 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       >
         <PlayerNightLight />
         {/* userData: RemoteSnowballRenderer 충돌 핸들러에서 로컬 플레이어를 식별할 때 사용 */}
-        <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.PLAYER} />
+        <CapsuleCollider
+          args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
+          collisionGroups={COLLISION_GROUPS.PLAYER}
+        />
         <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
         {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
         <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>

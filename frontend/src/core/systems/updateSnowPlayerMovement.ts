@@ -28,14 +28,14 @@ let currentVelocity = 0;
 let dashTimer = 0;
 let dashCooldownTimer = 0;
 let preDashVelocity = 0;
-let wasShiftPressed = false;
+let wasDashPressed = false;
 
 export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
   const inputs = useCharacterInputStore.getState();
 
   // ── Dash edge-detection ──────────────────────────────────────────────────
-  const shiftJustPressed = inputs.shift && !wasShiftPressed;
-  wasShiftPressed = inputs.shift;
+  const dashJustPressed = inputs.dash && !wasDashPressed;
+  wasDashPressed = inputs.dash;
 
   const wasDashing = dashTimer > 0;
   if (dashTimer > 0) dashTimer -= delta;
@@ -49,7 +49,7 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
 
   const canDash = dashTimer <= 0 && dashCooldownTimer <= 0;
 
-  if (shiftJustPressed && canDash) {
+  if (dashJustPressed && canDash) {
     dashTimer = playerSettings.dash.duration;
     // 대시 시작 전 속도 저장
     preDashVelocity = currentVelocity;
@@ -112,6 +112,8 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
+    ctrl.tryToggleProne(inputs.prone);
+    const isSprinting = inputs.sprint && moveInput > 0 && !ctrl.isProne && !isDashing;
     const playerTranslation = ctrl.position;
     _playerPosition.set(playerTranslation.x, playerTranslation.y, playerTranslation.z);
 
@@ -134,9 +136,12 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
       ctrl.planarForward.set(0, 0, -1).projectOnPlane(ctrl.up).normalize();
     }
 
-    const maxSpeed = ((isDashing
+    const baseMaxSpeed = isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
-      : playerSettings.maxMovementSpeed) + speedBonus) * speedMultiplier;
+      : playerSettings.maxMovementSpeed
+        * (isSprinting ? playerSettings.sprintMultiplier : 1)
+        * (ctrl.isProne ? playerSettings.proneSpeedMultiplier : 1);
+    const maxSpeed = (baseMaxSpeed + speedBonus) * speedMultiplier;
     const baseAccel = 5.0;
     const acceleration = baseAccel + (currentVelocity * 0.8);
     const deceleration = 20.0 * frictionMultiplier;
@@ -204,6 +209,7 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
+    ctrl.tryJump(inputs.up, playerSettings.jumpVelocity);
     ctrl.move(targetVelocity, delta, _targetQuat, isDashing);
   });
 

@@ -8,6 +8,7 @@ const PLAYER_DEATH_OVERLAY_SCENES = new Set<SceneType>([
   'GAME',
   'PLANET',
   'SNOW',
+  'EMBER_PLANET',
   'INTEGRATED',
 ]);
 

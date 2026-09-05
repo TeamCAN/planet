@@ -21,6 +21,8 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
     // Car-like steering: A/D rotates the character's heading
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
+    ctrl.tryToggleProne(inputs.prone);
+    const isSprinting = inputs.sprint && moveInput > 0 && !ctrl.isProne;
 
     if (turnInput !== 0) {
       ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
@@ -32,7 +34,10 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
     _moveVec.set(0, 0, -moveInput).applyEuler(_rotationEuler);
     _moveVec.projectOnPlane(ctrl.up).normalize();
 
-    const targetVelocity = _moveVec.multiplyScalar(Math.abs(moveInput) * playerSettings.movementSpeed * delta);
+    const movementSpeed = playerSettings.movementSpeed
+      * (isSprinting ? playerSettings.sprintMultiplier : 1)
+      * (ctrl.isProne ? playerSettings.proneSpeedMultiplier : 1);
+    const targetVelocity = _moveVec.multiplyScalar(Math.abs(moveInput) * movementSpeed * delta);
 
     // Derive the facing rotation from the same heading, projected onto the local up plane
     _camGaze.set(0, 0, -1).applyEuler(_rotationEuler);
@@ -43,6 +48,7 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
     // Apply the computed velocity and orientation to the character controller
+    ctrl.tryJump(inputs.up, playerSettings.jumpVelocity);
     ctrl.move(targetVelocity, delta, _targetQuat);
   });
 };

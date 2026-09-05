@@ -1,11 +1,10 @@
 import { useWorld } from "koota/react";
 import { updateBasicCameraPosition } from "@/core/systems/updateBasicCameraPosition";
 import { updateDebugCameraPosition } from "@/core/systems/updateDebugCameraPosition";
+import { updateTpsAimSystem } from "@/core/systems/updateTpsAimSystem";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
 import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
-import { processOffensiveHit } from "@/features/snowball/systems/processOffensiveHit";
-import { processDefensiveHit } from "@/features/snowball/systems/processDefensiveHit";
 import { TriplexContext } from "@/TriplexContext";
 import React from "react";
 import { useSkipUnfocusedFrame } from "@/global/hooks/useSkipUnfocusedFrame";
@@ -13,7 +12,7 @@ import { useAfterPhysicsStep } from "@react-three/rapier";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { updatePlanetLightBounceSystem } from "@/core/systems/updatePlanetLightBounceSystem";
 
-// Lifecycle component driving camera updates, input, and snowball hit processing each frame
+// Lifecycle component driving shared movement input, camera, planet snap, and light bounce.
 export default function WorldTick() {
   const world = useWorld();
   const triplexContext = React.useContext(TriplexContext);
@@ -44,8 +43,7 @@ export default function WorldTick() {
     } else {
       updateBasicCameraPosition(world, delta);
     }
-    processOffensiveHit(world);
-    processDefensiveHit(world);
+    updateTpsAimSystem(world);
   }, -3);
 
 

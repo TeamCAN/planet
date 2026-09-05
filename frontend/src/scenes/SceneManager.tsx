@@ -9,6 +9,7 @@ import IntegratedTestScene from "@/scenes/test/integratedTestScene";
 import NameTagTestScene from "@/scenes/test/NameTagTestScene";
 import type { SceneType } from "./types";
 import SoundTestScene from "@/scenes/test/SoundTestScene";
+import EmberPlanetScene from "@/scenes/EmberPlanetScene";
 
 export const SCENES = {
   ENTRY: EntryScreen,
@@ -16,6 +17,7 @@ export const SCENES = {
   SESSION_SELECT: Game,
   GAME: Game,
   PLANET: PlanetTestScene,
+  EMBER_PLANET: EmberPlanetScene,
   SNOW: SnowTestScene,
   UI_TEST: UiTestScene,
   AUTH_TEST: AuthTestScene,

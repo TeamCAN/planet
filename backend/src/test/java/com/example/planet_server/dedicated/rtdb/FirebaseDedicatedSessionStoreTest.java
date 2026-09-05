@@ -84,7 +84,7 @@ class FirebaseDedicatedSessionStoreTest {
 		DedicatedSessionException domainError = new DedicatedSessionException(DedicatedSessionErrorCodes.SESSION_CONFLICT, "Session is full.");
 		future.completeExceptionally(domainError);
 
-		assertThatThrownBy(() -> invokeAwait(await, future))
+		assertThatThrownBy(() -> invokeAwait(await, new FirebaseDedicatedSessionStore(null, new DedicatedRtdbPaths(""), 10L), future))
 				.isSameAs(domainError);
 	}
 
@@ -101,9 +101,9 @@ class FirebaseDedicatedSessionStoreTest {
 		assertThat(store.deleteAttempts).containsExactly("stale-a", "stale-b");
 	}
 
-	private static Object invokeAwait(Method await, CompletableFuture<DedicatedSessionRecord> future) throws Throwable {
+	private static Object invokeAwait(Method await, FirebaseDedicatedSessionStore store, CompletableFuture<DedicatedSessionRecord> future) throws Throwable {
 		try {
-			return await.invoke(null, future);
+			return await.invoke(store, future);
 		} catch (InvocationTargetException error) {
 			throw error.getCause();
 		}
@@ -118,7 +118,7 @@ class FirebaseDedicatedSessionStoreTest {
 		private final List<String> deleteAttempts = new ArrayList<>();
 
 		PartiallyFailingStore(String failedSessionId) {
-			super(null);
+			super(null, new DedicatedRtdbPaths(""), 10L);
 			this.failedSessionId = failedSessionId;
 		}
 
