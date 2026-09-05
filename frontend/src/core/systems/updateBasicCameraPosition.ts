@@ -20,6 +20,9 @@ import {
   updateAimBlend,
 } from "@/features/camera/cameraInputBuffer";
 import { planetSettings } from "@/features/planet/constants";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
+
+type BasicCameraMode = "default" | "snow" | "tps";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new Three.Vector3(0, 1, 0);
@@ -79,20 +82,52 @@ export const resetBasicCameraState = () => {
 // Third-person follow camera: orbits around the player based on mouse input,
 // while keeping the camera "up" aligned to the player's local up (planet surface normal).
 export const updateBasicCameraPosition = (world: World, delta: number) => {
-  // Snowball radius affects the desired camera distance, so grow the offset as the ball grows
+  const { currentScene } = useSceneStore.getState();
+
+  if (currentScene === "SNOW" || currentScene === "PLANET") {
+    updateSnowBasicCameraPosition(world, delta);
+  } else if (currentScene === "EMBER_PLANET") {
+    updateTpsBasicCameraPosition(world, delta);
+  } else {
+    updateDefaultBasicCameraPosition(world, delta);
+  }
+};
+
+export const updateDefaultBasicCameraPosition = (world: World, delta: number) => {
+  updateSceneBasicCameraPosition(world, delta, "default");
+};
+
+export const updateSnowBasicCameraPosition = (world: World, delta: number) => {
+  updateSceneBasicCameraPosition(world, delta, "snow");
+};
+
+export const updateTpsBasicCameraPosition = (world: World, delta: number) => {
+  updateSceneBasicCameraPosition(world, delta, "tps");
+};
+
+const updateSceneBasicCameraPosition = (
+  world: World,
+  delta: number,
+  mode: BasicCameraMode,
+) => {
   let snowballRadius = snowballSettings.initialRadius;
-  world.query(SnowballRef).updateEach(([snowball]) => {
-    snowballRadius = snowball.radius;
-  });
+  if (mode === "snow") {
+    // Snowball radius affects the desired camera distance, so grow the offset as the ball grows.
+    world.query(SnowballRef).updateEach(([snowball]) => {
+      snowballRadius = snowball.radius;
+    });
+  }
 
   let playerCtrl: Character | undefined;
   let isAiming = false;
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     playerCtrl = ctrl as Character;
   });
-  world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
-    isAiming = weapon.isAiming;
-  });
+  if (mode === "tps") {
+    world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
+      isAiming = weapon.isAiming;
+    });
+  }
 
   const activePlayer = playerCtrl;
   if (!activePlayer) {
@@ -146,18 +181,18 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _negCamForward.copy(_camForward).negate();
   _rotationMat.makeBasis(_right, _camUp, _negCamForward);
   _combinedQuat.setFromRotationMatrix(_rotationMat);
-  const aimBlend = updateAimBlend(
-    isAiming,
-    delta,
-    cameraSettings.aimBlendLerpFactor,
-  );
+  const aimBlend = mode === "tps"
+    ? updateAimBlend(isAiming, delta, cameraSettings.aimBlendLerpFactor)
+    : updateAimBlend(false, delta, cameraSettings.aimBlendLerpFactor);
 
-  // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
+  // Compute the ideal camera position: scene-specific offsets layered onto the shared follow camera.
   const relaxedYOffset = activePlayer.isProne ? cameraSettings.proneYOffset : cameraSettings.yOffset;
   const aimedYOffset = activePlayer.isProne ? cameraSettings.proneAimYOffset : cameraSettings.aimYOffset;
-  const targetYOffset = Three.MathUtils.lerp(relaxedYOffset, aimedYOffset, aimBlend);
+  const targetYOffset = mode === "tps"
+    ? Three.MathUtils.lerp(relaxedYOffset, aimedYOffset, aimBlend)
+    : relaxedYOffset;
   _cameraYOffset.copy(_localUp).multiplyScalar(targetYOffset);
-  _shoulderOffset.copy(_right).multiplyScalar(cameraSettings.aimShoulderOffset * aimBlend);
+  _shoulderOffset.copy(_right).multiplyScalar(mode === "tps" ? cameraSettings.aimShoulderOffset * aimBlend : 0);
   _rayOrigin.copy(_playerPos).add(_cameraYOffset).add(_shoulderOffset);
   const dashDistanceStrength = Three.MathUtils.smoothstep(
     dashSpeedLinesUniforms.playerSpeed.value,
@@ -170,8 +205,12 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
     cameraSettings.dashDistanceLerpFactor,
     delta,
   );
-  const relaxedDistance = cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier);
-  const baseDistance = Three.MathUtils.lerp(relaxedDistance, cameraSettings.aimDistance, aimBlend);
+  const relaxedDistance = mode === "snow"
+    ? cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier)
+    : cameraSettings.initialDistance;
+  const baseDistance = mode === "tps"
+    ? Three.MathUtils.lerp(relaxedDistance, cameraSettings.aimDistance, aimBlend)
+    : relaxedDistance;
   const dynamicDistance = baseDistance + _dashDistanceOffset;
 
   _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
@@ -202,7 +241,9 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       cam.position.copy(finalTarget);
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
-      const targetFov = Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend);
+      const targetFov = mode === "tps"
+        ? Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend)
+        : cameraSettings.defaultFov;
       if (Math.abs(cam.fov - targetFov) > 0.001) {
         cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);
         cam.updateProjectionMatrix();
