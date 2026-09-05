@@ -39,6 +39,7 @@ export const planetBounceUniforms = {
   uSurfaceMinRadius: { value: planetSettings.radius },
   uSurfaceRadiusRange: { value: 1 },
   uBounceFalloff: { value: 50 },
+  uBounceMaxAltitude: { value: 6 },
   uBounceStrength: { value: 0.5 },
   uBounceWrap: { value: 0.2 },
   uBounceSaturation: { value: 1.25 },
@@ -48,6 +49,10 @@ export const planetBounceUniforms = {
   uBounceSkyColor: { value: new THREE.Color('#c7ddf3') },
   uBounceSkyIntensity: { value: 1 },
 };
+
+export function updatePlanetBounceMaxAltitude(maxAltitude: number): void {
+  planetBounceUniforms.uBounceMaxAltitude.value = Math.max(0, maxAltitude);
+}
 
 export function updatePlanetBounceTexture(data: PlanetBounceMapData): void {
   bounceTexture.images = data.faces.map((face) => createFace(face, data.size));

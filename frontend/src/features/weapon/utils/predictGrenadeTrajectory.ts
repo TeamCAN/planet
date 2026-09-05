@@ -1,4 +1,4 @@
-import { Ray, type RigidBody, type World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { Ray, type RigidBody, type World as RapierWorld } from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 
 const GRAVITY_STRENGTH = 9.81;

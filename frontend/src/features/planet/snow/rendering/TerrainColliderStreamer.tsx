@@ -1,0 +1,244 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/rapier';
+import { planetSettings } from '@/features/planet/constants';
+import type { PlanetColliderTile } from '@/features/planet/planetColliderGeometry';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { COLLISION_GROUPS } from '@/global/constants';
+
+const INITIAL_ACTIVE_DISTANCE = 190;
+const RUNTIME_ACTIVE_DISTANCE = 220;
+const RUNTIME_RELEASE_DISTANCE = 290;
+const STREAM_UPDATE_INTERVAL = 0.2;
+const DEFAULT_ANCHOR: [number, number, number] = [0, 1, 0];
+
+interface TerrainColliderStreamerProps {
+  tiles: readonly PlanetColliderTile[];
+  initialAnchor?: readonly [number, number, number];
+}
+
+interface UnitDirection {
+  x: number;
+  y: number;
+  z: number;
+}
+
+function toUnitDirection(position: readonly number[]): UnitDirection | null {
+  const length = Math.hypot(position[0], position[1], position[2]);
+  if (!Number.isFinite(length) || length < 1) return null;
+  return {
+    x: position[0] / length,
+    y: position[1] / length,
+    z: position[2] / length,
+  };
+}
+
+function getTileScore(tile: PlanetColliderTile, anchors: readonly UnitDirection[]): number {
+  let score = -1;
+  for (const anchor of anchors) {
+    score = Math.max(
+      score,
+      tile.centerDirection[0] * anchor.x
+        + tile.centerDirection[1] * anchor.y
+        + tile.centerDirection[2] * anchor.z,
+    );
+  }
+  return score;
+}
+
+function selectTileIds(
+  tiles: readonly PlanetColliderTile[],
+  anchors: readonly UnitDirection[],
+  activeDistance: number,
+): number[] {
+  if (anchors.length === 0 || tiles.length === 0) return [];
+  const activeAngle = activeDistance / planetSettings.radius;
+  const selected = tiles
+    .map((tile) => ({
+      id: tile.id,
+      score: getTileScore(tile, anchors),
+      threshold: Math.cos(activeAngle + tile.angularRadius),
+    }))
+    .filter(({ score, threshold }) => score >= threshold)
+    .sort((left, right) => right.score - left.score)
+    .map(({ id }) => id);
+
+  if (selected.length > 0) return selected;
+  return [tiles.reduce((nearest, tile) => (
+    getTileScore(tile, anchors) > getTileScore(nearest, anchors) ? tile : nearest
+  )).id];
+}
+
+function PhysicsTerrainTile({
+  tile,
+  onReady,
+}: {
+  tile: PlanetColliderTile;
+  onReady: (id: number) => void;
+}) {
+  const queuedRef = useRef(false);
+  const handleRef = useCallback((collider: RapierCollider | null) => {
+    if (!collider || queuedRef.current) return;
+    queuedRef.current = true;
+    queueMicrotask(() => onReady(tile.id));
+  }, [onReady, tile.id]);
+
+  return (
+    <RigidBody type="fixed" colliders={false} collisionGroups={COLLISION_GROUPS.GROUND}>
+      <TrimeshCollider
+        ref={handleRef}
+        args={[tile.vertices, tile.indices]}
+        collisionGroups={COLLISION_GROUPS.GROUND}
+      />
+    </RigidBody>
+  );
+}
+
+// 플레이어 주변의 정확한 지형 충돌 타일만 Rapier 월드에 유지
+export default function TerrainColliderStreamer({
+  tiles,
+  initialAnchor,
+}: TerrainColliderStreamerProps) {
+  const tileById = useMemo(() => new Map(tiles.map((tile) => [tile.id, tile])), [tiles]);
+  const initialAnchorRef = useRef<readonly [number, number, number] | undefined>(initialAnchor);
+  const [mountedIds, setMountedIds] = useState<number[]>([]);
+  const mountedSetRef = useRef(new Set<number>());
+  const readyIdsRef = useRef(new Set<number>());
+  const initialTargetRef = useRef(new Set<number>());
+  const initialReadyRef = useRef(new Set<number>());
+  const initialCompleteRef = useRef(false);
+  const queueRef = useRef<number[]>([]);
+  const queuedIdsRef = useRef(new Set<number>());
+  const mountFrameRef = useRef(0);
+  const bootstrapFrameRef = useRef(0);
+  const updateElapsedRef = useRef(0);
+
+  useEffect(() => {
+    initialAnchorRef.current = initialAnchor;
+  }, [initialAnchor]);
+
+  const mountNext = useCallback(() => {
+    if (mountFrameRef.current || queueRef.current.length === 0) return;
+    mountFrameRef.current = requestAnimationFrame(() => {
+      mountFrameRef.current = 0;
+      let id = queueRef.current.shift();
+      while (id !== undefined && mountedSetRef.current.has(id)) {
+        queuedIdsRef.current.delete(id);
+        id = queueRef.current.shift();
+      }
+      if (id === undefined) return;
+      queuedIdsRef.current.delete(id);
+      mountedSetRef.current.add(id);
+      setMountedIds((current) => [...current, id]);
+    });
+  }, []);
+
+  const enqueueTiles = useCallback((ids: readonly number[]) => {
+    for (const id of ids) {
+      if (mountedSetRef.current.has(id) || queuedIdsRef.current.has(id)) continue;
+      queuedIdsRef.current.add(id);
+      queueRef.current.push(id);
+    }
+    mountNext();
+  }, [mountNext]);
+
+  const handleTileReady = useCallback((id: number) => {
+    readyIdsRef.current.add(id);
+    if (initialTargetRef.current.has(id)) {
+      initialReadyRef.current.add(id);
+      const targetCount = initialTargetRef.current.size;
+      useLoadingStore.getState().setSceneProgress(initialReadyRef.current.size / targetCount * 100);
+      if (initialReadyRef.current.size >= targetCount) {
+        initialCompleteRef.current = true;
+        useLoadingStore.getState().completeScenePreparation();
+      }
+    }
+    mountNext();
+  }, [mountNext]);
+
+  useEffect(() => {
+    const queuedIds = queuedIdsRef.current;
+    useLoadingStore.getState().beginScenePreparation();
+    bootstrapFrameRef.current = requestAnimationFrame(() => {
+      const requestedAnchor = initialAnchorRef.current
+        ?? useSpawnStore.getState().physicsAnchor
+        ?? DEFAULT_ANCHOR;
+      const anchor = toUnitDirection(requestedAnchor) ?? toUnitDirection(DEFAULT_ANCHOR)!;
+      const initialIds = selectTileIds(tiles, [anchor], INITIAL_ACTIVE_DISTANCE);
+      initialTargetRef.current = new Set(initialIds);
+      if (initialIds.length === 0) {
+        initialCompleteRef.current = true;
+        useLoadingStore.getState().completeScenePreparation();
+      } else {
+        enqueueTiles(initialIds);
+      }
+    });
+
+    return () => {
+      cancelAnimationFrame(bootstrapFrameRef.current);
+      cancelAnimationFrame(mountFrameRef.current);
+      queueRef.current = [];
+      queuedIds.clear();
+    };
+  }, [enqueueTiles, tiles]);
+
+  useFrame((_, delta) => {
+    if (!initialCompleteRef.current) return;
+    updateElapsedRef.current += delta;
+    if (updateElapsedRef.current < STREAM_UPDATE_INTERVAL) return;
+    updateElapsedRef.current = 0;
+
+    const anchors: UnitDirection[] = [];
+    const playerPosition = usePlayerStatsStore.getState().position;
+    const playerAnchor = toUnitDirection(playerPosition);
+    const requestedAnchor = toUnitDirection(
+      initialAnchorRef.current ?? useSpawnStore.getState().physicsAnchor,
+    );
+    if (playerAnchor) anchors.push(playerAnchor);
+    if (!playerAnchor || (requestedAnchor && (
+      playerAnchor.x * requestedAnchor.x
+        + playerAnchor.y * requestedAnchor.y
+        + playerAnchor.z * requestedAnchor.z
+    ) < Math.cos(RUNTIME_RELEASE_DISTANCE / planetSettings.radius))) {
+      if (requestedAnchor) anchors.push(requestedAnchor);
+    }
+    for (const transform of Object.values(useRemotePlayerStore.getState().remotePlayers)) {
+      const remoteAnchor = toUnitDirection([
+        transform.position.x,
+        transform.position.y,
+        transform.position.z,
+      ]);
+      if (remoteAnchor) anchors.push(remoteAnchor);
+    }
+    if (anchors.length === 0) anchors.push(toUnitDirection(DEFAULT_ANCHOR)!);
+
+    const desiredIds = selectTileIds(tiles, anchors, RUNTIME_ACTIVE_DISTANCE);
+    const retainedIds = new Set(selectTileIds(tiles, anchors, RUNTIME_RELEASE_DISTANCE));
+    const removableIds = mountedIds.filter((id) => (
+      readyIdsRef.current.has(id) && !retainedIds.has(id)
+    )).slice(0, 4);
+    if (removableIds.length > 0) {
+      const removable = new Set(removableIds);
+      for (const id of removable) {
+        mountedSetRef.current.delete(id);
+        readyIdsRef.current.delete(id);
+      }
+      setMountedIds((current) => current.filter((id) => !removable.has(id)));
+    }
+    enqueueTiles(desiredIds);
+  });
+
+  return (
+    <group name="streaming-terrain-colliders">
+      {mountedIds.map((id) => {
+        const tile = tileById.get(id);
+        return tile
+          ? <PhysicsTerrainTile key={id} tile={tile} onReady={handleTileReady} />
+          : null;
+      })}
+    </group>
+  );
+}

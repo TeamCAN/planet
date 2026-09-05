@@ -10,8 +10,11 @@ import { useRemoteSnowballStore } from '../snowball/stores/useRemoteSnowballStor
 import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
-import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 import { playerSettings } from '@/features/player/constants';
+import {
+    PLAYER_NAME_TAG_HEIGHT,
+    ProceduralPlayerModel,
+} from '@/features/player/components/ProceduralPlayerModel';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -26,6 +29,8 @@ const _proneScale = new THREE.Vector3(
 );
 const _visualOffset = new THREE.Vector3();
 const MIN_FORWARD_LENGTH_SQ = 0.000001;
+const MAX_REMOTE_ANIMATION_SPEED = 22;
+const REMOTE_BODY_COLOR = '#5db5d3';
 
 // Props for rendering a single remote player, using the latest network transform received.
 interface RemotePlayerProps {
@@ -53,7 +58,9 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
     const targetRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
     const currentRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
     const surfaceRotationRef = useRef(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
-    const stableForwardRef = useRef(new THREE.Vector3(0, 0, -1));
+    const stableForwardRef = useRef(new THREE.Vector3(0, 0, 1));
+    const previousPositionRef = useRef<THREE.Vector3 | null>(null);
+    const motionSpeedRef = useRef(0);
     const isInitializedRef = useRef(false);
 
     const meshRef = useRef<THREE.Group>(null);
@@ -62,7 +69,6 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
     useDissolveEntry(meshRef, {
       duration: 3.0,
       freq: 4.0,
-      edgeColor: '#7cf3ff',
       edgeIntensity: 2.0,
     });
 
@@ -100,11 +106,27 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
         currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
         currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);
 
+        if (previousPositionRef.current && delta > 0) {
+            const measuredSpeed = Math.min(
+                currentPositionRef.current.distanceTo(previousPositionRef.current) / delta,
+                MAX_REMOTE_ANIMATION_SPEED,
+            );
+            motionSpeedRef.current = THREE.MathUtils.damp(
+                motionSpeedRef.current,
+                measuredSpeed,
+                10,
+                delta,
+            );
+        } else {
+            previousPositionRef.current = new THREE.Vector3();
+        }
+        previousPositionRef.current.copy(currentPositionRef.current);
+
         _remoteUp.copy(currentPositionRef.current).normalize();
         if (_remoteUp.lengthSq() < 0.000001) _remoteUp.set(0, 1, 0);
 
         _remoteProjectedForward
-            .set(0, 0, -1)
+            .set(0, 0, 1)
             .applyQuaternion(currentRotationRef.current)
             .projectOnPlane(_remoteUp);
 
@@ -113,7 +135,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
         } else {
             stableForwardRef.current.projectOnPlane(_remoteUp);
             if (stableForwardRef.current.lengthSq() < MIN_FORWARD_LENGTH_SQ) {
-                stableForwardRef.current.set(0, 0, -1).projectOnPlane(_remoteUp);
+                stableForwardRef.current.set(0, 0, 1).projectOnPlane(_remoteUp);
             }
             if (stableForwardRef.current.lengthSq() < MIN_FORWARD_LENGTH_SQ) {
                 stableForwardRef.current.set(1, 0, 0).projectOnPlane(_remoteUp);
@@ -167,14 +189,15 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
         >
             <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER} />
 
-            <group position={[0, 2.2, 0]}>
+            <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
                 <NameTagLabel displayName={displayName} />
             </group>
 
-            <mesh ref={meshRef} castShadow>
-                <capsuleGeometry args={[0.5, 1, 16, 32]} />
-                <StandardNodeMaterial color="cyan" />
-            </mesh>
+            <ProceduralPlayerModel
+                rootRef={meshRef}
+                motionSpeedRef={motionSpeedRef}
+                bodyColor={REMOTE_BODY_COLOR}
+            />
             {snowball && <RemoteSnowballRenderer snowball={snowball} parented />}
         </RigidBody>
     );

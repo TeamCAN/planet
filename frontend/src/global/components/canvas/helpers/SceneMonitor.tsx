@@ -14,6 +14,8 @@ const GPU_RESOLVE_INTERVAL_MS = 100;
 
 interface Stats {
   readonly fps: number;
+  readonly frameDeltaMs: number;
+  readonly frameTimeRatio: number;
   readonly cpuAverageMs: number;
   readonly cpuP95Ms: number;
   readonly gpuRenderMs: number | null;
@@ -38,6 +40,8 @@ interface GpuTimings {
 
 const INITIAL_STATS: Stats = {
   fps: 0,
+  frameDeltaMs: 0,
+  frameTimeRatio: 0,
   cpuAverageMs: 0,
   cpuP95Ms: 0,
   gpuRenderMs: null,
@@ -65,6 +69,7 @@ export default function SceneMonitor() {
   const frameStartRef = useRef(0);
   const cpuSamplesRef = useRef<number[]>([]);
   const frameCountRef = useRef(0);
+  const frameDeltaRef = useRef(0);
   const lastUpdateRef = useRef(0);
   const gpuResolvePendingRef = useRef(false);
   const lastGpuResolveRef = useRef(0);
@@ -85,8 +90,9 @@ export default function SceneMonitor() {
   }, [capabilities.timestampQuery, renderer]);
 
   // 모든 프레임 callback보다 먼저 CPU 측정 시작
-  useFrame(() => {
+  useFrame((_, delta) => {
     frameStartRef.current = performance.now();
+    frameDeltaRef.current += delta;
   }, -1000);
 
   // 후처리 렌더까지 완료된 시점에서 CPU 측정 종료
@@ -126,6 +132,9 @@ export default function SceneMonitor() {
 
     setStats({
       fps: (frameCountRef.current * 1000) / elapsed,
+      frameDeltaMs: (frameDeltaRef.current * 1000) / frameCountRef.current,
+      // 정상 프레임에서 1에 가까운 값으로 공유 시계의 시간 누락 감지
+      frameTimeRatio: (frameDeltaRef.current * 1000) / elapsed,
       cpuAverageMs,
       cpuP95Ms: sortedCpuSamples[p95Index] ?? 0,
       gpuRenderMs: gpuTimings.renderMs,
@@ -145,6 +154,7 @@ export default function SceneMonitor() {
 
     cpuSamplesRef.current = [];
     frameCountRef.current = 0;
+    frameDeltaRef.current = 0;
     lastUpdateRef.current = now;
 
   }, 1000);
@@ -177,6 +187,8 @@ export default function SceneMonitor() {
 
         <Section title="Frame">
           <Row label="FPS" value={stats.fps.toFixed(0)} valueColor={fpsColor} />
+          <Row label="R3F delta" value={`${stats.frameDeltaMs.toFixed(2)} ms`} />
+          <Row label="Delta / real time" value={`${stats.frameTimeRatio.toFixed(2)}x`} />
           <Row label="CPU avg" value={`${stats.cpuAverageMs.toFixed(2)} ms`} />
           <Row label="CPU P95" value={`${stats.cpuP95Ms.toFixed(2)} ms`} />
           <Row label="GPU render" value={formatTiming(stats.gpuRenderMs)} />

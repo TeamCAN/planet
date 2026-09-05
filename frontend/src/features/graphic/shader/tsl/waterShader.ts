@@ -2,7 +2,6 @@ import { Color, DepthTexture, Vector2, Vector3 } from 'three';
 import {
   cameraProjectionMatrixInverse,
   cameraWorldMatrix,
-  dot,
   floor,
   fract,
   fwidth,
@@ -10,7 +9,6 @@ import {
   getViewPosition,
   mix,
   modelWorldMatrix,
-  normalLocal,
   positionLocal,
   screenUV,
   smoothstep,
@@ -23,35 +21,39 @@ import {
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { valueNoise3D } from './proceduralNoise';
 
-export function createWaterShader(depthTexture: DepthTexture) {
+export function createWaterShader(depthTexture: DepthTexture, depthEnabled = true) {
   const uniforms = {
     uTime: uniform(0),
     uColor: uniform(new Color(snowGlobePalette.water)),
     uDeepColor: uniform(new Color(snowGlobePalette.deepWater)),
     uFoamColor: uniform(new Color(snowGlobePalette.foam)),
-    uDepthColorDistance: uniform(8),
+    uDepthColorDistance: uniform(2),
     uDepthColorExponent: uniform(1),
     uWaveSpeed: uniform(0.6),
     uWaveStrength: uniform(0.2),
     tDepth: texture(depthTexture),
     uDepthEnabled: uniform(0),
     uResolution: uniform(new Vector2()),
-    uFoamThickness: uniform(0.02),
+    uFoamThickness: uniform(0.01),
     uPlanetCenter: uniform(new Vector3()),
+    uEffectScale: uniform(1),
   };
 
-  const wavePhase = uniforms.uTime.mul(uniforms.uWaveSpeed);
-  const waveA = dot(positionLocal, vec3(0.73, 0.41, 0.29)).mul(0.42)
-    .add(wavePhase)
-    .sin();
-  const waveB = dot(positionLocal, vec3(-0.37, 0.81, 0.45)).mul(0.31)
-    .sub(wavePhase.mul(1.23))
-    .sin();
-  const waveC = dot(positionLocal, vec3(0.19, -0.53, 0.83)).mul(0.23)
-    .add(wavePhase.mul(0.71))
-    .sin();
-  const wave = waveA.mul(0.5).add(waveB.mul(0.3)).add(waveC.mul(0.2));
-  const positionNode = positionLocal.add(normalLocal.mul(wave).mul(uniforms.uWaveStrength));
+  // const wavePhase = uniforms.uTime.mul(uniforms.uWaveSpeed);
+  // const waveA = dot(positionLocal, vec3(0.73, 0.41, 0.29)).mul(0.42)
+  //   .add(wavePhase)
+  //   .sin();
+  // const waveB = dot(positionLocal, vec3(-0.37, 0.81, 0.45)).mul(0.31)
+  //   .sub(wavePhase.mul(1.23))
+  //   .sin();
+  // const waveC = dot(positionLocal, vec3(0.19, -0.53, 0.83)).mul(0.23)
+  //   .add(wavePhase.mul(0.71))
+  //   .sin();
+  // const wave = waveA.mul(0.5).add(waveB.mul(0.3)).add(waveC.mul(0.2));
+  // const positionNode = positionLocal.add(normalLocal.mul(wave).mul(uniforms.uWaveStrength));
+  const positionNode = positionLocal;
+
+  if (!depthEnabled) return { uniforms, positionNode, colorNode: uniforms.uColor };
 
   const colorNode = Fn(() => {
     const worldPosition = modelWorldMatrix.mul(vec4(positionNode, 1)).xyz;
@@ -73,23 +75,24 @@ export function createWaterShader(depthTexture: DepthTexture) {
     );
     const sceneViewPosition = getViewPosition(screenUV, rawDepth, cameraProjectionMatrixInverse);
     const sceneWorldPosition = cameraWorldMatrix.mul(vec4(sceneViewPosition, 1)).xyz;
-    const waterRadius = worldPosition.sub(uniforms.uPlanetCenter).length();
+    const waterOffset = worldPosition.sub(uniforms.uPlanetCenter);
+    const waterRadius = waterOffset.length();
     const sceneRadius = sceneWorldPosition.sub(uniforms.uPlanetCenter).length();
-    const radialDepth = waterRadius.sub(sceneRadius);
+    const radialDepth = waterRadius.sub(sceneRadius).div(uniforms.uEffectScale);
     const hasSceneDepth = rawDepth.lessThan(0.999999);
     const hasSubmergedSurface = radialDepth.greaterThan(0.0001).and(hasSceneDepth);
     const depthDifference = radialDepth.max(0)
       .mul(uniforms.uDepthEnabled)
       .mul(hasSubmergedSurface);
 
-    const foamPosition = worldPosition.sub(uniforms.uPlanetCenter).normalize().mul(waterRadius);
+    const foamPosition = waterOffset.normalize().mul(waterRadius.div(uniforms.uEffectScale));
     const coastlineNoise = valueNoise3D(foamPosition.mul(0.075));
     const detailNoise = valueNoise3D(foamPosition.mul(0.42).add(vec3(19.7, 7.1, 31.3)));
     const shoreWarpWeight = smoothstep(0, 0.75, depthDifference);
     const warpedDepth = depthDifference.add(
       coastlineNoise.sub(0.5).mul(0.9).mul(shoreWarpWeight),
     );
-    const flowPhase = fract(warpedDepth.add(uniforms.uTime.mul(0.12)).div(0.35));
+    const flowPhase = fract(warpedDepth.add(uniforms.uTime.mul(0.05)).div(0.35));
     const crestDistance = flowPhase.sub(0.5).abs().mul(0.35);
     const antialiasWidth = fwidth(warpedDepth).max(0.012);
     const fragmentEnvelope = smoothstep(

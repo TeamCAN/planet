@@ -24,15 +24,11 @@ export default function WorldTick() {
     updatePlanetSnapSystem(world, steppedWorld);
   });
 
-  // Skip input/frame handling entirely when running inside the Triplex editor
-  if (triplexContext.isTriplex) {
-    return null;
-  }
-
-  // Shared movement input listener. Planet-specific combat input belongs in gameplay ticks.
-  useInputListener();
+  useInputListener(!triplexContext.isTriplex);
 
   useFrame((_, delta) => {
+    if (triplexContext.isTriplex) return;
+
     updatePlanetLightBounceSystem(world);
 
     // Skip the first frame after regaining tab focus to avoid a large delta spike

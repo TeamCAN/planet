@@ -2,7 +2,8 @@ import type { World } from "koota";
 import * as THREE from "three";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
-import { SnowballRef } from "@/core/traits/SnowballRef";
+import { SnowballRef, type Snowball } from "@/core/traits/SnowballRef";
+import { World as RapierWorld } from "@dimforge/rapier3d-compat";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { playerSettings } from "@/features/player/constants";
@@ -10,6 +11,10 @@ import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
+import {
+  resolveSnowPushRigMovement,
+  resolveSnowPushRigYaw,
+} from "@/core/systems/snowPushRigSolver";
 
 
 const _moveVec = new THREE.Vector3();
@@ -17,15 +22,15 @@ const _forward = new THREE.Vector3();
 const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
+const _playerPosition = new THREE.Vector3();
 
 let currentVelocity = 0;
-let currentTurnVelocity = 0;
 let dashTimer = 0;
 let dashCooldownTimer = 0;
 let preDashVelocity = 0;
 let wasDashPressed = false;
 
-export const updateSnowPlayerMovement = (world: World, delta: number) => {
+export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
   const inputs = useCharacterInputStore.getState();
 
   // ── Dash edge-detection ──────────────────────────────────────────────────
@@ -36,20 +41,39 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   if (dashTimer > 0) dashTimer -= delta;
   if (dashCooldownTimer > 0) dashCooldownTimer -= delta;
 
-  // If the dash just ended, restore the pre-dash velocity
+  // 대시 종료 시 이전 속도 복원 및 쿨다운 시작
   if (wasDashing && dashTimer <= 0) {
     currentVelocity = preDashVelocity;
+    dashCooldownTimer = playerSettings.dash.cooldown;
   }
 
   const canDash = dashTimer <= 0 && dashCooldownTimer <= 0;
 
   if (dashJustPressed && canDash) {
     dashTimer = playerSettings.dash.duration;
-    dashCooldownTimer = playerSettings.dash.cooldown;
-    // Save the velocity before the dash starts
+    // 대시 시작 전 속도 저장
     preDashVelocity = currentVelocity;
-    // Instant speed boost
+    // 즉시 속도 증가
     currentVelocity = playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier;
+  }
+
+  let currentRadius = snowballSettings.initialRadius;
+  let isCollidingObstacle = false;
+  let isCollidingRemotePlayer = false;
+  let activeSnowball: Snowball | null = null;
+
+  world.query(SnowballRef).updateEach(([snowball]) => {
+    currentRadius = snowball.radius;
+    isCollidingObstacle = snowball.isCollidingObstacle;
+    isCollidingRemotePlayer = snowball.isCollidingRemotePlayer;
+    activeSnowball = snowball;
+  });
+
+  // 장애물 충돌 시 대시 즉시 종료 및 정상 쿨다운 전환
+  if (dashTimer > 0 && isCollidingObstacle) {
+    dashTimer = 0;
+    currentVelocity = preDashVelocity;
+    dashCooldownTimer = playerSettings.dash.cooldown;
   }
 
   const isDashing = dashTimer > 0;
@@ -61,17 +85,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
   );
   // ────────────────────────────────────────────────────────────────────────
 
-  let currentRadius = snowballSettings.initialRadius;
-  let isCollidingObstacle = false;
-  let isCollidingRemotePlayer = false;
-
-  world.query(SnowballRef).updateEach(([snowball]) => {
-    currentRadius = snowball.radius;
-    isCollidingObstacle = snowball.isCollidingObstacle;
-    isCollidingRemotePlayer = snowball.isCollidingRemotePlayer;
-  });
-
-  // 장애물 충돌은 대쉬 여부와 무관하게 항상 막힘. 원격 플레이어 충돌은 대쉬 중일 때만 무시(통과)한다.
+  // 기존 조작감을 유지하기 위해 눈덩이 장애물 접촉 중 전진 가속 차단
   const isBlocked = isCollidingObstacle || (isCollidingRemotePlayer && !isDashing);
 
   const { speedBonus, freeTurnActive } = useItemEffectStore.getState();
@@ -100,32 +114,22 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
     ctrl.tryToggleProne(inputs.prone);
     const isSprinting = inputs.sprint && moveInput > 0 && !ctrl.isProne && !isDashing;
+    const playerTranslation = ctrl.position;
+    _playerPosition.set(playerTranslation.x, playerTranslation.y, playerTranslation.z);
 
-    if (freeTurnActive) {
-      // Instant response with no acceleration/deceleration (same approach as updateDefaultPlayerMovement)
-      currentTurnVelocity = 0;
-      ctrl.planarForward.applyAxisAngle(ctrl.up, turnInput * playerSettings.turnSpeed * delta).normalize();
-    } else {
-      const targetTurnVelocity = turnInput * playerSettings.turnSpeed * turnMultiplier;
-
-      if (turnInput !== 0) {
-        currentTurnVelocity += turnInput * playerSettings.turnAcceleration * delta;
-        if (Math.abs(currentTurnVelocity) > Math.abs(targetTurnVelocity)) {
-          currentTurnVelocity = targetTurnVelocity;
-        }
-      } else {
-        const decel = playerSettings.turnDeceleration || 4.0;
-        if (currentTurnVelocity > 0) {
-          currentTurnVelocity -= decel * delta;
-          if (currentTurnVelocity < 0) currentTurnVelocity = 0;
-        } else if (currentTurnVelocity < 0) {
-          currentTurnVelocity += decel * delta;
-          if (currentTurnVelocity > 0) currentTurnVelocity = 0;
-        }
-      }
-
-      ctrl.planarForward.applyAxisAngle(ctrl.up, currentTurnVelocity * delta).normalize();
-    }
+    const requestedYaw = turnInput * playerSettings.turnSpeed * turnMultiplier * delta;
+    const allowedYaw = activeSnowball
+      ? resolveSnowPushRigYaw(
+        rapierWorld,
+        activeSnowball,
+        _playerPosition,
+        ctrl.up,
+        ctrl.planarForward,
+        requestedYaw,
+        delta,
+      )
+      : requestedYaw;
+    ctrl.planarForward.applyAxisAngle(ctrl.up, allowedYaw).normalize();
 
     ctrl.planarForward.projectOnPlane(ctrl.up).normalize();
     if (ctrl.planarForward.lengthSq() < 0.000001) {
@@ -143,8 +147,7 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
     const deceleration = 20.0 * frictionMultiplier;
     const brakeForce = 40.0 * frictionMultiplier;
 
-    // 장애물 충돌은 대쉬 여부와 무관하게 항상 넉백 적용.
-    // 원격 플레이어 충돌은 isBlocked에 이미 대쉬 예외가 반영되어 있어 별도 분기가 필요 없다.
+    // 장애물 및 원격 플레이어 충돌의 기존 넉백 유지
     if (isBlocked && currentVelocity > 0.1) {
       currentVelocity = -2.0;
     }
@@ -186,7 +189,17 @@ export const updateSnowPlayerMovement = (world: World, delta: number) => {
 
     _moveVec.copy(ctrl.planarForward);
 
-    const targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
+    let targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
+    if (activeSnowball) {
+      targetVelocity = resolveSnowPushRigMovement(
+        rapierWorld,
+        activeSnowball,
+        _playerPosition,
+        ctrl.planarForward,
+        targetVelocity,
+        delta,
+      );
+    }
 
     _forward.copy(ctrl.planarForward).projectOnPlane(ctrl.up).normalize();
     if (_forward.lengthSq() < 0.000001) {

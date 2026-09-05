@@ -1,12 +1,14 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useEffect, useRef, type ReactNode } from "react"
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
 import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
 import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
-import PostProcessingManager from "@/features/graphic/postprocessing/PostprocessingManager";
+import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
+import GraphicsRuntimeBridge from '@/features/graphic/settings/GraphicsRuntimeBridge';
+import GraphicsApplyOverlay from '@/features/graphic/settings/GraphicsApplyOverlay';
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
@@ -14,7 +16,7 @@ import EntryScreen from "@/scenes/EntryScreen";
 import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
 import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
+import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
@@ -31,6 +33,12 @@ import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePre
 import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
+import { WeatherScreenOverlay } from "@/features/weather";
+import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import BrowserTab from '@/features/ui/components/BrowserTab';
+import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
+import EscapeMenu from '@/features/ui/components/EscapeMenu';
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -91,6 +99,9 @@ function TransitionVeil() {
 }
 
 function GameCanvas() {
+  useLayoutEffect(() => {
+    useLoadingStore.getState().beginLoadingSession();
+  }, []);
   const currentScene = useSceneStore((state) => state.currentScene);
 
   return (
@@ -108,26 +119,31 @@ function GameCanvas() {
           <AudioManager />
           <Suspense>
             <PlanetGeometryBoundary>
-              <RuntimePostProcessing />
-              <PhysicsWrapper>
-                <RuntimeCameraRig />
-                <SceneManager current={currentScene} />
-                <TimeSystem />
-                {currentScene !== "SOUND" &&
-                  <CSMProvider
-                    lightIntensity={1.5}
-                    lightColor={snowGlobePalette.sunlight}
-                    getLightState={getTimeLightState}
-                  />
-                }
-                <ScenePreparationTracker />
-                <ShaderCompileTracker />
-              </PhysicsWrapper>
+              <GpuPreparationProvider>
+                <GraphicsRuntimeBridge>
+                  <PostProcessingManager />
+                  <PhysicsWrapper>
+                    <RuntimeCameraRig />
+                    <SceneManager current={currentScene} />
+                    <TimeSystem />
+                    {currentScene !== "SOUND" &&
+                      <CSMProvider
+                        lightIntensity={1.5}
+                        lightColor={snowGlobePalette.sunlight}
+                        getLightState={getTimeLightState}
+                      />
+                    }
+                    <ScenePreparationTracker />
+                    <ShaderCompileTracker />
+                  </PhysicsWrapper>
+                </GraphicsRuntimeBridge>
+              </GpuPreparationProvider>
             </PlanetGeometryBoundary>
           </Suspense>
         </Canvas>
       </KeyboardControls>
       {currentScene === "PLANET" && <SnowballScoreboard />}
+      {currentScene === "PLANET" && <WeatherScreenOverlay />}
       <LoadingScreen />
       <AuthManager />
       <DebugHudManager />
@@ -139,11 +155,6 @@ function GameCanvas() {
 function RuntimeSceneMonitor() {
   const active = useLevaRuntimeStore((state) => state.sceneMonitor);
   return active ? <SceneMonitor /> : null;
-}
-
-function RuntimePostProcessing() {
-  const active = useLevaRuntimeStore((state) => state.postprocessing);
-  return <PostProcessingManager active={active} />;
 }
 
 function RuntimeCameraRig() {
@@ -170,34 +181,45 @@ function RuntimeCameraRig() {
 
 function App() {
   useAuthStateListener();
-  const currentScene = useSceneStore((state) => state.currentScene);
+  const storedScene = useSceneStore((state) => state.currentScene);
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
+
+  // Scene persistence is restored synchronously, while Firebase authentication
+  // is restored asynchronously. Keep the app in the resident Entry lobby until
+  // auth settles so a persisted game scene cannot briefly mount its Canvas and
+  // network connection only to tear both down again when auth sends us to Entry.
+  const currentScene = isAuthLoading ? "ENTRY" : storedScene;
 
   let scene: ReactNode;
   if (currentScene === "ENTRY") {
     scene = <EntryScreen />;
   } else if (currentScene === "PLANET_SELECT") {
-    scene = <PlanetSelectScreen />;
+    // PlanetSelect is kept mounted below while the lobby is resident so its
+    // first layout/style pass never lands on the transition frame.
+    scene = null;
   } else if (currentScene === "SESSION_SELECT") {
     scene = null;
   } else {
     scene = <GameCanvas />;
   }
 
-  // Keep the background planet Canvas resident in App during Entry <-> PlanetSelect.
-  // (If placed inside EntryScreen, the Canvas would remount every time Back is pressed,
-  //  causing a flicker where the planet disappears and reappears. Keeping it in App avoids remounting.)
+  const showNetwork =
+    currentScene !== "ENTRY" && currentScene !== "PLANET_SELECT";
   const showPlanetBackground =
     currentScene === "ENTRY" || currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
 
-  const showNetwork =
-    currentScene === "SESSION_SELECT" || !showPlanetBackground;
-
   return (
     <>
+      <BrowserTab />
+      <EscapeMenu />
       {showPlanetBackground && <PlanetBackground />}
       {scene}
+      {showPlanetBackground && (
+        <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
+      )}
       {showNetwork && <NetworkManager sceneName={currentScene} />}
       <TransitionVeil />
+      <GraphicsApplyOverlay />
     </>
   );
 }

@@ -35,12 +35,14 @@ export interface CullingInstance {
 
 export interface CullingInstancedTarget {
   readonly kind: 'instanced';
-  readonly object: THREE.InstancedMesh;
+  readonly objects: readonly THREE.InstancedMesh[];
   readonly coordinateRoot: THREE.Object3D;
   readonly occluderRadius: number;
   readonly insideBehavior: CullingInsideBehavior;
   readonly instances: readonly CullingInstance[];
   readonly isEnabled: () => boolean;
+  readonly lastCameraPosition: THREE.Vector3;
+  lastEnabled: boolean | undefined;
   visibleIndices: number[];
 }
 
