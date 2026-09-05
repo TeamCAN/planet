@@ -1,14 +1,43 @@
 import { useMemo, type ComponentType } from 'react';
+import * as THREE from 'three';
 import { BiomeId } from '@/features/biome';
+import { ReferenceBroadleafBatch } from './tree/rendering/ReferenceBroadleafBatch';
 import {
-  InstancedTexturedFbxRenderer,
-  InstancedTreeRenderer,
-} from '@/global/components/canvas/models/TreeRenderer';
+  BROADLEAF_PRESETS,
+  findBroadleafPreset,
+} from './tree/config/broadleafPresets';
+import { ConiferBatch } from './tree/rendering/ConiferBatch';
+import {
+  CONIFER_PRESETS,
+  findConiferPreset,
+} from './tree/config/coniferPresets';
+import { DeadTreeBatch } from './tree/rendering/DeadTreeBatch';
+import {
+  DEAD_TREE_PRESETS,
+  findDeadTreePreset,
+} from './tree/config/deadTreePresets';
+import { DeadwoodBatch } from './tree/rendering/DeadwoodBatch';
+import {
+  DEADWOOD_PRESETS,
+  findDeadwoodPreset,
+} from './tree/config/deadwoodPresets';
+import { BushBatch } from './bush/rendering/BushBatch';
+import {
+  BUSH_PRESETS,
+  findBushPreset,
+} from './bush/config/bushPresets';
+import { RockBatch } from './rock/rendering/RockBatch';
+import {
+  ROCK_PRESETS,
+  findRockPreset,
+} from './rock/config/rockPresets';
 import Geometry from '@/features/planet/Geometry';
 import { planetSettings } from '@/features/planet/constants';
 import {
   createPlanetObjectPlacements,
+  getCachedPlanetObjectPlacements,
   type PlanetObjectPlacement,
+  type PlanetPlacementOptions,
 } from './proceduralPlacement';
 
 export interface ProceduralObjectDefinition {
@@ -25,10 +54,12 @@ export interface ProceduralObjectVariant {
 
 export interface ProceduralObjectInstance extends PlanetObjectPlacement {
   readonly variantKey?: string;
+  readonly scaleMultiplier?: number;
 }
 
 export interface ProceduralObjectBatchProps {
   readonly placements: readonly ProceduralObjectInstance[];
+  readonly scaleMultiplier?: number;
 }
 
 export interface ProceduralPlanetObjectsProps {
@@ -36,230 +67,173 @@ export interface ProceduralPlanetObjectsProps {
   seed?: number;
   placementChance?: number;
   objects?: readonly ProceduralObjectDefinition[];
+  treeScaleMultiplier?: number;
+  treeDensity?: number;
+  treeClusterStrength?: number;
+  treeVariantMix?: 'default' | 'miniature';
+  bushScaleMultiplier?: number;
+  bushDensity?: number;
+  rockScaleMultiplier?: number;
+  rockDensity?: number;
+  objectZoneStrength?: number;
 }
 
-const TREE_VARIANTS = Array.from({ length: 20 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const TREE_VARIANTS = [
+  ...BROADLEAF_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...CONIFER_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...DEAD_TREE_PRESETS.map(({ key, weight }) => ({ key, weight })),
+  ...DEADWOOD_PRESETS.map(({ key, weight }) => ({ key, weight })),
+] satisfies readonly ProceduralObjectVariant[];
 
-const BUSH_VARIANTS = Array.from({ length: 20 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const MINIATURE_TREE_VARIANTS = [
+  { key: 'broadleaf-balanced', weight: 5 },
+  { key: 'broadleaf-wide', weight: 5 },
+  { key: 'broadleaf-tall', weight: 3 },
+  { key: 'broadleaf-young', weight: 4 },
+  { key: 'conifer-layered', weight: 7 },
+  { key: 'dead-tree-forked', weight: 0.7 },
+  { key: 'deadwood-stump', weight: 0.45 },
+  { key: 'deadwood-broken', weight: 0.35 },
+] satisfies readonly ProceduralObjectVariant[];
 
-const HILL_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const BUSH_VARIANTS = BUSH_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
-const MOUNTAIN_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 6).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
+const ROCK_VARIANTS = ROCK_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
-const PLATEAU_VARIANTS = Array.from({ length: 5 }, (_, index) => ({
-  key: String(index + 1).padStart(3, '0'),
-  weight: 1,
-})) satisfies readonly ProceduralObjectVariant[];
-
-function WinterTreeBatch({ placements }: ProceduralObjectBatchProps) {
+function WinterTreeBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
-    const type = placement.variantKey ?? TREE_VARIANTS[0].key;
-    const batch = batches.get(type);
+    const key = placement.variantKey ?? BROADLEAF_PRESETS[0].key;
+    const batch = batches.get(key);
     if (batch) {
       batch.push(placement);
     } else {
-      batches.set(type, [placement]);
+      batches.set(key, [placement]);
     }
   }
 
   return (
     <>
-      {[...batches].map(([type, batchPlacements]) => (
-        <InstancedTreeRenderer
-          key={type}
-          type={type}
-          instances={batchPlacements}
+      {[...batches].map(([key, instances]) => {
+        const coniferPreset = findConiferPreset(key);
+        if (coniferPreset) return (
+          <ConiferBatch
+            key={key}
+            preset={{ ...coniferPreset, scale: coniferPreset.scale * scaleMultiplier }}
+            instances={instances}
+          />
+        );
+        const deadTreePreset = findDeadTreePreset(key);
+        if (deadTreePreset) return (
+          <DeadTreeBatch
+            key={key}
+            preset={{ ...deadTreePreset, scale: deadTreePreset.scale * scaleMultiplier }}
+            instances={instances}
+          />
+        );
+        const deadwoodPreset = findDeadwoodPreset(key);
+        if (deadwoodPreset) return (
+          <DeadwoodBatch
+            key={key}
+            preset={{ ...deadwoodPreset, scale: deadwoodPreset.scale * scaleMultiplier }}
+            instances={instances}
+          />
+        );
+        return (
+          <ReferenceBroadleafBatch
+            key={key}
+            preset={{
+              ...findBroadleafPreset(key),
+              scale: findBroadleafPreset(key).scale * scaleMultiplier,
+            }}
+            instances={instances}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+function WinterBushBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBatchProps) {
+  const batches = new Map<string, ProceduralObjectInstance[]>();
+  for (const placement of placements) {
+    const key = placement.variantKey ?? BUSH_PRESETS[0].key;
+    const batch = batches.get(key);
+    if (batch) {
+      batch.push(placement);
+    } else {
+      batches.set(key, [placement]);
+    }
+  }
+
+  return (
+    <>
+      {[...batches].map(([key, instances]) => (
+        <BushBatch
+          key={key}
+          preset={{ ...findBushPreset(key), scale: findBushPreset(key).scale * scaleMultiplier }}
+          instances={instances}
         />
       ))}
     </>
   );
 }
 
-function SnowmanBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <InstancedTexturedFbxRenderer
-      name="instanced-snowman"
-      path="/assets/models/winter/Snowman.fbx"
-      texturePath="/assets/models/winter/Snowman.png"
-      instances={placements}
-      rotationX={-Math.PI / 2}
-      color={0xffffff}
-      scale={0.05}
-      flatShading
-    />
-  );
-}
-
-function BushBatch({ placements }: ProceduralObjectBatchProps) {
+function WinterRockBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
-    const variant = placement.variantKey ?? BUSH_VARIANTS[0].key;
-    const batch = batches.get(variant);
+    const [x, y, z] = placement.position;
+    const [normalX, normalY, normalZ] = placement.normal;
+    const positionLength = Math.hypot(x, y, z);
+    const normalLength = Math.hypot(normalX, normalY, normalZ);
+    const slopeAlignment = Math.abs(
+      (x * normalX + y * normalY + z * normalZ)
+      / Math.max(0.0001, positionLength * normalLength),
+    );
+    if (slopeAlignment < 0.82) continue;
+
+    const key = placement.variantKey ?? ROCK_PRESETS[0].key;
+    const batch = batches.get(key);
     if (batch) {
       batch.push(placement);
     } else {
-      batches.set(variant, [placement]);
+      batches.set(key, [placement]);
     }
   }
 
   return (
     <>
-      {[...batches].map(([variant, batchPlacements]) => (
-        <InstancedTexturedFbxRenderer
-          key={variant}
-          name={`instanced-winter-bush-${variant}`}
-          path={`/assets/models/winter/Bush_winter_${variant}.fbx`}
-          texturePath="/assets/models/winter/T_Bush_winter.png"
-          instances={batchPlacements}
-          color={0xffffff}
-          scale={0.04}
-          flatShading
+      {[...batches].map(([key, instances]) => (
+        <RockBatch
+          key={key}
+          preset={{ ...findRockPreset(key), scale: findRockPreset(key).scale * scaleMultiplier }}
+          instances={instances}
         />
       ))}
     </>
-  );
-}
-
-interface WinterTerrainBatchProps extends ProceduralObjectBatchProps {
-  readonly filePrefix: string;
-  readonly name: string;
-  readonly scale?: number;
-  readonly altitude?: number;
-}
-
-function WinterTerrainBatch({
-  placements,
-  filePrefix,
-  name,
-  scale = 0.04,
-  altitude = -4,
-}: WinterTerrainBatchProps) {
-  const batches = new Map<string, ProceduralObjectInstance[]>();
-  for (const placement of placements) {
-    const variant = placement.variantKey ?? '001';
-    const batch = batches.get(variant);
-    if (batch) {
-      batch.push(placement);
-    } else {
-      batches.set(variant, [placement]);
-    }
-  }
-
-  return (
-    <>
-      {[...batches].map(([variant, batchPlacements]) => (
-        <InstancedTexturedFbxRenderer
-          key={variant}
-          name={`instanced-${name}-${variant}`}
-          path={`/assets/models/winter/${filePrefix}_${variant}.fbx`}
-          texturePath="/assets/models/winter/T_Mountains_winter_32.png"
-          instances={batchPlacements}
-          color={0xffffff}
-          scale={scale}
-          altitude={altitude}
-          flatShading
-          receiveShadow={false}
-          alignToSurfaceNormal
-        />
-      ))}
-    </>
-  );
-}
-
-function HillBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <WinterTerrainBatch
-      placements={placements}
-      filePrefix="Hill_winter"
-      name="winter-hill"
-      scale={0.012}
-      altitude={-3}
-    />
-  );
-}
-
-function MountainBatch({ placements }: ProceduralObjectBatchProps) {
-  const minimumRadius =
-    planetSettings.radius + planetSettings.seaLevel + 15;
-  const minimumRadiusSquared = minimumRadius * minimumRadius;
-  const inlandPlacements = placements.filter(({ position: [x, y, z] }) =>
-    x * x + y * y + z * z >= minimumRadiusSquared);
-
-  return (
-    <WinterTerrainBatch
-      placements={inlandPlacements}
-      filePrefix="Mountain_winter"
-      name="winter-mountain"
-      scale={0.012}
-      altitude={-5}
-    />
-  );
-}
-
-function PlateauBatch({ placements }: ProceduralObjectBatchProps) {
-  return (
-    <WinterTerrainBatch
-      placements={placements}
-      filePrefix="Plateau_winter"
-      name="winter-plateau"
-      scale={0.009}
-      altitude={-4}
-    />
   );
 }
 
 const DEFAULT_OBJECTS: readonly ProceduralObjectDefinition[] = [
   {
     key: 'winter-tree',
-    weight: 50,
+    weight: 65,
     variants: TREE_VARIANTS,
     renderBatch: WinterTreeBatch,
-  },
-  {
-    key: 'snowman',
-    weight: 5,
-    renderBatch: SnowmanBatch,
   },
   {
     key: 'winter-bush',
     weight: 15,
     variants: BUSH_VARIANTS,
-    renderBatch: BushBatch,
+    renderBatch: WinterBushBatch,
   },
   {
-    key: 'winter-hill',
-    weight: 12,
-    variants: HILL_VARIANTS,
-    renderBatch: HillBatch,
-  },
-  {
-    key: 'winter-plateau',
-    weight: 10,
-    variants: PLATEAU_VARIANTS,
-    renderBatch: PlateauBatch,
-  },
-  {
-    key: 'winter-mountain',
-    weight: 8,
-    variants: MOUNTAIN_VARIANTS,
-    renderBatch: MountainBatch,
+    key: 'winter-rock',
+    weight: 24,
+    variants: ROCK_VARIANTS,
+    renderBatch: WinterRockBatch,
   },
 ];
-
-const placementCache = new Map<string, PlanetObjectPlacement[]>();
 
 function selectDefinition(
   definitions: readonly ProceduralObjectDefinition[],
@@ -300,23 +274,29 @@ export default function ProceduralPlanetObjects({
   seed = 20260704,
   placementChance = 0.75,
   objects = DEFAULT_OBJECTS,
+  treeScaleMultiplier = 1,
+  treeDensity = 1,
+  treeClusterStrength = 0,
+  treeVariantMix = 'default',
+  bushScaleMultiplier = 1,
+  bushDensity = 1,
+  rockScaleMultiplier = 1,
+  rockDensity = 1,
+  objectZoneStrength = 0,
 }: ProceduralPlanetObjectsProps) {
   const terrain = useMemo(() => new Geometry().snowyPlanetGeometry, []);
   const placements = useMemo(
     () => {
-      const cacheKey = `${sampleCount}:${seed}:${placementChance}`;
-      const cached = placementCache.get(cacheKey);
-      if (cached) return cached;
-
-      const created = createPlanetObjectPlacements(terrain, {
+      const options: PlanetPlacementOptions = {
         sampleCount,
         seed,
         placementChance,
         allowedBiomes: [BiomeId.Snow],
         rayStartRadius: planetSettings.radius + planetSettings.mountainHeight + 100,
-      });
-      placementCache.set(cacheKey, created);
-      return created;
+      };
+      const cached = getCachedPlanetObjectPlacements(options);
+      if (cached) return cached;
+      return createPlanetObjectPlacements(terrain, options);
     },
     [terrain, sampleCount, seed, placementChance],
   );
@@ -331,7 +311,10 @@ export default function ProceduralPlanetObjects({
         : 0;
       const definition = selectDefinition(objects, objectRandom);
       if (!definition) continue;
-      const variant = selectVariant(definition.variants, placement.variantRandom);
+      const variants = definition.key === 'winter-tree' && treeVariantMix === 'miniature'
+        ? MINIATURE_TREE_VARIANTS
+        : definition.variants;
+      const variant = selectVariant(variants, placement.variantRandom);
       const instance = variant
         ? { ...placement, variantKey: variant.key }
         : placement;
@@ -343,16 +326,88 @@ export default function ProceduralPlanetObjects({
       }
     }
     return [...grouped.values()];
-  }, [objects, placements]);
-
+  }, [objects, placementChance, placements, treeVariantMix]);
   return (
     <group name="procedural-planet-objects">
       {batches.map(({ definition, placements: batchPlacements }) => {
         const BatchRenderer = definition.renderBatch;
+        const density = definition.key === 'winter-tree'
+          ? treeDensity
+          : definition.key === 'winter-bush'
+            ? bushDensity
+            : definition.key === 'winter-rock'
+              ? rockDensity
+              : 1;
+        const scaleMultiplier = definition.key === 'winter-tree'
+          ? treeScaleMultiplier
+          : definition.key === 'winter-bush'
+            ? bushScaleMultiplier
+            : definition.key === 'winter-rock'
+              ? rockScaleMultiplier
+              : 1;
+        const renderedPlacements = density < 1
+          || objectZoneStrength > 0
+          || definition.key === 'winter-rock'
+          ? batchPlacements.filter((placement) => {
+              if (definition.key === 'winter-rock' && placement.nearIceOrWater) {
+                return false;
+              }
+              const [x, y, z] = placement.position;
+              const radius = Math.max(0.0001, Math.hypot(x, y, z));
+              const latitude = y / radius;
+              const normalizedX = x / radius;
+              const normalizedZ = z / radius;
+              const boundaryWave = (
+                Math.sin(normalizedX * 7.2 + normalizedZ * 2.4) * 0.025
+                + Math.cos(normalizedZ * 8.4 - normalizedX * 1.8) * 0.018
+              );
+              const localLatitude = latitude + boundaryWave;
+              // Three readable bands by surface area: forest / open ice and river / rocks.
+              const forestWeight = THREE.MathUtils.smoothstep(localLatitude, 0.27, 0.39);
+              const rockWeight = 1 - THREE.MathUtils.smoothstep(localLatitude, -0.39, -0.27);
+              let zoneFactor = 1;
+
+              if (definition.key === 'winter-tree') {
+                const longitudeVariation = THREE.MathUtils.clamp((
+                  Math.sin(x * 0.021 + z * 0.008)
+                  + Math.cos(z * 0.025 - x * 0.006)
+                  + Math.sin((x + z) * 0.013)
+                  + 3
+                ) / 6, 0, 1);
+                const treeGrove = Math.pow(longitudeVariation, 1.35);
+                const clusterFactor = THREE.MathUtils.lerp(2.2, 6.8, treeGrove);
+                const legacyFactor = THREE.MathUtils.lerp(1, clusterFactor, treeClusterStrength);
+                zoneFactor = THREE.MathUtils.lerp(
+                  legacyFactor,
+                  clusterFactor * forestWeight,
+                  objectZoneStrength,
+                );
+              } else if (definition.key === 'winter-rock') {
+                const rockVariation = THREE.MathUtils.clamp((
+                  Math.cos(x * 0.019 - z * 0.011)
+                  + Math.sin(z * 0.027 + x * 0.005)
+                  + 2
+                ) / 4, 0, 1);
+                const rockCluster = Math.pow(rockVariation, 1.45);
+                const clusteredRockFactor = THREE.MathUtils.lerp(1.15, 3.45, rockCluster);
+                zoneFactor = THREE.MathUtils.lerp(
+                  1,
+                  clusteredRockFactor * rockWeight,
+                  objectZoneStrength,
+                );
+              } else if (definition.key === 'winter-bush') {
+                const zonedFactor = forestWeight * 0.24 + rockWeight * 0.06;
+                zoneFactor = THREE.MathUtils.lerp(1, zonedFactor, objectZoneStrength);
+              }
+
+              return placement.variantRandom < Math.min(1, density * zoneFactor);
+            })
+          : batchPlacements;
         return (
           <BatchRenderer
             key={definition.key}
-            placements={batchPlacements}
+            placements={renderedPlacements}
+            scaleMultiplier={scaleMultiplier}
           />
         );
       })}

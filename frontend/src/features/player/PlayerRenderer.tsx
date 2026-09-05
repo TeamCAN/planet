@@ -21,29 +21,23 @@ import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
+import PlayerWindEffect from '@/features/weather/PlayerWindEffect';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
-import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
-import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { playerSettings } from '@/features/player/constants';
+import {
+  PLAYER_NAME_TAG_HEIGHT,
+  ProceduralPlayerModel,
+} from '@/features/player/components/ProceduralPlayerModel';
 
-const _targetPos = new THREE.Vector3();
 const _playerFramePosition = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
 const PLAYER_ENTRY_FREEZE_MS = 1000;
-const _standingScale = new THREE.Vector3(1, 1, 1);
-const _proneScale = new THREE.Vector3(
-  playerSettings.proneVisualScale.x,
-  playerSettings.proneVisualScale.y,
-  playerSettings.proneVisualScale.z,
-);
-const _visualOffset = new THREE.Vector3();
-
 
 const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [number, number, number], children?: ReactNode }) => {
   const kootaWorld = useWorld();
@@ -54,7 +48,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const meshRef = useRef<THREE.Group>(null!);
   const playerMaterialRef = useRef<MeshStandardNodeMaterial>(null);
   const groupRef = useRef<THREE.Group>(null!);
-  const visualRef = useRef<THREE.Group>(null!);
   const respawnHandlerRef = useRef<RespawnPlayerHandler | null>(null);
   const positionRef = useRef(position);
   const previousFramePositionRef = useRef<THREE.Vector3 | null>(null);
@@ -85,7 +78,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   useDissolveEntry(groupRef, {
     duration: 3.0,
     freq: 4.0,
-    edgeColor: '#7cf3ff',
     edgeIntensity: 2.0,
     enabled: isTransitionComplete,
   });
@@ -145,27 +137,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
 
       previousFramePositionRef.current.copy(_playerFramePosition);
     }
-
-    if (visualRef.current) {
-      kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
-        const pos = ctrl.visualPosition;
-        visualRef.current!.position.set(pos.x, pos.y, pos.z);
-
-        if (meshRef.current) {
-          const targetScale = ctrl.isProne ? _proneScale : _standingScale;
-          meshRef.current.scale.lerp(targetScale, 1 - Math.exp(-delta * 14));
-          _visualOffset.set(0, ctrl.isProne ? playerSettings.proneVisualYOffset : 0, 0);
-          meshRef.current.position.lerp(_visualOffset, 1 - Math.exp(-delta * 14));
-        }
-
-        if (ctrl.planarForward.lengthSq() > 0.001) {
-          _targetPos.copy(pos).add(ctrl.planarForward);
-          visualRef.current!.up.copy(ctrl.up);
-          visualRef.current!.lookAt(_targetPos);
-        }
-      });
-    }
-
   }, 1);
 
   useEffect(() => () => {
@@ -203,6 +174,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
           ThrowableRef(),
         );
         resetBasicCameraState();
+        useLoadingStore.getState().completePlayerSpawn();
 
         const respawnHandler = () => {
           const [x, y, z] = positionRef.current;
@@ -268,6 +240,7 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
     <group ref={groupRef}>
       <PlayerBiomeTracker />
       <PlayerMovementVFX />
+      <PlayerWindEffect />
       <RigidBody
         ref={rbRef}
         type="kinematicPosition"
@@ -282,18 +255,14 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         />
         <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
         {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
-        <group ref={visualRef} position={[0, 2.2, 0]}>
+        <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
           <NameTagLabel displayName={localName} isLocal />
         </group>
-        <mesh castShadow ref={meshRef}>
-          <capsuleGeometry args={[0.5, 1, 16, 32]} />
-          <StandardNodeMaterial
-            ref={playerMaterialRef}
-            color={snowGlobePalette.coral}
-            emissive={snowGlobePalette.coral}
-            emissiveIntensity={0}
-          />
-        </mesh>
+        <ProceduralPlayerModel
+          rootRef={meshRef}
+          primaryMaterialRef={playerMaterialRef}
+          motionSpeedRef={smoothedPlayerSpeedRef}
+        />
       </RigidBody>
       {children}
     </group>

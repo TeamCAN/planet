@@ -15,8 +15,8 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { SnowDepthField } from '@/features/planet/snow/snowDepthField';
-import { snowShellSettings } from '@/features/planet/snow/constants';
+import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
+import { snowShellSettings } from '@/features/planet/snow/config/constants';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 interface SnowSurfaceShaderParams {

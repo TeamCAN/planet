@@ -33,7 +33,7 @@ function FriendPanel() {
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [user]);
+  }, [loadFriends, loadRequests, user]);
 
   if (!user) return null;
 
@@ -163,18 +163,8 @@ function FriendPanel() {
 
 // Mounts FriendPanel into a dedicated portal container appended to document.body
 export default function FriendTestUI() {
-  const [container, setContainer] = useState<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const el = document.createElement("div");
-    el.id = "friend-test-ui-container";
-    document.body.appendChild(el);
-    setContainer(el);
-
-    return () => {
-      document.body.removeChild(el);
-    };
-  }, []);
-
-  return container ? createPortal(<FriendPanel />, container) : null;
+  return createPortal(
+    <div id="friend-test-ui-container"><FriendPanel /></div>,
+    document.body,
+  );
 }

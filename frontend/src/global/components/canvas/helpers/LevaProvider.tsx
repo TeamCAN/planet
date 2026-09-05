@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
-import { Leva, useControls } from 'leva';
+import { folder, Leva, useControls } from 'leva';
 import { useDebugCameraLeva } from '@/global/hooks/leva/useDebugCameraLeva';
-import { usePostprocessingLeva } from '@/global/hooks/leva/usePostprocessingLeva';
-import { useSceneManagerLeva } from '@/global/hooks/leva/useSceneManagerLeva';
+import { SCENES } from '@/scenes/SceneManager';
 import { useSnowballLeva } from '@/global/hooks/leva/useSnowballLeva';
 import { useSceneMonitorLeva } from '@/global/hooks/leva/useSceneMonitorLeva';
 import { usePlayerDeathLeva } from '@/global/hooks/leva/usePlayerDeathLeva';
@@ -11,6 +10,7 @@ import { useAudioLeva } from '@/global/hooks/leva/useAudioLeva';
 import { useToonRenderingLeva } from '@/global/hooks/leva/useToonRenderingLeva';
 import { useSnowImpactHillLeva } from '@/global/hooks/leva/useSnowImpactHillLeva';
 import { useWeaponRecoilLeva } from '@/global/hooks/leva/useWeaponRecoilLeva';
+import { useWeatherLeva } from '@/global/hooks/leva/useWeatherLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
@@ -23,17 +23,16 @@ export default function LevaProvider() {
     <>
       <DebugCameraControls />
       <SceneMonitorControls />
-      <PostprocessingControls />
-      <SceneManagerControls />
-      <ColliderControls />
+      <RuntimeControls />
       <SnowballControls />
       <PlayerDeathControls />
       <TimeControls />
-      <AudioControls />
-      <ToonRenderingControls />
-      <SnowImpactHillControls />
-      <WeaponRecoilControls />
-      <Leva hidden={HIDDEN_LEVA_SCENES.has(currentScene)} />
+        <AudioControls />
+        <ToonRenderingControls />
+        <SnowImpactHillControls />
+        <WeaponRecoilControls />
+        <WeatherControls />
+        <Leva hidden={HIDDEN_LEVA_SCENES.has(currentScene)} />
     </>
   );
 }
@@ -59,22 +58,20 @@ function SceneMonitorControls() {
   return null;
 }
 
-function PostprocessingControls() {
-  const { isPostprocessingActive } = usePostprocessingLeva();
-
-  useEffect(() => {
-    useLevaRuntimeStore.setState({ postprocessing: isPostprocessingActive });
-  }, [isPostprocessingActive]);
-  return null;
-}
-
-function SceneManagerControls() {
-  useSceneManagerLeva();
-  return null;
-}
-
-function ColliderControls() {
-  const { collider } = useControls({ collider: false });
+function RuntimeControls() {
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const [{ collider }] = useControls(() => ({
+    Runtime: folder({
+      scene: {
+        options: Object.keys(SCENES),
+        value: currentScene,
+        onChange: (scene: string) => {
+          if (useSceneStore.getState().currentScene !== scene) useSceneStore.getState().setCurrentScene(scene);
+        },
+      },
+      collider: false,
+    }, { collapsed: true }),
+  }));
 
   useEffect(() => {
     useLevaRuntimeStore.setState({ collider });
@@ -114,5 +111,10 @@ function SnowImpactHillControls() {
 
 function WeaponRecoilControls() {
   useWeaponRecoilLeva();
+  return null;
+}
+
+function WeatherControls() {
+  useWeatherLeva();
   return null;
 }

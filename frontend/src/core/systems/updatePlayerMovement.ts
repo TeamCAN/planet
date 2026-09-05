@@ -10,6 +10,7 @@ import { playerSettings } from "@/features/player/constants";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import * as THREE from "three";
+import type { World as RapierWorld } from "@dimforge/rapier3d-compat";
 
 const _frozenForward = new THREE.Vector3();
 const _frozenZero = new THREE.Vector3();
@@ -18,7 +19,7 @@ const _frozenRotation = new THREE.Quaternion();
 
 // Dispatches player movement to the scene-appropriate system: skip entirely while
 // the debug camera is active (no player control), otherwise pick snow/planet vs default movement.
-export const updatePlayerMovement = (world: World, delta: number) => {
+export const updatePlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
   if (useLoadingStore.getState().isPlayerPhysicsFrozen) {
     updateFrozenPlayerRotation(world, delta);
     return;
@@ -30,7 +31,7 @@ export const updatePlayerMovement = (world: World, delta: number) => {
   const { currentScene } = useSceneStore.getState();
 
   if (currentScene === "SNOW" || currentScene === "PLANET") {
-    updateSnowPlayerMovement(world, delta);
+    updateSnowPlayerMovement(world, rapierWorld, delta);
   } else if (currentScene === "EMBER_PLANET") {
     updateTpsPlayerMovement(world, delta);
   } else {

@@ -26,7 +26,7 @@ export const usePlayerDeathLeva = () => {
         usePlayerDeathStore.getState().triggerDeath(selectedCauseRef.current);
       }),
     }, {
-      render: (get) => PLAYER_DEATH_DEBUG_SCENES.has(get("scene")),
+      render: (get) => PLAYER_DEATH_DEBUG_SCENES.has(get("Runtime.scene")),
       collapsed: true,
     }),
   }));

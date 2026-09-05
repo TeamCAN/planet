@@ -23,6 +23,7 @@ export function DynamicSphereObstacle({ id, position, radius = 5, layer = Obstac
   const kootaWorld = useWorld();
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const meshRef = useRef<THREE.Mesh>(null);
+  const [positionX, positionY, positionZ] = position;
 
   // Register the obstacle entity and store entry on mount, and clean both up on unmount.
   useEffect(() => {
@@ -37,14 +38,14 @@ export function DynamicSphereObstacle({ id, position, radius = 5, layer = Obstac
     );
 
     useObstacleStore.getState().addObstacle({
-      id, position, size, type: 'sphere', layer,
+      id, position: [positionX, positionY, positionZ], size, type: 'sphere', layer,
     });
 
     return () => {
       entity.destroy();
       useObstacleStore.getState().removeObstacle(id);
     };
-  }, [kootaWorld, id, radius, layer]);
+  }, [kootaWorld, id, layer, positionX, positionY, positionZ, radius]);
 
   // Sync the rigid body's live position into the obstacle store each frame.
   useFrame(() => {

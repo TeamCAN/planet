@@ -1,7 +1,7 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
-import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
+import SnowyPlanetWorldRenderer from '@/features/planet/snow/rendering/SnowyPlanetWorldRenderer';
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
@@ -13,6 +13,7 @@ import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import { CameraSound } from "@/features/audio/CameraSound";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
 import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
+import { GlobalWindSystem, LowPolyWeather } from "@/features/weather";
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
 export default function PlanetTestScene() {
@@ -23,6 +24,7 @@ export default function PlanetTestScene() {
     <color attach="background" args={[snowGlobePalette.space]} />
     <CameraSound soundName="wind" volume={1} />
     <SphericalGravitySystem gravityStrength={9.81} />
+    <GlobalWindSystem />
     <WorldTick />
     <PhysicsTick />
     <SnowGameplayTick />
@@ -33,7 +35,8 @@ export default function PlanetTestScene() {
         <SnowballRenderer />
       </PlayerRenderer>
     )}
-    <SnowyPlanetWorldRenderer />
+    <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />
+    <LowPolyWeather />
     {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
       <RemotePlayerRenderer
         key={peerId}

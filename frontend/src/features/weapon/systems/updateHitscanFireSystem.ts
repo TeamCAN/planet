@@ -1,6 +1,6 @@
 import type { World } from "koota";
 import * as THREE from "three";
-import { Ray, type World as RapierWorld } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { Ray, type World as RapierWorld } from "@dimforge/rapier3d-compat";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { HitscanHit } from "@/core/events/HitscanHit";
 import { IsPlayer } from "@/core/traits/IsPlayer";

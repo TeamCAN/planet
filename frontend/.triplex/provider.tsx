@@ -1,7 +1,6 @@
 import { Physics } from '@react-three/rapier';
 import { createWorld } from 'koota';
 import { WorldProvider } from 'koota/react';
-import GlobalSettingManager from '../src/global/components/canvas/GlobalSettingManager';
 import TriplexProvider from '../src/TriplexProvider';
 
 

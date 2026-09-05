@@ -22,7 +22,7 @@ export function createDissolveUniforms(overrides?: Partial<{
     uProgress: uniform(overrides?.progress ?? 1),
     uFreq: uniform(overrides?.freq ?? 4),
     uEdge: uniform(overrides?.edge ?? 0.1),
-    uEdgeColor: uniform(new THREE.Color(overrides?.edgeColor ?? '#7cf3ff')),
+    uEdgeColor: uniform(new THREE.Color(overrides?.edgeColor ?? '#ffffff')),
     uEdgeIntensity: uniform(overrides?.edgeIntensity ?? 2),
   };
 }

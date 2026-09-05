@@ -1,6 +1,6 @@
 import { trait } from "koota";
 import type { RapierRigidBody } from "@react-three/rapier";
-import type { Collider } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import type { Collider } from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { ThrowableId } from "@/features/weapon/throwableDefs";
 

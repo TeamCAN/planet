@@ -1,0 +1,3 @@
+export const WATER_RENDER_LAYER = 1;
+export const WATER_DEPTH_EXCLUDED_LAYER = 28;
+export const VEGETATION_RENDER_LAYER = 29;

@@ -43,7 +43,7 @@ export const useDissolveEntry = (
     endProgress = -0.15,
     freq = 4.0,
     edge = 0.1,
-    edgeColor = '#7cf3ff',
+    edgeColor = '#ffffff',
     edgeIntensity = 2.0,
     enabled = true,
     delay = 0,
@@ -63,10 +63,12 @@ export const useDissolveEntry = (
   // Keep latest callback/prop values in refs so useFrame always sees current
   // values without needing to be re-subscribed.
   const onCompleteRef = useRef(onComplete);
-  onCompleteRef.current = onComplete;
-
   const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+    enabledRef.current = enabled;
+  }, [enabled, onComplete]);
 
   // shader 주입 전 첫 프레임에 기본 머티리얼이 번쩍이는 것을 막기 위해 group을 미리 숨김
   useLayoutEffect(() => {
@@ -89,6 +91,7 @@ export const useDissolveEntry = (
     delayElapsedRef.current = 0;
     completedRef.current = false;
     hasAppliedRef.current = false;
+    isStartedRef.current = false;
 
     let rafId = 0;
     const applyToMeshes = () => {
@@ -125,10 +128,18 @@ export const useDissolveEntry = (
   }, [startProgress, freq, edge, edgeColor, edgeIntensity, groupRef]);
   // Once the shader has been applied, allow `enabled` to (re)start the animation.
   useEffect(() => {
-    if (enabled && hasAppliedRef.current) {
+    const uniforms = uniformsRef.current;
+    if (!hasAppliedRef.current || !uniforms) return;
+    if (enabled) {
       isStartedRef.current = true;
+      return;
     }
-  }, [enabled]);
+    isStartedRef.current = false;
+    elapsedRef.current = 0;
+    delayElapsedRef.current = 0;
+    completedRef.current = false;
+    uniforms.uProgress.value = startProgress;
+  }, [enabled, startProgress]);
 
   // Per-frame animation: waits for delay, then eases uProgress from
   // startProgress to endProgress over `duration`, firing onComplete at the end.
@@ -146,7 +157,7 @@ export const useDissolveEntry = (
       return;
     }
 
-    elapsedRef.current += delta;
+    elapsedRef.current += Math.min(delta, 1 / 30);
     const t = Math.min(1, elapsedRef.current / Math.max(duration, 1e-4));
     // ease-out cubic — 마지막에 살짝 천천히 들어옴
     const eased = 1 - Math.pow(1 - t, 3);

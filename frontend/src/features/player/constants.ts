@@ -3,8 +3,6 @@ export const playerSettings = {
   movementSpeed: 5,
   maxMovementSpeed: 10,
   turnSpeed: 2.0,
-  turnAcceleration: 3.5,
-  turnDeceleration: 8.0,
   gravity: -30,
   jumpVelocity: 12,
   sprintMultiplier: 1.6,
