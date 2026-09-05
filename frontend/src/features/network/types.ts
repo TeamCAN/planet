@@ -6,6 +6,7 @@ import type { SnowImpactHillData } from "@/features/planet/snow";
 export interface NetworkTransform {
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
+    isProne?: boolean;
 }
 
 // 눈덩이 오브젝트의 네트워크 동기화 페이로드
@@ -50,6 +51,32 @@ export interface SnowTrailSyncPayload {
     to: { x: number; y: number; z: number };
     radius: number;
     sourcePeerId?: string;
+}
+
+export interface WeaponFirePayload {
+    shotId: string;
+    weaponId: "RIFLE" | "PISTOL";
+    origin: { x: number; y: number; z: number };
+    muzzleOrigin?: { x: number; y: number; z: number };
+    direction: { x: number; y: number; z: number };
+    firedAt: number;
+}
+
+export interface GrenadeThrowPayload {
+    grenadeId: string;
+    ownerPeerId: string;
+    throwableId: "FRAG_GRENADE";
+    position: { x: number; y: number; z: number };
+    velocity: { x: number; y: number; z: number };
+    remainingFuseMs: number;
+    firedAt: number;
+}
+
+export interface GrenadeExplodePayload {
+    grenadeId: string;
+    ownerPeerId: string;
+    position: { x: number; y: number; z: number };
+    explodedAt: number;
 }
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
@@ -100,5 +127,8 @@ export type NetworkMessage =
     | { type: "snowImpactHillCarveResult"; data: SnowImpactHillCarveResult; senderId?: string }
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
+    | { type: "weaponFire"; data: WeaponFirePayload; senderId?: string }
+    | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
+    | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
     | { type: "worldState"; data: WorldStateData; senderId?: string };

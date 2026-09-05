@@ -14,6 +14,7 @@ import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 
 // 실제 P2P 연결 없이 리모트 플레이어/눈덩이 충돌을 실험하기 위한 더미
 const DUMMY_PEER_ID = "dummy-remote-player";
@@ -52,6 +53,7 @@ export default function SnowTestScene() {
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
             <PhysicsTick />
+            <SnowGameplayTick />
             <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]}>
                 <SnowballRenderer />
             </PlayerRenderer>

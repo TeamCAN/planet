@@ -3,6 +3,7 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { updateDefaultPlayerMovement } from "@/core/systems/updateDefaultPlayerMovement";
 import { updateSnowPlayerMovement } from "@/core/systems/updateSnowPlayerMovement";
+import { updateTpsPlayerMovement } from "@/core/systems/updateTpsPlayerMovement";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
 import { playerSettings } from "@/features/player/constants";
@@ -31,6 +32,8 @@ export const updatePlayerMovement = (world: World, rapierWorld: RapierWorld, del
 
   if (currentScene === "SNOW" || currentScene === "PLANET") {
     updateSnowPlayerMovement(world, rapierWorld, delta);
+  } else if (currentScene === "EMBER_PLANET") {
+    updateTpsPlayerMovement(world, delta);
   } else {
     updateDefaultPlayerMovement(world, delta);
   }

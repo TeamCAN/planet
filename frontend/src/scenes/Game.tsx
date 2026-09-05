@@ -5,10 +5,12 @@ import WorldTick from "@/global/lifecycles/WorldTick";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
+import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { CameraSound } from "@/features/audio/CameraSound";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
+import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 import { GlobalWindSystem } from "@/features/weather";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
 
@@ -22,6 +24,8 @@ export default function Game() {
     <CameraSound soundName="wind" volume={1} />
     <GlobalWindSystem />
     <WorldTick />
+    <PhysicsTick />
+    <SnowGameplayTick />
     <NetworkTick />
     <NetworkEventDrainer />
     {localSpawnPosition && <PlayerRenderer key={localSpawnKey} position={localSpawnPosition} />}
@@ -34,6 +38,7 @@ export default function Game() {
         peerId={peerId}
         position={transform.position}
         rotation={transform.rotation}
+        isProne={transform.isProne}
       />
     ))}
 

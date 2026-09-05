@@ -10,6 +10,7 @@ import { useRemoteSnowballStore } from '../snowball/stores/useRemoteSnowballStor
 import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
 import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
+import { playerSettings } from '@/features/player/constants';
 import {
     PLAYER_NAME_TAG_HEIGHT,
     ProceduralPlayerModel,
@@ -20,6 +21,13 @@ const _remoteForward = new THREE.Vector3();
 const _remoteProjectedForward = new THREE.Vector3();
 const _remoteTarget = new THREE.Vector3();
 const _remoteLookObject = new THREE.Object3D();
+const _standingScale = new THREE.Vector3(1, 1, 1);
+const _proneScale = new THREE.Vector3(
+    playerSettings.proneVisualScale.x,
+    playerSettings.proneVisualScale.y,
+    playerSettings.proneVisualScale.z,
+);
+const _visualOffset = new THREE.Vector3();
 const MIN_FORWARD_LENGTH_SQ = 0.000001;
 const MAX_REMOTE_ANIMATION_SPEED = 22;
 const REMOTE_BODY_COLOR = '#5db5d3';
@@ -29,6 +37,7 @@ interface RemotePlayerProps {
     peerId: string;
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
+    isProne?: boolean;
 }
 
 // 보간(interpolation) 속도 조절 상수
@@ -37,7 +46,7 @@ const INTERPOLATION_SPEED = 0.2;
 
 // Renders a remote player's kinematic rigid body, smoothly interpolating toward the latest
 // network transform each frame and exposing the interpolated pose via the shared registry.
-export default function RemotePlayerRenderer({ peerId, position, rotation }: RemotePlayerProps) {
+export default function RemotePlayerRenderer({ peerId, position, rotation, isProne = false }: RemotePlayerProps) {
     // groupRef 대신 rbRef를 중심으로 제어합니다.
     const rbRef = useRef<RapierRigidBody>(null);
     const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
@@ -144,6 +153,13 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
         if (rbRef.current) {
             rbRef.current.setNextKinematicTranslation(currentPositionRef.current);
             rbRef.current.setNextKinematicRotation(surfaceRotationRef.current);
+        }
+
+        if (meshRef.current) {
+            const targetScale = isProne ? _proneScale : _standingScale;
+            meshRef.current.scale.lerp(targetScale, 1 - Math.exp(-delta * 14));
+            _visualOffset.set(0, isProne ? playerSettings.proneVisualYOffset : 0, 0);
+            meshRef.current.position.lerp(_visualOffset, 1 - Math.exp(-delta * 14));
         }
 
         // 레지스트리 업데이트 (다른 ECS 시스템 등에서 참조용)

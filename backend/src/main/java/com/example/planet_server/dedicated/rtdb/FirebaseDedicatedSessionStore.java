@@ -11,6 +11,7 @@ import java.util.function.Function;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.example.planet_server.firebase.FirebaseAdminProvider;
@@ -26,13 +27,18 @@ import com.google.firebase.database.ValueEventListener;
 @Component
 public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 	private static final Logger log = LoggerFactory.getLogger(FirebaseDedicatedSessionStore.class);
-	private static final long TIMEOUT_SECONDS = 3;
-	private static final String SESSIONS_PATH = "sessions";
 
 	private final FirebaseAdminProvider firebase;
+	private final DedicatedRtdbPaths paths;
+	private final long timeoutSeconds;
 
-	public FirebaseDedicatedSessionStore(FirebaseAdminProvider firebase) {
+	public FirebaseDedicatedSessionStore(
+			FirebaseAdminProvider firebase,
+			DedicatedRtdbPaths paths,
+			@Value("${dedicated.rtdb.timeout-seconds:10}") long timeoutSeconds) {
 		this.firebase = firebase;
+		this.paths = paths;
+		this.timeoutSeconds = timeoutSeconds;
 	}
 
 	@Override
@@ -85,7 +91,7 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 	}
 
 	private DatabaseReference ref() {
-		return firebase.getDatabase().getReference(SESSIONS_PATH);
+		return firebase.getDatabase().getReference(paths.sessionsPath());
 	}
 
 	static Map<String, Object> toFirebaseCreateValue(DedicatedSessionRecord record) {
@@ -180,9 +186,9 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 		return future;
 	}
 
-	private static <T> T await(ApiFuture<T> future) {
+	private <T> T await(ApiFuture<T> future) {
 		try {
-			return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			return future.get(timeoutSeconds, TimeUnit.SECONDS);
 		} catch (InterruptedException error) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Firebase Realtime Database operation was interrupted", error);
@@ -191,9 +197,9 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 		}
 	}
 
-	private static <T> T await(CompletableFuture<T> future) {
+	private <T> T await(CompletableFuture<T> future) {
 		try {
-			return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			return future.get(timeoutSeconds, TimeUnit.SECONDS);
 		} catch (InterruptedException error) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Firebase Realtime Database operation was interrupted", error);

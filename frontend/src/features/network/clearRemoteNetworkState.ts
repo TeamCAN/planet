@@ -3,11 +3,17 @@ import { remoteInterpolatedPositions, remoteInterpolatedRotations } from "@/feat
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
+import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
+import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
+import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import {
+    pendingGrenadeExplosions,
+    pendingGrenadeThrows,
     pendingNameTags,
     pendingPeerRemovals,
     pendingRemoteSnowballs,
     pendingRemoteTransforms,
+    pendingWeaponFires,
 } from "@/features/network/networkEventQueue";
 
 // 원격 피어 관련 상태(플레이어, 눈덩이, 네임태그, 보간 캐시, 대기중인 제거 큐)를 모두 초기화한다.
@@ -28,6 +34,12 @@ export const clearRemoteNetworkState = () => {
     remoteInterpolatedRotations.clear();
     pendingRemoteTransforms.clear();
     pendingRemoteSnowballs.clear();
+    pendingWeaponFires.length = 0;
+    pendingGrenadeThrows.length = 0;
+    pendingGrenadeExplosions.length = 0;
     pendingNameTags.clear();
     pendingPeerRemovals.clear();
+    useWeaponFxStore.getState().clear();
+    useGrenadeStore.getState().clear();
+    useGrenadeFxStore.getState().clear();
 };
