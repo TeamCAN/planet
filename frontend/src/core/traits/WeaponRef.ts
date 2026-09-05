@@ -18,5 +18,6 @@ export const WeaponRef = trait(() => ({
   triggerHeld: false,
   reloadPressedThisFrame: false,
   switchWeaponRequested: null as WeaponId | null,
+  switchedWeaponThisFrame: false,
   aimHeld: false,
 }));

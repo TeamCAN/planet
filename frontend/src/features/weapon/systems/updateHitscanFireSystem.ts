@@ -77,6 +77,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     const ammo = weapon.ammoByWeaponId[weaponId];
     const shouldFire = def.fireMode === "auto" ? weapon.triggerHeld : weapon.triggerPressedThisFrame;
 
+    if (weapon.switchedWeaponThisFrame) return;
     if (!shouldFire || weapon.isReloading || now < weapon.fireCooldownUntil) return;
 
     if (ammo.magazineAmmo <= 0) {
