@@ -7,7 +7,9 @@ export function updateWeaponSwitchSystem(world: World) {
   world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
     if (!weapon.switchWeaponRequested) return;
 
+    const switchedWeapon = weapon.currentWeaponId !== weapon.switchWeaponRequested;
     weapon.currentWeaponId = weapon.switchWeaponRequested;
+    weapon.switchedWeaponThisFrame = switchedWeapon;
     weapon.isReloading = false;
     weapon.isAiming = false;
     useWeaponInputStore.getState().setAimHeld(false);

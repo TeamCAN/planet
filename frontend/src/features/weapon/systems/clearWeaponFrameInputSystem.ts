@@ -8,6 +8,7 @@ export function clearWeaponFrameInputSystem(world: World) {
     weapon.triggerPressedThisFrame = false;
     weapon.reloadPressedThisFrame = false;
     weapon.switchWeaponRequested = null;
+    weapon.switchedWeaponThisFrame = false;
   });
 
   world.query(IsPlayer, ThrowableRef).updateEach(([, throwable]) => {

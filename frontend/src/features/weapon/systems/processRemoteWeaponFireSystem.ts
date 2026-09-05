@@ -41,6 +41,7 @@ export function processRemoteWeaponFireSystem(world: World, rapierWorld: RapierW
     _origin.set(payload.origin.x, payload.origin.y, payload.origin.z);
     _direction.set(payload.direction.x, payload.direction.y, payload.direction.z).normalize();
 
+    // muzzleOrigin is visual-only for remote fire; damage keeps the existing camera-origin authority.
     const hit = rapierWorld.castRay(
       new Ray(_origin, _direction),
       payload.weaponId === "PISTOL" ? 1200 : 900,
