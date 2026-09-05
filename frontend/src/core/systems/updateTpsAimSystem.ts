@@ -3,10 +3,13 @@ import * as THREE from "three";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
 
 const _aimForward = new THREE.Vector3();
 
 export const updateTpsAimSystem = (world: World) => {
+  if (useSceneStore.getState().currentScene !== "EMBER_PLANET") return;
+
   const camera = useCameraStore.getState().basicCameraRef;
 
   world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
