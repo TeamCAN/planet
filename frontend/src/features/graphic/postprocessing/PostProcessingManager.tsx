@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
 import type Node from 'three/src/nodes/core/Node.js';
-import { pass } from 'three/tsl';
+import { pass, vec4 } from 'three/tsl';
 import { dashRadialBlur } from './DashRadialBlurEffect';
 import { dashSpeedLines, updateDashEffect } from './DashSpeedLinesEffect';
 import { toonOutline } from '../toon/ToonOutlineEffect';
@@ -11,9 +11,14 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useGpuPreparationRegistration } from '../gpuPreparation/GpuPreparationRegistry';
 import { useGraphicsRuntime } from '../settings/GraphicsRuntimeContext';
 import { timeColorGrading } from './TimeColorGradingEffect';
+import {
+  CELESTIAL_DISTANCE,
+  celestialVisualScene,
+} from '@/features/time/celestialScene';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
+  celestialPass: ReturnType<typeof pass>;
   postProcessing: PostProcessing;
 }
 
@@ -26,14 +31,19 @@ export default function PostProcessingManager() {
   const registerGpuPreparation = useGpuPreparationRegistration();
   const pipelineRef = useRef<Pipeline | null>(null);
   const scenePassRef = useRef<ReturnType<typeof pass> | null>(null);
+  const celestialPassRef = useRef<ReturnType<typeof pass> | null>(null);
 
   useLayoutEffect(() => {
     // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
     const scenePass = pass(scene, get().camera);
+    const celestialPass = pass(celestialVisualScene, get().camera);
     scenePassRef.current = scenePass;
+    celestialPassRef.current = celestialPass;
     return () => {
       scenePassRef.current = null;
+      celestialPassRef.current = null;
       scenePass.dispose();
+      celestialPass.dispose();
     };
   }, [scene, get]);
 
@@ -42,7 +52,8 @@ export default function PostProcessingManager() {
     let pipeline: Pipeline | null = null;
     const ready = runtime.run(() => {
       const scenePass = scenePassRef.current;
-      if (!scenePass) throw new Error('scene pass 준비 필요');
+      const celestialPass = celestialPassRef.current;
+      if (!scenePass || !celestialPass) throw new Error('scene pass 준비 필요');
       const source = scenePass.getTextureNode();
       // WebGPU의 transmission 복사 경로를 유지하되 OFF 효과 노드는 생성하지 않음
       let output: Node = enabled ? source.add(toonOutline(source).sub(source)) : source;
@@ -50,7 +61,14 @@ export default function PostProcessingManager() {
       if (enabled && speedLinesEnabled) output = output.add(dashSpeedLines(source).sub(source));
       if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
       if (enabled) output = timeColorGrading(output);
-      pipeline = { scenePass, postProcessing: new PostProcessing(renderer, output) };
+      const celestialSource = celestialPass.getTextureNode();
+      const celestialVisible = scenePass.getViewZNode().lessThan(-CELESTIAL_DISTANCE);
+      output = output.add(vec4(celestialSource.rgb.mul(celestialVisible), 0));
+      pipeline = {
+        scenePass,
+        celestialPass,
+        postProcessing: new PostProcessing(renderer, output),
+      };
       pipelineRef.current = pipeline;
     });
     const unregister = ready ? registerGpuPreparation?.({
@@ -58,6 +76,7 @@ export default function PostProcessingManager() {
       prepare: async () => {
         if (!pipeline) return;
         pipeline.scenePass.camera = get().camera;
+        pipeline.celestialPass.camera = get().camera;
         if (!runtime.run(() => pipeline?.postProcessing.render())) throw new Error('후처리 준비 실패');
       },
       reveal: () => undefined,
@@ -83,10 +102,13 @@ export default function PostProcessingManager() {
       try {
         if (useScenePass && pipelineRef.current) {
           pipelineRef.current.scenePass.camera = camera;
+          pipelineRef.current.celestialPass.camera = camera;
           pipelineRef.current.postProcessing.render();
         } else {
           gl.autoClear = true;
           gl.render(scene, camera);
+          gl.autoClear = false;
+          gl.render(celestialVisualScene, camera);
         }
       } finally {
         gl.autoClear = autoClear;
