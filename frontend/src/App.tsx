@@ -159,6 +159,7 @@ function RuntimeSceneMonitor() {
 
 function RuntimeCameraRig() {
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
+  const currentScene = useSceneStore((state) => state.currentScene);
   const basicCamera = useCameraStore((state) => state.basicCameraRef);
   const debugInitialPosition = basicCamera
     ? basicCamera.position.toArray() as [number, number, number]
@@ -166,7 +167,7 @@ function RuntimeCameraRig() {
 
   return (
     <>
-      <BasicCameraRenderer makeDefault={!debugCamera} inputEnabled={!debugCamera} />
+      <BasicCameraRenderer makeDefault={!debugCamera} inputEnabled={!debugCamera} far={currentScene === 'PLANET' ? 4000 : 1000} />
       {debugInitialPosition && (
         <DebugCameraRenderer
           active={debugCamera}
