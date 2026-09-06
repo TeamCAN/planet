@@ -30,7 +30,7 @@ import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
 import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
-import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
+import { CelestialVisuals, getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import { WeatherScreenOverlay } from "@/features/weather";
@@ -126,6 +126,7 @@ function GameCanvas() {
                     <RuntimeCameraRig />
                     <SceneManager current={currentScene} />
                     <TimeSystem />
+                    <CelestialVisuals />
                     {currentScene !== "SOUND" &&
                       <CSMProvider
                         lightIntensity={1.5}
