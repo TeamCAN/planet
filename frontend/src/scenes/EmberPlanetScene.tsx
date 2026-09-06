@@ -1,9 +1,7 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
+import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import { CameraSound } from "@/features/audio/CameraSound";
 import EmberPlanetWorldRenderer from "@/features/planet/ember/EmberPlanetWorldRenderer";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
-import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
@@ -20,9 +18,6 @@ import { getDefaultPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
 const EMBER_PLAYER_SPAWN = getDefaultPlayerSpawnPosition();
 
 export default function EmberPlanetScene() {
-  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
-  const myPeerId = useNetworkStore(state => state.playerId);
-
   return (
     <>
       <color attach="background" args={["#120906"]} />
@@ -51,15 +46,7 @@ export default function EmberPlanetScene() {
       <GrenadeTrajectoryPreview />
       <GrenadeRenderer />
       <GrenadeExplosionFxRenderer />
-      {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
-        <RemotePlayerRenderer
-          key={peerId}
-          peerId={peerId}
-          position={transform.position}
-          rotation={transform.rotation}
-          isProne={transform.isProne}
-        />
-      ))}
+      <RemotePlayersRenderer />
     </>
   );
 }

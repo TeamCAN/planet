@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { memo, useLayoutEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import SnowyPlanetObjects from "./SnowyPlanetObjects";
 import SnowyPlanetRenderer from "./SnowyPlanetRenderer";
@@ -41,7 +41,7 @@ function EnablePlanetRenderLayers() {
 }
 
 // Top-level composition of the snowy planet scene: terrain, decorative objects, and skybox environment
-export default function SnowyPlanetWorldRenderer({
+function SnowyPlanetWorldRenderer({
   physics = true,
   objects = true,
   icePlates = physics,
@@ -93,3 +93,5 @@ export default function SnowyPlanetWorldRenderer({
     </>
   );
 }
+
+export default memo(SnowyPlanetWorldRenderer);

@@ -4,7 +4,6 @@ import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/ra
 import { planetSettings } from '@/features/planet/constants';
 import type { PlanetColliderTile } from '@/features/planet/planetColliderGeometry';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
-import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { COLLISION_GROUPS } from '@/global/constants';
@@ -204,14 +203,6 @@ export default function TerrainColliderStreamer({
         + playerAnchor.z * requestedAnchor.z
     ) < Math.cos(RUNTIME_RELEASE_DISTANCE / planetSettings.radius))) {
       if (requestedAnchor) anchors.push(requestedAnchor);
-    }
-    for (const transform of Object.values(useRemotePlayerStore.getState().remotePlayers)) {
-      const remoteAnchor = toUnitDirection([
-        transform.position.x,
-        transform.position.y,
-        transform.position.z,
-      ]);
-      if (remoteAnchor) anchors.push(remoteAnchor);
     }
     if (anchors.length === 0) anchors.push(toUnitDirection(DEFAULT_ANCHOR)!);
 

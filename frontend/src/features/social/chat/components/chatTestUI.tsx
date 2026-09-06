@@ -5,13 +5,14 @@ import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerSt
 import { useFriendStore } from "@/features/social/friends/stores/useFriendStore";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
+import { useShallow } from "zustand/react/shallow";
 import { CHANNEL_LABELS } from "@/features/social/chat/types";
 import type { ChatChannel } from "@/features/social/chat/types";
 
 // Debug/test chat UI: channel tabs, whisper target picker, message list, and input box
 function ChatPanel() {
   const { messages, activeChannel, setActiveChannel, getMessagesByChannel, sendMessage, sendDM } = useChat();
-  const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
+  const peerIds = useRemotePlayerStore(useShallow((state) => Object.keys(state.remotePlayers)));
   const friends = useFriendStore((state) => state.friends);
   const nameTags = useNameTagStore((state) => state.nameTags);
   const localName = useNameTagStore((state) => state.localName);
@@ -29,7 +30,6 @@ function ChatPanel() {
   const [whisperTarget, setWhisperTarget] = useState<string>("");
   const listRef = useRef<HTMLDivElement>(null);
 
-  const peerIds = Object.keys(remotePlayers);
   // Build the whisper target list: connected P2P peers first, then friends
   // not already connected as peers
   const whisperTargets = [

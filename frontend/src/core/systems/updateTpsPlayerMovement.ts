@@ -22,7 +22,7 @@ export const updateTpsPlayerMovement = (world: World, delta: number) => {
     const forwardInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
     const strafeInput = (inputs.right ? 1 : 0) - (inputs.left ? 1 : 0);
     ctrl.tryToggleProne(inputs.prone);
-    const isSprinting = inputs.sprint && forwardInput > 0 && !ctrl.isProne;
+    const isSprinting = inputs.boost && forwardInput > 0 && !ctrl.isProne;
 
     if (camera) {
       camera.getWorldDirection(_cameraForward);
