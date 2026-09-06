@@ -22,7 +22,7 @@ export const updateDefaultPlayerMovement = (world: World, delta: number) => {
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
     ctrl.tryToggleProne(inputs.prone);
-    const isSprinting = inputs.sprint && moveInput > 0 && !ctrl.isProne;
+    const isSprinting = inputs.boost && moveInput > 0 && !ctrl.isProne;
 
     if (turnInput !== 0) {
       ctrl.steeringYaw += turnInput * playerSettings.turnSpeed * delta;
