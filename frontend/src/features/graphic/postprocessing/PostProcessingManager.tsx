@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
+import { NoColorSpace, RedFormat, UnsignedByteType } from 'three';
 import type Node from 'three/src/nodes/core/Node.js';
-import { pass, vec4 } from 'three/tsl';
+import { mrt, output, pass, vec4 } from 'three/tsl';
 import { dashRadialBlur } from './DashRadialBlurEffect';
 import { dashSpeedLines, updateDashEffect } from './DashSpeedLinesEffect';
 import { toonOutline } from '../toon/ToonOutlineEffect';
@@ -15,12 +16,15 @@ import {
   CELESTIAL_DISTANCE,
   celestialVisualScene,
 } from '@/features/time/celestialScene';
+import { CLOUD_MASK_OUTPUT } from '@/features/cloud/cloudMask';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
   celestialPass: ReturnType<typeof pass>;
   postProcessing: PostProcessing;
 }
+
+const CLOUD_CELESTIAL_EXTINCTION = 3;
 
 export default function PostProcessingManager() {
   const { gl, scene, get } = useThree();
@@ -36,7 +40,18 @@ export default function PostProcessingManager() {
   useLayoutEffect(() => {
     // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
     const scenePass = pass(scene, get().camera);
-    const celestialPass = pass(celestialVisualScene, get().camera);
+    const cloudMaskTexture = scenePass.getTexture(CLOUD_MASK_OUTPUT);
+    cloudMaskTexture.format = RedFormat;
+    cloudMaskTexture.type = UnsignedByteType;
+    cloudMaskTexture.colorSpace = NoColorSpace;
+    scenePass.setMRT(mrt({
+      output,
+      [CLOUD_MASK_OUTPUT]: vec4(0),
+    }));
+    const celestialPass = pass(celestialVisualScene, get().camera, { depthBuffer: false });
+    celestialPass.setResolutionScale(0.75);
+    // 메인 장면 깊이로 가림을 판정하므로 천체 패스 자체의 깊이 텍스처 제거
+    celestialPass.renderTarget.depthTexture = null;
     scenePassRef.current = scenePass;
     celestialPassRef.current = celestialPass;
     return () => {
@@ -62,8 +77,16 @@ export default function PostProcessingManager() {
       if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
       if (enabled) output = timeColorGrading(output);
       const celestialSource = celestialPass.getTextureNode();
+      const cloudCoverage = scenePass.getTextureNode(CLOUD_MASK_OUTPUT).r;
       const celestialVisible = scenePass.getViewZNode().lessThan(-CELESTIAL_DISTANCE);
-      output = output.add(vec4(celestialSource.rgb.mul(celestialVisible), 0));
+      const celestialTransmittance = cloudCoverage
+        .mul(CLOUD_CELESTIAL_EXTINCTION)
+        .clamp(0, 1)
+        .oneMinus();
+      output = output.add(vec4(
+        celestialSource.rgb.mul(celestialVisible).mul(celestialTransmittance),
+        0,
+      ));
       pipeline = {
         scenePass,
         celestialPass,

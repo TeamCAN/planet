@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { createCloudTransitionShader } from '@/features/graphic/shader/tsl/cloudTransitionShader';
+import { createCloudMaskMRT } from './cloudMask';
 
 interface CloudLaunchTransitionProps {
   active: boolean;
@@ -19,17 +20,18 @@ export default function CloudLaunchTransition({
   const startRef = useRef(0);
   const shader = useMemo(() => createCloudTransitionShader(), []);
   const shaderRef = useRef(shader);
-  const material = useMemo(
-    () => new MeshBasicNodeMaterial({
+  const material = useMemo(() => {
+    const nextMaterial = new MeshBasicNodeMaterial({
       colorNode: shader.colorNode,
       opacityNode: shader.opacityNode,
       transparent: true,
       depthWrite: false,
       depthTest: false,
       toneMapped: false,
-    }),
-    [shader],
-  );
+    });
+    nextMaterial.mrtNode = createCloudMaskMRT(shader.opacityNode);
+    return nextMaterial;
+  }, [shader]);
 
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => {

@@ -126,6 +126,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
     light.sunVisibility = THREE.MathUtils.smoothstep(visualElevation, -0.14, 0.04);
     light.moonVisibility = moonAboveHorizon * THREE.MathUtils.lerp(0.34, 1, darkness);
+    light.starVisibility = darkness;
     light.moonElevation = moonElevation;
     const keyLightIntensity = sunlightIntensity + moonlightIntensity;
     const moonWeight = keyLightIntensity > 0.000001

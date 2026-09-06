@@ -6,6 +6,8 @@ import { getTimeLightState } from './timeRuntime';
 
 const SUN_SIZE = 190;
 const MOON_SIZE = 142;
+const STAR_COUNT = 960;
+const STAR_EMISSION = new THREE.Color().setRGB(1.82, 1.88, 2.08);
 const SUN_CORE_EMISSION = new THREE.Color().setRGB(2.8, 2.15, 1.1);
 const SUN_GLOW_EMISSION = new THREE.Color().setRGB(2.2, 1.2, 0.38);
 const MOON_CORE_EMISSION = new THREE.Color().setRGB(1.28, 1.38, 1.72);
@@ -154,49 +156,124 @@ function createMoonGlowTexture() {
   }, 256);
 }
 
+function createStarGeometry(layer: number) {
+  const random = seededRandom(314159 + layer * 2718);
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const layerCount = Math.floor(STAR_COUNT * [0.58, 0.29, 0.13][layer]);
+
+  for (let index = 0; index < layerCount; index += 1) {
+    const y = random() * 2 - 1;
+    const angle = random() * Math.PI * 2;
+    const horizontalRadius = Math.sqrt(1 - y * y);
+    positions.push(
+      Math.cos(angle) * horizontalRadius * CELESTIAL_DISTANCE,
+      y * CELESTIAL_DISTANCE,
+      Math.sin(angle) * horizontalRadius * CELESTIAL_DISTANCE,
+    );
+
+    const temperature = random();
+    const brightness = 0.58 + random() * 0.42;
+    colors.push(
+      brightness * THREE.MathUtils.lerp(0.78, 1, temperature),
+      brightness * THREE.MathUtils.lerp(0.86, 0.98, temperature),
+      brightness,
+    );
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 export function CelestialVisuals() {
   const sunRef = useRef<THREE.Group>(null);
   const moonRef = useRef<THREE.Group>(null);
+  const starsRef = useRef<THREE.Group>(null);
   const sunCoreMaterialRef = useRef<THREE.SpriteMaterial>(null);
   const sunGlowMaterialRef = useRef<THREE.SpriteMaterial>(null);
   const moonCoreMaterialRef = useRef<THREE.SpriteMaterial>(null);
   const moonGlowMaterialRef = useRef<THREE.SpriteMaterial>(null);
+  const starMaterialRefs = useRef<Array<THREE.PointsMaterial | null>>([]);
   const textures = useMemo(() => ({
     sunCore: createSunCoreTexture(),
     sunGlow: createSunGlowTexture(),
     moonCore: createMoonTexture(),
     moonGlow: createMoonGlowTexture(),
   }), []);
+  const starGeometries = useMemo(
+    () => [0, 1, 2].map((layer) => createStarGeometry(layer)),
+    [],
+  );
 
   useEffect(() => () => {
     textures.sunCore.dispose();
     textures.sunGlow.dispose();
     textures.moonCore.dispose();
     textures.moonGlow.dispose();
-  }, [textures]);
+    starGeometries.forEach((geometry) => geometry.dispose());
+  }, [starGeometries, textures]);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, clock }) => {
     const light = getTimeLightState();
     const sun = sunRef.current;
     const moon = moonRef.current;
+    const stars = starsRef.current;
+    const sunVisibility = light.sunVisibility;
+    const moonVisibility = light.moonVisibility;
+    const starVisibility = light.starVisibility;
 
     if (sun) {
       _sourceDirection.copy(light.sunPosition).sub(light.target).normalize();
       sun.position.copy(camera.position).addScaledVector(_sourceDirection, CELESTIAL_DISTANCE);
+      sun.visible = sunVisibility > 0.001;
     }
     if (moon) {
       _sourceDirection.copy(light.moonPosition).sub(light.target).normalize();
       moon.position.copy(camera.position).addScaledVector(_sourceDirection, CELESTIAL_DISTANCE);
+      moon.visible = moonVisibility > 0.001;
+    }
+    if (stars) {
+      stars.position.copy(camera.position);
+      stars.visible = starVisibility > 0.001;
     }
 
-    if (sunCoreMaterialRef.current) sunCoreMaterialRef.current.opacity = light.sunVisibility;
-    if (sunGlowMaterialRef.current) sunGlowMaterialRef.current.opacity = light.sunVisibility * 0.76;
-    if (moonCoreMaterialRef.current) moonCoreMaterialRef.current.opacity = light.moonVisibility;
-    if (moonGlowMaterialRef.current) moonGlowMaterialRef.current.opacity = light.moonVisibility * 0.52;
+    if (sunCoreMaterialRef.current) sunCoreMaterialRef.current.opacity = sunVisibility;
+    if (sunGlowMaterialRef.current) sunGlowMaterialRef.current.opacity = sunVisibility * 0.76;
+    if (moonCoreMaterialRef.current) moonCoreMaterialRef.current.opacity = moonVisibility;
+    if (moonGlowMaterialRef.current) moonGlowMaterialRef.current.opacity = moonVisibility * 0.52;
+    const twinkleTime = clock.elapsedTime;
+    for (let layer = 0; layer < starMaterialRefs.current.length; layer += 1) {
+      const material = starMaterialRefs.current[layer];
+      if (!material) continue;
+      const twinkle = 0.82 + Math.sin(twinkleTime * (0.7 + layer * 0.31) + layer * 2.1) * 0.18;
+      material.opacity = starVisibility * twinkle * (0.74 + layer * 0.12);
+    }
   });
 
   return createPortal(
     <>
+      <group ref={starsRef} rotation={[0.18, -0.42, 0.08]}>
+        {starGeometries.map((geometry, layer) => (
+          <points key={layer} geometry={geometry} renderOrder={-30 + layer}>
+            <pointsMaterial
+              ref={(material) => { starMaterialRefs.current[layer] = material; }}
+              color={STAR_EMISSION}
+              size={[1.35, 2.1, 3.2][layer]}
+              sizeAttenuation={false}
+              transparent
+              opacity={0}
+              vertexColors
+              depthTest={false}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+              toneMapped={false}
+            />
+          </points>
+        ))}
+      </group>
       <group ref={sunRef}>
         <sprite scale={[SUN_SIZE * 2.9, SUN_SIZE * 2.9, 1]} renderOrder={-20}>
           <spriteMaterial
@@ -204,6 +281,7 @@ export function CelestialVisuals() {
             map={textures.sunGlow}
             color={SUN_GLOW_EMISSION}
             transparent
+            depthTest={false}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
             toneMapped={false}
@@ -215,6 +293,7 @@ export function CelestialVisuals() {
             map={textures.sunCore}
             color={SUN_CORE_EMISSION}
             transparent
+            depthTest={false}
             depthWrite={false}
             toneMapped={false}
           />
@@ -227,6 +306,7 @@ export function CelestialVisuals() {
             map={textures.moonGlow}
             color={MOON_GLOW_EMISSION}
             transparent
+            depthTest={false}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
             toneMapped={false}
@@ -238,6 +318,7 @@ export function CelestialVisuals() {
             map={textures.moonCore}
             color={MOON_CORE_EMISSION}
             transparent
+            depthTest={false}
             depthWrite={false}
             toneMapped={false}
           />
