@@ -8,6 +8,10 @@ import {
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import {
+    remoteNetworkSnowballs,
+    remoteNetworkTransforms,
+} from '@/features/player/remotePlayerRegistry';
 
 /**
  * 피어 이탈 이벤트를 physics step 이후에 처리하는 Lifecycle 컴포넌트
@@ -32,16 +36,18 @@ export default function NetworkEventDrainer() {
             pendingPeerRemovals.size === 0
         ) return;
 
-        const { updateRemotePlayer, removeRemotePlayer } = useRemotePlayerStore.getState();
-        const { updateSnowball, removeSnowball } = useRemoteSnowballStore.getState();
+        const { updateRemotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
+        const { updateSnowballs, removeSnowball } = useRemoteSnowballStore.getState();
         const { applySync, removeNameTag } = useNameTagStore.getState();
 
         pendingRemoteTransforms.forEach((transform, peerId) => {
-            updateRemotePlayer(peerId, transform);
+            remoteNetworkTransforms.set(peerId, transform);
         });
-        pendingRemoteSnowballs.forEach((payload) => {
-            updateSnowball(payload);
+        updateRemotePlayers(pendingRemoteTransforms);
+        pendingRemoteSnowballs.forEach((payload, peerId) => {
+            remoteNetworkSnowballs.set(peerId, payload);
         });
+        updateSnowballs(pendingRemoteSnowballs);
         pendingNameTags.forEach((payload) => {
             applySync(payload);
         });
@@ -50,6 +56,8 @@ export default function NetworkEventDrainer() {
             removeRemotePlayer(peerId);
             removeSnowball(peerId);
             removeNameTag(peerId);
+            remoteNetworkTransforms.delete(peerId);
+            remoteNetworkSnowballs.delete(peerId);
         });
         pendingRemoteTransforms.clear();
         pendingRemoteSnowballs.clear();

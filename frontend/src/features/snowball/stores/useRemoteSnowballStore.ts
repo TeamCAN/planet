@@ -28,8 +28,19 @@ const sameQuat = (
 interface RemoteSnowballStore {
     snowballs: RemoteSnowballs;
     updateSnowball: (payload: SnowballSyncPayload) => void;
+    updateSnowballs: (payloads: ReadonlyMap<string, SnowballSyncPayload>) => void;
     removeSnowball: (ownerPeerId: string) => void;
 }
+
+const sameSnowball = (prev: SnowballSyncPayload | undefined, payload: SnowballSyncPayload) => (
+    prev?.snowballId === payload.snowballId &&
+    prev.ownerPeerId === payload.ownerPeerId &&
+    prev.radius === payload.radius &&
+    prev.bonusScore === payload.bonusScore &&
+    prev.totalScore === payload.totalScore &&
+    sameVec3(prev.position, payload.position) &&
+    sameQuat(prev.rotation, payload.rotation)
+);
 
 // Store holding remote (other players') snowball sync payloads received over the network
 export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
@@ -40,21 +51,24 @@ export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
     updateSnowball: (payload) =>
         set((state) => {
             const prev = state.snowballs[payload.ownerPeerId];
-            if (
-                prev?.snowballId === payload.snowballId &&
-                prev.ownerPeerId === payload.ownerPeerId &&
-                prev.radius === payload.radius &&
-                prev.bonusScore === payload.bonusScore &&
-                prev.totalScore === payload.totalScore &&
-                sameVec3(prev.position, payload.position) &&
-                sameQuat(prev.rotation, payload.rotation)
-            ) {
+            if (sameSnowball(prev, payload)) {
                 return state;
             }
 
             return {
                 snowballs: { ...state.snowballs, [payload.ownerPeerId]: payload },
             };
+        }),
+
+    updateSnowballs: (payloads) =>
+        set((state) => {
+            let next = state.snowballs;
+            payloads.forEach((payload) => {
+                if (sameSnowball(next[payload.ownerPeerId], payload)) return;
+                if (next === state.snowballs) next = { ...state.snowballs };
+                next[payload.ownerPeerId] = payload;
+            });
+            return next === state.snowballs ? state : { snowballs: next };
         }),
 
     // Drops a peer's snowball entry, e.g. when that peer disconnects

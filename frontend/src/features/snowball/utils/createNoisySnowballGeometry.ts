@@ -25,3 +25,10 @@ export function createNoisySnowballGeometry(): THREE.BufferGeometry {
 
     return geometry;
 }
+
+let sharedNoisySnowballGeometry: THREE.BufferGeometry | null = null;
+
+export function getSharedNoisySnowballGeometry(): THREE.BufferGeometry {
+    sharedNoisySnowballGeometry ??= createNoisySnowballGeometry();
+    return sharedNoisySnowballGeometry;
+}
