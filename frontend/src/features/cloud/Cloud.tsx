@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { createCloudShader } from '@/features/graphics/shader/cloudShader';
+import { createCloudShader } from '@/features/graphic/shader/tsl/cloudShader';
 
 export interface CloudProps {
   position: [number, number, number];
