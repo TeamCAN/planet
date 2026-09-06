@@ -1,6 +1,7 @@
 import { useRef, useEffect } from 'react';
 import { RigidBody, RapierRigidBody, CapsuleCollider } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
+import { useShallow } from 'zustand/react/shallow';
 import * as THREE from 'three';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
@@ -8,13 +9,18 @@ import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '../graphic/hooks/useDissolveEntry';
 import { useRemoteSnowballStore } from '../snowball/stores/useRemoteSnowballStore';
 import RemoteSnowballRenderer from '../snowball/RemoteSnowballRenderer';
-import { remoteInterpolatedPositions, remoteInterpolatedRotations } from './remotePlayerRegistry';
+import {
+    remoteInterpolatedPositions,
+    remoteInterpolatedRotations,
+    remoteNetworkTransforms,
+} from './remotePlayerRegistry';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { playerSettings } from '@/features/player/constants';
 import {
     PLAYER_NAME_TAG_HEIGHT,
     ProceduralPlayerModel,
 } from '@/features/player/components/ProceduralPlayerModel';
+import type { NetworkTransform } from '@/features/network/types';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -35,22 +41,38 @@ const REMOTE_BODY_COLOR = '#5db5d3';
 // Props for rendering a single remote player, using the latest network transform received.
 interface RemotePlayerProps {
     peerId: string;
-    position: { x: number; y: number; z: number };
-    rotation: { x: number; y: number; z: number; w: number };
-    isProne?: boolean;
+    initialTransform: NetworkTransform;
 }
 
 // 보간(interpolation) 속도 조절 상수
 // 값이 클수록 빠르게 목표 위치에 도달 (0~1 사이 권장)
-const INTERPOLATION_SPEED = 0.2;
+const INTERPOLATION_DAMPING = 13.4;
+
+function RemoteSnowballSlot({ peerId }: { peerId: string }) {
+    const shape = useRemoteSnowballStore(useShallow((state) => {
+        const snowball = state.snowballs[peerId];
+        return snowball
+            ? { snowballId: snowball.snowballId, radius: snowball.radius }
+            : null;
+    }));
+    if (!shape) return null;
+    return (
+        <RemoteSnowballRenderer
+            ownerPeerId={peerId}
+            snowballId={shape.snowballId}
+            radius={shape.radius}
+            parented
+        />
+    );
+}
 
 // Renders a remote player's kinematic rigid body, smoothly interpolating toward the latest
 // network transform each frame and exposing the interpolated pose via the shared registry.
-export default function RemotePlayerRenderer({ peerId, position, rotation, isProne = false }: RemotePlayerProps) {
+export default function RemotePlayerRenderer({ peerId, initialTransform }: RemotePlayerProps) {
+    const { position, rotation } = initialTransform;
     // groupRef 대신 rbRef를 중심으로 제어합니다.
     const rbRef = useRef<RapierRigidBody>(null);
     const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
-    const snowball = useRemoteSnowballStore(state => state.snowballs[peerId]);
     const displayName = nameMeta?.displayName ?? peerId.slice(0, 8);
 
     const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
@@ -61,7 +83,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
     const stableForwardRef = useRef(new THREE.Vector3(0, 0, 1));
     const previousPositionRef = useRef<THREE.Vector3 | null>(null);
     const motionSpeedRef = useRef(0);
-    const isInitializedRef = useRef(false);
+    const isProneRef = useRef(initialTransform.isProne ?? false);
 
     const meshRef = useRef<THREE.Group>(null);
     usePlanetLightBounceEntity(meshRef);
@@ -72,39 +94,37 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
       edgeIntensity: 2.0,
     });
 
-    // Update interpolation targets whenever a new network transform arrives; on the very first
-    // update, snap the rigid body immediately instead of interpolating from the default origin.
-    useEffect(() => {
-        targetPositionRef.current.set(position.x, position.y, position.z);
-        targetRotationRef.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
-
-        if (!isInitializedRef.current) {
-            currentPositionRef.current.copy(targetPositionRef.current);
-            currentRotationRef.current.copy(targetRotationRef.current);
-            surfaceRotationRef.current.copy(targetRotationRef.current);
-            
-            // 초기화 시점에 물리 바디 위치도 즉시 맞춰줍니다.
-            if (rbRef.current) {
-                rbRef.current.setTranslation(currentPositionRef.current, true);
-                rbRef.current.setRotation(currentRotationRef.current, true);
-            }
-            isInitializedRef.current = true;
-        }
-    }, [position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w]);
-
     // Clean up this peer's entries from the shared registry when the renderer unmounts.
     useEffect(() => {
         return () => {
             remoteInterpolatedPositions.delete(peerId);
             remoteInterpolatedRotations.delete(peerId);
+            remoteNetworkTransforms.delete(peerId);
         };
     }, [peerId]);
 
     // Each frame, ease the current position/rotation toward the target and push the
     // result into both the kinematic rigid body and the shared interpolation registry.
     useFrame((_, delta) => {
-        currentPositionRef.current.lerp(targetPositionRef.current, INTERPOLATION_SPEED);
-        currentRotationRef.current.slerp(targetRotationRef.current, INTERPOLATION_SPEED);
+        const latestTransform = remoteNetworkTransforms.get(peerId);
+        if (latestTransform) {
+            targetPositionRef.current.set(
+                latestTransform.position.x,
+                latestTransform.position.y,
+                latestTransform.position.z,
+            );
+            targetRotationRef.current.set(
+                latestTransform.rotation.x,
+                latestTransform.rotation.y,
+                latestTransform.rotation.z,
+                latestTransform.rotation.w,
+            );
+            isProneRef.current = latestTransform.isProne ?? false;
+        }
+
+        const interpolationAlpha = 1 - Math.exp(-delta * INTERPOLATION_DAMPING);
+        currentPositionRef.current.lerp(targetPositionRef.current, interpolationAlpha);
+        currentRotationRef.current.slerp(targetRotationRef.current, interpolationAlpha);
 
         if (previousPositionRef.current && delta > 0) {
             const measuredSpeed = Math.min(
@@ -156,9 +176,9 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
         }
 
         if (meshRef.current) {
-            const targetScale = isProne ? _proneScale : _standingScale;
+            const targetScale = isProneRef.current ? _proneScale : _standingScale;
             meshRef.current.scale.lerp(targetScale, 1 - Math.exp(-delta * 14));
-            _visualOffset.set(0, isProne ? playerSettings.proneVisualYOffset : 0, 0);
+            _visualOffset.set(0, isProneRef.current ? playerSettings.proneVisualYOffset : 0, 0);
             meshRef.current.position.lerp(_visualOffset, 1 - Math.exp(-delta * 14));
         }
 
@@ -197,8 +217,9 @@ export default function RemotePlayerRenderer({ peerId, position, rotation, isPro
                 rootRef={meshRef}
                 motionSpeedRef={motionSpeedRef}
                 bodyColor={REMOTE_BODY_COLOR}
+                sampleGround={false}
             />
-            {snowball && <RemoteSnowballRenderer snowball={snowball} parented />}
+            <RemoteSnowballSlot peerId={peerId} />
         </RigidBody>
     );
 }

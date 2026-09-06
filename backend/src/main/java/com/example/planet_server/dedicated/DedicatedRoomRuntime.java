@@ -19,9 +19,10 @@ public class DedicatedRoomRuntime {
 	private static final class RoomState {
 		final Map<String, JsonNode> players = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> snowballs = new ConcurrentHashMap<>();
+		final Map<String, JsonNode> pendingPlayers = new ConcurrentHashMap<>();
+		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> snowHills = new ConcurrentHashMap<>();
-		volatile boolean dirty;
 	}
 
 	private final Map<String, RoomState> rooms = new ConcurrentHashMap<>();
@@ -29,8 +30,14 @@ public class DedicatedRoomRuntime {
 	public void apply(String sessionId, String playerId, DedicatedNetworkMessage message) {
 		RoomState room = room(sessionId);
 		switch (message.type()) {
-			case "transform" -> { room.players.put(playerId, message.data()); room.dirty = true; }
-			case "snowballSync" -> { room.snowballs.put(playerId, message.data()); room.dirty = true; }
+			case "transform" -> {
+				room.players.put(playerId, message.data());
+				room.pendingPlayers.put(playerId, message.data());
+			}
+			case "snowballSync" -> {
+				room.snowballs.put(playerId, message.data());
+				room.pendingSnowballs.put(playerId, message.data());
+			}
 			case "nameTagSync" -> room.nameTags.put(playerId, message.data());
 			case "snowImpactHill" -> {
 				JsonNode id = message.data() == null ? null : message.data().get("id");
@@ -65,9 +72,11 @@ public class DedicatedRoomRuntime {
 
 	public Map<String, Object> drainWorldState(String sessionId) {
 		RoomState room = rooms.get(sessionId);
-		if (room == null || !room.dirty) return null;
-		room.dirty = false;
-		return Map.of("transforms", new HashMap<>(room.players), "snowballs", new HashMap<>(room.snowballs));
+		if (room == null) return null;
+		Map<String, JsonNode> players = drainPending(room.pendingPlayers);
+		Map<String, JsonNode> snowballs = drainPending(room.pendingSnowballs);
+		if (players.isEmpty() && snowballs.isEmpty()) return null;
+		return Map.of("transforms", players, "snowballs", snowballs);
 	}
 
 	public void removePlayer(String sessionId, String playerId) {
@@ -75,8 +84,9 @@ public class DedicatedRoomRuntime {
 		if (room == null) return;
 		room.players.remove(playerId);
 		room.snowballs.remove(playerId);
+		room.pendingPlayers.remove(playerId);
+		room.pendingSnowballs.remove(playerId);
 		room.nameTags.remove(playerId);
-		room.dirty = true;
 	}
 
 	public void removeRoom(String sessionId) {
@@ -93,5 +103,13 @@ public class DedicatedRoomRuntime {
 
 	private RoomState room(String sessionId) {
 		return rooms.computeIfAbsent(sessionId, ignored -> new RoomState());
+	}
+
+	private Map<String, JsonNode> drainPending(Map<String, JsonNode> pending) {
+		Map<String, JsonNode> drained = new HashMap<>();
+		pending.forEach((playerId, payload) -> {
+			if (pending.remove(playerId, payload)) drained.put(playerId, payload);
+		});
+		return drained;
 	}
 }
