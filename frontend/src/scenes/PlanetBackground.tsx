@@ -15,6 +15,7 @@ import {
 } from "@/scenes/entry/entryPlanetTransitionState";
 import Cloud from '@/features/cloud/Cloud';
 import CloudField from '@/features/cloud/CloudField';
+import CloudLaunchTransition from '@/features/cloud/CloudLaunchTransition';
 import { CameraSound } from "@/features/audio/CameraSound";
 
 const PLANET_SCALE = 0.54;
@@ -379,7 +380,7 @@ function LobbyReadySignal() {
   return null;
 }
 
-function Scene() {
+function Scene({ launching }: { launching: boolean }) {
   return (
     <>
       <fog attach="fog" args={["#6faee8", 3100, 9200]} />
@@ -411,8 +412,9 @@ function Scene() {
       />
       <pointLight position={[-850, -480, 680]} intensity={0.72} color="#4fd4df" />
       <Stars />
-      <CloudField radius={4200} opacity={0.18} />
+      <CloudField radius={4200} opacity={0.74} cameraCentered timeResponsive={false} />
       <GamePlanetMiniature />
+      <CloudLaunchTransition active={launching} duration={TRANSITION_MS.planetLaunch} />
       <CameraSound soundName="wind" volume={0.12} loop />
       <LobbyReadySignal />
     </>
@@ -450,6 +452,8 @@ function LoadingPlanetPlaceholder() {
 }
 
 function PlanetBackground() {
+  const launching = useEntryUiStore((state) => state.phase === 'launching');
+
   return (
     <Canvas
       shadows
@@ -464,7 +468,7 @@ function PlanetBackground() {
         height: "100vh",
         background: "#78b9f2",
         pointerEvents: "none",
-        zIndex: 0,
+        zIndex: launching ? 9 : 0,
       }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -475,7 +479,7 @@ function PlanetBackground() {
       <Suspense fallback={<LoadingPlanetPlaceholder />}>
         <PlanetGeometryBoundary>
           <GraphicsRuntimeBridge scope="menu">
-            <Scene />
+            <Scene launching={launching} />
           </GraphicsRuntimeBridge>
         </PlanetGeometryBoundary>
       </Suspense>
