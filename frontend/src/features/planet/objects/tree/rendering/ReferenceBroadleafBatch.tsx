@@ -30,7 +30,7 @@ export function ReferenceBroadleafBatch({
 }: ReferenceBroadleafBatchProps) {
   const geometry = useMemo(
     () => createReferenceBroadleafGeometry(preset.geometry),
-    [preset],
+    [preset.geometry],
   );
   const leafShadowGeometry = useMemo(
     () => createFoliageShadowGeometry(geometry.leaves),

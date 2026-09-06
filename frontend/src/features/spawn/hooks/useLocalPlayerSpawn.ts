@@ -23,7 +23,6 @@ export function useLocalPlayerSpawn(): {
   const role = useNetworkStore(state => state.role);
   const spawnRequestId = useNetworkStore(state => state.spawnRequestId);
   const respawnRequestId = useSpawnStore(state => state.respawnRequestId);
-  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
 
   const [position, setPosition] = useState<PlayerSpawnPosition | null>(null);
   const [spawnSequence, setSpawnSequence] = useState(0);
@@ -78,11 +77,11 @@ export function useLocalPlayerSpawn(): {
     const shouldUseNetworkSpawn = role === "client" || networkSpawnPendingRef.current;
     spawnStartedAtRef.current = performance.now();
     spawnDirectionRef.current = shouldUseNetworkSpawn
-      ? pickSpawnDirection(remotePlayers)
+      ? pickSpawnDirection(useRemotePlayerStore.getState().remotePlayers)
       : getRandomPlanetDirection();
     useSpawnStore.getState().setPhysicsAnchor(spawnDirectionRef.current.toArray());
     useLoadingStore.getState().beginPlayerSpawn();
-  }, [position, remotePlayers, role, spawnSequence]);
+  }, [position, role, spawnSequence]);
 
   useFrame(() => {
     if (position) return;

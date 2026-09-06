@@ -1,5 +1,5 @@
 import PlayerRenderer from "@/features/player/PlayerRenderer";
-import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
+import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import SphereRenderer from "@/global/components/canvas/models/SphereRenderer";
 import { Physics } from "@react-three/rapier";
 import WorldTick from "@/global/lifecycles/WorldTick";
@@ -9,7 +9,6 @@ import { planetSettings } from "@/global/constants";
 import { useHelper } from "@react-three/drei";
 import { useRef } from "react";
 import * as THREE from "three";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import ChatTestUI from "@/features/social/chat/components/chatTestUI";
@@ -20,8 +19,6 @@ import { Html } from "@react-three/drei";
 export default function IntegratedTestScene() {
   const lightRef = useRef(null!);
   useHelper(lightRef, THREE.DirectionalLightHelper, 1);
-
-  const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
 
   return (
     <>
@@ -38,14 +35,7 @@ export default function IntegratedTestScene() {
 
         <PlayerRenderer position={[0, planetSettings.radius + 10, 0]} />
 
-        {Object.entries(remotePlayers).map(([peerId, transform]) => (
-          <RemotePlayerRenderer
-            key={peerId}
-            peerId={peerId}
-            position={transform.position}
-            rotation={transform.rotation}
-          />
-        ))}
+        <RemotePlayersRenderer />
 
         <SphereRenderer radius={planetSettings.radius} />
 

@@ -9,8 +9,7 @@ export const useCharacterInputStore = create<CharacterInputState>((set) => ({
   right: false,
   up: false,
   down: false,
-  sprint: false,
-  dash: false,
+  boost: false,
   prone: false,
   setInputs: (inputs) => set((state) => ({ ...state, ...inputs })),
 }));

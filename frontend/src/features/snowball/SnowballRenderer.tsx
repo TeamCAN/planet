@@ -5,7 +5,7 @@ import { COLLISION_GROUPS } from "@/global/constants";
 import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
-import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
+import { getSharedNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
 import { planetSettings } from "@/features/planet/constants";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
@@ -168,8 +168,7 @@ export default function SnowballRenderer() {
         meshRef.current.scale.setScalar(snowball.radius);
     }, -100);
 
-    // Build the noisy sphere geometry once and reuse it across re-renders
-    const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
+    const noisyGeometry = getSharedNoisySnowballGeometry();
 
     // Creates the Snowball wrapper around the rigid body and registers it as a koota
     // entity so other ECS systems (growth, collision, hit processing) can query it;
@@ -209,6 +208,7 @@ export default function SnowballRenderer() {
                     castShadow
                     receiveShadow
                     geometry={noisyGeometry}
+                    dispose={null}
                 >
                     <SnowballMaterial />
                 </mesh>
