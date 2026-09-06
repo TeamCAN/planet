@@ -36,7 +36,7 @@ export function createCloudShader(seed: number, opacity: number, speed: number) 
   const rightScale = 2.8 + cloudSeed(seed, 10) * 1.8;
   const satelliteScale = 4.1 + cloudSeed(seed, 11) * 2.2;
 
-  return Fn(() => {
+  const cloudOutput = Fn(() => {
     const transmittance = float(1).toVar();
     const accumulatedLight = float(0).toVar();
     const seedOffset = createCloudSeedOffset(seed, [5.17, 2.31, 7.83]);
@@ -106,5 +106,10 @@ export function createCloudShader(seed: number, opacity: number, speed: number) 
     const brightness = normalizeVolumetricCloudLight(accumulatedLight, alpha);
     const cloudColor = createCloudColor(color('#c7d7de'), color('#ffffff'), brightness);
     return vec4(cloudColor, alpha);
-  })();
+  })().toVar();
+
+  return {
+    colorNode: cloudOutput.rgb,
+    opacityNode: cloudOutput.a,
+  };
 }

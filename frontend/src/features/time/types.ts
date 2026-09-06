@@ -28,6 +28,7 @@ export interface TimeLightState {
   moonPosition: THREE.Vector3;
   sunVisibility: number;
   moonVisibility: number;
+  starVisibility: number;
   moonElevation: number;
   color: THREE.Color;
   intensity: number;

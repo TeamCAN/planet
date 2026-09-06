@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { createCloudShader } from '@/features/graphic/shader/tsl/cloudShader';
+import { createCloudMaskMRT } from './cloudMask';
 
 export interface CloudProps {
   position: [number, number, number];
@@ -21,9 +22,10 @@ export default function Cloud({
   roll = 0,
 }: CloudProps) {
   const material = useMemo(() => {
-    const colorNode = createCloudShader(seed, opacity, speed);
-    return new MeshBasicNodeMaterial({
-      colorNode,
+    const shader = createCloudShader(seed, opacity, speed);
+    const nextMaterial = new MeshBasicNodeMaterial({
+      colorNode: shader.colorNode,
+      opacityNode: shader.opacityNode,
       transparent: true,
       depthWrite: false,
       depthTest: true,
@@ -31,6 +33,8 @@ export default function Cloud({
       fog: false,
       toneMapped: false,
     });
+    nextMaterial.mrtNode = createCloudMaskMRT(shader.opacityNode);
+    return nextMaterial;
   }, [seed, opacity, speed]);
   const quaternion = useMemo(() => {
     const normal = new THREE.Vector3(...position).normalize();

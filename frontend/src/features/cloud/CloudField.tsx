@@ -5,6 +5,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import { createCloudLayerShader } from '@/features/graphic/shader/tsl/cloudLayerShader';
 import { calculateCloudTimeColors } from '@/features/graphic/shader/tsl/cloudNoise';
 import { useTimeStore } from '@/features/time';
+import { createCloudMaskMRT } from './cloudMask';
 
 interface CloudFieldProps {
   radius?: number;
@@ -38,8 +39,8 @@ function CloudShell({
     [cameraCentered, opacity, seed],
   );
   const shaderRef = useRef(shader);
-  const material = useMemo(
-    () => new MeshBasicNodeMaterial({
+  const material = useMemo(() => {
+    const nextMaterial = new MeshBasicNodeMaterial({
       colorNode: shader.colorNode,
       opacityNode: shader.opacityNode,
       transparent: true,
@@ -48,9 +49,10 @@ function CloudShell({
       side: THREE.BackSide,
       fog: false,
       toneMapped: false,
-    }),
-    [shader],
-  );
+    });
+    nextMaterial.mrtNode = createCloudMaskMRT(shader.opacityNode);
+    return nextMaterial;
+  }, [shader]);
 
   useEffect(() => () => material.dispose(), [material]);
   useEffect(() => {
