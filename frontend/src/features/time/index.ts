@@ -1,4 +1,5 @@
 export { TimeSystem } from "./TimeSystem";
+export { CelestialVisuals } from "./CelestialVisuals";
 export { SunPositionGizmo } from "./SunPositionGizmo";
 export {
   getSharedTimeMilliseconds,

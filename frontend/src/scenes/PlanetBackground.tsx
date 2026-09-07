@@ -13,6 +13,9 @@ import {
   getEntryPlanetSpin,
   setEntryPlanetSpin,
 } from "@/scenes/entry/entryPlanetTransitionState";
+import Cloud from '@/features/cloud/Cloud';
+import CloudField from '@/features/cloud/CloudField';
+import CloudLaunchTransition from '@/features/cloud/CloudLaunchTransition';
 import { CameraSound } from "@/features/audio/CameraSound";
 
 const PLANET_SCALE = 0.54;
@@ -80,56 +83,13 @@ function Stars() {
   );
 }
 
-type CloudProps = {
-  readonly position: [number, number, number];
-  readonly scale: number;
-};
-
-function Cloud({ position, scale }: CloudProps) {
-  const cloudRef = useRef<THREE.Group>(null);
-  const phase = useMemo(() => position[0] * 0.003 + position[1] * 0.007, [position]);
-
-  useFrame(({ clock }) => {
-    if (!cloudRef.current) return;
-    cloudRef.current.position.y = position[1] + Math.sin(clock.elapsedTime * 0.22 + phase) * 7;
-  });
-
-  return (
-    <group ref={cloudRef} position={position} scale={scale}>
-      {[
-        [-58, -5, 0, 48],
-        [-20, 10, 4, 62],
-        [28, 4, 0, 54],
-        [64, -8, -3, 39],
-        [5, -18, 8, 53],
-      ].map(([x, y, z, radius], index) => (
-        <mesh key={index} position={[x, y, z]} castShadow receiveShadow>
-          <icosahedronGeometry args={[radius, 3]} />
-          <meshStandardMaterial
-            color="#f8fbff"
-            roughness={0.94}
-            metalness={0}
-          />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
 function PlanetClouds() {
-  const orbitRef = useRef<THREE.Group>(null);
-
-  useFrame((_, delta) => {
-    if (!orbitRef.current) return;
-    orbitRef.current.rotation.y += delta * 0.028;
-  });
-
   return (
-    <group ref={orbitRef} name="miniature-planet-clouds" rotation={[0.08, 0, -0.04]}>
-      <Cloud position={[-250, 610, 130]} scale={0.44} />
-      <Cloud position={[360, 475, 250]} scale={0.35} />
-      <Cloud position={[-470, 175, 390]} scale={0.29} />
-      <Cloud position={[430, -120, 350]} scale={0.24} />
+    <group name="miniature-planet-clouds" rotation={[0.08, 0, -0.04]}>
+      <Cloud position={[-250, 610, 130]} size={[300, 180]} seed={2} opacity={0.3} roll={-0.2} />
+      <Cloud position={[360, 475, 250]} size={[250, 145]} seed={7} opacity={0.26} roll={0.14} />
+      <Cloud position={[-470, 175, 390]} size={[280, 165]} seed={13} opacity={0.23} roll={0.27} />
+      <Cloud position={[430, -120, 350]} size={[230, 132]} seed={19} opacity={0.2} roll={-0.12} />
     </group>
   );
 }
@@ -420,7 +380,7 @@ function LobbyReadySignal() {
   return null;
 }
 
-function Scene() {
+function Scene({ launching }: { launching: boolean }) {
   return (
     <>
       <fog attach="fog" args={["#6faee8", 3100, 9200]} />
@@ -452,7 +412,9 @@ function Scene() {
       />
       <pointLight position={[-850, -480, 680]} intensity={0.72} color="#4fd4df" />
       <Stars />
+      <CloudField radius={4200} opacity={0.74} cameraCentered timeResponsive={false} />
       <GamePlanetMiniature />
+      <CloudLaunchTransition active={launching} duration={TRANSITION_MS.planetLaunch} />
       <CameraSound soundName="wind" volume={0.12} loop />
       <LobbyReadySignal />
     </>
@@ -490,6 +452,8 @@ function LoadingPlanetPlaceholder() {
 }
 
 function PlanetBackground() {
+  const launching = useEntryUiStore((state) => state.phase === 'launching');
+
   return (
     <Canvas
       shadows
@@ -504,7 +468,7 @@ function PlanetBackground() {
         height: "100vh",
         background: "#78b9f2",
         pointerEvents: "none",
-        zIndex: 0,
+        zIndex: launching ? 9 : 0,
       }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -515,7 +479,7 @@ function PlanetBackground() {
       <Suspense fallback={<LoadingPlanetPlaceholder />}>
         <PlanetGeometryBoundary>
           <GraphicsRuntimeBridge scope="menu">
-            <Scene />
+            <Scene launching={launching} />
           </GraphicsRuntimeBridge>
         </PlanetGeometryBoundary>
       </Suspense>

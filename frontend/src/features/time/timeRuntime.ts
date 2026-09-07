@@ -5,6 +5,12 @@ const lightState: TimeLightState = {
   position: new THREE.Vector3(0, 5000, 0),
   target: new THREE.Vector3(0, 500, 0),
   direction: new THREE.Vector3(0, -1, 0),
+  sunPosition: new THREE.Vector3(0, 5000, 0),
+  moonPosition: new THREE.Vector3(3500, 3500, 0),
+  sunVisibility: 1,
+  moonVisibility: 0,
+  starVisibility: 0,
+  moonElevation: -1,
   color: new THREE.Color("#f7fbff"),
   intensity: 1.5,
 };

@@ -6,6 +6,8 @@ export const DEFAULT_TIME_CONFIG: TimeSystemConfig = {
   orbitRadius: 5000,
   orbitAxis: [0, 0, 1],
   initialAngle: -Math.PI / 2,
+  moonOrbitAxis: [0.087, 0, 0.996],
+  moonInitialAngle: Math.PI / 2,
   dawnStartAngle: -9,
   dayStartAngle: 15,
 };
