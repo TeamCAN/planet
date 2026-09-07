@@ -36,14 +36,6 @@ export default function PlanetTestScene() {
     <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />
     <LowPolyWeather />
     <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
-    {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
-      <RemotePlayerRenderer
-        key={peerId}
-        peerId={peerId}
-        position={transform.position}
-        rotation={transform.rotation}
-      />
-    ))}
     <RemotePlayersRenderer />
   </>
 }
