@@ -24,14 +24,14 @@ interface Pipeline {
   postProcessing: PostProcessing;
 }
 
-const CLOUD_CELESTIAL_EXTINCTION = 3;
+// 야간 시간 보정까지 적용된 합성 구름 알파(대략 0~0.14)에 맞춘 차단점.
+const CLOUD_CELESTIAL_OCCLUSION_THRESHOLD = 0.05;
 
 export default function PostProcessingManager() {
   const { gl, scene, get } = useThree();
   const renderer = gl as unknown as WebGPURenderer;
   const runtime = useGraphicsRuntime();
   const { enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled } = runtime.effective.values.postprocessing;
-  const useScenePass = enabled || runtime.effective.backend === 'webgpu';
   const registerGpuPreparation = useGpuPreparationRegistration();
   const pipelineRef = useRef<Pipeline | null>(null);
   const scenePassRef = useRef<ReturnType<typeof pass> | null>(null);
@@ -63,7 +63,6 @@ export default function PostProcessingManager() {
   }, [scene, get]);
 
   useLayoutEffect(() => {
-    if (!useScenePass) return;
     let pipeline: Pipeline | null = null;
     const ready = runtime.run(() => {
       const scenePass = scenePassRef.current;
@@ -80,9 +79,8 @@ export default function PostProcessingManager() {
       const cloudCoverage = scenePass.getTextureNode(CLOUD_MASK_OUTPUT).r;
       const celestialVisible = scenePass.getViewZNode().lessThan(-CELESTIAL_DISTANCE);
       const celestialTransmittance = cloudCoverage
-        .mul(CLOUD_CELESTIAL_EXTINCTION)
-        .clamp(0, 1)
-        .oneMinus();
+        .greaterThanEqual(CLOUD_CELESTIAL_OCCLUSION_THRESHOLD)
+        .select(0, cloudCoverage.oneMinus());
       output = output.add(vec4(
         celestialSource.rgb.mul(celestialVisible).mul(celestialTransmittance),
         0,
@@ -109,11 +107,12 @@ export default function PostProcessingManager() {
       if (pipelineRef.current === pipeline) pipelineRef.current = null;
       pipeline?.postProcessing.dispose();
     };
-  }, [useScenePass, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
+  }, [enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
 
   useFrame(({ clock, camera }, delta) => {
     if (useLoadingStore.getState().shaderStatus === 'compiling') return;
-    if (useScenePass && !pipelineRef.current) return;
+    const pipeline = pipelineRef.current;
+    if (!pipeline) return;
     const success = runtime.run(() => {
       depthOfFieldUniforms.enabled.value = enabled && dofEnabled && camera.name !== 'DebugCamera' ? 1 : 0;
       updateDashEffect(clock.elapsedTime, delta);
@@ -123,16 +122,11 @@ export default function PostProcessingManager() {
       const target = renderer.getRenderTarget();
       const xrEnabled = renderer.xr.enabled;
       try {
-        if (useScenePass && pipelineRef.current) {
-          pipelineRef.current.scenePass.camera = camera;
-          pipelineRef.current.celestialPass.camera = camera;
-          pipelineRef.current.postProcessing.render();
-        } else {
-          gl.autoClear = true;
-          gl.render(scene, camera);
-          gl.autoClear = false;
-          gl.render(celestialVisualScene, camera);
-        }
+        // 후처리 효과를 끈 WebGL2에서도 천체는 이 합성 경로를 사용해야 한다.
+        // 직접 렌더 후 천체를 덧그리면 구름 마스크를 적용할 수 없어 별이 구름 위에 보인다.
+        pipeline.scenePass.camera = camera;
+        pipeline.celestialPass.camera = camera;
+        pipeline.postProcessing.render();
       } finally {
         gl.autoClear = autoClear;
         renderer.toneMapping = toneMapping;
@@ -140,7 +134,7 @@ export default function PostProcessingManager() {
         renderer.xr.enabled = xrEnabled;
         renderer.setRenderTarget(target);
       }
-    }, useScenePass ? 'scene pass 출력' : '직접 렌더');
+    }, 'scene pass 출력');
     if (success) runtime.rendered();
   }, 1);
   return null;
