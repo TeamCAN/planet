@@ -11,6 +11,7 @@ type ProceduralPlayerModelProps = {
   primaryMaterialRef?: RefObject<MeshStandardNodeMaterial | null>;
   motionSpeedRef: RefObject<number>;
   bodyColor?: THREE.ColorRepresentation;
+  sampleGround?: boolean;
 };
 
 const LOCAL_BODY_COLOR = '#ff684d';
@@ -27,6 +28,7 @@ export function ProceduralPlayerModel({
   primaryMaterialRef,
   motionSpeedRef,
   bodyColor = LOCAL_BODY_COLOR,
+  sampleGround = true,
 }: ProceduralPlayerModelProps) {
   const slimeRef = useRef<THREE.Group>(null);
   const faceRef = useRef<THREE.Group>(null);
@@ -38,6 +40,7 @@ export function ProceduralPlayerModel({
     motionSpeedRef,
     bodyHalfHeight: BODY_HALF_HEIGHT,
     colliderBottom: COLLIDER_BOTTOM,
+    sampleGround,
   });
 
   useLayoutEffect(() => {

@@ -83,6 +83,9 @@ export function InstancedPlanetObjects({
     insideBehavior: 'hide',
   });
 
+  // WebGPU에서 0개 인스턴스의 행렬 버퍼가 0바이트 UBO로 생성되는 문제 방지
+  if (instances.length === 0 || meshes.length === 0) return null;
+
   return (
     <group ref={groupRef} name={name} visible={!registerGpuPreparation}>
       {meshes.map((mesh, index) => (

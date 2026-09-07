@@ -33,7 +33,7 @@ export function NetworkUI({
   leaveRoom,
   onOpenSessionSelect,
 }: NetworkUIProps) {
-  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
+  const remotePlayerCount = useRemotePlayerStore(state => Object.keys(state.remotePlayers).length);
   const [targetInput, setTargetInput] = useState("");
   const [connectError, setConnectError] = useState("");
   const [isMinimized, setIsMinimized] = useState(true);
@@ -411,9 +411,9 @@ export function NetworkUI({
         </div>
       )}
 
-      {Object.keys(remotePlayers).length > 0 && (
+      {remotePlayerCount > 0 && (
         <p style={{ margin: '6px 0 0', fontSize: '11px', color: '#888' }}>
-          렌더링된 원격 플레이어: {Object.keys(remotePlayers).length}명
+          렌더링된 원격 플레이어: {remotePlayerCount}명
         </p>
       )}
 

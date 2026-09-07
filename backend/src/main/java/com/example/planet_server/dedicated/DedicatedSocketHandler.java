@@ -28,6 +28,7 @@ import jakarta.annotation.PreDestroy;
 @Component
 public class DedicatedSocketHandler {
 	private static final Logger log = LoggerFactory.getLogger(DedicatedSocketHandler.class);
+	private static final long WORLD_STATE_INTERVAL_MS = 50;
 
 	private final SocketIOServer server;
 	private final FirebaseAdminProvider firebase;
@@ -56,7 +57,11 @@ public class DedicatedSocketHandler {
 		server.addEventListener(DedicatedSocketEvents.SESSION_LEAVE, Object.class, (client, ignored, ack) -> leave(client));
 		server.addEventListener(DedicatedSocketEvents.SYNC_INITIAL_REQUEST, Object.class, (client, ignored, ack) -> sendInitialSync(client));
 		server.addEventListener(DedicatedSocketEvents.NETWORK_MESSAGE, DedicatedNetworkMessage.class, (client, message, ack) -> message(client, message));
-		broadcaster.scheduleAtFixedRate(this::flushWorldStates, 34, 34, TimeUnit.MILLISECONDS);
+		broadcaster.scheduleAtFixedRate(
+				this::flushWorldStates,
+				WORLD_STATE_INTERVAL_MS,
+				WORLD_STATE_INTERVAL_MS,
+				TimeUnit.MILLISECONDS);
 	}
 
 	private void connect(SocketIOClient client) {

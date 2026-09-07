@@ -2,6 +2,7 @@ import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { ITEM_COLORS, ITEM_DURATION, ITEM_EFFECTS } from '@/features/items/constants';
 import { playerSettings } from '@/features/player/constants';
+import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
 import '@/features/ui/styles/snow-hud.css';
 
 const MAX_COOLDOWN = playerSettings.dash.cooldown;
@@ -38,7 +39,7 @@ export function SnowHud() {
       <div>
         <div className="snow-hud__section-label">대시</div>
         <div className="snow-hud__dash-row">
-          <span className="snow-hud__dash-name">Shift</span>
+          <span className="snow-hud__dash-name">{PLAYER_CONTROL_BINDINGS.boost.label}</span>
           <span className={`snow-hud__dash-state snow-hud__dash-state--${dashStateClass}`}>
             {dashStateText}
           </span>
