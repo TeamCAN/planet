@@ -47,6 +47,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const setSelectedIndex = useEntryUiStore((state) => state.setSelectedPlanetIndex);
   const beginTransition = useEntryUiStore((state) => state.beginTransition);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
+  const setLobbyPhase = useEntryUiStore((state) => state.setPhase);
   const [isLaunching, setIsLaunching] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
@@ -57,9 +58,10 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     const resetTimer = window.setTimeout(() => {
       setIsLeaving(false);
       setIsLaunching(false);
+      setLobbyPhase("idle");
     }, 0);
     return () => window.clearTimeout(resetTimer);
-  }, [active]);
+  }, [active, setLobbyPhase]);
 
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
@@ -69,6 +71,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const handleSelect = () => {
     if (selectedPlanet.locked || busy) return;
     setIsLaunching(true);
+    setLobbyPhase("launching");
     setEntryPlanetMotionTarget("launch");
     window.setTimeout(
       () => setCurrentScene(selectedPlanet.scene),
@@ -95,15 +98,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     >
       <div className="ps__vignette" />
       <div className="ps__warp" />
-      <div className="ps__cloud-transition" aria-hidden="true">
-        <div className="ps__cloud-field">
-          {Array.from({ length: 12 }, (_, index) => (
-            <span className={`ps__cloud-puff ps__cloud-puff--${index + 1}`} key={index} />
-          ))}
-        </div>
-        <span className="ps__cloud-transition-mist" />
-      </div>
-
       <main className={`ps__overlay${isLeaving ? " ps__overlay--leaving" : ""}`}>
         <header className="ps__header">
           <h1 className="ps__title">Choose Your Planet</h1>
