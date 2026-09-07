@@ -34,8 +34,8 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   const inputs = useCharacterInputStore.getState();
 
   // ── Dash edge-detection ──────────────────────────────────────────────────
-  const dashJustPressed = inputs.dash && !wasDashPressed;
-  wasDashPressed = inputs.dash;
+  const dashJustPressed = inputs.boost && !wasDashPressed;
+  wasDashPressed = inputs.boost;
 
   const wasDashing = dashTimer > 0;
   if (dashTimer > 0) dashTimer -= delta;
@@ -113,7 +113,6 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
     ctrl.tryToggleProne(inputs.prone);
-    const isSprinting = inputs.sprint && moveInput > 0 && !ctrl.isProne && !isDashing;
     const playerTranslation = ctrl.position;
     _playerPosition.set(playerTranslation.x, playerTranslation.y, playerTranslation.z);
 
@@ -139,7 +138,6 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     const baseMaxSpeed = isDashing
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
       : playerSettings.maxMovementSpeed
-        * (isSprinting ? playerSettings.sprintMultiplier : 1)
         * (ctrl.isProne ? playerSettings.proneSpeedMultiplier : 1);
     const maxSpeed = (baseMaxSpeed + speedBonus) * speedMultiplier;
     const baseAccel = 5.0;

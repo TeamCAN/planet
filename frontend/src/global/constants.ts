@@ -49,11 +49,15 @@ export type KeyboardControlType =
     | "backward"
     | "up"
     | "down"
-    | "sprint"
-    | "dash"
+    | "boost"
     | "prone";
 
 export { useKeyboardControls };
+
+export const PLAYER_CONTROL_BINDINGS = {
+    boost: {label: "Shift", keys: ["ShiftLeft", "ShiftRight"]},
+    prone: {label: "Z", keys: ["KeyZ"]},
+};
 
 export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = [
     {name: "left", keys: ["KeyA"]},
@@ -62,9 +66,8 @@ export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = 
     {name: "backward", keys: ["KeyS"]},
     {name: "up", keys: ["Space"]},
     {name: "down", keys: ["KeyC"]},
-    {name: "sprint", keys: ["ShiftLeft", "ShiftRight"]},
-    {name: "dash", keys: ["KeyQ"]},
-    {name: "prone", keys: ["KeyZ"]},
+    {name: "boost", keys: PLAYER_CONTROL_BINDINGS.boost.keys},
+    {name: "prone", keys: PLAYER_CONTROL_BINDINGS.prone.keys},
 ]
 
 export const renderSettings = {

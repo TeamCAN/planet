@@ -5,10 +5,8 @@ import SnowyPlanetWorldRenderer from '@/features/planet/snow/rendering/SnowyPlan
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
-import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
-import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import { CameraSound } from "@/features/audio/CameraSound";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
@@ -19,8 +17,6 @@ import { planetSettings } from '@/features/planet/constants';
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
 export default function PlanetTestScene() {
-  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
-  const myPeerId = useNetworkStore(state => state.playerId);
   const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
   return <>
     <color attach="background" args={[snowGlobePalette.space]} />
@@ -48,5 +44,6 @@ export default function PlanetTestScene() {
         rotation={transform.rotation}
       />
     ))}
+    <RemotePlayersRenderer />
   </>
 }

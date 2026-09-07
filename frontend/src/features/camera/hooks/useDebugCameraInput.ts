@@ -37,7 +37,7 @@ export const useDebugCameraInput = (enabled = true) => {
         right: keys.right,
         up: keys.up,
         down: keys.down,
-        shift: keys.shift,
+        shift: keys.boost,
       });
     };
 

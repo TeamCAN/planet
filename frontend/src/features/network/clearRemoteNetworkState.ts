@@ -1,5 +1,10 @@
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
-import { remoteInterpolatedPositions, remoteInterpolatedRotations } from "@/features/player/remotePlayerRegistry";
+import {
+    remoteInterpolatedPositions,
+    remoteInterpolatedRotations,
+    remoteNetworkSnowballs,
+    remoteNetworkTransforms,
+} from "@/features/player/remotePlayerRegistry";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
@@ -32,6 +37,8 @@ export const clearRemoteNetworkState = () => {
 
     remoteInterpolatedPositions.clear();
     remoteInterpolatedRotations.clear();
+    remoteNetworkTransforms.clear();
+    remoteNetworkSnowballs.clear();
     pendingRemoteTransforms.clear();
     pendingRemoteSnowballs.clear();
     pendingWeaponFires.length = 0;
