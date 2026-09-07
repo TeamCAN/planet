@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
 import { NoColorSpace, RedFormat, UnsignedByteType } from 'three';
 import type Node from 'three/src/nodes/core/Node.js';
-import { mrt, output, pass, vec4 } from 'three/tsl';
+import { mrt, output, pass, smoothstep, vec4 } from 'three/tsl';
 import { dashRadialBlur } from './DashRadialBlurEffect';
 import { dashSpeedLines, updateDashEffect } from './DashSpeedLinesEffect';
 import { toonOutline } from '../toon/ToonOutlineEffect';
@@ -24,8 +24,9 @@ interface Pipeline {
   postProcessing: PostProcessing;
 }
 
-// 야간 시간 보정까지 적용된 합성 구름 알파(대략 0~0.14)에 맞춘 차단점.
-const CLOUD_CELESTIAL_OCCLUSION_THRESHOLD = 0.05;
+// 야간 시간 보정까지 적용된 합성 알파의 상한을 0~1 커버리지로 정규화한다.
+const CLOUD_COVERAGE_ALPHA_RANGE = 0.14;
+const CLOUD_CELESTIAL_OCCLUSION_THRESHOLD = 0.65;
 
 export default function PostProcessingManager() {
   const { gl, scene, get } = useThree();
@@ -76,11 +77,15 @@ export default function PostProcessingManager() {
       if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
       if (enabled) output = timeColorGrading(output);
       const celestialSource = celestialPass.getTextureNode();
-      const cloudCoverage = scenePass.getTextureNode(CLOUD_MASK_OUTPUT).r;
+      const cloudCoverage = scenePass.getTextureNode(CLOUD_MASK_OUTPUT).r
+        .div(CLOUD_COVERAGE_ALPHA_RANGE)
+        .clamp(0, 1);
       const celestialVisible = scenePass.getViewZNode().lessThan(-CELESTIAL_DISTANCE);
-      const celestialTransmittance = cloudCoverage
-        .greaterThanEqual(CLOUD_CELESTIAL_OCCLUSION_THRESHOLD)
-        .select(0, cloudCoverage.oneMinus());
+      const celestialTransmittance = smoothstep(
+        0,
+        CLOUD_CELESTIAL_OCCLUSION_THRESHOLD,
+        cloudCoverage,
+      ).oneMinus();
       output = output.add(vec4(
         celestialSource.rgb.mul(celestialVisible).mul(celestialTransmittance),
         0,
