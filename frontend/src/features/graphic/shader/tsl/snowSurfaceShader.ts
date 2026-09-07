@@ -1,7 +1,8 @@
-import { Color, Vector4, type ColorRepresentation } from 'three';
+import { Color, Vector4, type ColorRepresentation, type Texture } from 'three';
 import {
   attribute,
   color,
+  float,
   Fn,
   If,
   Loop,
@@ -9,6 +10,8 @@ import {
   modelWorldMatrix,
   positionLocal,
   step,
+  texture,
+  triplanarTexture,
   uint,
   uniform,
   uniformArray,
@@ -21,6 +24,8 @@ import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 interface SnowSurfaceShaderParams {
   snowColor?: ColorRepresentation;
+  snowTexture?: Texture;
+  snowTextureScale?: number;
   maxSnowHeight?: number;
   carveDepth?: number;
 }
@@ -33,6 +38,16 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const maxHeight = uniform(params.maxSnowHeight ?? snowShellSettings.maxSnowHeight);
   const carve = uniform(params.carveDepth ?? 1);
   const colorNode = color(new Color(params.snowColor ?? snowGlobePalette.snow));
+  const texturedSnowColorNode = params.snowTexture
+    ? colorNode.mul(
+      triplanarTexture(
+        texture(params.snowTexture),
+        null,
+        null,
+        float(params.snowTextureScale ?? 0.035),
+      ).rgb,
+    )
+    : colorNode;
   const impactHillColorNode = color(new Color('#5aa8d8'));
   const impactHillCountNode = uniform(0, 'uint');
   const impactHillCenterRadiusValues = Array.from(
@@ -84,7 +99,7 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
     impactDataVarying.z.clamp(0, 1),
   );
   const surfaceColorNode = mix(
-    colorNode,
+    texturedSnowColorNode,
     impactColorNode,
     impactDataVarying.y.mul(0.78).clamp(0, 0.78),
   );
