@@ -60,6 +60,11 @@ export function processDefensiveHit(world: World) {
                 });
 
                 // 피격 지점 반대 방향으로 밀려남 (구면 접선 평면에 투영 — 표면 위에서만 이동)
+                // 대쉬 공격은 데미지를 낮춰둔 대신(dashAttackDamageMultiplier) 넉백은 더 강하게 줘서
+                // "세게 부딪혔다"는 체감을 살린다.
+                const knockbackDistance = hit.wasDashing
+                    ? snowballSettings.remoteHitKnockbackDistance * snowballSettings.dashKnockbackMultiplier
+                    : snowballSettings.remoteHitKnockbackDistance;
                 world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
                     const currentPos = ctrl.characterRigidBody.translation();
                     _hitPos.set(hit.hitPosition.x, hit.hitPosition.y, hit.hitPosition.z);
@@ -71,7 +76,7 @@ export function processDefensiveHit(world: World) {
                     _knockbackDir.normalize();
 
                     _knockbackPos.set(currentPos.x, currentPos.y, currentPos.z)
-                        .addScaledVector(_knockbackDir, snowballSettings.remoteHitKnockbackDistance);
+                        .addScaledVector(_knockbackDir, knockbackDistance);
                     ctrl.characterRigidBody.setNextKinematicTranslation(_knockbackPos);
                     ctrl.targetTranslation = { x: _knockbackPos.x, y: _knockbackPos.y, z: _knockbackPos.z };
                 });
