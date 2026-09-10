@@ -37,7 +37,10 @@ const _negCamForward = new Three.Vector3();
 const _cameraYOffset = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _waterCollisionFallback = new Three.Vector3();
+const _shakeOffset = new Three.Vector3();
 let _dashDistanceOffset = 0;
+let _hitShakeIntensity = 0;
+let _wasCollidingForShake = false;
 
 const MIN_CAMERA_WATER_RADIUS =
   planetSettings.radius +
@@ -69,6 +72,8 @@ export const resetBasicCameraState = () => {
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
   _dashDistanceOffset = 0;
+  _hitShakeIntensity = 0;
+  _wasCollidingForShake = false;
   resetCameraInput();
 };
 
@@ -77,9 +82,19 @@ export const resetBasicCameraState = () => {
 export const updateBasicCameraPosition = (world: World, delta: number) => {
   // Snowball radius affects the desired camera distance, so grow the offset as the ball grows
   let snowballRadius = snowballSettings.initialRadius;
+  let isColliding = false;
   world.query(SnowballRef).updateEach(([snowball]) => {
     snowballRadius = snowball.radius;
+    isColliding = snowball.isColliding;
   });
+
+  // 장애물/원격 플레이어(눈덩이 포함) 충돌 시작 순간에 카메라를 살짝 흔들어 충돌 임팩트를 체감시킨다.
+  // (isColliding은 obstacle과 remote-player 충돌을 모두 아우르는 값이라 양쪽에 동일하게 적용된다)
+  if (isColliding && !_wasCollidingForShake) {
+    _hitShakeIntensity = cameraSettings.hitShakeIntensity;
+  }
+  _wasCollidingForShake = isColliding;
+  _hitShakeIntensity = Three.MathUtils.damp(_hitShakeIntensity, 0, cameraSettings.hitShakeDecay, delta);
 
   let playerCtrl: Character | undefined;
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
@@ -183,6 +198,14 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       }
 
       cam.position.copy(finalTarget);
+
+      // 카메라 위치에만 지터를 더해 살짝 흔들리게 하고, lookAt 대상(플레이어)은 그대로 둔다
+      if (_hitShakeIntensity > 0.0005) {
+        _shakeOffset.copy(_right).multiplyScalar((Math.random() * 2 - 1) * _hitShakeIntensity);
+        _shakeOffset.addScaledVector(_camUp, (Math.random() * 2 - 1) * _hitShakeIntensity);
+        cam.position.add(_shakeOffset);
+      }
+
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
   });
