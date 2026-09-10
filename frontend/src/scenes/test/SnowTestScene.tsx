@@ -112,7 +112,11 @@ function DummyRemotePlayer() {
         if (_knockbackDir.lengthSq() < 0.000001) _knockbackDir.set(1, 0, 0);
         _knockbackDir.normalize();
 
-        dummyPosRef.current.addScaledVector(_knockbackDir, snowballSettings.remoteHitKnockbackDistance);
+        // processDefensiveHit.ts와 동일하게 대쉬 공격이면 넉백을 더 강하게
+        const knockbackDistance = isDashing
+            ? snowballSettings.remoteHitKnockbackDistance * snowballSettings.dashKnockbackMultiplier
+            : snowballSettings.remoteHitKnockbackDistance;
+        dummyPosRef.current.addScaledVector(_knockbackDir, knockbackDistance);
         const newDummyPos = {
             x: dummyPosRef.current.x,
             y: dummyPosRef.current.y,
