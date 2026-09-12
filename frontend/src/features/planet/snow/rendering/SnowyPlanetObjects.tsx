@@ -1,6 +1,7 @@
 import ProceduralPlanetObjects from '@/features/planet/objects/ProceduralPlanetObjects';
 import {
   SNOWY_PLANET_OBJECT_PLACEMENT_CHANCE,
+  SNOWY_PLANET_BIOME_PLACEMENT_CHANCES,
   SNOWY_PLANET_OBJECT_SAMPLE_COUNT,
   SNOWY_PLANET_OBJECT_SEED,
 } from '@/features/planet/objects/snowyPlanetObjectConfig';
@@ -33,6 +34,7 @@ export default function SnowyPlanetObjects({
       sampleCount={SNOWY_PLANET_OBJECT_SAMPLE_COUNT}
       seed={SNOWY_PLANET_OBJECT_SEED}
       placementChance={SNOWY_PLANET_OBJECT_PLACEMENT_CHANCE}
+      biomePlacementChances={SNOWY_PLANET_BIOME_PLACEMENT_CHANCES}
       treeScaleMultiplier={treeScaleMultiplier}
       treeDensity={treeDensity}
       treeClusterStrength={treeClusterStrength}

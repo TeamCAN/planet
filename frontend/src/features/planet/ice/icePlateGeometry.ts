@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BIOME_WEIGHTS_ATTRIBUTE, BiomeId, biomeCatalog } from '@/features/biome';
+import { planetSettings } from '@/features/planet/constants';
 
 const CRACK_SCALE = 0.028;
 const PLATE_MIN_LIFT = 0.06;
@@ -57,7 +58,15 @@ export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.Buffe
     const dominance = ice - competition;
     let cell: CellInfo | null = null;
     let liftScale = 0;
-    if (ice >= ICE_WEIGHT_MIN && dominance >= ICE_DOMINANCE_MIN) {
+    if (
+      ice >= ICE_WEIGHT_MIN
+      && dominance >= ICE_DOMINANCE_MIN
+    ) {
+      scratch.normalize().multiplyScalar(
+        planetSettings.radius
+        + planetSettings.seaLevel
+        + planetSettings.icePlateSurfaceOffset,
+      );
       const cellCoords = findNearestCrackCell(scratch);
       const cellKey = `${cellCoords.x},${cellCoords.y},${cellCoords.z}`;
       cell = cellCache.get(cellKey) ?? createCellInfo(cellKey, cellCoords);
