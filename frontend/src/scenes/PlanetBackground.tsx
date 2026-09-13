@@ -17,6 +17,7 @@ import Cloud from '@/features/cloud/Cloud';
 import CloudField from '@/features/cloud/CloudField';
 import CloudLaunchTransition from '@/features/cloud/CloudLaunchTransition';
 import { CameraSound } from "@/features/audio/CameraSound";
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const PLANET_SCALE = 0.54;
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
@@ -361,20 +362,15 @@ function LobbyReadySignal() {
   const { gl, scene, camera } = useThree();
   useEffect(() => {
     let cancelled = false;
-    let secondFrame = 0;
-    let firstFrame = 0;
-
-    void gl.compileAsync(scene, camera).catch(() => undefined).then(() => {
+    void gl.compileAsync(scene, camera).catch(() => undefined).then(async () => {
       if (cancelled) return;
-      firstFrame = window.requestAnimationFrame(() => {
-        secondFrame = window.requestAnimationFrame(() => setResourcesReady(true));
-      });
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
+      if (!cancelled) setResourcesReady(true);
     });
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(firstFrame);
-      window.cancelAnimationFrame(secondFrame);
     };
   }, [camera, gl, scene, setResourcesReady]);
   return null;

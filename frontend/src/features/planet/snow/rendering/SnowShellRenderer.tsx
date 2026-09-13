@@ -18,6 +18,7 @@ import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { CULLING_PREPARE_FRAME_PRIORITY } from '@/features/planet/culling/PlanetCullingRoot';
 import { useSnowImpactHillStore } from '../impact/SnowImpactHillStore';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
+import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -106,26 +107,41 @@ function SnowShellSubchunkMesh({
 }
 
 export default function SnowShellRenderer() {
-    const [ready, setReady] = useState(false);
+    const [loadedSnowTexture, setLoadedSnowTexture] = useState<THREE.Texture | null>(null);
     useEffect(() => {
-        const id = requestAnimationFrame(() => setReady(true));
-        return () => cancelAnimationFrame(id);
+        let active = true;
+        let sourceTexture: THREE.Texture | null = null;
+        const cancelStart = scheduleLoadingTask(() => {
+            sourceTexture = new THREE.TextureLoader().load(
+                '/assets/textures/snow/snow-surface.png',
+                (texture) => {
+                    if (active) setLoadedSnowTexture(texture);
+                    else texture.dispose();
+                },
+            );
+        });
+        return () => {
+            active = false;
+            cancelStart();
+            sourceTexture?.dispose();
+        };
     }, []);
 
-    if (!ready) return null;
+    if (!loadedSnowTexture) return null;
 
-    return <SnowShellMeshes />;
+    return <SnowShellMeshes loadedSnowTexture={loadedSnowTexture} />;
 }
 
-function SnowShellMeshes() {
+function SnowShellMeshes({ loadedSnowTexture }: { loadedSnowTexture: THREE.Texture }) {
     const impactHills = useSnowImpactHillStore((state) => state.hills);
     const snowTexture = useMemo(() => {
-        const texture = new THREE.TextureLoader().load('/assets/textures/snow/snow-surface.png');
+        const texture = loadedSnowTexture.clone();
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.wrapS = THREE.MirroredRepeatWrapping;
         texture.wrapT = THREE.MirroredRepeatWrapping;
+        texture.needsUpdate = true;
         return texture;
-    }, []);
+    }, [loadedSnowTexture]);
     const mainDescriptors = useMemo(
         () => createSubchunkDescriptors(MAIN_SUBDIVISIONS),
         [],

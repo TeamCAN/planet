@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CapsuleCollider, ConvexHullCollider, RigidBody } from '@react-three/rapier';
 import {
@@ -6,6 +7,14 @@ import {
   type PlanetInstanceTransform,
 } from '@/global/components/canvas/helpers/planetInstanceTransforms';
 import { COLLISION_GROUPS } from '@/global/constants';
+import { planetSettings } from '@/features/planet/constants';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
+
+const INITIAL_COLLIDER_DISTANCE = 140;
+const ACTIVE_COLLIDER_DISTANCE = 170;
+const RELEASE_COLLIDER_DISTANCE = 230;
+const STREAM_UPDATE_INTERVAL = 0.25;
 
 interface ColliderBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -26,6 +35,84 @@ interface ColliderTransform {
   readonly position: [number, number, number];
   readonly quaternion: [number, number, number, number];
   readonly scale: [number, number, number];
+}
+
+interface ActiveColliderTransform {
+  readonly sourceIndex: number;
+  readonly transform: ColliderTransform;
+}
+
+function getAnchorDirection(): [number, number, number] {
+  const playerPosition = usePlayerStatsStore.getState().position;
+  const source = Math.hypot(...playerPosition) > planetSettings.radius * 0.5
+    ? playerPosition
+    : useSpawnStore.getState().physicsAnchor;
+  const inverseLength = 1 / Math.max(0.0001, Math.hypot(...source));
+  return [
+    source[0] * inverseLength,
+    source[1] * inverseLength,
+    source[2] * inverseLength,
+  ];
+}
+
+function isWithinSurfaceDistance(
+  transform: ColliderTransform,
+  anchor: readonly [number, number, number],
+  distance: number,
+): boolean {
+  const [x, y, z] = transform.position;
+  const inverseLength = 1 / Math.max(0.0001, Math.hypot(x, y, z));
+  const dot = (x * anchor[0] + y * anchor[1] + z * anchor[2]) * inverseLength;
+  return dot >= Math.cos(distance / planetSettings.radius);
+}
+
+function selectInitialColliderIndices(transforms: readonly ColliderTransform[]): number[] {
+  const anchor = getAnchorDirection();
+  const selected: number[] = [];
+  for (let index = 0; index < transforms.length; index++) {
+    if (isWithinSurfaceDistance(transforms[index], anchor, INITIAL_COLLIDER_DISTANCE)) {
+      selected.push(index);
+    }
+  }
+  return selected;
+}
+
+function useStreamedColliderTransforms(
+  transforms: readonly ColliderTransform[],
+): readonly ActiveColliderTransform[] {
+  const [activeIndices, setActiveIndices] = useState(() => selectInitialColliderIndices(transforms));
+  const activeSetRef = useRef(new Set(activeIndices));
+  const elapsedRef = useRef(0);
+
+  useFrame((_, delta) => {
+    elapsedRef.current += delta;
+    if (elapsedRef.current < STREAM_UPDATE_INTERVAL) return;
+    elapsedRef.current = 0;
+
+    const anchor = getAnchorDirection();
+    const next: number[] = [];
+    for (let index = 0; index < transforms.length; index++) {
+      const distance = activeSetRef.current.has(index)
+        ? RELEASE_COLLIDER_DISTANCE
+        : ACTIVE_COLLIDER_DISTANCE;
+      if (isWithinSurfaceDistance(transforms[index], anchor, distance)) next.push(index);
+    }
+    if (
+      next.length === activeSetRef.current.size
+      && next.every((index) => activeSetRef.current.has(index))
+    ) return;
+
+    activeSetRef.current = new Set(next);
+    setActiveIndices(next);
+  });
+
+  return useMemo(
+    () => activeIndices.flatMap((index) => {
+      const transform = transforms[index];
+      return transform ? [{ sourceIndex: index, transform }] : [];
+    }),
+    [activeIndices, transforms],
+  );
 }
 
 function createColliderTransforms(props: ColliderBatchProps): ColliderTransform[] {
@@ -55,12 +142,15 @@ export function RockColliderBatch({
     () => createColliderTransforms({ instances, scale, altitude, alignToSurfaceNormal }),
     [alignToSurfaceNormal, altitude, instances, scale],
   );
+  const activeTransforms = useStreamedColliderTransforms(transforms);
+
+  if (activeTransforms.length === 0) return null;
 
   return (
     <RigidBody type="fixed" colliders={false} name="procedural-rock-colliders">
-      {transforms.map((transform, index) => (
+      {activeTransforms.map(({ sourceIndex, transform }) => (
         <ConvexHullCollider
-          key={index}
+          key={sourceIndex}
           args={[vertices]}
           position={transform.position}
           quaternion={transform.quaternion}
@@ -117,12 +207,15 @@ export function TreeColliderBatch({
       } satisfies ColliderTransform;
     });
   }, [alignToSurfaceNormal, altitude, capsule.centerY, instances, scale]);
+  const activeTransforms = useStreamedColliderTransforms(transforms);
+
+  if (activeTransforms.length === 0) return null;
 
   return (
     <RigidBody type="fixed" colliders={false} name="procedural-tree-colliders">
-      {transforms.map((transform, index) => (
+      {activeTransforms.map(({ sourceIndex, transform }) => (
         <CapsuleCollider
-          key={index}
+          key={sourceIndex}
           args={[capsule.halfHeight, capsule.radius]}
           position={transform.position}
           quaternion={transform.quaternion}
