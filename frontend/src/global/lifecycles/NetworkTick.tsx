@@ -18,7 +18,8 @@ const _quat = new THREE.Quaternion();
 const POSITION_EPSILON_SQ = 0.0004;
 const ROTATION_DOT_THRESHOLD = 0.99999;
 const RADIUS_EPSILON = 0.001;
-const NETWORK_HEARTBEAT_MS = 1000;
+// Refresh before the server expires a stationary player transform (1000 ms).
+const NETWORK_HEARTBEAT_MS = 250;
 
 function transformChanged(
     previous: NetworkTransform | null,
@@ -58,14 +59,6 @@ function snowballChanged(previous: SnowballSyncPayload | null, next: SnowballSyn
     return dot < ROTATION_DOT_THRESHOLD;
 }
 
-/**
- * 네트워크 동기화를 담당하는 Lifecycle 컴포넌트
- *
- * delta를 누적해 NETWORK_UPDATE_INTERVAL마다 정확히 한 번 전송한다.
- * - 프레임율에 관계없이 게임 루프 기준으로 일정한 간격을 보장
- * - 잉여 delta(%)를 이월해 누적 오차를 제거
- * - flushWorldState: 호스트가 버퍼에 쌓인 클라이언트 transform을 worldState로 일괄 브로드캐스트
- */
 export default function NetworkTick() {
     const world = useWorld();
     const syncTransform    = useNetworkStore(state => state.syncTransform);
@@ -84,7 +77,6 @@ export default function NetworkTick() {
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지
         if (usePlayerDeathStore.getState().status === 'dead') return;
 
-        // ── 플레이어 Transform 동기화 ──────────────────────────────────────
         if (syncTransform) {
             world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
                 const pos = ctrl.position;
@@ -107,7 +99,6 @@ export default function NetworkTick() {
             });
         }
 
-        // ── 눈덩이 상태 동기화 (radius + transform 전송) ──
         if (syncSnowball && playerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
                 const bonusScore = useSnowballStore.getState().bonusScore;

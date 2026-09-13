@@ -14,4 +14,10 @@ export const socketEvents = {
   worldState: 'world:state',
   playerLeave: 'player:left',
   sessionError: 'session:error',
+  enemyState: 'enemy:state',
+  enemyDeath: 'enemy:death',
+  itemState: 'item:state',
+  itemPickupResult: 'item:pickupResult',
+  hitscanResult: 'weapon:hitscanResult',
+  playerDamage: 'player:damage',
 } as const;

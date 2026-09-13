@@ -115,3 +115,6 @@
 .crosshair--hit::after {
   background: #fff6c7;
 }
+
+.crosshair--kill { border-color: #ff7043; filter: drop-shadow(0 0 4px #ff7043); }
+.crosshair--kill::before, .crosshair--kill::after { background: #ff7043; }

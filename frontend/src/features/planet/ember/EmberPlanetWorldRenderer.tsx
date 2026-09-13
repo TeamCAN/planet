@@ -186,6 +186,7 @@ function SurfaceBox({ x, z, size, color }: SurfaceBoxProps) {
 function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
   const world = useWorld();
   const colliderRef = useRef<RapierCollider | null>(null);
+  const groupRef = useRef<THREE.Group>(null);
   const materialRef = useRef<MeshStandardNodeMaterial>(null);
   const position: [number, number, number] = [x, surfaceYAt(x, z, 1.2), z];
 
@@ -195,16 +196,52 @@ function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
       colliderHandle: colliderRef.current?.handle ?? null,
       flashUntil: 0,
       lastHitAt: 0,
+      hitStopUntil: 0,
+      hitReactUntil: 0,
+      lastHitDirection: { x: 0, y: 0, z: 1 },
+      lastHitWeaponId: "RIFLE",
     }));
     return () => entity.destroy();
   }, [id, world]);
 
   useFrame(() => {
     let flashUntil = 0;
+    let hitStopUntil = 0;
+    let hitReactUntil = 0;
+    let lastHitAt = 0;
+    let hitDirection = { x: 0, y: 0, z: 1 };
+    let hitWeaponId = "RIFLE";
     world.query(TargetDummyRef).updateEach(([target]) => {
       if (target.id !== id) return;
       flashUntil = target.flashUntil;
+      hitStopUntil = target.hitStopUntil;
+      hitReactUntil = target.hitReactUntil;
+      lastHitAt = target.lastHitAt;
+      hitDirection = target.lastHitDirection;
+      hitWeaponId = target.lastHitWeaponId;
     });
+
+    const group = groupRef.current;
+    if (group) {
+      const now = performance.now();
+      const isHitStopped = now < hitStopUntil;
+      const reactDuration = Math.max(1, hitReactUntil - hitStopUntil);
+      const reactT = now < hitReactUntil
+        ? THREE.MathUtils.clamp((now - hitStopUntil) / reactDuration, 0, 1)
+        : 1;
+      const wobble = now < hitReactUntil
+        ? Math.sin((now - lastHitAt) * 0.12) * (1 - reactT)
+        : 0;
+      const strength = hitWeaponId === "PISTOL" ? 1.25 : 0.8;
+
+      group.scale.set(
+        1 + (isHitStopped ? 0.16 * strength : 0),
+        1 - (isHitStopped ? 0.08 * strength : 0),
+        1 + (isHitStopped ? 0.2 * strength : 0),
+      );
+      group.rotation.x = -hitDirection.z * 0.1 * strength * (1 - reactT) + wobble * 0.015;
+      group.rotation.z = hitDirection.x * 0.08 * strength * (1 - reactT) + wobble * 0.01;
+    }
 
     if (!materialRef.current) return;
     const isFlashing = performance.now() < flashUntil;
@@ -221,10 +258,12 @@ function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
           colliderRef.current = collider;
         }}
       />
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[1.4, 2.4, 0.5]} />
-        <StandardNodeMaterial ref={materialRef} color="#f7d36b" emissive="#4a1508" emissiveIntensity={0.25} roughness={0.68} />
-      </mesh>
+      <group ref={groupRef}>
+        <mesh castShadow receiveShadow>
+          <boxGeometry args={[1.4, 2.4, 0.5]} />
+          <StandardNodeMaterial ref={materialRef} color="#f7d36b" emissive="#4a1508" emissiveIntensity={0.25} roughness={0.68} />
+        </mesh>
+      </group>
     </RigidBody>
   );
 }

@@ -22,21 +22,35 @@ public class DedicatedClientRegistry {
 	}
 
 	public Optional<ClientState> get(SocketIOClient client) {
-		return Optional.ofNullable(bySocket.get(client.getSessionId()));
+		return Optional.ofNullable(bySocket.get(client.getSessionId()))
+                .filter(state -> state.socketId().equals(socketByPlayer.get(state.playerId())));
+	}
+
+	public Optional<UUID> socketIdOf(String playerId) {
+		return Optional.ofNullable(socketByPlayer.get(playerId));
 	}
 
 	public void join(SocketIOClient client, String sessionId) {
 		get(client).ifPresent(state -> bySocket.put(state.socketId(), new ClientState(state.socketId(), state.playerId(), sessionId)));
 	}
 
+    public boolean hasMembers(String sessionId) {
+        return bySocket.values().stream().anyMatch(state -> sessionId.equals(state.sessionId())
+                && state.socketId().equals(socketByPlayer.get(state.playerId())));
+    }
+
 	public void leave(SocketIOClient client) {
 		get(client).ifPresent(state -> bySocket.put(state.socketId(), new ClientState(state.socketId(), state.playerId(), null)));
 	}
 
 	public Optional<ClientState> remove(SocketIOClient client) {
-		ClientState removed = bySocket.remove(client.getSessionId());
+		return removeSocket(client.getSessionId());
+	}
+
+	public Optional<ClientState> removeSocket(UUID socketId) {
+		ClientState removed = bySocket.remove(socketId);
 		if (removed == null) return Optional.empty();
-		socketByPlayer.remove(removed.playerId(), client.getSessionId());
-		return Optional.of(removed);
+		boolean current = socketByPlayer.remove(removed.playerId(), socketId);
+		return current ? Optional.of(removed) : Optional.empty();
 	}
 }

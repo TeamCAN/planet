@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { SpawnedItem } from '../types';
-import { ITEM_COLORS } from '../constants';
+import { ITEM_COLORS, ITEM_SCALES } from '../constants';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 
@@ -46,9 +46,11 @@ export function ItemRenderer({ item }: { item: SpawnedItem }) {
 
   // Look up the display color for this item's type.
   const color = ITEM_COLORS[item.type];
+  const scale = ITEM_SCALES[item.type];
+  const isEnemyDrop = item.type === 'DUMMY_DROP' || item.type === 'DUMMY_DROP_ELITE';
 
   return (
-    <group ref={groupRef} position={[px, py, pz]}>
+    <group ref={groupRef} position={[px, py, pz]} scale={scale}>
       {/* 메인 큐브 */}
       <mesh castShadow>
         <boxGeometry args={[1.6, 1.6, 1.6]} />
@@ -66,7 +68,7 @@ export function ItemRenderer({ item }: { item: SpawnedItem }) {
         <meshBasicMaterial color={color} wireframe transparent opacity={0.35} />
       </mesh>
       {/* 포인트 라이트로 주변 밝히기 */}
-      <pointLight color={color} intensity={6} distance={8} decay={2} />
+      {!isEnemyDrop && <pointLight color={color} intensity={6} distance={8} decay={2} />}
     </group>
   );
 }

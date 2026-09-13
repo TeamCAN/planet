@@ -13,10 +13,12 @@ export function Crosshair() {
   const emptyClickUntil = useWeaponHudStore(state => state.emptyClickUntil);
   const deathStatus = usePlayerDeathStore(state => state.status);
   const lastHitMarkerAt = useWeaponFxStore(state => state.lastHitMarkerAt);
+  const lastHitKilled = useWeaponFxStore(state => state.lastHitKilled);
   const now = performance.now();
-  const shouldHide = !isAiming || isReloading || now < emptyClickUntil || deathStatus === "dead";
   const hitMarkerRemainingMs = HIT_MARKER_MS - (now - lastHitMarkerAt);
-  const hitMarkerActive = hitMarkerRemainingMs > 0;
+  const hitMarkerActive = lastHitMarkerAt > 0 && hitMarkerRemainingMs > 0;
+  const shouldHide = deathStatus === "dead"
+    || (!hitMarkerActive && (!isAiming || isReloading || now < emptyClickUntil));
 
   useEffect(() => {
     if (!hitMarkerActive) return;
@@ -26,5 +28,5 @@ export function Crosshair() {
 
   if (shouldHide) return null;
 
-  return <div className={`crosshair${hitMarkerActive ? " crosshair--hit" : ""}`} aria-hidden="true" />;
+  return <div className={`crosshair${hitMarkerActive ? (lastHitKilled ? " crosshair--hit crosshair--kill" : " crosshair--hit") : ""}`} aria-hidden="true" />;
 }

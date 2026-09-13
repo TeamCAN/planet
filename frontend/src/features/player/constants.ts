@@ -5,6 +5,7 @@ export const playerSettings = {
   turnSpeed: 2.0,
   gravity: -30,
   jumpVelocity: 12,
+  groundProbe: { radius: 0.42, lift: 0.08, depth: 0.18 },
   sprintMultiplier: 1.6,
   proneSpeedMultiplier: 0.35,
   proneVisualScale: { x: 1.35, y: 0.45, z: 1.35 },

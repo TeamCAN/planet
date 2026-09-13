@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import HtmlButton from '@/features/ui/components/HtmlButton';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
-import type { NetworkRole, RoomDocument } from '@/features/network/types';
+import type { RoomDocument } from '@/features/network/types';
 import '@/features/ui/styles/session-select-screen.css';
 
 interface SessionSelectScreenProps {
   playerId: string;
-  role: NetworkRole;
   roomId: string;
-  connectedPeers: string[];
+  connectedPlayers: string[];
   sessions: RoomDocument[];
   refreshSessions: () => Promise<RoomDocument[]>;
   createRoom: (roomName: string, options?: { autoMatch?: boolean; inviteOnly?: boolean; invitePassword?: string }) => Promise<string>;
@@ -27,9 +26,8 @@ const formatTime = (value: number) => {
 
 export function SessionSelectScreen({
   playerId,
-  role,
   roomId,
-  connectedPeers,
+  connectedPlayers,
   sessions,
   refreshSessions,
   createRoom,
@@ -52,9 +50,9 @@ export function SessionSelectScreen({
     [roomId, sessions],
   );
   const liveMemberCount = useMemo(() => {
-    if (role === 'solo') return 1;
-    return new Set([playerId, ...connectedPeers].filter(Boolean)).size;
-  }, [connectedPeers, playerId, role]);
+    if (!roomId) return 0;
+    return new Set([playerId, ...connectedPlayers].filter(Boolean)).size;
+  }, [connectedPlayers, playerId, roomId]);
 
   const loadSessions = useCallback(async () => {
     setIsLoading(true);
@@ -121,16 +119,6 @@ export function SessionSelectScreen({
     }
     setCurrentScene('PLANET');
   };
-  const handleSolo = async () => {
-    if (role !== 'solo') {
-      await runAction(leaveRoom);
-    }
-    if (onClose) {
-      onClose();
-      return;
-    }
-    setCurrentScene('PLANET');
-  };
 
   return (
     <div className={`ss${onClose ? ' ss--modal' : ''}`}>
@@ -148,12 +136,12 @@ export function SessionSelectScreen({
 
         <section className="ss__status" aria-label="현재 네트워크 상태">
           <div>
-            <span className="ss__label">피어 ID</span>
+            <span className="ss__label">플레이어 ID</span>
             <strong>{playerId || '준비 중'}</strong>
           </div>
           <div>
             <span className="ss__label">모드</span>
-            <strong>{role === 'solo' ? '솔로' : role === 'host' ? '호스트' : '참가자'}</strong>
+            <strong>{roomId ? '세션 접속 중' : '세션 미선택'}</strong>
           </div>
           <div>
             <span className="ss__label">인원</span>
@@ -227,10 +215,10 @@ export function SessionSelectScreen({
         </section>
 
         <section className="ss__active" aria-label="선택된 세션">
-          {role === 'solo' ? (
+          {!roomId ? (
             <div>
               <span className="ss__label">선택된 세션 없음</span>
-              <p>솔로로 시작하거나 세션에 참가하면 행성에 입장할 수 있습니다.</p>
+              <p>서버 세션을 만들거나 참가한 뒤 행성에 입장할 수 있습니다.</p>
             </div>
           ) : (
             <div>
@@ -240,15 +228,12 @@ export function SessionSelectScreen({
             </div>
           )}
           <div className="ss__active-actions">
-            {role !== 'solo' && (
+            {Boolean(roomId) && (
               <HtmlButton type="button" size="sm" variant="danger" onClick={handleLeave} disabled={isBusy}>
                 나가기
               </HtmlButton>
             )}
-            <HtmlButton type="button" size="sm" variant="ghost" onClick={handleSolo} disabled={isBusy}>
-              솔로
-            </HtmlButton>
-            <HtmlButton type="button" size="sm" onClick={handleEnterPlanet} disabled={isBusy || !playerId}>
+            <HtmlButton type="button" size="sm" onClick={handleEnterPlanet} disabled={isBusy || !playerId || !roomId}>
               행성 입장
             </HtmlButton>
           </div>

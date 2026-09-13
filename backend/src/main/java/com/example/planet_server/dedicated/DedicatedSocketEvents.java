@@ -16,6 +16,12 @@ public final class DedicatedSocketEvents {
 	public static final String SYNC_INITIAL = "sync:initial";
 	public static final String WORLD_STATE = "world:state";
 	public static final String PLAYER_LEFT = "player:left";
+	public static final String ENEMY_STATE = "enemy:state";
+	public static final String ENEMY_DEATH = "enemy:death";
+	public static final String ITEM_STATE = "item:state";
+	public static final String ITEM_PICKUP_RESULT = "item:pickupResult";
+	public static final String HITSCAN_RESULT = "weapon:hitscanResult";
+	public static final String PLAYER_DAMAGE = "player:damage";
 
 	private DedicatedSocketEvents() {}
 }
