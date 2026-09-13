@@ -1,0 +1,34 @@
+.player-compass {
+  position:fixed; top:max(10px,env(safe-area-inset-top)); left:50%; z-index:1000;
+  width:min(540px,52vw); height:80px; overflow:visible; transform:translateX(-50%);
+  color:rgba(244,250,251,.88); font-family:'Manrope','Noto Sans KR',system-ui,sans-serif;
+  text-shadow:0 1px 6px rgba(4,14,19,.68); pointer-events:none;
+  mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);
+}
+.player-compass__scale { position:absolute; inset:31px 0 auto; height:28px; border-top:1px solid rgba(236,248,250,.18); }
+.player-compass__tick { position:absolute; top:0; display:flex; align-items:center; flex-direction:column; gap:4px; transform:translateX(-50%); will-change:left; }
+.player-compass__tick i { display:block; width:1px; height:5px; background:rgba(238,248,250,.42); }
+.player-compass__tick b { color:rgba(238,248,250,.62); font-size:9px; font-weight:600; font-variant-numeric:tabular-nums; }
+.player-compass__tick.is-cardinal i { height:8px; background:rgba(248,252,253,.85); }
+.player-compass__tick.is-cardinal b { color:#fff; font-size:12px; font-weight:700; }
+.player-compass__center { position:absolute; top:24px; left:50%; display:flex; align-items:center; flex-direction:column; transform:translateX(-50%); }
+.player-compass__center i { width:0; height:0; border-right:4px solid transparent; border-left:4px solid transparent; border-top:6px solid rgba(255,255,255,.95); }
+.player-compass__center strong { margin-top:30px; padding:2px 5px; border-radius:4px; background:rgba(21,37,44,.32); font-size:9px; font-weight:600; font-variant-numeric:tabular-nums; }
+.player-compass__markers { position:absolute; inset:0; }
+.player-compass__marker { position:absolute; top:0; left:var(--marker-position); display:flex; align-items:center; flex-direction:column; transform:translateX(-50%); transition:left 65ms linear; will-change:left; }
+.player-compass__marker i { width:9px; height:9px; border:2px solid rgba(255,255,255,.88); border-radius:50%; background:var(--player-color); box-shadow:0 0 10px var(--player-color); }
+.player-compass__marker small { display:flex; max-width:100px; align-items:center; gap:4px; margin-top:2px; color:rgba(255,255,255,.86); font-size:8px; font-weight:600; white-space:nowrap; }
+.player-compass__marker small em { color:rgba(225,239,242,.62); font-size:7px; font-style:normal; font-variant-numeric:tabular-nums; }
+.player-compass__marker>span { display:none; }
+.player-compass__marker.is-edge { top:10px; }
+.player-compass__marker.is-edge i { width:6px; height:6px; opacity:.76; }
+.player-compass__marker.is-edge>span { position:absolute; top:-5px; display:block; color:var(--player-color); font-size:20px; font-weight:700; }
+@media (max-width:680px) {
+  .player-compass { top:max(5px,env(safe-area-inset-top)); width:68vw; height:72px; }
+  .player-compass__scale { top:27px; }
+  .player-compass__center { top:20px; }
+  .player-compass__center strong { margin-top:28px; }
+  .player-compass__marker small { display:none; }
+}
+@media (prefers-reduced-motion:reduce) { .player-compass * { transition:none !important; } }

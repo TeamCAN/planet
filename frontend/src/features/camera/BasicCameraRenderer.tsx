@@ -19,6 +19,8 @@ export interface CameraProps {
   far?: number;
   makeDefault?: boolean;
   inputEnabled?: boolean;
+  initialLookAt?: [number, number, number];
+  initialUp?: [number, number, number];
 }
 
 // 메인 게임 카메라를 ECS 엔티티로 등록
@@ -29,19 +31,23 @@ const BasicCamera = ({
   far = 1000,
   makeDefault = true,
   inputEnabled = true,
+  initialLookAt,
+  initialUp,
 }: CameraProps) => {
   const kootaWorld = useWorld();
   const cameraRef = useRef<THREE.PerspectiveCamera>(null!);
 
   // On unmount, save the camera ref into the store so other systems can access it.
   useLayoutEffect(() => {
+    if (initialUp) cameraRef.current.up.fromArray(initialUp).normalize();
+    if (initialLookAt) cameraRef.current.lookAt(...initialLookAt);
     cameraRef.current.layers.enable(VEGETATION_RENDER_LAYER);
     cameraRef.current.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
     useCameraStore.getState().setBasicCameraRef(cameraRef.current);
     return () => {
       useCameraStore.getState().setBasicCameraRef(null);
     };
-  }, []);
+  }, [initialLookAt, initialUp]);
 
   // Spawn an ECS entity representing this camera so other systems can reference it,
   // and clean it up when the component unmounts.

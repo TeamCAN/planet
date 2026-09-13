@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
 import type Node from 'three/src/nodes/core/Node.js';
-import { pass } from 'three/tsl';
+import { pass, renderOutput } from 'three/tsl';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { dashRadialBlur } from './DashRadialBlurEffect';
 import { dashSpeedLines, updateDashEffect } from './DashSpeedLinesEffect';
 import { toonOutline } from '../toon/ToonOutlineEffect';
@@ -11,21 +12,82 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useGpuPreparationRegistration } from '../gpuPreparation/GpuPreparationRegistry';
 import { useGraphicsRuntime } from '../settings/GraphicsRuntimeContext';
 import { timeColorGrading } from './TimeColorGradingEffect';
+import { registerSceneViewPreparation } from '../gpuPreparation/sceneViewPreparation';
+import { RenderTarget, Vector2 } from 'three';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
   postProcessing: PostProcessing;
 }
 
-export default function PostProcessingManager() {
+export default function PostProcessingManager({
+  depthOfFieldActive = true,
+  antialias = false,
+}: {
+  /** Keep the pipeline warm while bypassing DOF for overview/transition cameras. */
+  depthOfFieldActive?: boolean;
+  /** Prepare edge smoothing once for the resident planet and its moving overview. */
+  antialias?: boolean;
+}) {
   const { gl, scene, get } = useThree();
   const renderer = gl as unknown as WebGPURenderer;
   const runtime = useGraphicsRuntime();
   const { enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled } = runtime.effective.values.postprocessing;
-  const useScenePass = enabled || runtime.effective.backend === 'webgpu';
+  const useScenePass = antialias || enabled || runtime.effective.backend === 'webgpu';
   const registerGpuPreparation = useGpuPreparationRegistration();
   const pipelineRef = useRef<Pipeline | null>(null);
   const scenePassRef = useRef<ReturnType<typeof pass> | null>(null);
+  const dofBlendRef = useRef(0);
+
+  useLayoutEffect(() => registerSceneViewPreparation(scene, async (camera) => {
+    const pipeline = pipelineRef.current;
+    if (!pipeline) {
+      if (useScenePass) throw new Error('Landing render pipeline is not ready');
+      const size = renderer.getDrawingBufferSize(new Vector2());
+      const temporaryTarget = new RenderTarget(size.x, size.y);
+      const previousTarget = renderer.getRenderTarget();
+      let completed = false;
+      try {
+        renderer.setRenderTarget(temporaryTarget);
+        renderer.render(scene, camera);
+        completed = true;
+      } finally {
+        renderer.setRenderTarget(previousTarget);
+        if (!completed) temporaryTarget.dispose();
+      }
+      try {
+        await renderer.readRenderTargetPixelsAsync(temporaryTarget, 0, 0, 1, 1);
+      } finally {
+        temporaryTarget.dispose();
+      }
+      return;
+    }
+    const previousCamera = pipeline.scenePass.camera;
+    const previousDof = depthOfFieldUniforms.enabled.value;
+    const target = renderer.getRenderTarget();
+    const autoClear = renderer.autoClear;
+    const toneMapping = renderer.toneMapping;
+    const outputColorSpace = renderer.outputColorSpace;
+    const xrEnabled = renderer.xr.enabled;
+    try {
+      pipeline.scenePass.camera = camera;
+      depthOfFieldUniforms.enabled.value = enabled && dofEnabled ? 1 : 0;
+      if (!runtime.run(() => pipeline.postProcessing.render())) {
+        throw new Error('Landing render preparation failed');
+      }
+    } finally {
+      pipeline.scenePass.camera = previousCamera;
+      depthOfFieldUniforms.enabled.value = previousDof;
+      renderer.autoClear = autoClear;
+      renderer.toneMapping = toneMapping;
+      renderer.outputColorSpace = outputColorSpace;
+      renderer.xr.enabled = xrEnabled;
+      renderer.setRenderTarget(target);
+    }
+    // A one-pixel readback waits for submitted GPU work, not just JS/rAF.
+    // Keep the same scene-pass target so gameplay reuses its transmission caches.
+    await renderer.readRenderTargetPixelsAsync(pipeline.scenePass.renderTarget, 0, 0, 1, 1);
+  }), [scene, renderer, enabled, dofEnabled, runtime, useScenePass]);
 
   useLayoutEffect(() => {
     // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
@@ -50,7 +112,11 @@ export default function PostProcessingManager() {
       if (enabled && speedLinesEnabled) output = output.add(dashSpeedLines(source).sub(source));
       if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
       if (enabled) output = timeColorGrading(output);
-      pipeline = { scenePass, postProcessing: new PostProcessing(renderer, output) };
+      // FXAA expects display-space input. Apply output conversion exactly once.
+      if (antialias) output = fxaa(renderOutput(output, renderer.toneMapping, renderer.outputColorSpace));
+      const postProcessing = new PostProcessing(renderer, output);
+      postProcessing.outputColorTransform = !antialias;
+      pipeline = { scenePass, postProcessing };
       pipelineRef.current = pipeline;
     });
     const unregister = ready ? registerGpuPreparation?.({
@@ -67,13 +133,21 @@ export default function PostProcessingManager() {
       if (pipelineRef.current === pipeline) pipelineRef.current = null;
       pipeline?.postProcessing.dispose();
     };
-  }, [useScenePass, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
+  }, [antialias, useScenePass, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
 
   useFrame(({ clock, camera }, delta) => {
     if (useLoadingStore.getState().shaderStatus === 'compiling') return;
     if (useScenePass && !pipelineRef.current) return;
     const success = runtime.run(() => {
-      depthOfFieldUniforms.enabled.value = enabled && dofEnabled && camera.name !== 'DebugCamera' ? 1 : 0;
+      const dofTarget = enabled
+        && dofEnabled
+        && depthOfFieldActive
+        && camera.name !== 'DebugCamera'
+        ? 1
+        : 0;
+      dofBlendRef.current += (dofTarget - dofBlendRef.current)
+        * (1 - Math.exp(-Math.min(delta, 0.1) * 3));
+      depthOfFieldUniforms.enabled.value = dofBlendRef.current;
       updateDashEffect(clock.elapsedTime, delta);
       const autoClear = gl.autoClear;
       const toneMapping = renderer.toneMapping;

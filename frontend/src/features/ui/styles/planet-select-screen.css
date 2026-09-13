@@ -86,7 +86,7 @@
 }
 
 .ps--launching .ps__warp {
-  animation: ps-warp 1.6s cubic-bezier(.2, .7, .2, 1) both;
+  animation: ps-warp 2.2s cubic-bezier(.2, .7, .2, 1) both;
 }
 
 @keyframes ps-warp {
@@ -181,11 +181,11 @@
 }
 
 .ps--launching .ps__cloud-transition {
-  animation: ps-cloud-veil 1.6s cubic-bezier(0.33, 0, 0.18, 1) forwards;
+  animation: ps-cloud-veil 2.2s cubic-bezier(0.33, 0, 0.18, 1) forwards;
 }
 
 .ps--launching .ps__cloud-puff {
-  animation: ps-cloud-billow 1.32s cubic-bezier(0.18, 0.7, 0.2, 1) forwards;
+  animation: ps-cloud-billow 1.9s cubic-bezier(0.18, 0.7, 0.2, 1) forwards;
 }
 
 .ps--launching .ps__cloud-puff--2,
@@ -200,7 +200,7 @@
 .ps--launching .ps__cloud-puff--12 { animation-delay: 290ms; }
 
 .ps--launching .ps__cloud-transition-mist {
-  animation: ps-cloud-mist 1.6s cubic-bezier(0.2, 0.62, 0.22, 1) forwards;
+  animation: ps-cloud-mist 2.2s cubic-bezier(0.2, 0.62, 0.22, 1) forwards;
 }
 
 @keyframes ps-cloud-veil {

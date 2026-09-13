@@ -17,6 +17,7 @@ import {
   setCameraAbsolutePitch,
 } from "@/features/camera/cameraInputBuffer";
 import { planetSettings } from "@/features/planet/constants";
+import { readLandingHeading } from "@/features/camera/landingView";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new Three.Vector3(0, 1, 0);
@@ -37,7 +38,14 @@ const _negCamForward = new Three.Vector3();
 const _cameraYOffset = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _waterCollisionFallback = new Three.Vector3();
+const _handoffStartPosition = new Three.Vector3();
+const _handoffStartQuaternion = new Three.Quaternion();
+const _handoffTargetQuaternion = new Three.Quaternion();
+const _handoffLookAtMatrix = new Three.Matrix4();
 let _dashDistanceOffset = 0;
+let _cameraHandoffStartedAt = -1;
+let _cameraHandoffDuration = 0;
+let _cameraHandoffCaptured = false;
 
 const MIN_CAMERA_WATER_RADIUS =
   planetSettings.radius +
@@ -69,7 +77,25 @@ export const resetBasicCameraState = () => {
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
   _dashDistanceOffset = 0;
+  _cameraHandoffStartedAt = -1;
+  _cameraHandoffCaptured = false;
   resetCameraInput();
+};
+
+/** Smoothly hands the authored landing camera to the live follow-camera solution. */
+export const beginBasicCameraHandoff = (durationMs = 1200, camera?: Three.Camera | null) => {
+  if (camera) {
+    // Continue the landing view's heading/pitch instead of returning to the
+    // follow camera's cached default orientation on the first gameplay tick.
+    _localUp.copy(camera.up).normalize();
+    _oldUp.copy(_localUp);
+    const pitch = readLandingHeading(camera, _localUp, _planarForward);
+    resetCameraInput();
+    setCameraAbsolutePitch(pitch);
+  }
+  _cameraHandoffStartedAt = performance.now();
+  _cameraHandoffDuration = Math.max(1, durationMs);
+  _cameraHandoffCaptured = false;
 };
 
 // Third-person follow camera: orbits around the player based on mouse input,
@@ -174,6 +200,31 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
       clampCameraOutsideWater(finalTarget, _localUp);
 
       const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);
+
+      if (_cameraHandoffStartedAt >= 0) {
+        if (!_cameraHandoffCaptured) {
+          _handoffStartPosition.copy(cam.position);
+          _handoffStartQuaternion.copy(cam.quaternion);
+          _cameraHandoffCaptured = true;
+        }
+        const rawHandoffProgress = Three.MathUtils.clamp(
+          (performance.now() - _cameraHandoffStartedAt) / _cameraHandoffDuration,
+          0,
+          1,
+        );
+        const handoffProgress = rawHandoffProgress * rawHandoffProgress
+          * (3 - 2 * rawHandoffProgress);
+        _handoffLookAtMatrix.lookAt(finalTarget, _rayOrigin, _localUp);
+        _handoffTargetQuaternion.setFromRotationMatrix(_handoffLookAtMatrix);
+        cam.position.lerpVectors(_handoffStartPosition, finalTarget, handoffProgress);
+        cam.quaternion.copy(_handoffStartQuaternion).slerp(
+          _handoffTargetQuaternion,
+          handoffProgress,
+        );
+        cam.up.lerp(_localUp, handoffProgress).normalize();
+        if (rawHandoffProgress >= 1) _cameraHandoffStartedAt = -1;
+        return;
+      }
 
       // Snap the up vector instead of lerping when it's near-invalid or flipped, otherwise smooth it
       if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {

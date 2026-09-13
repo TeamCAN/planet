@@ -28,6 +28,7 @@ const sameQuat = (
 interface RemoteSnowballStore {
     snowballs: RemoteSnowballs;
     updateSnowball: (payload: SnowballSyncPayload) => void;
+    updateSnowballs: (updates: ReadonlyMap<string, SnowballSyncPayload>) => void;
     removeSnowball: (ownerPeerId: string) => void;
 }
 
@@ -56,6 +57,29 @@ export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
                 snowballs: { ...state.snowballs, [payload.ownerPeerId]: payload },
             };
         }),
+
+    updateSnowballs: (updates) => {
+        if (updates.size === 0) return;
+        set((state) => {
+            let snowballs: RemoteSnowballs | null = null;
+            updates.forEach((payload) => {
+                const prev = state.snowballs[payload.ownerPeerId];
+                const unchanged = (
+                    prev?.snowballId === payload.snowballId &&
+                    prev.ownerPeerId === payload.ownerPeerId &&
+                    prev.radius === payload.radius &&
+                    prev.bonusScore === payload.bonusScore &&
+                    prev.totalScore === payload.totalScore &&
+                    sameVec3(prev.position, payload.position) &&
+                    sameQuat(prev.rotation, payload.rotation)
+                );
+                if (unchanged) return;
+                if (!snowballs) snowballs = { ...state.snowballs };
+                snowballs[payload.ownerPeerId] = payload;
+            });
+            return snowballs ? { snowballs } : state;
+        });
+    },
 
     // Drops a peer's snowball entry, e.g. when that peer disconnects
     removeSnowball: (ownerPeerId) =>

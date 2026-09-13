@@ -39,18 +39,6 @@ export function createWaterShader(depthTexture: DepthTexture, depthEnabled = tru
     uEffectScale: uniform(1),
   };
 
-  // const wavePhase = uniforms.uTime.mul(uniforms.uWaveSpeed);
-  // const waveA = dot(positionLocal, vec3(0.73, 0.41, 0.29)).mul(0.42)
-  //   .add(wavePhase)
-  //   .sin();
-  // const waveB = dot(positionLocal, vec3(-0.37, 0.81, 0.45)).mul(0.31)
-  //   .sub(wavePhase.mul(1.23))
-  //   .sin();
-  // const waveC = dot(positionLocal, vec3(0.19, -0.53, 0.83)).mul(0.23)
-  //   .add(wavePhase.mul(0.71))
-  //   .sin();
-  // const wave = waveA.mul(0.5).add(waveB.mul(0.3)).add(waveC.mul(0.2));
-  // const positionNode = positionLocal.add(normalLocal.mul(wave).mul(uniforms.uWaveStrength));
   const positionNode = positionLocal;
 
   if (!depthEnabled) return { uniforms, positionNode, colorNode: uniforms.uColor };

@@ -19,7 +19,11 @@ const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
 
 interface WaterRendererProps {
   physics?: boolean;
+  /** Enables depth-based color and shoreline foam independently of physics. */
+  depthEffects?: boolean;
   shouldRenderDepthPrepass?: () => boolean;
+  /** Lobby miniatures can freeze wave time to avoid sub-pixel shimmer. */
+  animated?: boolean;
 }
 
 interface WaterChunkProps {
@@ -44,10 +48,15 @@ function WaterChunk({ geometry, material }: WaterChunkProps) {
   );
 }
 
-function Water({ physics = true, shouldRenderDepthPrepass }: WaterRendererProps) {
+function Water({
+  physics = true,
+  depthEffects = physics,
+  shouldRenderDepthPrepass,
+  animated = true,
+}: WaterRendererProps) {
   const { gl, scene } = useThree();
   const runtime = useGraphicsRuntime();
-  const depthEnabled = physics && runtime.effective.values.water.depthEnabled;
+  const depthEnabled = depthEffects && runtime.effective.values.water.depthEnabled;
   const rootRef = useRef<THREE.Group>(null);
   const worldScaleRef = useRef(new THREE.Vector3(1, 1, 1));
   const geometry = useMemo(() => new Geometry(), []);
@@ -111,7 +120,7 @@ function Water({ physics = true, shouldRenderDepthPrepass }: WaterRendererProps)
 
     const currentMaterial = materialRef.current;
     if (!currentMaterial) return;
-    currentMaterial.uniforms.uTime.value = state.clock.elapsedTime;
+    currentMaterial.uniforms.uTime.value = animated ? state.clock.elapsedTime : 0;
     currentMaterial.uniforms.uResolution.value.set(depthWidth, depthHeight);
     currentMaterial.uniforms.tDepth.value = renderTarget?.depthTexture ?? depthTexture;
     currentMaterial.uniforms.uDepthEnabled.value = depthPrepassActive ? 1 : 0;

@@ -6,6 +6,10 @@ const WEBGL_OVERRIDE_KEY = 'planet.renderer.forceWebGL';
 function shouldForceWebGL(): boolean {
   if (typeof window === 'undefined') return false;
 
+  // WebGPU is exposed only in secure contexts (HTTPS or localhost). LAN development
+  // addresses served over HTTP must use the renderer's WebGL 2 backend.
+  if (!window.isSecureContext || !('gpu' in window.navigator)) return true;
+
   const query = new URLSearchParams(window.location.search).get('renderer');
   if (query === 'webgl') return true;
   if (query === 'webgpu') return false;

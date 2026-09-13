@@ -23,8 +23,9 @@ import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
  * React commit(MessageChannel task)은 다음 rAF 이전에 완료되므로
  * 다음 프레임의 physics step은 깨끗한 Rapier world에서 실행된다.
  */
-export default function NetworkEventDrainer() {
+export default function NetworkEventDrainer({ active = true }: { active?: boolean }) {
     useFrame(() => {
+        if (!active) return;
         if (
             pendingRemoteTransforms.size === 0 &&
             pendingRemoteSnowballs.size === 0 &&
@@ -32,16 +33,12 @@ export default function NetworkEventDrainer() {
             pendingPeerRemovals.size === 0
         ) return;
 
-        const { updateRemotePlayer, removeRemotePlayer } = useRemotePlayerStore.getState();
-        const { updateSnowball, removeSnowball } = useRemoteSnowballStore.getState();
+        const { updateRemotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
+        const { updateSnowballs, removeSnowball } = useRemoteSnowballStore.getState();
         const { applySync, removeNameTag } = useNameTagStore.getState();
 
-        pendingRemoteTransforms.forEach((transform, peerId) => {
-            updateRemotePlayer(peerId, transform);
-        });
-        pendingRemoteSnowballs.forEach((payload) => {
-            updateSnowball(payload);
-        });
+        updateRemotePlayers(pendingRemoteTransforms);
+        updateSnowballs(pendingRemoteSnowballs);
         pendingNameTags.forEach((payload) => {
             applySync(payload);
         });

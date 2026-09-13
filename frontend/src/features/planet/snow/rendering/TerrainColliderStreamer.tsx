@@ -4,7 +4,6 @@ import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/ra
 import { planetSettings } from '@/features/planet/constants';
 import type { PlanetColliderTile } from '@/features/planet/planetColliderGeometry';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
-import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { COLLISION_GROUPS } from '@/global/constants';
@@ -205,21 +204,19 @@ export default function TerrainColliderStreamer({
     ) < Math.cos(RUNTIME_RELEASE_DISTANCE / planetSettings.radius))) {
       if (requestedAnchor) anchors.push(requestedAnchor);
     }
-    for (const transform of Object.values(useRemotePlayerStore.getState().remotePlayers)) {
-      const remoteAnchor = toUnitDirection([
-        transform.position.x,
-        transform.position.y,
-        transform.position.z,
-      ]);
-      if (remoteAnchor) anchors.push(remoteAnchor);
-    }
     if (anchors.length === 0) anchors.push(toUnitDirection(DEFAULT_ANCHOR)!);
 
     const desiredIds = selectTileIds(tiles, anchors, RUNTIME_ACTIVE_DISTANCE);
     const retainedIds = new Set(selectTileIds(tiles, anchors, RUNTIME_RELEASE_DISTANCE));
+
+    // A moving anchor can make queued tiles obsolete before they are mounted. Drop those
+    // entries so the one-tile-per-frame queue cannot grow without bounds during fast travel.
+    queueRef.current = queueRef.current.filter((id) => retainedIds.has(id));
+    queuedIdsRef.current = new Set(queueRef.current);
+
     const removableIds = mountedIds.filter((id) => (
       readyIdsRef.current.has(id) && !retainedIds.has(id)
-    )).slice(0, 4);
+    ));
     if (removableIds.length > 0) {
       const removable = new Set(removableIds);
       for (const id of removable) {

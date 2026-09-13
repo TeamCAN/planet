@@ -17,11 +17,11 @@ export function PlanetUiModeSwitch() {
     >
       <span className="planet-ui-mode-switch__indicator" aria-hidden="true" />
       <span className="planet-ui-mode-switch__label">
-        <small>UI MODE</small>
-        {isDevelopment ? '개발' : '인게임'}
+        <small>INTERFACE</small>
+        {isDevelopment ? '개발 모드' : '탐사 모드'}
       </span>
       <span className="planet-ui-mode-switch__action">
-        {isDevelopment ? '게임 UI 보기' : '개발 UI 보기'}
+        {isDevelopment ? '탐사 인터페이스로 전환' : '개발 도구로 전환'}
       </span>
     </button>
   );
