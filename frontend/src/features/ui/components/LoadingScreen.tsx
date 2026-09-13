@@ -23,7 +23,7 @@ const PHASE_BASE_PROGRESS: Record<LoadingPhase, number> = {
 };
 
 const SETTLE_MS = 250;
-const FADE_MS = 600;
+const FADE_MS = 3000;
 const MIN_VISIBLE_MS = 600;
 
 const PHASE_LABEL: Record<LoadingPhase, string> = {
@@ -34,7 +34,16 @@ const PHASE_LABEL: Record<LoadingPhase, string> = {
   finalizing: 'ARRIVAL READY',
 };
 
-export default function LoadingScreen({ lobby = false }: { lobby?: boolean }) {
+export default function LoadingScreen({
+  lobby = false,
+  headless = false,
+  presentationOnly = false,
+}: {
+  lobby?: boolean;
+  headless?: boolean;
+  /** 기존 로딩 화면을 전환 오버레이로만 표시하고 월드 로딩 상태는 변경하지 않습니다. */
+  presentationOnly?: boolean;
+}) {
   const { active, progress, total } = useProgress();
   const shaderStatus = useLoadingStore((state) => state.shaderStatus);
   const geometryProgress = useLoadingStore((state) => state.geometryProgress);
@@ -42,6 +51,7 @@ export default function LoadingScreen({ lobby = false }: { lobby?: boolean }) {
   const gpuPreparationCompleted = useLoadingStore((state) => state.gpuPreparationCompleted);
   const gpuPreparationTotal = useLoadingStore((state) => state.gpuPreparationTotal);
   const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
+  const setWorldRevealActive = useLoadingStore((state) => state.setWorldRevealActive);
   const lobbyResourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const [visible, setVisible] = useState(() => !(lobby && lobbyResourcesReady));
   const [fading, setFading] = useState(false);
@@ -82,6 +92,7 @@ export default function LoadingScreen({ lobby = false }: { lobby?: boolean }) {
           : 'physics';
 
   useEffect(() => {
+    if (presentationOnly) return;
     if (mountedAt.current === 0) mountedAt.current = performance.now();
 
     if (isLoading) {
@@ -91,12 +102,19 @@ export default function LoadingScreen({ lobby = false }: { lobby?: boolean }) {
       return;
     }
 
+    if (headless) {
+      setTransitionComplete(true);
+      setVisible(false);
+      return;
+    }
+
     if (!visible) return;
 
     const elapsed = performance.now() - mountedAt.current;
     const closeDelay = SETTLE_MS + Math.max(0, MIN_VISIBLE_MS - elapsed);
     let removeTimer = 0;
     const settleTimer = window.setTimeout(() => {
+      if (!lobby) setWorldRevealActive(true);
       setFading(true);
       removeTimer = window.setTimeout(() => {
         setTransitionComplete(true);
@@ -108,7 +126,7 @@ export default function LoadingScreen({ lobby = false }: { lobby?: boolean }) {
       window.clearTimeout(settleTimer);
       window.clearTimeout(removeTimer);
     };
-  }, [isLoading, setTransitionComplete, visible]);
+  }, [headless, isLoading, lobby, presentationOnly, setTransitionComplete, setWorldRevealActive, visible]);
 
   useEffect(() => {
     targetProgressRef.current = Math.max(targetProgressRef.current, nextProgress);
@@ -150,7 +168,7 @@ export default function LoadingScreen({ lobby = false }: { lobby?: boolean }) {
     return () => cancelAnimationFrame(frame);
   }, [nextPhase]);
 
-  if (!visible) return null;
+  if (headless || (!presentationOnly && !visible)) return null;
 
   return (
     <div className={`planet-loader${fading ? ' planet-loader--fade' : ''}`} role="status" aria-live="polite">

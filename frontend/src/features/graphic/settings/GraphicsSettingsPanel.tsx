@@ -1,8 +1,14 @@
+import type { CSSProperties } from 'react';
 import { graphicsEqual } from './snapshots';
 import { useGraphicsSettingsStore } from './useGraphicsSettingsStore';
 import type { GraphicsPresetId, GraphicsValues, ShadowMapSize } from './types';
 
 const store = useGraphicsSettingsStore;
+const PRESETS: Array<{ id: GraphicsPresetId; name: string; description: string }> = [
+  { id: 'low', name: '가볍게', description: '성능 우선' },
+  { id: 'medium', name: '균형 있게', description: '품질과 성능의 균형' },
+  { id: 'high', name: '선명하게', description: '풍부한 렌더링 효과' },
+];
 
 function action(callback: () => void) {
   try {
@@ -37,24 +43,28 @@ export default function GraphicsSettingsPanel() {
   };
 
   return (
-    <section aria-label="그래픽 설정">
-      <Field label="프리셋">
-        <select
-          value={state.selectedPreset}
-          onChange={(event) => store.getState().selectPreset(event.target.value as GraphicsPresetId)}
-        >
-          <option value="low">low</option>
-          <option value="medium">medium</option>
-          <option value="high">high</option>
-        </select>
-      </Field>
+    <section className="settings-page graphics-settings" aria-label="그래픽 설정">
+      <div className="graphics-settings__preset">
+        <div className="settings-section-heading"><h3>화면 품질</h3><span>PRESET</span></div>
+        <div className="graphics-settings__preset-options" role="group" aria-label="화면 품질 프리셋">
+          {PRESETS.map((preset) => (
+            <button key={preset.id} type="button" aria-pressed={state.selectedPreset === preset.id}
+              onClick={() => store.getState().selectPreset(preset.id)}>
+              <span className="settings-eyebrow">{preset.id.toUpperCase()}</span>
+              <strong>{preset.name}</strong><small>{preset.description}</small>
+            </button>
+          ))}
+        </div>
+      </div>
 
-      <p>편집값: {draftName} / 적용값: {appliedName} / 상태: {statusLabels[state.status]}</p>
+      <p className="graphics-settings__status">편집값: {draftName} · 적용값: {appliedName} · 상태: {statusLabels[state.status]}</p>
 
-      <details>
-        <summary>해상도</summary>
+      <div className="graphics-settings__groups">
+      <section className="graphics-settings__group" aria-labelledby="graphics-resolution-title">
+        <h3 id="graphics-resolution-title">해상도</h3>
         <Field label="Render scale">
           <input type="range" min="0.5" max="1" step="0.05" value={values.resolution.renderScale}
+            style={{ '--range-progress': `${(values.resolution.renderScale - 0.5) * 200}%` } as CSSProperties}
             onChange={(event) => edit({ resolution: { renderScale: event.target.valueAsNumber } })} />
           <output>{values.resolution.renderScale.toFixed(2)}</output>
         </Field>
@@ -64,10 +74,10 @@ export default function GraphicsSettingsPanel() {
             <option value="1">1</option><option value="1.5">1.5</option><option value="2">2</option>
           </select>
         </Field>
-      </details>
+      </section>
 
-      <details>
-        <summary>그림자</summary>
+      <section className="graphics-settings__group" aria-labelledby="graphics-shadow-title">
+        <h3 id="graphics-shadow-title">그림자</h3>
         <Field label="활성화"><input type="checkbox" checked={values.shadows.enabled}
           onChange={(event) => edit({ shadows: { enabled: event.target.checked } })} /></Field>
         {values.shadows.enabled && <>
@@ -93,10 +103,10 @@ export default function GraphicsSettingsPanel() {
               }
             }} /></Field>
         </>}
-      </details>
+      </section>
 
-      <details>
-        <summary>후처리</summary>
+      <section className="graphics-settings__group" aria-labelledby="graphics-postprocessing-title">
+        <h3 id="graphics-postprocessing-title">후처리</h3>
         <Field label="활성화"><input type="checkbox" checked={values.postprocessing.enabled}
           onChange={(event) => edit({ postprocessing: { enabled: event.target.checked } })} /></Field>
         {values.postprocessing.enabled && <>
@@ -107,10 +117,10 @@ export default function GraphicsSettingsPanel() {
           <Field label="대시 속도선"><input type="checkbox" checked={values.postprocessing.speedLinesEnabled}
             onChange={(event) => edit({ postprocessing: { speedLinesEnabled: event.target.checked } })} /></Field>
         </>}
-      </details>
+      </section>
 
-      <details>
-        <summary>물</summary>
+      <section className="graphics-settings__group" aria-labelledby="graphics-water-title">
+        <h3 id="graphics-water-title">물</h3>
         <Field label="Depth 활성화"><input type="checkbox" checked={values.water.depthEnabled}
           onChange={(event) => edit({ water: { depthEnabled: event.target.checked } })} /></Field>
         {values.water.depthEnabled && <Field label="Depth scale">
@@ -120,10 +130,10 @@ export default function GraphicsSettingsPanel() {
             <option value="0.75">0.75</option><option value="1">1</option>
           </select>
         </Field>}
-      </details>
+      </section>
 
-      <details>
-        <summary>실제 적용값</summary>
+      <details className="graphics-settings__group graphics-settings__group--runtime">
+        <summary>실제 적용값 자세히 보기</summary>
         <p>Backend: {effective?.backend ?? '대기'}</p>
         <p>DPR: {effective?.dpr.toFixed(2) ?? '대기'}</p>
         <p>그림자: {effective?.values.shadows.enabled
@@ -132,8 +142,9 @@ export default function GraphicsSettingsPanel() {
         <p>물 depth: {effective?.values.water.depthEnabled ? effective.waterSize.join(' × ') : 'OFF'}</p>
         <p>제한: {effective?.reasons.join(' / ') || '없음'}</p>
       </details>
+      </div>
 
-      <div>
+      <div className="graphics-settings__actions">
         <button type="button" onClick={() => action(() => store.getState().applyDraft())}>적용</button>
         <button type="button" onClick={() => action(() => store.getState().undo())}>이전 적용값</button>
       </div>

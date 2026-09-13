@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { BoxGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three';
+import { LANDING_FRAME_NAMES, prepareLandingScene, withLandingSceneView } from '../features/graphic/gpuPreparation/landingScenePreparation';
+import { prepareSceneView, registerSceneViewPreparation } from '../features/graphic/gpuPreparation/sceneViewPreparation';
+
+const scene = new Scene();
+const frames = LANDING_FRAME_NAMES.map((name) => {
+  const group = new Group();
+  group.name = name;
+  group.position.set(4, 7, -12);
+  group.rotation.set(0.2, 1.3, 0.8);
+  group.scale.setScalar(0.84);
+  return group;
+});
+scene.add(frames[0]);
+frames[0].add(frames[1]);
+frames[1].add(frames[2]);
+const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+frames[2].add(mesh);
+const player = new Group();
+player.name = 'local-player-visual';
+player.visible = false;
+scene.add(player);
+const light = new DirectionalLight();
+light.castShadow = true;
+light.shadow.intensity = 0.25;
+scene.add(light);
+const previous = frames.map((frame) => ({ position: frame.position.clone(), quaternion: frame.quaternion.clone(), scale: frame.scale.clone() }));
+const assertRestored = () => {
+  frames.forEach((frame, index) => {
+    assert.ok(frame.position.equals(previous[index].position));
+    assert.ok(frame.quaternion.equals(previous[index].quaternion));
+    assert.ok(frame.scale.equals(previous[index].scale));
+  });
+  assert.equal(player.visible, false);
+  assert.equal(mesh.frustumCulled, true);
+  assert.equal(light.shadow.intensity, 0.25);
+};
+assert.throws(() => withLandingSceneView(scene, () => { throw new Error('render failed'); }));
+assertRestored();
+let finishGpu: () => void = () => undefined;
+const gpuFence = new Promise<void>((resolve) => { finishGpu = resolve; });
+const unregister = registerSceneViewPreparation(scene, () => {
+  assert.ok(frames.every((frame) => frame.position.lengthSq() === 0 && frame.scale.x === 1));
+  assert.equal(player.visible, true);
+  assert.equal(mesh.frustumCulled, false);
+  assert.equal(light.shadow.intensity, 1);
+  return gpuFence;
+});
+const renderer = { shadowMap: { needsUpdate: false } };
+let complete = false;
+const pending = prepareLandingScene(scene, new PerspectiveCamera(), renderer, prepareSceneView).then(() => { complete = true; });
+assertRestored();
+await Promise.resolve();
+assert.equal(complete, false, 'Loading must wait for the GPU fence');
+finishGpu();
+await pending;
+assert.equal(complete, true);
+assert.equal(renderer.shadowMap.needsUpdate, true);
+unregister();
+assert.throws(() => prepareSceneView(scene, new PerspectiveCamera()));
+mesh.geometry.dispose();
+(mesh.material as MeshBasicMaterial).dispose();
+console.log('Landing preparation: synchronous scene restoration, failed rendering, GPU completion and registry cleanup passed.');

@@ -5,6 +5,7 @@ import type { NetworkTransform } from '@/features/network/types';
 interface RemotePlayersStore {
     remotePlayers: Record<string, NetworkTransform>;
     updateRemotePlayer: (id: string, transform: NetworkTransform) => void;
+    updateRemotePlayers: (updates: ReadonlyMap<string, NetworkTransform>) => void;
     removeRemotePlayer: (id: string) => void;
 }
 
@@ -15,6 +16,17 @@ export const useRemotePlayerStore = create<RemotePlayersStore>((set) => ({
         set((state) => ({
             remotePlayers: { ...state.remotePlayers, [id]: transform }
         })),
+
+    updateRemotePlayers: (updates) => {
+        if (updates.size === 0) return;
+        set((state) => {
+            const remotePlayers = { ...state.remotePlayers };
+            updates.forEach((transform, id) => {
+                remotePlayers[id] = transform;
+            });
+            return { remotePlayers };
+        });
+    },
 
     // Drop the given peer's transform entry from the map (e.g. on disconnect).
     removeRemotePlayer: (id) =>

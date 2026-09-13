@@ -44,6 +44,7 @@ export function InstancedPlanetObjects({
 }: InstancedPlanetObjectsProps) {
   const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
   const groupRef = useRef<THREE.Group>(null);
+  const gpuRevealedRef = useRef(false);
   const registerGpuPreparation = useGpuPreparationRegistration();
   usePlanetLightBounceEntity(groupRef);
   const instanceMatrices = useMemo(() => createPlanetInstanceMatrices({
@@ -69,18 +70,26 @@ export function InstancedPlanetObjects({
   useLayoutEffect(() => {
     const group = groupRef.current;
     if (!registerGpuPreparation || !group) return;
-    group.visible = false;
+    // Material/mesh arrays may be recreated when gameplay-only props (such as
+    // colliders or culling) change. Hide only for the initial GPU preparation;
+    // hiding an already revealed batch here can leave it invisible because the
+    // compile tracker intentionally skips an already completed loading session.
+    if (!gpuRevealedRef.current) group.visible = false;
     return registerGpuPreparation({
       label: name,
       meshes,
       reveal: () => {
+        gpuRevealedRef.current = true;
         group.visible = true;
       },
     });
   }, [meshes, name, registerGpuPreparation]);
 
   useCullableInstancedMeshes(refs, instanceMatrices, cullable, {
-    insideBehavior: 'hide',
+    // Gameplay cameras can sit below the sea-level occluder radius while
+    // remaining above the actual terrain. Hiding in that state removed every
+    // tree, bush, and rock as soon as landing enabled culling.
+    insideBehavior: 'show',
   });
 
   return (

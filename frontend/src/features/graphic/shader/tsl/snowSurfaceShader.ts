@@ -1,6 +1,7 @@
-import { Color, Vector4, type ColorRepresentation } from 'three';
+import { Color, type ColorRepresentation } from 'three';
 import {
   attribute,
+  buffer,
   color,
   Fn,
   If,
@@ -11,7 +12,6 @@ import {
   step,
   uint,
   uniform,
-  uniformArray,
   vec3,
   vec4,
 } from 'three/tsl';
@@ -35,16 +35,22 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const colorNode = color(new Color(params.snowColor ?? snowGlobePalette.snow));
   const impactHillColorNode = color(new Color('#5aa8d8'));
   const impactHillCountNode = uniform(0, 'uint');
-  const impactHillCenterRadiusValues = Array.from(
-    { length: MAX_IMPACT_HILLS },
-    () => new Vector4(),
-  );
-  const impactHillParamsValues = Array.from(
-    { length: MAX_IMPACT_HILLS },
-    () => new Vector4(),
-  );
-  const impactHillCenterRadiusNode = uniformArray(impactHillCenterRadiusValues, 'vec4');
-  const impactHillParamsNode = uniformArray(impactHillParamsValues, 'vec4');
+  // Keep an eagerly allocated backing store. UniformArrayNode allocates its typed
+  // buffer lazily during shader setup; when WebGPU rebuilds materials after a
+  // graphics preset change, its cached NodeUniformBuffer can otherwise retain the
+  // pre-setup zero-length backing store and fail bind-group validation.
+  const impactHillCenterRadiusValues = new Float32Array(MAX_IMPACT_HILLS * 4);
+  const impactHillParamsValues = new Float32Array(MAX_IMPACT_HILLS * 4);
+  const impactHillCenterRadiusNode = buffer(
+    impactHillCenterRadiusValues,
+    'vec4',
+    MAX_IMPACT_HILLS,
+  ).setName('SnowImpactCenterRadius');
+  const impactHillParamsNode = buffer(
+    impactHillParamsValues,
+    'vec4',
+    MAX_IMPACT_HILLS,
+  ).setName('SnowImpactParams');
 
   const impactDataNode = Fn(() => {
     const worldPosition = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;

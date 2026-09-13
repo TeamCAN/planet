@@ -1,9 +1,14 @@
 import { useEffect, useState } from "react";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
+import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import "@/features/ui/styles/planet-select-screen.css";
-import { setEntryPlanetMotionTarget } from "@/scenes/entry/entryPlanetTransitionState";
+import { setEntryPlanetMotionTarget, waitForEntryPlanetMotion } from "@/scenes/entry/entryPlanetTransitionState";
+import { planPlayerSpawn } from "@/features/spawn/playerSpawn";
+import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import LoadingScreen from "@/features/ui/components/LoadingScreen";
 
 type PlanetOption = {
   scene: string;
@@ -45,47 +50,87 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const selectedIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
   const setSelectedIndex = useEntryUiStore((state) => state.setSelectedPlanetIndex);
-  const beginTransition = useEntryUiStore((state) => state.beginTransition);
+  const setPhase = useEntryUiStore((state) => state.setPhase);
+  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
-  const [isLeaving, setIsLeaving] = useState(false);
+  const role = useNetworkStore((state) => state.role);
+  const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
-  const busy = isLaunching || isLeaving;
+  const busy = isLaunching;
 
   useEffect(() => {
     if (!active) return;
     const resetTimer = window.setTimeout(() => {
-      setIsLeaving(false);
       setIsLaunching(false);
+      setPhase("idle");
     }, 0);
     return () => window.clearTimeout(resetTimer);
-  }, [active]);
+  }, [active, setPhase]);
+
+  useEffect(() => {
+    if (!resourcesReady || selectedIndex !== 0) return;
+    if (useSpawnStore.getState().landingPosition) return;
+    const prepare = () => {
+      // Recheck after the idle wait: preparation or a click may have installed a plan.
+      if (useSpawnStore.getState().landingPosition || useEntryUiStore.getState().phase === 'launching') return;
+      const planned = planPlayerSpawn(remotePlayers, role === "client");
+      const spawnStore = useSpawnStore.getState();
+      spawnStore.setLandingPlan(planned);
+    };
+    let idle = 0;
+    if ('requestIdleCallback' in window) {
+      idle = window.requestIdleCallback(prepare, { timeout: 900 });
+    } else {
+      idle = globalThis.requestAnimationFrame(prepare);
+    }
+    return () => {
+      if ('cancelIdleCallback' in window) window.cancelIdleCallback(idle);
+      else globalThis.cancelAnimationFrame(idle);
+    };
+  }, [remotePlayers, resourcesReady, role, selectedIndex]);
 
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
     setSelectedIndex((selectedIndex + direction + PLANETS.length) % PLANETS.length);
   };
 
-  const handleSelect = () => {
-    if (selectedPlanet.locked || busy) return;
+  const handleSelect = async () => {
+    if (selectedPlanet.locked || busy || !resourcesReady) return;
+    if (!useSpawnStore.getState().landingPosition) {
+      const planned = planPlayerSpawn(remotePlayers, role === "client");
+      const spawnStore = useSpawnStore.getState();
+      spawnStore.setLandingPlan(planned);
+    }
     setIsLaunching(true);
-    setEntryPlanetMotionTarget("launch");
-    window.setTimeout(
-      () => setCurrentScene(selectedPlanet.scene),
-      TRANSITION_MS.planetLaunch,
-    );
+    setPhase("launching");
+    const motionVersion = setEntryPlanetMotionTarget("launch");
+    try {
+      await waitForEntryPlanetMotion(motionVersion);
+      if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
+    } catch {
+      setIsLaunching(false);
+    }
   };
 
   const handleBackToEntry = () => {
     if (busy) return;
-    setIsLeaving(true);
     setEntryPlanetMotionTarget("entry");
-    beginTransition("selectToEnter");
-    window.setTimeout(() => {
-      resetTransition();
-      setCurrentScene("ENTRY");
-    }, TRANSITION_MS.selectLeave);
+    resetTransition();
+    setPhase("idle");
+    setCurrentScene("ENTRY");
   };
+
+  // Do not mount or expose the selection UI until the shared planet has
+  // finished geometry/cache hydration and its GPU resources are prepared.
+  if (!resourcesReady && !hasPreparedResources) {
+    return (
+      <div className="ps ps--loading" aria-busy="true">
+        <LoadingScreen lobby />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -94,17 +139,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       inert={!active ? true : undefined}
     >
       <div className="ps__vignette" />
-      <div className="ps__warp" />
-      <div className="ps__cloud-transition" aria-hidden="true">
-        <div className="ps__cloud-field">
-          {Array.from({ length: 12 }, (_, index) => (
-            <span className={`ps__cloud-puff ps__cloud-puff--${index + 1}`} key={index} />
-          ))}
-        </div>
-        <span className="ps__cloud-transition-mist" />
-      </div>
-
-      <main className={`ps__overlay${isLeaving ? " ps__overlay--leaving" : ""}`}>
+      <main className="ps__overlay">
         <header className="ps__header">
           <h1 className="ps__title">Choose Your Planet</h1>
         </header>
@@ -156,9 +191,9 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             size="md"
             type="button"
             onClick={handleSelect}
-            disabled={selectedPlanet.locked || busy}
+            disabled={selectedPlanet.locked || busy || !resourcesReady}
           >
-            {selectedPlanet.locked ? "Coming Soon" : isLaunching ? "Launching" : "Select Planet"}
+            {selectedPlanet.locked ? "Coming Soon" : isLaunching ? "Launching" : !resourcesReady ? "Preparing Landing…" : "Select Planet"}
           </HtmlButton>
 
           <HtmlButton

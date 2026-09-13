@@ -8,12 +8,13 @@ import { usePlayerDeathStore } from "@/features/player/death";
 import { MAX_FRAME_DELTA } from "@/global/constants";
 
 // Lifecycle component driving player movement and snowball physics updates each frame
-export default function WorldTick() {
+export default function WorldTick({ active = true }: { active?: boolean }) {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
   const skipNextFrameRef = useSkipUnfocusedFrame();
 
   useFrame((_, rawDelta) => {
+    if (!active) return;
     // Skip the first frame after regaining tab focus to avoid a large delta spike
     if (skipNextFrameRef.current) {
       skipNextFrameRef.current = false;

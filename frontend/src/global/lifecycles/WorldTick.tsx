@@ -14,7 +14,7 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { updatePlanetLightBounceSystem } from "@/core/systems/updatePlanetLightBounceSystem";
 
 // Lifecycle component driving camera updates, input, and snowball hit processing each frame
-export default function WorldTick() {
+export default function WorldTick({ active = true }: { active?: boolean }) {
   const world = useWorld();
   const triplexContext = React.useContext(TriplexContext);
   const skipNextFrameRef = useSkipUnfocusedFrame();
@@ -22,6 +22,7 @@ export default function WorldTick() {
 
   // Snap entities onto the planet surface right after each physics step
   useAfterPhysicsStep((steppedWorld) => {
+    if (!active) return;
     updatePlanetSnapSystem(world, steppedWorld);
   });
 
@@ -30,9 +31,10 @@ export default function WorldTick() {
     return null;
   }
 
-  useInputListener();
+  useInputListener(active);
 
   useFrame((_, delta) => {
+    if (!active) return;
     updatePlanetLightBounceSystem(world);
 
     // Skip the first frame after regaining tab focus to avoid a large delta spike

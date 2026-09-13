@@ -6,6 +6,7 @@ export type PlayerSpawnStatus = 'idle' | 'resolving' | 'ready';
 
 interface LoadingState {
   isTransitionComplete: boolean; // 로딩창의 완전한 종료 여부
+  isWorldRevealActive: boolean; // 로딩창 아래에서 월드 공개 애니메이션 시작 여부
   shaderStatus: ShaderStatus;
   geometryStage: GeometryStage;
   geometryProgress: number;
@@ -17,6 +18,7 @@ interface LoadingState {
   playerSpawnStatus: PlayerSpawnStatus;
   isPlayerPhysicsFrozen: boolean;
   setTransitionComplete: (complete: boolean) => void;
+  setWorldRevealActive: (active: boolean) => void;
   beginLoadingSession: () => void;
   setShaderStatus: (status: ShaderStatus) => void;
   setGeometryStage: (stage: GeometryStage) => void;
@@ -33,6 +35,7 @@ interface LoadingState {
 
 export const useLoadingStore = create<LoadingState>((set) => ({
   isTransitionComplete: false,
+  isWorldRevealActive: false,
   shaderStatus: 'idle',
   geometryStage: 'checking-cache',
   geometryProgress: 0,
@@ -47,6 +50,7 @@ export const useLoadingStore = create<LoadingState>((set) => ({
     isTransitionComplete: complete,
     ...(!complete && { isPlayerPhysicsFrozen: true }),
   }),
+  setWorldRevealActive: (isWorldRevealActive) => set({ isWorldRevealActive }),
   setShaderStatus: (status) => set({ shaderStatus: status }),
   setGeometryStage: (geometryStage) => set({ geometryStage }),
   setGeometryProgress: (progress) => set((state) => ({
@@ -64,6 +68,7 @@ export const useLoadingStore = create<LoadingState>((set) => ({
   }),
   beginLoadingSession: () => set((state) => ({
     isTransitionComplete: false,
+    isWorldRevealActive: false,
     shaderStatus: 'idle',
     geometryStage: 'checking-cache',
     geometryProgress: 0,

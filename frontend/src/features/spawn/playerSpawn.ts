@@ -6,16 +6,36 @@ import { planetSettings } from '@/features/planet/constants';
 import type { NetworkTransform } from '@/features/network/types';
 import Geometry from '@/features/planet/Geometry';
 import { samplePlanetColliderSurface } from '@/features/planet/planetColliderGeometry';
+import { BiomeId } from '@/features/biome';
+import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
 
 export const PLAYER_SPAWN_RADIUS = 90;
 export const PLAYER_SPAWN_SURFACE_OFFSET = 1.1;
+/** Extra clearance beyond the 1-unit capsule half-extent for initial landing. */
+export const PLAYER_LANDING_CLEARANCE = 0.9;
 const RAY_START_OFFSET = 150;
+const MAX_RANDOM_LAND_ATTEMPTS = 64;
+const GUARANTEED_LAND_DIRECTIONS = [
+  new THREE.Vector3(0, -1, 0),
+  new THREE.Vector3(1, 0.1, 0).normalize(),
+  new THREE.Vector3(-1, -0.2, 0.1).normalize(),
+] as const;
 
 export type PlayerSpawnPosition = [number, number, number];
+export interface PlannedPlayerSpawn {
+  direction: PlayerSpawnPosition;
+  position: PlayerSpawnPosition;
+}
 
 const _rayOrigin = new THREE.Vector3();
 const _rayDirection = new THREE.Vector3();
 const _hitPosition = new THREE.Vector3();
+let terrainSurfaceIndex: TerrainSurfaceIndex | null = null;
+
+function getTerrainSurfaceIndex(): TerrainSurfaceIndex {
+  terrainSurfaceIndex ??= new TerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
+  return terrainSurfaceIndex;
+}
 
 export function getRandomPlanetDirection(): THREE.Vector3 {
   const u = Math.random();
@@ -102,6 +122,49 @@ export function resolveSpawnPositionFromTerrain(
   return [_hitPosition.x, _hitPosition.y, _hitPosition.z];
 }
 
+function resolveLandSpawn(direction: THREE.Vector3): PlannedPlayerSpawn | null {
+  const unitDirection = direction.clone().normalize();
+  const sample = getTerrainSurfaceIndex().sample(
+    unitDirection.x,
+    unitDirection.y,
+    unitDirection.z,
+    planetSettings.radius + RAY_START_OFFSET,
+  );
+  if (!sample || sample.biomeId === BiomeId.Underwater) return null;
+
+  const terrainPosition = new THREE.Vector3(...sample.position)
+    .addScaledVector(unitDirection, PLAYER_SPAWN_SURFACE_OFFSET)
+    .toArray();
+
+  const position = new THREE.Vector3(...terrainPosition)
+    .addScaledVector(unitDirection, PLAYER_LANDING_CLEARANCE)
+    .toArray();
+  return { direction: unitDirection.toArray(), position };
+}
+
+/** Select a terrain-backed point that is guaranteed to be above the water mesh. */
+export function planLandSpawn(
+  existingPlayers: Record<string, NetworkTransform>,
+  useNetworkSpawn: boolean,
+): PlannedPlayerSpawn {
+  for (let attempt = 0; attempt < MAX_RANDOM_LAND_ATTEMPTS; attempt++) {
+    const direction = useNetworkSpawn
+      ? pickSpawnDirection(existingPlayers)
+      : getRandomPlanetDirection();
+    const planned = resolveLandSpawn(direction);
+    if (planned) return planned;
+  }
+
+  // These match known mountain centres in Geometry and provide a deterministic
+  // fallback if random samples repeatedly land in the ocean.
+  for (const direction of GUARANTEED_LAND_DIRECTIONS) {
+    const planned = resolveLandSpawn(direction);
+    if (planned) return planned;
+  }
+
+  throw new Error('[PlayerSpawn] 육지 생성 지점을 찾지 못했습니다.');
+}
+
 export function getFallbackSpawnPosition(direction: THREE.Vector3): PlayerSpawnPosition {
   const unitDirection = direction.clone().normalize();
   _hitPosition.copy(unitDirection).multiplyScalar(planetSettings.radius + RAY_START_OFFSET);
@@ -114,4 +177,12 @@ export function getDefaultPlayerSpawnPosition(): PlayerSpawnPosition {
 
 export function getRandomPlayerSpawnPosition(existingPlayers: Record<string, NetworkTransform>): PlayerSpawnPosition {
   return getFallbackSpawnPosition(pickSpawnDirection(existingPlayers));
+}
+
+/** Resolve the exact spawn used by both the landing camera and player creation. */
+export function planPlayerSpawn(
+  existingPlayers: Record<string, NetworkTransform>,
+  useNetworkSpawn: boolean,
+): PlannedPlayerSpawn {
+  return planLandSpawn(existingPlayers, useNetworkSpawn);
 }

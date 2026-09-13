@@ -14,6 +14,7 @@ import {
     PLAYER_NAME_TAG_HEIGHT,
     ProceduralPlayerModel,
 } from '@/features/player/components/ProceduralPlayerModel';
+import { getPlayerColor } from '@/features/player/playerColor';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -22,7 +23,6 @@ const _remoteTarget = new THREE.Vector3();
 const _remoteLookObject = new THREE.Object3D();
 const MIN_FORWARD_LENGTH_SQ = 0.000001;
 const MAX_REMOTE_ANIMATION_SPEED = 22;
-const REMOTE_BODY_COLOR = '#5db5d3';
 
 // Props for rendering a single remote player, using the latest network transform received.
 interface RemotePlayerProps {
@@ -180,7 +180,7 @@ export default function RemotePlayerRenderer({ peerId, position, rotation }: Rem
             <ProceduralPlayerModel
                 rootRef={meshRef}
                 motionSpeedRef={motionSpeedRef}
-                bodyColor={REMOTE_BODY_COLOR}
+                bodyColor={getPlayerColor(peerId)}
             />
             {snowball && <RemoteSnowballRenderer snowball={snowball} parented />}
         </RigidBody>

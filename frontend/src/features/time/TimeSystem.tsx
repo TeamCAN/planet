@@ -114,7 +114,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
     _sunLight.copy(_nightLight).lerp(_dayLight, daylight).lerp(_horizonLight, horizon * 0.72);
     const sunlightIntensity = daylight * 2.2 + horizon * 0.9;
-    const moonlightIntensity = moonlight * 1.35;
+    const moonlightIntensity = moonlight * 1.55;
 
     _orbitAxis.fromArray(config.orbitAxis).normalize();
     _moonTangent.crossVectors(_orbitAxis, _playerNormal);
@@ -136,12 +136,12 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
     if (ambientRef.current) {
       ambientRef.current.color.copy(_ambientNight).lerp(_horizonLight, horizon * 0.85);
-      ambientRef.current.intensity = THREE.MathUtils.lerp(0.26, 0, daylight)
+      ambientRef.current.intensity = THREE.MathUtils.lerp(0.4, 0, daylight)
         + horizon * 0.45;
     }
     _skyColor.copy(_skyNight).lerp(_skyDay, daylight).lerp(_skyDawn, horizon * 0.7);
     _groundColor.copy(_groundNight).lerp(_groundDay, daylight).lerp(_groundHorizon, horizon * 0.75);
-    const skyIntensity = THREE.MathUtils.lerp(0.38, 1, daylight) + horizon * 0.45;
+    const skyIntensity = THREE.MathUtils.lerp(0.54, 1, daylight) + horizon * 0.45;
     if (hemisphereRef.current) {
       hemisphereRef.current.color.copy(_skyColor);
       hemisphereRef.current.groundColor.copy(_groundColor);
@@ -154,7 +154,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
       _skyColor,
       skyIntensity,
     );
-    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.32, 1.15, daylight);
+    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.48, 1.15, daylight);
     if (state.scene.background instanceof THREE.Color) {
       _backgroundColor
         .copy(_backgroundNight)
@@ -185,7 +185,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
   return (
     <>
-      <ambientLight ref={ambientRef} color={_ambientNight} intensity={0.26} />
+      <ambientLight ref={ambientRef} color={_ambientNight} intensity={0.4} />
       <hemisphereLight ref={hemisphereRef} />
     </>
   );

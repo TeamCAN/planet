@@ -24,6 +24,8 @@ const ENABLE_SYNTHETIC_SCENE_COMPILATION = false;
 export default function ShaderCompileTracker() {
   const lastCompiledTotal = useRef(-1);
   const compiledKeysRef = useRef(new Set<string>());
+  const preparedTaskIdsRef = useRef(new Set<number>());
+  const preparationRunRef = useRef<Promise<void>>(Promise.resolve());
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const get = useThree((state) => state.get);
@@ -37,8 +39,12 @@ export default function ShaderCompileTracker() {
     && playerSpawnStatus !== 'resolving';
 
   useEffect(() => {
-    if (!readyToCompile || total === lastCompiledTotal.current) return;
-    if (total === 0 && lastCompiledTotal.current >= 0) return;
+    if (!readyToCompile) return;
+    const pendingTasks = preparationTasks.filter((task) => !preparedTaskIdsRef.current.has(task.id));
+    if (total === lastCompiledTotal.current && pendingTasks.length === 0) {
+      useLoadingStore.getState().setShaderStatus('complete');
+      return;
+    }
 
     let disposed = false;
     const firstFrame = requestAnimationFrame(() => {
@@ -54,25 +60,35 @@ export default function ShaderCompileTracker() {
       const automaticTasks: AutomaticGpuPreparationTask[] = ENABLE_SYNTHETIC_SCENE_COMPILATION
         ? collectAutomaticGpuTasks(scene, compiledKeysRef.current)
         : [];
-      const customTasks = preparationTasks.filter((task) => task.prepare);
+      const customTasks = pendingTasks.filter((task) => task.prepare);
       loadingStore.setShaderStatus('compiling');
       loadingStore.beginGpuPreparation(automaticTasks.length + customTasks.length);
-      void compileInitialGpuPrograms(
-        gl,
-        scene,
-        camera,
-        automaticTasks,
-        preparationTasks,
-        customTasks,
-        compiledKeysRef.current,
-        nextFrame,
-        (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
-      )
-        .catch((error: unknown) => console.error('셰이더 사전 컴파일 실패', error))
+      const run = preparationRunRef.current.then(async () => {
+        if (disposed) return;
+        await compileInitialGpuPrograms(
+          gl,
+          scene,
+          camera,
+          automaticTasks,
+          pendingTasks,
+          customTasks,
+          compiledKeysRef.current,
+          nextFrame,
+          (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
+          () => disposed,
+        );
+      });
+      preparationRunRef.current = run.catch(() => undefined);
+      void run
         .then(() => {
           if (disposed) return;
+          for (const task of pendingTasks) preparedTaskIdsRef.current.add(task.id);
           lastCompiledTotal.current = total;
           useLoadingStore.getState().setShaderStatus('complete');
+        }).catch((error: unknown) => {
+          if (disposed) return;
+          useLoadingStore.getState().setShaderStatus('idle');
+          console.error('셰이더 사전 컴파일 실패', error);
         });
     });
 
@@ -99,6 +115,7 @@ async function compileInitialGpuPrograms(
   compiledKeys: Set<string>,
   nextFrame: () => Promise<void>,
   onProgress: (completed: number, label: string) => void,
+  isCancelled: () => boolean,
 ): Promise<void> {
   let completed = 0;
   try {
@@ -115,15 +132,18 @@ async function compileInitialGpuPrograms(
         onProgress(completed, task.label);
       },
     );
+    if (isCancelled()) return;
     for (const task of registeredTasks) {
       if (!task.prepare) task.reveal();
     }
 
     for (const task of customTasks) {
+      if (isCancelled()) return;
       onProgress(completed, task.label);
       await nextFrame();
       // 동기 후처리 준비 전에 갱신된 단계가 실제 화면에 그려질 시간 확보
       await nextFrame();
+      if (isCancelled()) return;
       await task.prepare?.();
       completed += 1;
       onProgress(completed, task.label);

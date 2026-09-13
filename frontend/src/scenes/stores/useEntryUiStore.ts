@@ -21,7 +21,9 @@ export const TRANSITION_MS = {
   /** Back: PlanetSelect 행성이 멀어지며 Entry로 넘어가기까지 */
   selectLeave: 1600,
   /** Selected planet accelerates toward the camera before game loading. */
-  planetLaunch: 1600,
+  planetLaunch: 3400,
+  /** Camera rises from the surface back to the planet-selection orbit. */
+  planetReturn: 2400,
   /** First-entry showcase: centre, full turn, then settle back into Entry. */
   entryIntro: 3800,
   /** Entry 도착 후 행성이 배경 위치로 안착하기까지 */
@@ -40,6 +42,7 @@ interface EntryUiState {
   phase: LobbyPhase;
   selectedPlanetIndex: number;
   resourcesReady: boolean;
+  hasPreparedResources: boolean;
   setView: (view: LobbyView) => void;
   setPhase: (phase: LobbyPhase) => void;
   setSelectedPlanetIndex: (index: number) => void;
@@ -61,8 +64,12 @@ export const useEntryUiStore = create<EntryUiState>((set) => ({
   phase: "idle",
   selectedPlanetIndex: 0,
   resourcesReady: false,
+  hasPreparedResources: false,
   setView: (view) => set({ view }),
   setPhase: (phase) => set({ phase }),
   setSelectedPlanetIndex: (selectedPlanetIndex) => set({ selectedPlanetIndex }),
-  setResourcesReady: (resourcesReady) => set({ resourcesReady }),
+  setResourcesReady: (resourcesReady) => set((state) => ({
+    resourcesReady,
+    hasPreparedResources: state.hasPreparedResources || resourcesReady,
+  })),
 }));
