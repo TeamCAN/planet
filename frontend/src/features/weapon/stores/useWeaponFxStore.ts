@@ -1,5 +1,15 @@
 import { create } from "zustand";
 import type { WeaponFirePayload } from "@/features/network/types";
+import { getHitFeelSettings, HIT_FEEL_DECAL_LIMIT } from "@/features/weapon/hitFeelSettings";
+import type { WeaponId } from "@/features/weapon/weaponDefs";
+
+export type WeaponImpactKind = "surface" | "target";
+
+export interface VectorPayload {
+  x: number;
+  y: number;
+  z: number;
+}
 
 export interface WeaponFireFx extends WeaponFirePayload {
   remote: boolean;
@@ -8,17 +18,40 @@ export interface WeaponFireFx extends WeaponFirePayload {
 
 export interface WeaponImpactFx {
   id: string;
-  position: { x: number; y: number; z: number };
+  position: VectorPayload;
+  normal: VectorPayload | null;
+  weaponId: WeaponId;
+  critical: boolean;
+  kind: WeaponImpactKind;
+  receivedAt: number;
+}
+
+export interface WeaponDecalFx {
+  id: string;
+  position: VectorPayload;
+  normal: VectorPayload | null;
+  weaponId: WeaponId;
   receivedAt: number;
 }
 
 interface WeaponFxState {
   fires: WeaponFireFx[];
   impacts: WeaponImpactFx[];
+  decals: WeaponDecalFx[];
   lastHitMarkerAt: number;
+  lastHitKilled: boolean;
   addFire: (payload: WeaponFirePayload, remote: boolean) => void;
-  addImpact: (position: WeaponImpactFx["position"]) => void;
-  markHit: () => void;
+  addImpact: (
+    position: VectorPayload,
+    options?: {
+      normal?: VectorPayload | null;
+      weaponId?: WeaponId;
+      critical?: boolean;
+      kind?: WeaponImpactKind;
+    },
+  ) => void;
+  addDecal: (position: VectorPayload, options?: { normal?: VectorPayload | null; weaponId?: WeaponId }) => void;
+  markHit: (killed?: boolean) => void;
   drainExpired: (now: number) => void;
   clear: () => void;
 }
@@ -26,20 +59,51 @@ interface WeaponFxState {
 export const useWeaponFxStore = create<WeaponFxState>((set) => ({
   fires: [],
   impacts: [],
+  decals: [],
   lastHitMarkerAt: 0,
+  lastHitKilled: false,
   addFire: (payload, remote) => set((state) => ({
     fires: [...state.fires, { ...payload, remote, receivedAt: performance.now() }],
   })),
-  addImpact: (position) => set((state) => {
+  addImpact: (position, options = {}) => set((state) => {
     const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}:${Math.random()}`;
+    const weaponId = options.weaponId ?? "RIFLE";
     return {
-      impacts: [...state.impacts, { id, position, receivedAt: performance.now() }],
+      impacts: [
+        ...state.impacts,
+        {
+          id,
+          position,
+          normal: options.normal ?? null,
+          weaponId,
+          critical: options.critical ?? false,
+          kind: options.kind ?? "surface",
+          receivedAt: performance.now(),
+        },
+      ],
     };
   }),
-  markHit: () => set({ lastHitMarkerAt: performance.now() }),
+  addDecal: (position, options = {}) => set((state) => {
+    const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}:${Math.random()}`;
+    const decals = [
+      ...state.decals,
+      {
+        id,
+        position,
+        normal: options.normal ?? null,
+        weaponId: options.weaponId ?? "RIFLE",
+        receivedAt: performance.now(),
+      },
+    ];
+    return {
+      decals: decals.slice(Math.max(0, decals.length - HIT_FEEL_DECAL_LIMIT)),
+    };
+  }),
+  markHit: (killed = false) => set({ lastHitMarkerAt: performance.now(), lastHitKilled: killed }),
   drainExpired: (now) => set((state) => ({
     fires: state.fires.filter((fire) => now - fire.receivedAt < 140),
-    impacts: state.impacts.filter((impact) => now - impact.receivedAt < 120),
+    impacts: state.impacts.filter((impact) => now - impact.receivedAt < getHitFeelSettings(impact.weaponId).impactMs),
+    decals: state.decals.filter((decal) => now - decal.receivedAt < getHitFeelSettings(decal.weaponId).decalMs),
   })),
-  clear: () => set({ fires: [], impacts: [], lastHitMarkerAt: 0 }),
+  clear: () => set({ fires: [], impacts: [], decals: [], lastHitMarkerAt: 0, lastHitKilled: false }),
 }));

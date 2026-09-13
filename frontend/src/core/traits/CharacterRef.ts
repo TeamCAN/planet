@@ -1,3 +1,4 @@
+import { hasJumpSupport } from "@/features/player/groundProbe";
 import { trait } from "koota";
 import type { Collider, World, KinematicCharacterController } from "@dimforge/rapier3d-compat";
 import { Capsule, QueryFilterFlags } from "@dimforge/rapier3d-compat";
@@ -116,7 +117,7 @@ export class Character {
   }
 
   tryJump(inputHeld: boolean, jumpVelocity: number) {
-    if (inputHeld && !this.jumpInputWasHeld && this.isGrounded) {
+    if (inputHeld && this.isGrounded) {
       if (this.isProne) {
         if (!this.canStandUp()) {
           this.jumpInputWasHeld = inputHeld;
@@ -187,16 +188,10 @@ export class Character {
     return hit === null;
   }
 
-  // Grounded check: cast a small downward movement and see if the controller actually moved that far
+  // A foot-sized support probe does not mutate the character controller's movement result.
+  // Ascending characters cannot re-arm; holding jump repeats only after landing.
   get isGrounded() {
-    const checkDist = 0.05;
-    const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 1.5);
-
-    this.characterController.computeColliderMovement(this.characterCollider, downVec, QueryFilterFlags.EXCLUDE_SENSORS, undefined, () => true);
-    const computed = this.characterController.computedMovement();
-    const movedLen = Math.sqrt(computed.x ** 2 + computed.y ** 2 + computed.z ** 2);
-
-    return movedLen < checkDist * 0.5;
+    return hasJumpSupport(this.world, this.collider, this.characterRigidBody, this.currentUp, this.verticalVelocity);
   }
 
   move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion, ignoreRemotePlayers = false) {

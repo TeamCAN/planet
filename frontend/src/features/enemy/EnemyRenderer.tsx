@@ -1,0 +1,199 @@
+import { queueSlimeFragments } from "./slimeFragmentEvents";
+import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
+import { latestEnemySnapshots } from "@/features/network/networkEventQueue";
+import { CapsuleCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
+import { useEffect, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useWorld } from "koota/react";
+import * as THREE from "three";
+import type { MeshStandardNodeMaterial } from "three/webgpu";
+import { EnemyRef } from "@/core/traits/EnemyRef";
+import { ThreeRef } from "@/core/traits/ThreeRef";
+import { COLLISION_GROUPS } from "@/global/constants";
+import { ProceduralPlayerModel } from "@/features/player/components/ProceduralPlayerModel";
+import {
+  ENEMY_BODY_COLOR,
+  ENEMY_COLLIDER,
+  ENEMY_ELITE_BODY_COLOR,
+  ENEMY_ELITE_SCALE,
+  ENEMY_NORMAL_SCALE,
+} from "@/features/enemy/constants";
+import type { EnemySpawnConfig } from "@/features/enemy/types";
+import { EnemyHealthBar } from "@/features/enemy/components/EnemyHealthBar";
+
+export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfig) {
+  const world = useWorld();
+  const rbRef = useRef<RapierRigidBody>(null);
+  const colliderRef = useRef<RapierCollider | null>(null);
+  const meshRef = useRef<THREE.Group>(null);
+  const hitReactionRef = useRef<THREE.Group>(null);
+  const materialRef = useRef<MeshStandardNodeMaterial>(null);
+  const motionSpeedRef = useRef(0);
+  const seenHit = useRef(latestEnemySnapshots.get(id)?.hitSequence ?? 0);
+  const smoothedPosition = useRef(new THREE.Vector3());
+  const smoothedRotation = useRef(new THREE.Quaternion());
+  const serverRotation = useRef(new THREE.Quaternion());
+  const localHit = useRef(new THREE.Vector3());
+  const inverseRotation = useRef(new THREE.Quaternion());
+  const scale = isElite ? ENEMY_ELITE_SCALE : ENEMY_NORMAL_SCALE;
+
+  const bodyColor = isElite ? ENEMY_ELITE_BODY_COLOR : ENEMY_BODY_COLOR;
+
+  useEffect(() => {
+    const colliderHandle = colliderRef.current?.handle ?? null;
+    if (colliderHandle === null) {
+      console.warn(`[EnemyRenderer] Enemy collider handle was not ready for '${id}'.`);
+    }
+
+    const snapshot = latestEnemySnapshots.get(id);
+    if (snapshot && rbRef.current) {
+      rbRef.current.setTranslation(snapshot.position, false);
+      rbRef.current.setRotation(snapshot.rotation, false);
+    }
+    const maxHp = snapshot?.maxHp ?? 0;
+    const moveSpeed = snapshot?.moveSpeed ?? 0;
+    const entity = world.spawn(
+      EnemyRef({
+        id,
+        hp: snapshot?.hp ?? 0,
+        maxHp,
+        isElite,
+        targetId: null,
+        moveSpeed,
+        colliderHandle,
+        rigidBody: rbRef.current,
+        motionSpeedRef,
+        lastHitAt: 0,
+        flashUntil: 0,
+        hitStopUntil: 0,
+        hitReactUntil: 0,
+        lastHitDirection: { x: 0, y: 0, z: 1 },
+        lastHitWeaponId: "RIFLE",
+        nextContactDamageAt: 0,
+        nextTerrainSnapAt: 0,
+        terrainSnapPosition: null,
+        terrainSnapUp: null,
+      }),
+      ThreeRef(meshRef.current ?? undefined),
+    );
+
+    return () => entity.destroy();
+  }, [id, isElite, world]);
+
+  useFrame((_, delta) => {
+    let flashUntil = 0;
+    let hitStopUntil = 0;
+    let hitReactUntil = 0;
+    let lastHitAt = 0;
+    let hitDirection = { x: 0, y: 0, z: 1 };
+    let hitWeaponId = "RIFLE";
+
+    world.query(EnemyRef).updateEach(([enemy]) => {
+      if (enemy.id !== id) return;
+      const snapshot = latestEnemySnapshots.get(id);
+      if (snapshot) {
+        const sequence = snapshot.hitSequence ?? 0;
+        if (sequence > seenHit.current) {
+          seenHit.current = sequence;
+          const weapon = snapshot.hitWeapon ?? "RIFLE";
+          const settings = getHitFeelSettings(weapon);
+          const hitAt = performance.now();
+          enemy.lastHitAt = hitAt;
+          enemy.flashUntil = hitAt + (weapon === "PISTOL" ? 180 : 110);
+          enemy.hitStopUntil = hitAt + settings.hitStopMs;
+          enemy.hitReactUntil = hitAt + settings.hitStopMs + settings.reactMs;
+          enemy.lastHitWeaponId = weapon;
+          const direction = snapshot.hitDirection ?? { x: 0, y: 0, z: 1 };
+          queueSlimeFragments({ position: rbRef.current?.translation() ?? snapshot.position, direction, elite: isElite, weapon, killed: false });
+          localHit.current.set(direction.x, direction.y, direction.z);
+          inverseRotation.current.set(snapshot.rotation.x, snapshot.rotation.y, snapshot.rotation.z, snapshot.rotation.w).invert();
+          localHit.current.applyQuaternion(inverseRotation.current);
+          enemy.lastHitDirection = { x: localHit.current.x, y: localHit.current.y, z: localHit.current.z };
+        }
+        enemy.hp = snapshot.hp; enemy.maxHp = snapshot.maxHp; enemy.moveSpeed = snapshot.moveSpeed;
+        const body = rbRef.current;
+        if (body) {
+          const pose = body.translation();
+          const rotation = body.rotation();
+          smoothedPosition.current.set(pose.x, pose.y, pose.z);
+          const distance = smoothedPosition.current.distanceTo(snapshot.position);
+          const alpha = distance > 6 ? 1 : 1 - Math.exp(-24 * Math.min(delta, 0.05));
+          smoothedPosition.current.lerp(snapshot.position, alpha);
+          smoothedRotation.current.set(rotation.x, rotation.y, rotation.z, rotation.w);
+          serverRotation.current.set(snapshot.rotation.x, snapshot.rotation.y, snapshot.rotation.z, snapshot.rotation.w);
+          smoothedRotation.current.slerp(serverRotation.current, alpha);
+          motionSpeedRef.current = delta > 0 ? Math.min(10, distance * alpha / delta) : 0;
+          body.setNextKinematicTranslation(smoothedPosition.current);
+          body.setNextKinematicRotation(smoothedRotation.current);
+        }
+      }
+      flashUntil = enemy.flashUntil;
+      hitStopUntil = enemy.hitStopUntil;
+      hitReactUntil = enemy.hitReactUntil;
+      lastHitAt = enemy.lastHitAt;
+      hitDirection = enemy.lastHitDirection;
+      hitWeaponId = enemy.lastHitWeaponId;
+    });
+
+    const now = performance.now();
+    const reactionGroup = hitReactionRef.current;
+    if (reactionGroup) {
+      const isHitStopped = now < hitStopUntil;
+      const reactDuration = Math.max(1, hitReactUntil - hitStopUntil);
+      const reactT = now < hitReactUntil
+        ? THREE.MathUtils.clamp((now - hitStopUntil) / reactDuration, 0, 1)
+        : 1;
+      const wobble = now < hitReactUntil
+        ? Math.sin((now - lastHitAt) * 0.12) * (1 - reactT)
+        : 0;
+      const strength = hitWeaponId === "PISTOL" ? 1.25 : 0.8;
+
+      reactionGroup.scale.set(
+        1 + (isHitStopped ? 0.16 * strength : 0),
+        1 - (isHitStopped ? 0.08 * strength : 0),
+        1 + (isHitStopped ? 0.2 * strength : 0),
+      );
+      reactionGroup.rotation.x = -hitDirection.z * 0.1 * strength * (1 - reactT) + wobble * 0.015;
+      reactionGroup.rotation.z = hitDirection.x * 0.08 * strength * (1 - reactT) + wobble * 0.01;
+    }
+
+    const material = materialRef.current;
+    if (!material) return;
+    const isFlashing = now < flashUntil;
+    material.color.set(isFlashing ? "#fff4b0" : bodyColor);
+    material.emissive.set(isFlashing ? "#ff7a2b" : bodyColor);
+    material.emissiveIntensity = isFlashing ? (hitWeaponId === "PISTOL" ? 3.5 : 2.4) * Math.min(1, (flashUntil - now) / 60) : 0;
+  });
+
+  return (
+    <RigidBody
+      ref={rbRef}
+      type="kinematicPosition"
+      position={position}
+      colliders={false}
+      collisionGroups={COLLISION_GROUPS.ENEMY}
+    >
+      <CapsuleCollider
+        ref={(collider) => {
+          colliderRef.current = collider;
+        }}
+        args={[ENEMY_COLLIDER.halfHeight * scale, ENEMY_COLLIDER.radius * scale]}
+        collisionGroups={COLLISION_GROUPS.ENEMY}
+      />
+      <group scale={scale}>
+        <group position={[0, 2.25, 0]}>
+          <EnemyHealthBar enemyId={id} />
+        </group>
+        <group ref={hitReactionRef}>
+          <ProceduralPlayerModel
+            rootRef={meshRef}
+            primaryMaterialRef={materialRef}
+            motionSpeedRef={motionSpeedRef}
+            sampleGround={false}
+            bodyColor={bodyColor}
+          />
+        </group>
+      </group>
+    </RigidBody>
+  );
+}

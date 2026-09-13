@@ -1,3 +1,4 @@
+import { SlimeFragmentRenderer } from "@/features/enemy/SlimeFragmentRenderer";
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import { CameraSound } from "@/features/audio/CameraSound";
@@ -14,6 +15,9 @@ import { GrenadeRenderer } from "@/features/weapon/GrenadeRenderer";
 import { GrenadeTrajectoryPreview } from "@/features/weapon/components/GrenadeTrajectoryPreview";
 import PlayerHeldWeaponRenderer from "@/features/weapon/PlayerHeldWeaponRenderer";
 import { getDefaultPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
+import { EnemySpawner } from "@/features/enemy/EnemySpawner";
+import { EnemyGameplayTick } from "@/features/enemy/lifecycles/EnemyGameplayTick";
+import { EnemyDropItemBridge } from "@/features/enemy/lifecycles/EnemyDropItemBridge";
 
 const EMBER_PLAYER_SPAWN = getDefaultPlayerSpawnPosition();
 
@@ -26,6 +30,7 @@ export default function EmberPlanetScene() {
       <WorldTick />
       <PhysicsTick />
       <WeaponGameplayTick />
+      <EnemyGameplayTick />
       <NetworkTick />
       <NetworkEventDrainer />
       <ambientLight intensity={0.7} color="#ffd1a1" />
@@ -41,6 +46,9 @@ export default function EmberPlanetScene() {
       <pointLight position={[-280, 180, -320]} intensity={2} color="#ff5d2c" />
       <PlayerRenderer position={EMBER_PLAYER_SPAWN} />
       <EmberPlanetWorldRenderer />
+      <EnemySpawner />
+      <EnemyDropItemBridge />
+      <SlimeFragmentRenderer />
       <PlayerHeldWeaponRenderer />
       <WeaponFireFxRenderer />
       <GrenadeTrajectoryPreview />

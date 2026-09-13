@@ -11,6 +11,7 @@ import { useToonRenderingLeva } from '@/global/hooks/leva/useToonRenderingLeva';
 import { useSnowImpactHillLeva } from '@/global/hooks/leva/useSnowImpactHillLeva';
 import { useWeaponRecoilLeva } from '@/global/hooks/leva/useWeaponRecoilLeva';
 import { useWeatherLeva } from '@/global/hooks/leva/useWeatherLeva';
+import { useHitFeelLeva } from '@/global/hooks/leva/useHitFeelLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
@@ -31,6 +32,7 @@ export default function LevaProvider() {
         <ToonRenderingControls />
         <SnowImpactHillControls />
         <WeaponRecoilControls />
+        <HitFeelControls />
         <WeatherControls />
         <Leva hidden={HIDDEN_LEVA_SCENES.has(currentScene)} />
     </>
@@ -111,6 +113,11 @@ function SnowImpactHillControls() {
 
 function WeaponRecoilControls() {
   useWeaponRecoilLeva();
+  return null;
+}
+
+function HitFeelControls() {
+  useHitFeelLeva();
   return null;
 }
 

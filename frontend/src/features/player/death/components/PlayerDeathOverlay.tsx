@@ -11,6 +11,7 @@ export function PlayerDeathOverlay({ onMoveToLobby }: PlayerDeathOverlayProps) {
   const [isMovingToLobby, setIsMovingToLobby] = useState(false);
   const status = usePlayerDeathStore((state) => state.status);
   const message = usePlayerDeathStore((state) => state.message);
+  const respawnPending = usePlayerDeathStore(state => state.respawnPending);
   const canRespawn = usePlayerDeathStore((state) => state.canRespawn);
   const respawnPlayer = usePlayerDeathStore((state) => state.respawnPlayer);
 
@@ -35,8 +36,8 @@ export function PlayerDeathOverlay({ onMoveToLobby }: PlayerDeathOverlayProps) {
         </h2>
         <p className="player-death-overlay__message">{message}</p>
         <div className="player-death-overlay__actions">
-          <HtmlButton variant="primary" onClick={respawnPlayer} disabled={!canRespawn || isMovingToLobby}>
-            리스폰
+          <HtmlButton variant="primary" onClick={respawnPlayer} disabled={!canRespawn || respawnPending || isMovingToLobby}>
+            {respawnPending ? "리스폰 중..." : "리스폰"}
           </HtmlButton>
           <HtmlButton variant="ghost" onClick={handleMoveToLobby} disabled={!onMoveToLobby || isMovingToLobby}>
             {isMovingToLobby ? '이동 중...' : '로비로 이동'}

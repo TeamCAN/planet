@@ -1,9 +1,12 @@
 import type { ChatMessage } from "@/features/social/chat/types";
 import type { NameTagSyncPayload } from "@/features/nameTag/types";
 import type { SnowImpactHillData } from "@/features/planet/snow";
+import type { HitscanTargetCandidatePayload } from "@/core/events/HitscanHit";
+import type { ItemType } from "@/features/items/types";
 
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
+    scene?: string;
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
     isProne?: boolean;
@@ -62,6 +65,67 @@ export interface WeaponFirePayload {
     firedAt: number;
 }
 
+export type WeaponHitscanCandidatePayload = HitscanTargetCandidatePayload;
+
+// 서버 authoritative enemy 상태 (DedicatedRoomRuntime.EnemySnapshot과 계약 일치)
+export interface EnemyServerState {
+    hitSequence?: number;
+    hitWeapon?: "RIFLE" | "PISTOL";
+    hitDirection?: { x: number; y: number; z: number };
+    id: string;
+    position: { x: number; y: number; z: number };
+    rotation: { x: number; y: number; z: number; w: number };
+    hp: number;
+    maxHp: number;
+    isElite: boolean;
+    moveSpeed: number;
+}
+
+export interface EnemyStatePayload {
+    enemies: EnemyServerState[];
+}
+
+// 서버 authoritative enemy 사망 이벤트 (DedicatedRoomRuntime.EnemyDeathEvent와 계약 일치)
+export interface EnemyDeathServerEvent {
+    id: string;
+    position: { x: number; y: number; z: number };
+    isElite: boolean;
+}
+
+// 서버 authoritative item 상태 (DedicatedRoomRuntime.ItemSnapshot과 계약 일치)
+export interface ItemServerState {
+    id: string;
+    itemType: ItemType;
+    position: { x: number; y: number; z: number };
+    up: { x: number; y: number; z: number };
+    active: boolean;
+}
+
+export interface ItemStatePayload {
+    items: ItemServerState[];
+}
+
+// 서버 authoritative item pickup 결과 (DedicatedRoomRuntime.ItemPickupResult와 계약 일치).
+// 요청을 보낸 소켓에게만 direct send되므로 targetPeerId가 필요 없다.
+export interface ItemPickupResultServerEvent {
+    itemId: string;
+    itemType: ItemType;
+}
+
+// 서버 authoritative enemy contact damage 이벤트 (DedicatedRoomRuntime.ContactDamageEvent와 계약 일치).
+// 요청을 보낸 소켓이 아니라 피해 대상의 소켓에만 direct send되므로, 수신 자체가 곧 "나에게 온 피해"다.
+export interface PlayerDamagePayload {
+    initialSync?: boolean;
+    hp: number;
+    damage: number;
+}
+
+export interface ItemPickupRequestPayload {
+    itemId: string;
+    position: { x: number; y: number; z: number };
+    requestedAt: number;
+}
+
 export interface GrenadeThrowPayload {
     grenadeId: string;
     ownerPeerId: string;
@@ -81,10 +145,13 @@ export interface GrenadeExplodePayload {
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
+    playerHealth?: Record<string, number>;
     players: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
     nameTags: Record<string, NameTagSyncPayload>;
     snowImpactHills?: SnowImpactHillSyncPayload[];
+    enemies?: EnemyServerState[];
+    items?: ItemServerState[];
 }
 
 // 호스트가 매 틱 브로드캐스트하는 배치 상태 (transform + snowball 통합)
@@ -111,10 +178,11 @@ export interface RoomOptions {
 }
 
 // 현재 세션에서의 네트워크 역할
-export type NetworkRole = "host" | "client" | "solo";
 
 // 피어 간 주고받는 모든 메시지의 판별 유니온 타입
 export type NetworkMessage =
+    | { type: "playerDeathRequest"; data: Record<string, never>; senderId?: string }
+    | { type: "playerRespawnRequest"; data: Record<string, never>; senderId?: string }
     | { type: "transform"; data: NetworkTransform; senderId?: string }
     | { type: "playerJoin"; data: NetworkTransform; senderId?: string }
     | { type: "playerLeave"; data?: null; senderId?: string }
@@ -128,6 +196,8 @@ export type NetworkMessage =
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
     | { type: "weaponFire"; data: WeaponFirePayload; senderId?: string }
+    | { type: "weaponHitscanCandidate"; data: WeaponHitscanCandidatePayload; senderId?: string }
+    | { type: "itemPickupRequest"; data: ItemPickupRequestPayload; senderId?: string }
     | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
     | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }
