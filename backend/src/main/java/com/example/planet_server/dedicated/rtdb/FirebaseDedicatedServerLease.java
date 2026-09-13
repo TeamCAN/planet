@@ -32,15 +32,15 @@ import com.google.firebase.database.ValueEventListener;
 @Component
 public class FirebaseDedicatedServerLease implements DedicatedServerLease, DisposableBean {
 	private static final Logger log = LoggerFactory.getLogger(FirebaseDedicatedServerLease.class);
-	private static final String SERVER_LOCK_PATH = "serverLock";
-	private static final long TIMEOUT_SECONDS = 3;
 
 	private final FirebaseAdminProvider firebase;
 	private final ConfigurableApplicationContext applicationContext;
+	private final DedicatedRtdbPaths paths;
 	private final String serverId = UUID.randomUUID().toString();
 	private final long staleAfterMillis;
 	private final long heartbeatIntervalMillis;
 	private final boolean forceTakeover;
+	private final long timeoutSeconds;
 	private final ScheduledExecutorService heartbeatExecutor = Executors.newSingleThreadScheduledExecutor();
 	private volatile DedicatedServerLeaseState leaseState;
 	private volatile boolean active;
@@ -48,14 +48,18 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	public FirebaseDedicatedServerLease(
 			FirebaseAdminProvider firebase,
 			ConfigurableApplicationContext applicationContext,
+			DedicatedRtdbPaths paths,
 			@Value("${dedicated.server-lock.stale-after-ms:30000}") long staleAfterMillis,
 			@Value("${dedicated.server-lock.heartbeat-interval-ms:10000}") long heartbeatIntervalMillis,
-			@Value("${dedicated.server-lock.force-takeover:false}") boolean forceTakeover) {
+			@Value("${dedicated.server-lock.force-takeover:false}") boolean forceTakeover,
+			@Value("${dedicated.rtdb.timeout-seconds:10}") long timeoutSeconds) {
 		this.firebase = firebase;
 		this.applicationContext = applicationContext;
+		this.paths = paths;
 		this.staleAfterMillis = staleAfterMillis;
 		this.heartbeatIntervalMillis = heartbeatIntervalMillis;
 		this.forceTakeover = forceTakeover;
+		this.timeoutSeconds = timeoutSeconds;
 	}
 
 	@Override
@@ -76,12 +80,12 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	public void verifyActive() {
 		DedicatedServerLeaseState state = leaseState;
 		if (!active || state == null) {
-			throw new IllegalStateException("Dedicated server lock is not active");
+			throw new IllegalStateException("Dedicated server lock is not active at " + paths.serverLockPath());
 		}
 		ServerLockRecord current = await(readLock());
 		if (current == null || !state.serverId().equals(current.getServerId()) || state.leaseVersion() != current.getLeaseVersion()) {
 			active = false;
-			throw new ServerLockLostException("Dedicated server lock was lost");
+			throw new ServerLockLostException("Dedicated server lock was lost at " + paths.serverLockPath());
 		}
 	}
 
@@ -103,12 +107,12 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 
 	void handleHeartbeatFailure(RuntimeException error) {
 		if (error instanceof ServerLockLostException) {
-			log.error("Dedicated server lock was lost. Shutting down this server instance.", error);
+			log.error("Dedicated server lock was lost at {}. Shutting down this server instance.", paths.serverLockPath(), error);
 			active = false;
 			new Thread(applicationContext::close, "dedicated-server-lock-shutdown").start();
 			return;
 		}
-		log.warn("Dedicated server lock heartbeat failed. Will retry on the next heartbeat.", error);
+		log.warn("Dedicated server lock heartbeat failed at {}. Will retry on the next heartbeat.", paths.serverLockPath(), error);
 	}
 
 	@Override
@@ -128,7 +132,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 				try {
 					ServerLockRecord current = currentData.getValue(ServerLockRecord.class);
 					if (current != null && !isStale(current, now) && !forceTakeover) {
-						failure.set(new IllegalStateException("Another dedicated server lock is active"));
+						failure.set(new IllegalStateException("Another dedicated server lock is active at " + paths.serverLockPath()));
 						return Transaction.abort();
 					}
 					if (current != null && !isStale(current, now)) {
@@ -156,7 +160,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 					return;
 				}
 				if (!committed || acquired.get() == null) {
-					future.completeExceptionally(new IllegalStateException("Dedicated server lock acquisition failed"));
+					future.completeExceptionally(new IllegalStateException("Dedicated server lock acquisition failed at " + paths.serverLockPath()));
 					return;
 				}
 				future.complete(acquired.get());
@@ -190,7 +194,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 			public Transaction.Result doTransaction(MutableData currentData) {
 				ServerLockRecord current = currentData.getValue(ServerLockRecord.class);
 				if (state == null || isLockMismatch(state, current)) {
-					failure.set(new ServerLockLostException("Dedicated server lock was lost"));
+					failure.set(new ServerLockLostException("Dedicated server lock was lost at " + paths.serverLockPath()));
 					return Transaction.abort();
 				}
 				currentData.setValue(lockValue(state.serverId(), state.leaseVersion()));
@@ -208,7 +212,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 					return;
 				}
 				if (!committed) {
-					future.completeExceptionally(new IllegalStateException("Dedicated server lock heartbeat failed"));
+					future.completeExceptionally(new IllegalStateException("Dedicated server lock heartbeat failed at " + paths.serverLockPath()));
 					return;
 				}
 				future.complete(null);
@@ -222,7 +226,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 		try {
 			await(releaseLock());
 		} catch (RuntimeException error) {
-			log.warn("Failed to release dedicated server lock during shutdown.", error);
+			log.warn("Failed to release dedicated server lock at {} during shutdown.", paths.serverLockPath(), error);
 		}
 	}
 
@@ -248,7 +252,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 					return;
 				}
 				if (!committed) {
-					future.completeExceptionally(new IllegalStateException("Dedicated server lock release failed"));
+					future.completeExceptionally(new IllegalStateException("Dedicated server lock release failed at " + paths.serverLockPath()));
 					return;
 				}
 				future.complete(null);
@@ -258,7 +262,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	}
 
 	private DatabaseReference lockRef() {
-		return firebase.getDatabase().getReference(SERVER_LOCK_PATH);
+		return firebase.getDatabase().getReference(paths.serverLockPath());
 	}
 
 	private boolean isStale(ServerLockRecord lock, long now) {
@@ -279,9 +283,9 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 		return value;
 	}
 
-	private static <T> T await(CompletableFuture<T> future) {
+	private <T> T await(CompletableFuture<T> future) {
 		try {
-			return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			return future.get(timeoutSeconds, TimeUnit.SECONDS);
 		} catch (InterruptedException error) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Firebase Realtime Database operation was interrupted", error);
@@ -295,9 +299,9 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 		}
 	}
 
-	private static <T> T await(ApiFuture<T> future) {
+	private <T> T await(ApiFuture<T> future) {
 		try {
-			return future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+			return future.get(timeoutSeconds, TimeUnit.SECONDS);
 		} catch (InterruptedException error) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Firebase Realtime Database operation was interrupted", error);

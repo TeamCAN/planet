@@ -13,6 +13,7 @@ type ProceduralPlayerModelProps = {
   motionSpeedRef: RefObject<number>;
   bodyColor?: THREE.ColorRepresentation;
   isDead?: boolean;
+  sampleGround?: boolean;
 };
 
 const EYE_COLOR = '#202a44';
@@ -29,6 +30,7 @@ export function ProceduralPlayerModel({
   motionSpeedRef,
   bodyColor = DEFAULT_PLAYER_COLOR,
   isDead = false,
+  sampleGround = true,
 }: ProceduralPlayerModelProps) {
   const slimeRef = useRef<THREE.Group>(null);
   const faceRef = useRef<THREE.Group>(null);
@@ -41,6 +43,7 @@ export function ProceduralPlayerModel({
     isDead,
     bodyHalfHeight: BODY_HALF_HEIGHT,
     colliderBottom: COLLIDER_BOTTOM,
+    sampleGround,
   });
 
   useLayoutEffect(() => {

@@ -42,9 +42,22 @@ export const G = {
 //     CAMERA_SENSOR:   physicsGroups([G.CAMERA_SENSOR],   [G.WATER]),
 // };
 
-export type KeyboardControlType = "left" | "right" | "forward" | "backward" | "up" | "down" | "shift";
+export type KeyboardControlType =
+    | "left"
+    | "right"
+    | "forward"
+    | "backward"
+    | "up"
+    | "down"
+    | "boost"
+    | "prone";
 
 export { useKeyboardControls };
+
+export const PLAYER_CONTROL_BINDINGS = {
+    boost: {label: "Shift", keys: ["ShiftLeft", "ShiftRight"]},
+    prone: {label: "Z", keys: ["KeyZ"]},
+};
 
 export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = [
     {name: "left", keys: ["KeyA"]},
@@ -53,7 +66,8 @@ export const keyboardControlMap: KeyboardControlsEntry<KeyboardControlType>[] = 
     {name: "backward", keys: ["KeyS"]},
     {name: "up", keys: ["Space"]},
     {name: "down", keys: ["KeyC"]},
-    {name: "shift", keys: ["ShiftLeft", "ShiftRight"]},
+    {name: "boost", keys: PLAYER_CONTROL_BINDINGS.boost.keys},
+    {name: "prone", keys: PLAYER_CONTROL_BINDINGS.prone.keys},
 ]
 
 export const renderSettings = {
@@ -73,9 +87,13 @@ export const COLLISION_GROUPS = {
   ITEM:              (0x0040 << 16) | 0x0002,  // Group 6, only triggers with PLAYER (0x0002)
   REMOTE_SNOWBALL:   (0x0040 << 16) | 0x0003,  // Group 6, only collides with the local player (PLAYER)
   REMOTE_PLAYER:     (0x0080 << 16) | 0xffff,  // Group 7, interacts with everything
+  TARGET_DUMMY:      (0x0100 << 16) | 0xffff,  // Group 8, TPS hitscan target dummy
   // 대쉬 중 PLAYER 캐릭터 컨트롤러가 REMOTE_PLAYER만 무시하도록: membership은 PLAYER와 동일,
   // filter는 PLAYER의 0xffff에서 REMOTE_PLAYER 비트(0x0080)만 제외
   PLAYER_IGNORE_REMOTE: (0x0002 << 16) | 0xff7f,
+  GRENADE:           (0x0200 << 16) | 0x008b,
+  GRENADE_IGNORE_PLAYER: (0x0200 << 16) | 0x0089,
+  GRENADE_IGNORE_REMOTE_PLAYER: (0x0200 << 16) | 0x000b,
 } as const;
 
 export const planetSettings = {

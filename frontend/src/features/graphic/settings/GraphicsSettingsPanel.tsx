@@ -76,6 +76,24 @@ export default function GraphicsSettingsPanel() {
         </Field>
       </section>
 
+      <section className="graphics-settings__group" aria-labelledby="graphics-particles-title">
+        <h3 id="graphics-particles-title">입자</h3>
+        <Field label="입자 밀도">
+          <input type="range" min="0.25" max="1" step="0.05" value={values.particles.density}
+            onChange={(event) => edit({ particles: { density: event.target.valueAsNumber } })} />
+          <output>{Math.round(values.particles.density * 100)}%</output>
+        </Field>
+      </section>
+
+      <section className="graphics-settings__group" aria-labelledby="graphics-particles-title">
+        <h3 id="graphics-particles-title">입자</h3>
+        <Field label="입자 밀도">
+          <input type="range" min="0.25" max="1" step="0.05" value={values.particles.density}
+            onChange={(event) => edit({ particles: { density: event.target.valueAsNumber } })} />
+          <output>{Math.round(values.particles.density * 100)}%</output>
+        </Field>
+      </section>
+
       <section className="graphics-settings__group" aria-labelledby="graphics-shadow-title">
         <h3 id="graphics-shadow-title">그림자</h3>
         <Field label="활성화"><input type="checkbox" checked={values.shadows.enabled}
@@ -136,6 +154,7 @@ export default function GraphicsSettingsPanel() {
         <summary>실제 적용값 자세히 보기</summary>
         <p>Backend: {effective?.backend ?? '대기'}</p>
         <p>DPR: {effective?.dpr.toFixed(2) ?? '대기'}</p>
+        <p>입자 밀도: {effective ? `${Math.round(effective.values.particles.density * 100)}%` : '대기'}</p>
         <p>그림자: {effective?.values.shadows.enabled
           ? `${effective.values.shadows.cascades} / ${effective.values.shadows.mapSizes.slice(0, effective.values.shadows.cascades).join(', ')}`
           : 'OFF'}</p>

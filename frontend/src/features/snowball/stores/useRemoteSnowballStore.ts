@@ -28,9 +28,19 @@ const sameQuat = (
 interface RemoteSnowballStore {
     snowballs: RemoteSnowballs;
     updateSnowball: (payload: SnowballSyncPayload) => void;
-    updateSnowballs: (updates: ReadonlyMap<string, SnowballSyncPayload>) => void;
+    updateSnowballs: (payloads: ReadonlyMap<string, SnowballSyncPayload>) => void;
     removeSnowball: (ownerPeerId: string) => void;
 }
+
+const sameSnowball = (prev: SnowballSyncPayload | undefined, payload: SnowballSyncPayload) => (
+    prev?.snowballId === payload.snowballId &&
+    prev.ownerPeerId === payload.ownerPeerId &&
+    prev.radius === payload.radius &&
+    prev.bonusScore === payload.bonusScore &&
+    prev.totalScore === payload.totalScore &&
+    sameVec3(prev.position, payload.position) &&
+    sameQuat(prev.rotation, payload.rotation)
+);
 
 // Store holding remote (other players') snowball sync payloads received over the network
 export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
@@ -41,15 +51,7 @@ export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
     updateSnowball: (payload) =>
         set((state) => {
             const prev = state.snowballs[payload.ownerPeerId];
-            if (
-                prev?.snowballId === payload.snowballId &&
-                prev.ownerPeerId === payload.ownerPeerId &&
-                prev.radius === payload.radius &&
-                prev.bonusScore === payload.bonusScore &&
-                prev.totalScore === payload.totalScore &&
-                sameVec3(prev.position, payload.position) &&
-                sameQuat(prev.rotation, payload.rotation)
-            ) {
+            if (sameSnowball(prev, payload)) {
                 return state;
             }
 
@@ -58,28 +60,16 @@ export const useRemoteSnowballStore = create<RemoteSnowballStore>((set) => ({
             };
         }),
 
-    updateSnowballs: (updates) => {
-        if (updates.size === 0) return;
+    updateSnowballs: (payloads) =>
         set((state) => {
-            let snowballs: RemoteSnowballs | null = null;
-            updates.forEach((payload) => {
-                const prev = state.snowballs[payload.ownerPeerId];
-                const unchanged = (
-                    prev?.snowballId === payload.snowballId &&
-                    prev.ownerPeerId === payload.ownerPeerId &&
-                    prev.radius === payload.radius &&
-                    prev.bonusScore === payload.bonusScore &&
-                    prev.totalScore === payload.totalScore &&
-                    sameVec3(prev.position, payload.position) &&
-                    sameQuat(prev.rotation, payload.rotation)
-                );
-                if (unchanged) return;
-                if (!snowballs) snowballs = { ...state.snowballs };
-                snowballs[payload.ownerPeerId] = payload;
+            let next = state.snowballs;
+            payloads.forEach((payload) => {
+                if (sameSnowball(next[payload.ownerPeerId], payload)) return;
+                if (next === state.snowballs) next = { ...state.snowballs };
+                next[payload.ownerPeerId] = payload;
             });
-            return snowballs ? { snowballs } : state;
-        });
-    },
+            return next === state.snowballs ? state : { snowballs: next };
+        }),
 
     // Drops a peer's snowball entry, e.g. when that peer disconnects
     removeSnowball: (ownerPeerId) =>

@@ -24,7 +24,7 @@ interface BushBatchProps {
 export function BushBatch({ instances, preset }: BushBatchProps) {
   const geometry = useMemo(
     () => createProceduralBushGeometry(preset.geometry),
-    [preset],
+    [preset.geometry],
   );
   const leafShadowGeometry = useMemo(
     () => createFoliageShadowGeometry(geometry.leaves),

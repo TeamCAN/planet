@@ -95,12 +95,14 @@ function createDroopingBranches(random: () => number): DroopingBranch[] {
 function appendNeedle(
   positions: number[],
   corners: number[],
+  flexes: number[],
   normals: number[],
   uvs: number[],
   colors: number[],
   indices: number[],
   center: THREE.Vector3,
   snowExposure: number,
+  foliageFlex: number,
   random: () => number,
 ) {
   const halfWidth = 0.42 + random() * 0.28;
@@ -136,6 +138,7 @@ function appendNeedle(
   for (const [x, y] of quadCorners) {
     positions.push(center.x, center.y, center.z);
     corners.push(x * cos - y * sin, x * sin + y * cos);
+    flexes.push(foliageFlex);
     normals.push(outwardNormal.x, outwardNormal.y, outwardNormal.z);
     colors.push(color.r, color.g, color.b);
   }
@@ -151,6 +154,7 @@ function appendBranchFoliage(
   random: () => number,
   positions: number[],
   corners: number[],
+  flexes: number[],
   normals: number[],
   uvs: number[],
   colors: number[],
@@ -192,15 +196,19 @@ function appendBranchFoliage(
         verticalLayer * halfThickness * taper,
       );
     const snowExposure = THREE.MathUtils.smoothstep(verticalLayer, -0.2, 0.7);
+    const branchDistance = center.clone().sub(branch.start).dot(forward) / branchLength;
+    const foliageFlex = THREE.MathUtils.smoothstep(branchDistance, 0.08, 0.94) * 0.72;
     appendNeedle(
       positions,
       corners,
+      flexes,
       normals,
       uvs,
       colors,
       indices,
       center,
       snowExposure,
+      foliageFlex,
       random,
     );
   }
@@ -226,6 +234,7 @@ export function createConiferGeometry(seed: number): ConiferGeometry {
 
   const positions: number[] = [];
   const corners: number[] = [];
+  const flexes: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const colors: number[] = [];
@@ -236,6 +245,7 @@ export function createConiferGeometry(seed: number): ConiferGeometry {
     random,
     positions,
     corners,
+    flexes,
     normals,
     uvs,
     colors,
@@ -250,12 +260,14 @@ export function createConiferGeometry(seed: number): ConiferGeometry {
     appendNeedle(
       positions,
       corners,
+      flexes,
       normals,
       uvs,
       colors,
       indices,
       new THREE.Vector3(Math.cos(angle) * radius, height, Math.sin(angle) * radius),
       THREE.MathUtils.clamp(0.42 + progress * 0.5 + (random() - 0.5) * 0.18, 0, 1),
+      THREE.MathUtils.lerp(0.28, 0.72, progress),
       random,
     );
   }
@@ -263,6 +275,7 @@ export function createConiferGeometry(seed: number): ConiferGeometry {
   const leaves = new THREE.BufferGeometry();
   leaves.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   leaves.setAttribute('leafCorner', new THREE.Float32BufferAttribute(corners, 2));
+  leaves.setAttribute('foliageFlex', new THREE.Float32BufferAttribute(flexes, 1));
   leaves.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   leaves.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));

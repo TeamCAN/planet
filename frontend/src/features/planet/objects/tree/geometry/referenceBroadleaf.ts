@@ -245,6 +245,7 @@ function createVolumetricClusterPoint(
 function appendBillboardLeaf(
   positions: number[],
   corners: number[],
+  flexes: number[],
   normals: number[],
   uvs: number[],
   colors: number[],
@@ -266,6 +267,13 @@ function appendBillboardLeaf(
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const baseIndex = positions.length / 3;
+  const relativeX = (center.x - cluster.center[0]) / cluster.radius[0];
+  const relativeY = (center.y - cluster.center[1]) / cluster.radius[1];
+  const relativeZ = (center.z - cluster.center[2]) / cluster.radius[2];
+  const clusterDistance = Math.sqrt(
+    relativeX * relativeX + relativeY * relativeY + relativeZ * relativeZ,
+  );
+  const foliageFlex = THREE.MathUtils.smoothstep(clusterDistance, 0.08, 0.92);
   const quadCorners = [
     [-halfWidth, -halfHeight],
     [halfWidth, -halfHeight],
@@ -286,6 +294,7 @@ function appendBillboardLeaf(
   for (const [x, y] of quadCorners) {
     positions.push(center.x, center.y, center.z);
     corners.push(x * cos - y * sin, x * sin + y * cos);
+    flexes.push(foliageFlex);
     normals.push(outwardNormal.x, outwardNormal.y, outwardNormal.z);
     colors.push(color.r, color.g, color.b);
   }
@@ -307,6 +316,7 @@ export function createReferenceBroadleafGeometry(
 
   const positions: number[] = [];
   const corners: number[] = [];
+  const flexes: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const colors: number[] = [];
@@ -317,6 +327,7 @@ export function createReferenceBroadleafGeometry(
       appendBillboardLeaf(
         positions,
         corners,
+        flexes,
         normals,
         uvs,
         colors,
@@ -331,6 +342,7 @@ export function createReferenceBroadleafGeometry(
   const leaves = new THREE.BufferGeometry();
   leaves.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   leaves.setAttribute('leafCorner', new THREE.Float32BufferAttribute(corners, 2));
+  leaves.setAttribute('foliageFlex', new THREE.Float32BufferAttribute(flexes, 1));
   leaves.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   leaves.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));

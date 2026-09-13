@@ -163,6 +163,7 @@ function createStructure(random: () => number, options: ProceduralBushOptions) {
 function appendLeaf(
   positions: number[],
   corners: number[],
+  flexes: number[],
   normals: number[],
   uvs: number[],
   colors: number[],
@@ -185,6 +186,13 @@ function appendLeaf(
   const cos = Math.cos(roll);
   const sin = Math.sin(roll);
   const baseIndex = positions.length / 3;
+  const relative = center.clone().sub(cluster.center);
+  const clusterDistance = Math.sqrt(
+    (relative.x / cluster.radius.x) ** 2
+    + (relative.y / cluster.radius.y) ** 2
+    + (relative.z / cluster.radius.z) ** 2,
+  );
+  const foliageFlex = THREE.MathUtils.smoothstep(clusterDistance, 0.08, 0.92) * 0.8;
   const outward = center.clone().sub(cluster.center).normalize();
   if (outward.lengthSq() < 0.1) outward.set(0, 1, 0);
   const color = new THREE.Color(palette[Math.floor(random() * palette.length)]);
@@ -199,6 +207,7 @@ function appendLeaf(
   for (const [x, y] of quadCorners) {
     positions.push(center.x, center.y, center.z);
     corners.push(x * cos - y * sin, x * sin + y * cos);
+    flexes.push(foliageFlex);
     normals.push(outward.x, outward.y, outward.z);
     colors.push(color.r, color.g, color.b);
   }
@@ -221,6 +230,7 @@ export function createProceduralBushGeometry(
 
   const positions: number[] = [];
   const corners: number[] = [];
+  const flexes: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const colors: number[] = [];
@@ -244,6 +254,7 @@ export function createProceduralBushGeometry(
       appendLeaf(
         positions,
         corners,
+        flexes,
         normals,
         uvs,
         colors,
@@ -259,6 +270,7 @@ export function createProceduralBushGeometry(
   const leaves = new THREE.BufferGeometry();
   leaves.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   leaves.setAttribute('leafCorner', new THREE.Float32BufferAttribute(corners, 2));
+  leaves.setAttribute('foliageFlex', new THREE.Float32BufferAttribute(flexes, 1));
   leaves.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   leaves.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   leaves.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));

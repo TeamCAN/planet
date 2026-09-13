@@ -3,9 +3,10 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import type { MutableRefObject } from 'react';
+import type { RigidBody } from '@dimforge/rapier3d-compat';
 
 export interface NametagProps {
-  target: MutableRefObject<any>;
+  target: MutableRefObject<RigidBody | THREE.Object3D | null>;
   label: string;
   offset?: [number, number, number];
 }
@@ -23,7 +24,7 @@ export function Nametag({ target, label, offset = [0, 2, 0] }: NametagProps) {
     if (!groupRef.current || !target.current) return;
 
     // Support both rapier rigid bodies (translation()) and plain Object3D (position).
-    const pos = target.current.translation
+    const pos = 'translation' in target.current
       ? target.current.translation()
       : target.current.position;
 

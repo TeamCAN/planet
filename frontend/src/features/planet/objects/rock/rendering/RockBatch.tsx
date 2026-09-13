@@ -23,7 +23,7 @@ interface RockBatchProps {
 export function RockBatch({ instances, preset, colliders = true }: RockBatchProps) {
   const geometry = useMemo(
     () => createProceduralRockGeometry(preset.geometry),
-    [preset],
+    [preset.geometry],
   );
   const material = useMemo(() => new SnowCoveredNodeMaterial({
     color: 0xffffff,

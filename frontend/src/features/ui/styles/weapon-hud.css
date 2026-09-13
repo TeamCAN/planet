@@ -1,0 +1,117 @@
+.weapon-hud {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  min-width: 180px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 209, 161, 0.28);
+  border-radius: 8px;
+  background: rgba(18, 9, 6, 0.72);
+  color: #fff2df;
+  font-family: Inter, system-ui, sans-serif;
+  pointer-events: none;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+}
+
+.weapon-hud__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.weapon-hud__name {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.weapon-hud__mode,
+.weapon-hud__status {
+  color: #ffbd7d;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.weapon-hud__ammo {
+  margin-top: 8px;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.weapon-hud__bar {
+  width: 100%;
+  height: 4px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.weapon-hud__bar span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: #ffbd7d;
+}
+
+.weapon-hud__status {
+  margin-top: 8px;
+}
+
+.weapon-hud--empty {
+  border-color: rgba(255, 85, 54, 0.72);
+}
+
+.weapon-hud--empty .weapon-hud__ammo,
+.weapon-hud--empty .weapon-hud__status {
+  color: #ff6f55;
+}
+
+.crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 39;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #ffbd7d;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: border-color 80ms ease, transform 80ms ease;
+}
+
+.crosshair::before,
+.crosshair::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #ffbd7d;
+  transform: translate(-50%, -50%);
+  transition: background 80ms ease;
+}
+
+.crosshair::before {
+  width: 2px;
+  height: 20px;
+}
+
+.crosshair::after {
+  width: 20px;
+  height: 2px;
+}
+
+.crosshair--hit {
+  border-color: #fff6c7;
+  transform: translate(-50%, -50%) scale(1.28);
+}
+
+.crosshair--hit::before,
+.crosshair--hit::after {
+  background: #fff6c7;
+}
