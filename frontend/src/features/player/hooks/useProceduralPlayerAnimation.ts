@@ -15,6 +15,7 @@ type ProceduralPlayerAnimationOptions = {
   bodyHalfHeight: number;
   colliderBottom: number;
   isDead?: boolean;
+  sampleGround?: boolean;
 };
 
 const HOP_HEIGHT = 0.4;
@@ -85,6 +86,7 @@ export function useProceduralPlayerAnimation({
   bodyHalfHeight,
   colliderBottom,
   isDead = false,
+  sampleGround = true,
 }: ProceduralPlayerAnimationOptions) {
   const { world: rapierWorld } = useRapier();
   const phaseRef = useRef(0);
@@ -174,21 +176,24 @@ export function useProceduralPlayerAnimation({
     const targetScaleY = THREE.MathUtils.lerp(1, stretchShape, blend) + idleBreath;
     const targetScaleXZ = THREE.MathUtils.clamp(1 / Math.sqrt(targetScaleY), 0.9, 1.2);
 
-    root.updateWorldMatrix(true, false);
-    root.getWorldPosition(_worldPosition);
-    _worldUp.copy(_worldPosition).normalize();
-    if (_worldUp.lengthSq() < 0.000001) _worldUp.set(0, 1, 0);
-    _searchOrigin.copy(_worldPosition).addScaledVector(_worldUp, GROUND_SEARCH_HEIGHT);
-    _downDirection.copy(_worldUp).negate();
+    let surfaceInfo = null;
+    if (sampleGround) {
+      root.updateWorldMatrix(true, false);
+      root.getWorldPosition(_worldPosition);
+      _worldUp.copy(_worldPosition).normalize();
+      if (_worldUp.lengthSq() < 0.000001) _worldUp.set(0, 1, 0);
+      _searchOrigin.copy(_worldPosition).addScaledVector(_worldUp, GROUND_SEARCH_HEIGHT);
+      _downDirection.copy(_worldUp).negate();
 
-    const surfaceInfo = PhysicsService.getSurfaceInfo(
-      rapierWorld,
-      _searchOrigin,
-      _downDirection,
-      GROUND_SEARCH_DISTANCE,
-      undefined,
-      COLLISION_GROUPS.GROUND_RAY_FILTER,
-    );
+      surfaceInfo = PhysicsService.getSurfaceInfo(
+        rapierWorld,
+        _searchOrigin,
+        _downDirection,
+        GROUND_SEARCH_DISTANCE,
+        undefined,
+        COLLISION_GROUPS.GROUND_RAY_FILTER,
+      );
+    }
 
     if (surfaceInfo) {
       _surfaceNormal.copy(surfaceInfo.hitNormal).normalize();

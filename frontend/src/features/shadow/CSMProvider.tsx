@@ -15,6 +15,7 @@ type Props = {
     target: THREE.Vector3Like;
     color?: THREE.ColorRepresentation;
     intensity?: number;
+    shadowIntensity?: number;
   };
 };
 
@@ -88,6 +89,13 @@ export function CSMProvider({
         light.target.updateMatrixWorld();
         if (state.color !== undefined) light.color.set(state.color);
         if (state.intensity !== undefined) light.intensity = state.intensity;
+        const shadowIntensity = state.shadowIntensity;
+        if (shadowIntensity !== undefined) {
+          light.shadow.intensity = shadowIntensity;
+          csmRef.current?.lights.forEach((cascadeLight) => {
+            if (cascadeLight.shadow) cascadeLight.shadow.intensity = shadowIntensity;
+          });
+        }
       }
       const csm = csmRef.current;
       if (!csm) {

@@ -11,6 +11,8 @@ import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
+import { WeaponRef } from '@/core/traits/WeaponRef';
+import { ThrowableRef } from '@/core/traits/ThrowableRef';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
@@ -19,11 +21,13 @@ import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
+import PlayerWindEffect from '@/features/weather/PlayerWindEffect';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
+import { playerSettings } from '@/features/player/constants';
 import {
   PLAYER_NAME_TAG_HEIGHT,
   ProceduralPlayerModel,
@@ -36,7 +40,6 @@ const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
 const PLAYER_ENTRY_FREEZE_MS = 1000;
-
 
 const Player = ({
   position = DEFAULT_PLAYER_POSITION,
@@ -201,7 +204,6 @@ const Player = ({
 
       previousFramePositionRef.current.copy(_playerFramePosition);
     }
-
   }, 1);
 
   useEffect(() => () => {
@@ -235,6 +237,8 @@ const Player = ({
           CharacterRef(controller),
           ThreeRef(meshRef.current),
           ReceivesPlanetLightBounce(),
+          WeaponRef(),
+          ThrowableRef(),
         );
         resetBasicCameraState();
         useLoadingStore.getState().completePlayerSpawn();
@@ -251,10 +255,12 @@ const Player = ({
           if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
           controller.oldUp.copy(controller.currentUp);
           controller.planarForward.set(0, 0, -1);
+          controller.resetPosture();
           previousFramePositionRef.current = null;
           smoothedPlayerSpeedRef.current = 0;
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
+          usePlayerStatsStore.getState().resetHealth();
 
           requestRespawn();
           return true;
@@ -299,38 +305,41 @@ const Player = ({
 
   return (
     <>
-    {/* Keep the same light in the render list during preparation and gameplay. */}
-    <PlayerNightLight enabled={active && !isDead} bodyRef={rbRef} />
-    <group ref={playerRootRef} name="local-player-visual" visible={active} userData={{ loadingPrepared: spawnRevealReady }}>
-      <group ref={groupRef} name="local-player-dissolve" visible={spawnRevealReady}>
-        <PlayerBiomeTracker />
-        {spawnRevealReady && <PlayerMovementVFX enabled={active && !isDead} />}
-        <RigidBody
-          ref={rbRef}
-          type="kinematicPosition"
-          position={position}
-          colliders={false}
-        >
-          {/* userData: RemoteSnowballRenderer 충돌 핸들러에서 로컬 플레이어를 식별할 때 사용 */}
-          <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.PLAYER} />
-          <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
-          {/* 로컬 이름표 — positionRef 공유로 완전 동기화 */}
-          {spawnAnimationComplete && !isDead && (
-            <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
-              <NameTagLabel displayName={localName} isLocal />
-            </group>
-          )}
-          <ProceduralPlayerModel
-            rootRef={meshRef}
-            primaryMaterialRef={playerMaterialRef}
-            motionSpeedRef={smoothedPlayerSpeedRef}
-            bodyColor={playerColor}
-            isDead={isDead}
-          />
-        </RigidBody>
-        {children}
+      {/* 준비 단계와 게임 중 동일한 조명을 렌더 목록에 유지 */}
+      <PlayerNightLight enabled={active && !isDead} bodyRef={rbRef} />
+      <group ref={playerRootRef} name="local-player-visual" visible={active} userData={{ loadingPrepared: spawnRevealReady }}>
+        <group ref={groupRef} name="local-player-dissolve" visible={spawnRevealReady}>
+          <PlayerBiomeTracker />
+          {spawnRevealReady && <PlayerMovementVFX enabled={active && !isDead} />}
+          {spawnRevealReady && active && !isDead && <PlayerWindEffect />}
+          <RigidBody
+            ref={rbRef}
+            type="kinematicPosition"
+            position={position}
+            colliders={false}
+          >
+            {/* 원격 눈덩이 충돌 핸들러의 로컬 플레이어 식별용 */}
+            <CapsuleCollider
+              args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
+              collisionGroups={COLLISION_GROUPS.PLAYER}
+            />
+            <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
+            {spawnAnimationComplete && !isDead && (
+              <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
+                <NameTagLabel displayName={localName} isLocal />
+              </group>
+            )}
+            <ProceduralPlayerModel
+              rootRef={meshRef}
+              primaryMaterialRef={playerMaterialRef}
+              motionSpeedRef={smoothedPlayerSpeedRef}
+              bodyColor={playerColor}
+              isDead={isDead}
+            />
+          </RigidBody>
+          {children}
+        </group>
       </group>
-    </group>
     </>
   );
 };

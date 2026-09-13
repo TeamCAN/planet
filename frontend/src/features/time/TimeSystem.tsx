@@ -24,8 +24,6 @@ const _playerNormal = new THREE.Vector3();
 const _observerPosition = new THREE.Vector3();
 const _toSun = new THREE.Vector3();
 const _toMoon = new THREE.Vector3();
-const _moonTangent = new THREE.Vector3();
-const _orbitAxis = new THREE.Vector3();
 const _keyLightDirection = new THREE.Vector3();
 const _skyColor = new THREE.Color();
 const _groundColor = new THREE.Color();
@@ -64,6 +62,11 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
     () => ({ ...DEFAULT_TIME_CONFIG, ...configOverrides }),
     [configOverrides],
   );
+  const moonOrbitConfig = useMemo(() => ({
+    orbitRadius: config.orbitRadius,
+    orbitAxis: config.moonOrbitAxis,
+    initialAngle: config.moonInitialAngle,
+  }), [config]);
 
   useFrame((state, delta) => {
     const sharedTime = getSharedTimeSeconds();
@@ -73,7 +76,8 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
     const time = pausedTimeRef.current ?? sharedTime;
     const progress = getOrbitProgress(time, config.dayDuration);
     const light = getTimeLightState();
-    calculateOrbitPoint(progress, config, light.position);
+    calculateOrbitPoint(progress, config, light.sunPosition);
+    calculateOrbitPoint(progress, moonOrbitConfig, light.moonPosition);
 
     _observerPosition.fromArray(usePlayerStatsStore.getState().position);
     if (_observerPosition.lengthSq() < 0.000001) {
@@ -82,7 +86,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
     light.target.copy(_observerPosition);
 
     _playerNormal.copy(light.target).normalize();
-    _toSun.copy(light.position).sub(light.target).normalize();
+    _toSun.copy(light.sunPosition).sub(light.target).normalize();
 
     const elevation = _playerNormal.dot(_toSun);
     const previousElevation = previousElevationRef.current;
@@ -109,20 +113,21 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
     visualElevationRef.current = visualElevation;
     const daylight = THREE.MathUtils.smoothstep(visualElevation, -0.2, 0.32);
     const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(visualElevation), 0.25, 0.58);
-    const moonlight = 1 - THREE.MathUtils.smoothstep(visualElevation, -0.42, -0.08);
+    _toMoon.copy(light.moonPosition).sub(light.target).normalize();
+    const moonElevation = _playerNormal.dot(_toMoon);
+    const darkness = 1 - THREE.MathUtils.smoothstep(visualElevation, -0.42, -0.08);
+    const moonAboveHorizon = THREE.MathUtils.smoothstep(moonElevation, -0.1, 0.08);
+    const moonlight = darkness * moonAboveHorizon;
     updateTimeColorGrading(daylight, horizon, isRising);
 
     _sunLight.copy(_nightLight).lerp(_dayLight, daylight).lerp(_horizonLight, horizon * 0.72);
     const sunlightIntensity = daylight * 2.2 + horizon * 0.9;
     const moonlightIntensity = moonlight * 1.55;
 
-    _orbitAxis.fromArray(config.orbitAxis).normalize();
-    _moonTangent.crossVectors(_orbitAxis, _playerNormal);
-    if (_moonTangent.lengthSq() < 0.000001) _moonTangent.set(1, 0, 0);
-    _moonTangent.normalize();
-    _toMoon.copy(_playerNormal).multiplyScalar(0.7)
-      .addScaledVector(_moonTangent, 0.714)
-      .normalize();
+    light.sunVisibility = THREE.MathUtils.smoothstep(visualElevation, -0.14, 0.04);
+    light.moonVisibility = moonAboveHorizon * THREE.MathUtils.lerp(0.34, 1, darkness);
+    light.starVisibility = darkness;
+    light.moonElevation = moonElevation;
     const keyLightIntensity = sunlightIntensity + moonlightIntensity;
     const moonWeight = keyLightIntensity > 0.000001
       ? moonlightIntensity / keyLightIntensity

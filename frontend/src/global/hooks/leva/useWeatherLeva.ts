@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { button, useControls } from 'leva';
 import { WeatherType, type WeatherType as WeatherKind } from '@/features/weather/types';
 import { useGroundWeatherStore } from '@/features/weather/useGroundWeatherStore';
@@ -56,23 +56,15 @@ export function useWeatherLeva() {
     },
   }, { collapsed: true });
 
-  // Leva keeps button callbacks from the control schema. Reading the values
-  // directly from that callback can therefore capture the initial selection.
-  // Refs ensure every click uses the latest dropdown and radius values.
-  const regionWeatherRef = useRef<WeatherKind>(regionWeather as WeatherKind);
-  const regionRadiusRef = useRef(regionRadius);
-  regionWeatherRef.current = regionWeather as WeatherKind;
-  regionRadiusRef.current = regionRadius;
-
   useControls('Weather Region Test', {
     '플레이어 위치에 생성': button(() => {
       useGroundWeatherStore.getState().addTestRegion(
-        regionWeatherRef.current,
-        regionRadiusRef.current,
+        regionWeather as WeatherKind,
+        regionRadius,
       );
     }),
     '테스트 영역 전체 삭제': button(() => {
       useGroundWeatherStore.getState().clearTestRegions();
     }),
-  }, { collapsed: true });
+  }, { collapsed: true }, [regionWeather, regionRadius]);
 }

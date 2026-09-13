@@ -6,14 +6,15 @@ import SnowyPlanetWorldRenderer from '@/features/planet/snow/rendering/SnowyPlan
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
-import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
-import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import { CameraSound } from "@/features/audio/CameraSound";
 import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
-import { LowPolyWeather } from "@/features/weather";
+import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
+import { GlobalWindSystem, LowPolyWeather } from "@/features/weather";
+import CloudField from '@/features/cloud/CloudField';
+import { planetSettings } from '@/features/planet/constants';
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
 export function PlanetGameplaySystems({
@@ -29,8 +30,6 @@ export function PlanetGameplaySystems({
   deferWeather?: boolean;
   active?: boolean;
 }) {
-  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
-  const myPeerId = useNetworkStore(state => state.playerId);
   const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
   const [coreActive, setCoreActive] = useState(active);
   const [networkActive, setNetworkActive] = useState(active);
@@ -57,8 +56,10 @@ export function PlanetGameplaySystems({
     {renderBackground && <color attach="background" args={[snowGlobePalette.space]} />}
     {active && <CameraSound soundName="wind" volume={1} />}
     <SphericalGravitySystem gravityStrength={9.81} active={coreActive} />
+    {coreActive && <GlobalWindSystem />}
     <WorldTick active={coreActive} />
     <PhysicsTick active={coreActive} />
+    {coreActive && <SnowGameplayTick />}
     <NetworkTick active={networkActive} />
     <NetworkEventDrainer active={networkActive} />
     {localSpawnPosition && (
@@ -68,16 +69,8 @@ export function PlanetGameplaySystems({
     )}
     {renderPlanet && <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />}
     {renderWeather && active && <DeferredWeather deferred={deferWeather} />}
-    <group visible={active}>
-      {Object.entries(remotePlayers).filter(([peerId]) => peerId !== myPeerId).map(([peerId, transform]) => (
-        <RemotePlayerRenderer
-          key={peerId}
-          peerId={peerId}
-          position={transform.position}
-          rotation={transform.rotation}
-        />
-      ))}
-    </group>
+    {renderWeather && <CloudField radius={planetSettings.radius + 680} opacity={0.23} />}
+    <group visible={active}><RemotePlayersRenderer /></group>
   </>
 }
 

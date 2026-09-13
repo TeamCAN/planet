@@ -28,6 +28,7 @@ import jakarta.annotation.PreDestroy;
 @Component
 public class DedicatedSocketHandler {
 	private static final Logger log = LoggerFactory.getLogger(DedicatedSocketHandler.class);
+	private static final long WORLD_STATE_INTERVAL_MS = 50;
 
 	private final SocketIOServer server;
 	private final FirebaseAdminProvider firebase;
@@ -56,7 +57,11 @@ public class DedicatedSocketHandler {
 		server.addEventListener(DedicatedSocketEvents.SESSION_LEAVE, Object.class, (client, ignored, ack) -> leave(client));
 		server.addEventListener(DedicatedSocketEvents.SYNC_INITIAL_REQUEST, Object.class, (client, ignored, ack) -> sendInitialSync(client));
 		server.addEventListener(DedicatedSocketEvents.NETWORK_MESSAGE, DedicatedNetworkMessage.class, (client, message, ack) -> message(client, message));
-		broadcaster.scheduleAtFixedRate(this::flushWorldStates, 34, 34, TimeUnit.MILLISECONDS);
+		broadcaster.scheduleAtFixedRate(
+				this::flushWorldStates,
+				WORLD_STATE_INTERVAL_MS,
+				WORLD_STATE_INTERVAL_MS,
+				TimeUnit.MILLISECONDS);
 	}
 
 	private void connect(SocketIOClient client) {
@@ -165,7 +170,7 @@ public class DedicatedSocketHandler {
 		if (!(data instanceof ObjectNode object)) return new DedicatedNetworkMessage(message.type(), data, playerId);
 		ObjectNode trusted = object.deepCopy();
 		switch (message.type()) {
-			case "snowballSync" -> trusted.put("ownerPeerId", playerId);
+			case "snowballSync", "grenadeThrow", "grenadeExplode" -> trusted.put("ownerPeerId", playerId);
 			case "snowImpactHill" -> trusted.put("creatorPeerId", playerId);
 			case "snowImpactHillCarveResult" -> trusted.put("awardedPeerId", playerId);
 			case "snowTrail" -> trusted.put("sourcePeerId", playerId);
@@ -179,7 +184,8 @@ public class DedicatedSocketHandler {
 	private boolean isSupportedMessage(String type) {
 		return switch (type) {
 			case "transform", "snowballSync", "snowImpactHill", "snowImpactHillCarveResult",
-					"snowImpactHillRemove", "snowTrail", "chat", "nameTagSync", "playerLeave" -> true;
+					"snowImpactHillRemove", "snowTrail", "weaponFire", "grenadeThrow", "grenadeExplode",
+					"chat", "nameTagSync", "playerLeave" -> true;
 			default -> false;
 		};
 	}

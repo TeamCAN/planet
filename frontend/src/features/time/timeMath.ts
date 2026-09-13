@@ -13,7 +13,7 @@ export function getOrbitProgress(elapsedSeconds: number, dayDuration: number) {
 
 export function calculateOrbitPoint(
   progress: number,
-  config: TimeSystemConfig,
+  config: Pick<TimeSystemConfig, "orbitRadius" | "orbitAxis" | "initialAngle">,
   target: THREE.Vector3,
 ) {
   _orbitAxis.fromArray(config.orbitAxis).normalize();

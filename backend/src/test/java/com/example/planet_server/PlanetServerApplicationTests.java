@@ -14,7 +14,10 @@ import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 import java.util.Map;
 import java.util.function.Function;
 
-@SpringBootTest(properties = "firebase.database-url=https://planet-test.firebaseio.com")
+@SpringBootTest(properties = {
+		"firebase.database-url=https://planet-test.firebaseio.com",
+		"app.socket.port=0"
+})
 class PlanetServerApplicationTests {
 
 	@Test

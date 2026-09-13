@@ -29,7 +29,7 @@ import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
 import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
-import { getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
+import { CelestialVisuals, getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import { WeatherScreenOverlay } from "@/features/weather";
@@ -73,6 +73,7 @@ function GameCanvas() {
                     <RuntimeCameraRig />
                     <SceneManager current={currentScene} />
                     <TimeSystem />
+                    <CelestialVisuals />
                     {currentScene !== "SOUND" &&
                       <CSMProvider
                         lightIntensity={1.5}
@@ -112,6 +113,7 @@ function RuntimeSceneMonitor() {
 
 function RuntimeCameraRig() {
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
+  const currentScene = useSceneStore((state) => state.currentScene);
   const basicCamera = useCameraStore((state) => state.basicCameraRef);
   const landingCamera = useSpawnStore((state) => state.landingCamera);
   const debugInitialPosition = basicCamera
@@ -123,6 +125,7 @@ function RuntimeCameraRig() {
       <BasicCameraRenderer
         makeDefault={!debugCamera}
         inputEnabled={!debugCamera}
+        far={currentScene === 'PLANET' ? 4000 : 1000}
         initialPosition={landingCamera?.position}
         initialLookAt={landingCamera?.lookAt}
         initialUp={landingCamera?.up}

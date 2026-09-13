@@ -3,6 +3,7 @@ export type ShadowMapSize = 512 | 1024 | 2048 | 4096;
 
 export interface GraphicsValues {
   resolution: { renderScale: number; maxDpr: number };
+  particles: { density: number };
   shadows: {
     enabled: boolean;
     cascades: 1 | 2 | 3;

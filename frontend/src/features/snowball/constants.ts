@@ -9,4 +9,9 @@ export const snowballSettings = {
     energyScale: 0.05,
     maxDamage: 10,
     collisionCooldown: 0.5,
+    minCollisionDamageSpeed: 5,
+    groundProbeUp: 4,
+    groundProbeDepth: 50,
+    groundSnapBase: 0.75,
+    airGravity: 30,
 }

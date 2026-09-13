@@ -56,8 +56,7 @@
 }
 
 .ps__vignette,
-.ps__warp,
-.ps__cloud-transition {
+.ps__warp {
   position: absolute;
   inset: 0;
   pointer-events: none;

@@ -9,7 +9,10 @@ export const useInputListener = (active = true) => {
   const [subscribe, get] = useKeyboardControls<KeyboardControlType>();
   const setInputs = useCharacterInputStore((state) => state.setInputs);
   const activeRef = useRef(active);
-  activeRef.current = active;
+
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
 
   useEffect(() => {
     // Push every keyboard state change into the store; unsubscribe on unmount.
@@ -26,6 +29,15 @@ export const useInputListener = (active = true) => {
       setInputs(get() as unknown as Parameters<typeof setInputs>[0]);
       return;
     }
-    setInputs({ forward: false, backward: false, left: false, right: false, shift: false });
+    setInputs({
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      up: false,
+      down: false,
+      boost: false,
+      prone: false,
+    });
   }, [active, get, setInputs]);
 };
