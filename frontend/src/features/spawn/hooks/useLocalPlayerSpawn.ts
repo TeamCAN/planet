@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
@@ -12,6 +11,7 @@ import {
   type PlayerSpawnPosition,
 } from "@/features/spawn/playerSpawn";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 
 const RESOLVE_RETRY_MS = 8000;
 
@@ -83,37 +83,41 @@ export function useLocalPlayerSpawn(): {
     useLoadingStore.getState().beginPlayerSpawn();
   }, [position, role, spawnSequence]);
 
-  useFrame(() => {
+  useEffect(() => {
     if (position) return;
 
-    const direction = spawnDirectionRef.current;
-    const resolved = resolveSpawnPosition(direction, rapierWorld);
-    if (resolved) {
-      networkSpawnPendingRef.current = false;
-      setPosition(resolved);
-      return;
-    }
-
-    if (useLoadingStore.getState().sceneProgress >= 100) {
-      const terrainPosition = resolveSpawnPositionFromTerrain(direction);
-      if (terrainPosition) {
+    return scheduleLoadingRetry(() => {
+      const direction = spawnDirectionRef.current;
+      const resolved = resolveSpawnPosition(direction, rapierWorld);
+      if (resolved) {
         networkSpawnPendingRef.current = false;
-        setPosition(terrainPosition);
-        return;
+        setPosition(resolved);
+        return true;
       }
-    }
 
-    if (performance.now() - spawnStartedAtRef.current >= RESOLVE_RETRY_MS) {
-      const recoveryPosition = resolveSpawnPosition(direction, rapierWorld, false);
-      if (recoveryPosition) {
-        networkSpawnPendingRef.current = false;
-        setPosition(recoveryPosition);
-        return;
+      if (useLoadingStore.getState().sceneProgress >= 100) {
+        const terrainPosition = resolveSpawnPositionFromTerrain(direction);
+        if (terrainPosition) {
+          networkSpawnPendingRef.current = false;
+          setPosition(terrainPosition);
+          return true;
+        }
       }
-      useSpawnStore.getState().setPhysicsAnchor(direction.toArray());
-      spawnStartedAtRef.current = performance.now();
-    }
-  }, 2);
+
+      if (performance.now() - spawnStartedAtRef.current >= RESOLVE_RETRY_MS) {
+        const recoveryPosition = resolveSpawnPosition(direction, rapierWorld, false);
+        if (recoveryPosition) {
+          networkSpawnPendingRef.current = false;
+          setPosition(recoveryPosition);
+          return true;
+        }
+        useSpawnStore.getState().setPhysicsAnchor(direction.toArray());
+        spawnStartedAtRef.current = performance.now();
+      }
+
+      return false;
+    });
+  }, [position, rapierWorld, spawnSequence]);
 
   return {
     position,

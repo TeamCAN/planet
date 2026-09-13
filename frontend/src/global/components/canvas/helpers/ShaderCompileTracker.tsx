@@ -7,6 +7,7 @@ import {
   useGpuPreparationTasks,
   type GpuPreparationTask,
 } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
+import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 type RenderableObject = THREE.Object3D & {
   geometry: THREE.BufferGeometry;
@@ -16,8 +17,10 @@ type RenderableObject = THREE.Object3D & {
 interface AutomaticGpuPreparationTask {
   key: string;
   label: string;
-  sources: RenderableObject[];
+  source: RenderableObject;
 }
+
+const GPU_PREPARATION_COOLDOWN_MS = 50;
 
 export default function ShaderCompileTracker() {
   const compiledKeysRef = useRef(new Set<string>());
@@ -46,11 +49,10 @@ export default function ShaderCompileTracker() {
     if (requestKey === lastRequestKeyRef.current) return;
     lastRequestKeyRef.current = requestKey;
 
-    const firstFrame = requestAnimationFrame(() => {
+    const cancelStart = scheduleLoadingTask(() => {
       compileQueueRef.current = compileQueueRef.current.then(async () => {
         const loadingStore = useLoadingStore.getState();
         const camera = get().camera;
-        const nextFrame = createNextFrame();
         const automaticTasks = collectAutomaticGpuTasks(scene, compiledKeysRef.current);
         const customTasks = preparationTasks.filter((task) => (
           task.prepare && !preparedTaskIdsRef.current.has(task.id)
@@ -67,7 +69,6 @@ export default function ShaderCompileTracker() {
             customTasks,
             compiledKeysRef.current,
             preparedTaskIdsRef.current,
-            nextFrame,
             (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
           );
         } catch (error: unknown) {
@@ -77,14 +78,10 @@ export default function ShaderCompileTracker() {
       });
     });
 
-    return () => cancelAnimationFrame(firstFrame);
+    return cancelStart;
   }, [get, gl, preparationTasks, readyForFinalPass, resourcesReady, scene, total]);
 
   return null;
-}
-
-function createNextFrame(): () => Promise<void> {
-  return () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 async function compileInitialGpuPrograms(
@@ -96,7 +93,6 @@ async function compileInitialGpuPrograms(
   customTasks: readonly GpuPreparationTask[],
   compiledKeys: Set<string>,
   preparedTaskIds: Set<number>,
-  nextFrame: () => Promise<void>,
   onProgress: (completed: number, label: string) => void,
 ): Promise<void> {
   let completed = 0;
@@ -107,7 +103,6 @@ async function compileInitialGpuPrograms(
       camera,
       automaticTasks,
       compiledKeys,
-      nextFrame,
       (task) => onProgress(completed, task.label),
       (task) => {
         completed += 1;
@@ -120,15 +115,16 @@ async function compileInitialGpuPrograms(
 
     for (const task of customTasks) {
       onProgress(completed, task.label);
-      await nextFrame();
+      await yieldToLoadingTask();
       // 동기 후처리 준비 전에 갱신된 단계가 실제 화면에 그려질 시간 확보
-      await nextFrame();
+      await yieldToLoadingTask();
+      await waitForGpuBreathingRoom();
       await task.prepare?.();
       completed += 1;
       onProgress(completed, task.label);
       preparedTaskIds.add(task.id);
       task.reveal();
-      await nextFrame();
+      await yieldToLoadingTask();
     }
   } catch (error) {
     for (const task of registeredTasks) task.reveal();
@@ -142,7 +138,6 @@ async function compileAutomaticGpuTasks(
   camera: THREE.Camera,
   tasks: readonly AutomaticGpuPreparationTask[],
   compiledKeys: Set<string>,
-  nextFrame: () => Promise<void>,
   onStart?: (task: AutomaticGpuPreparationTask) => void,
   onComplete?: (task: AutomaticGpuPreparationTask) => void,
 ): Promise<void> {
@@ -150,27 +145,28 @@ async function compileAutomaticGpuTasks(
 
   const preparationScene = createPreparationScene(scene);
   const compileCamera = camera.clone();
-  const clones = tasks.map((task) => {
-    const clone = cloneRenderableObject(task.sources[0]);
+  for (const task of tasks) {
+    onStart?.(task);
+    await yieldToLoadingTask();
+    const clone = cloneRenderableObject(task.source);
     clone.name = `gpu-auto-${task.label}`;
     clone.visible = true;
     clone.frustumCulled = false;
     preparationScene.add(clone);
-    return clone;
-  });
-
-  for (const task of tasks) onStart?.(task);
-  await nextFrame();
-  try {
-    await gl.compileAsync(preparationScene, compileCamera);
-    for (const task of tasks) {
+    try {
+      await gl.compileAsync(preparationScene, compileCamera);
       compiledKeys.add(task.key);
       onComplete?.(task);
+    } finally {
+      preparationScene.remove(clone);
     }
-  } finally {
-    for (const clone of clones) preparationScene.remove(clone);
+    await yieldToLoadingTask();
+    await waitForGpuBreathingRoom();
   }
-  await nextFrame();
+}
+
+function waitForGpuBreathingRoom(): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, GPU_PREPARATION_COOLDOWN_MS));
 }
 
 function collectAutomaticGpuTasks(
@@ -179,21 +175,31 @@ function collectAutomaticGpuTasks(
 ): AutomaticGpuPreparationTask[] {
   const taskByKey = new Map<string, AutomaticGpuPreparationTask>();
   scene.traverse((object) => {
-    if (!isRenderableObject(object) || object.userData.gpuPreparationIgnore) return;
+    if (!isRenderableObject(object)
+      || object.userData.gpuPreparationIgnore
+      || !canAutomaticallyPrepare(object)) return;
     const key = createRenderableProgramKey(object);
     if (compiledKeys.has(key)) return;
-    const existing = taskByKey.get(key);
-    if (existing) {
-      existing.sources.push(object);
-      return;
-    }
+    if (taskByKey.has(key)) return;
     taskByKey.set(key, {
       key,
       label: getRenderableLabel(object),
-      sources: [object],
+      source: object,
     });
   });
   return [...taskByKey.values()];
+}
+
+function canAutomaticallyPrepare(object: RenderableObject): boolean {
+  if (!(object instanceof THREE.Mesh) || !object.geometry.hasAttribute('position')) return false;
+  if (object.geometry.hasAttribute('normal')) return true;
+
+  const materials = Array.isArray(object.material) ? object.material : [object.material];
+  return materials.every((material) => !requiresSurfaceNormal(material));
+}
+
+function requiresSurfaceNormal(material: THREE.Material): boolean {
+  return /(?:Standard|Physical|Lambert|Phong|Toon)/.test(material.type);
 }
 
 function isRenderableObject(object: THREE.Object3D): object is RenderableObject {

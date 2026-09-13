@@ -1,5 +1,4 @@
-import EntryScreen from "@/scenes/EntryScreen";
-import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
+import { lazy } from 'react';
 import Game from "@/scenes/Game";
 import PlanetTestScene from "@/scenes/test/PlanetTestScene";
 import SnowTestScene from "@/scenes/test/SnowTestScene";
@@ -10,6 +9,9 @@ import NameTagTestScene from "@/scenes/test/NameTagTestScene";
 import type { SceneType } from "./types";
 import SoundTestScene from "@/scenes/test/SoundTestScene";
 import EmberPlanetScene from "@/scenes/EmberPlanetScene";
+
+const EntryScreen = lazy(() => import('@/scenes/EntryScreen'));
+const PlanetSelectScreen = lazy(() => import('@/scenes/PlanetSelectScreen'));
 
 export const SCENES = {
   ENTRY: EntryScreen,

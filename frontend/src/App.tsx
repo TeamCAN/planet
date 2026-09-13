@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -12,9 +12,6 @@ import GraphicsApplyOverlay from '@/features/graphic/settings/GraphicsApplyOverl
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
-import EntryScreen from "@/scenes/EntryScreen";
-import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
-import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
@@ -39,6 +36,10 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import BrowserTab from '@/features/ui/components/BrowserTab';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
+
+const EntryScreen = lazy(() => import('@/scenes/EntryScreen'));
+const PlanetSelectScreen = lazy(() => import('@/scenes/PlanetSelectScreen'));
+const PlanetBackground = lazy(() => import('@/scenes/PlanetBackground'));
 
 /**
  * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
@@ -186,11 +187,8 @@ function App() {
   const storedScene = useSceneStore((state) => state.currentScene);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
 
-  // Scene persistence is restored synchronously, while Firebase authentication
-  // is restored asynchronously. Keep the app in the resident Entry lobby until
-  // auth settles so a persisted game scene cannot briefly mount its Canvas and
-  // network connection only to tear both down again when auth sends us to Entry.
-  const currentScene = isAuthLoading ? "ENTRY" : storedScene;
+  // 개발 중 게임 씬 직행 시 인증 복구 때문에 Entry가 임시 마운트되지 않도록 분리
+  const currentScene = isAuthLoading && !import.meta.env.DEV ? "ENTRY" : storedScene;
 
   let scene: ReactNode;
   if (currentScene === "ENTRY") {
@@ -214,11 +212,13 @@ function App() {
     <>
       <BrowserTab />
       <EscapeMenu />
-      {showPlanetBackground && <PlanetBackground />}
-      {scene}
-      {showPlanetBackground && (
-        <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
-      )}
+      <Suspense fallback={null}>
+        {showPlanetBackground && <PlanetBackground />}
+        {scene}
+        {showPlanetBackground && (
+          <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
+        )}
+      </Suspense>
       {showNetwork && <NetworkManager sceneName={currentScene} />}
       <TransitionVeil />
       <GraphicsApplyOverlay />

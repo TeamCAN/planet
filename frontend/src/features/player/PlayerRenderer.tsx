@@ -7,6 +7,7 @@ import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { COLLISION_GROUPS } from '@/global/constants';
 import type { ReactNode } from "react";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { ThreeRef } from '@/core/traits/ThreeRef';
@@ -20,7 +21,6 @@ import type { RespawnPlayerHandler } from '@/features/player/death';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
-import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
 import PlayerWindEffect from '@/features/weather/PlayerWindEffect';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
@@ -150,7 +150,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
 
     let playerEntity: ReturnType<typeof kootaWorld.spawn> | null = null;
     let disposed = false;
-    let setupFrameId = 0;
     let setupAttempts = 0;
 
     // Attempts to create the controller + ECS entity once; returns true on success or when already done.
@@ -208,24 +207,24 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
       }
     };
 
-    // Keeps retrying setupPlayer on successive animation frames until it succeeds or the attempt cap is hit.
+    // 콜라이더 준비 완료 또는 재시도 상한까지 플레이어 설정 반복
     const retrySetupPlayer = () => {
-      if (setupPlayer()) return;
+      if (setupPlayer()) return true;
 
       setupAttempts += 1;
       if (setupAttempts >= PLAYER_SETUP_MAX_ATTEMPTS) {
         console.error('[PlayerRenderer] Player collider was not ready; camera/player ECS setup was skipped.');
-        return;
+        return true;
       }
 
-      setupFrameId = requestAnimationFrame(retrySetupPlayer);
+      return false;
     };
 
-    setupFrameId = requestAnimationFrame(retrySetupPlayer);
+    const cancelSetupRetry = scheduleLoadingRetry(retrySetupPlayer);
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(setupFrameId);
+      cancelSetupRetry();
       if (respawnHandlerRef.current) {
         usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
         respawnHandlerRef.current = null;
@@ -239,7 +238,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   return (
     <group ref={groupRef}>
       <PlayerBiomeTracker />
-      <PlayerMovementVFX />
       <PlayerWindEffect />
       <RigidBody
         ref={rbRef}

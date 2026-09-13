@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
-import { NoColorSpace, RedFormat, UnsignedByteType } from 'three';
+import { NoColorSpace, RedFormat, Scene, UnsignedByteType } from 'three';
 import type Node from 'three/src/nodes/core/Node.js';
 import { mrt, output, pass, smoothstep, vec4 } from 'three/tsl';
 import { dashRadialBlur } from './DashRadialBlurEffect';
@@ -27,6 +27,7 @@ interface Pipeline {
 // 야간 시간 보정까지 적용된 합성 알파의 상한을 0~1 커버리지로 정규화한다.
 const CLOUD_COVERAGE_ALPHA_RANGE = 0.14;
 const CLOUD_CELESTIAL_OCCLUSION_THRESHOLD = 0.65;
+const outputBootstrapScene = new Scene();
 
 export default function PostProcessingManager() {
   const { gl, scene, get } = useThree();
@@ -37,6 +38,7 @@ export default function PostProcessingManager() {
   const pipelineRef = useRef<Pipeline | null>(null);
   const scenePassRef = useRef<ReturnType<typeof pass> | null>(null);
   const celestialPassRef = useRef<ReturnType<typeof pass> | null>(null);
+  const outputInitializedRef = useRef(false);
 
   useLayoutEffect(() => {
     // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
@@ -114,8 +116,19 @@ export default function PostProcessingManager() {
     };
   }, [enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
 
-  useFrame(({ clock, camera }, delta) => {
-    if (useLoadingStore.getState().shaderStatus === 'compiling') return;
+  useFrame(({ clock, camera, size }, delta) => {
+    if (useLoadingStore.getState().shaderStatus !== 'complete') {
+      if (!outputInitializedRef.current) {
+        const target = renderer.getRenderTarget();
+        // 비동기 WebGPU 초기화 뒤 현재 Canvas 크기를 backend attachment에 재반영
+        renderer.setSize(size.width, size.height, false);
+        renderer.setRenderTarget(null);
+        renderer.render(outputBootstrapScene, camera);
+        renderer.setRenderTarget(target);
+        outputInitializedRef.current = true;
+      }
+      return;
+    }
     const pipeline = pipelineRef.current;
     if (!pipeline) return;
     const success = runtime.run(() => {
