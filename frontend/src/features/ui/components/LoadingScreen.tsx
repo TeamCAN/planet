@@ -38,14 +38,19 @@ export default function LoadingScreen({
   lobby = false,
   headless = false,
   presentationOnly = false,
+  worldReady = true,
+  waitForPlayer = false,
 }: {
   lobby?: boolean;
   headless?: boolean;
   /** 기존 로딩 화면을 전환 오버레이로만 표시하고 월드 로딩 상태는 변경하지 않습니다. */
   presentationOnly?: boolean;
+  worldReady?: boolean;
+  waitForPlayer?: boolean;
 }) {
   const { active, progress, total } = useProgress();
   const shaderStatus = useLoadingStore((state) => state.shaderStatus);
+  const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
   const geometryProgress = useLoadingStore((state) => state.geometryProgress);
   const sceneProgress = useLoadingStore((state) => state.sceneProgress);
   const gpuPreparationCompleted = useLoadingStore((state) => state.gpuPreparationCompleted);
@@ -73,7 +78,8 @@ export default function LoadingScreen({
     : 0;
   const isLoading = lobby
     ? !lobbyResourcesReady
-    : !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete;
+    : !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete
+      || !worldReady || (waitForPlayer && playerSpawnStatus !== 'ready');
 
   const actualProgress =
     resourceProgress * 0.2 +
@@ -98,14 +104,16 @@ export default function LoadingScreen({
     if (isLoading) {
       // 이미 입장이 끝난 뒤 시작된 지연 로딩은 플레이어 물리를 다시 동결하지 않음
       if (!visible) return;
+      if (!lobby) setWorldRevealActive(false);
       setTransitionComplete(false);
-      return;
+      const resetFrame = requestAnimationFrame(() => setFading(false));
+      return () => cancelAnimationFrame(resetFrame);
     }
 
     if (headless) {
       setTransitionComplete(true);
-      setVisible(false);
-      return;
+      const closeFrame = requestAnimationFrame(() => setVisible(false));
+      return () => cancelAnimationFrame(closeFrame);
     }
 
     if (!visible) return;
@@ -171,7 +179,7 @@ export default function LoadingScreen({
   if (headless || (!presentationOnly && !visible)) return null;
 
   return (
-    <div className={`planet-loader${fading ? ' planet-loader--fade' : ''}`} role="status" aria-live="polite">
+    <div className={`planet-loader${fading && !isLoading ? ' planet-loader--fade' : ''}`} role="status" aria-live="polite">
       <div className="planet-loader__backdrop" aria-hidden="true" />
       <main className="planet-loader__content">
         <img className="planet-loader__logo" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />

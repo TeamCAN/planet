@@ -79,7 +79,7 @@ export default function GraphicsRuntimeBridge({ children, scope = 'game' }: {
   scope?: 'game' | 'menu';
 }) {
   const id = useId();
-  const { gl, size, setDpr } = useThree();
+  const { gl, size, setDpr, viewport } = useThree();
   const renderer = gl as unknown as WebGPURenderer;
   const capabilities = useMemo(() => readRendererCapabilities(renderer), [renderer]);
   const deviceDpr = useSyncExternalStore(subscribeDpr, () => window.devicePixelRatio, () => 1);
@@ -95,9 +95,15 @@ export default function GraphicsRuntimeBridge({ children, scope = 'game' }: {
   useLayoutEffect(() => useGraphicsSettingsStore.getState().registerRuntime(id), [id]);
   useLayoutEffect(() => {
     session.activate();
-    session.run(() => setDpr(effective.dpr));
     return session.deactivate;
-  }, [session, setDpr, effective.dpr]);
+  }, [session]);
+
+  useLayoutEffect(() => {
+    // Canvas.configure can restore its own DPR on a parent render (for
+    // example when lobby loading ends). Keep the actual drawing buffer in
+    // sync with the settings report, even if the requested preset is unchanged.
+    if (viewport.dpr !== effective.dpr) session.run(() => setDpr(effective.dpr));
+  }, [session, setDpr, effective.dpr, viewport.dpr]);
 
   useFrame(({ scene, camera }) => {
     if (scope === 'menu' && session.run(() => gl.render(scene, camera))) session.rendered();

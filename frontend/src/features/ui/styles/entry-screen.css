@@ -2721,6 +2721,38 @@
     drop-shadow(0 30px 38px rgba(0, 2, 14, .48));
 }
 
+/* Both textures finish loading before the shared 16-second cycle begins.
+   Each season holds for 5.6 seconds, then dissolves over 2.4 seconds. */
+.es__planet-image--autumn {
+  opacity: 0;
+}
+
+.es__planet-stage--cycling .es__planet-image--winter {
+  animation: es-planet-season 16s ease-in-out infinite;
+}
+
+.es__planet-stage--cycling .es__planet-image--autumn {
+  animation: es-planet-season-autumn 16s ease-in-out infinite;
+}
+
+@keyframes es-planet-season {
+  0%, 35% { opacity: 1; }
+  50%, 85% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes es-planet-season-autumn {
+  0%, 35% { opacity: 0; }
+  50%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es__planet-stage--cycling .es__planet-image {
+    animation: none;
+  }
+}
+
 .es__planet-glow {
   z-index: 0;
   inset: 4%;

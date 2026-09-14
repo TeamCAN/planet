@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
@@ -15,6 +15,7 @@ import { useTimeStore } from "@/features/time";
 
 function EntryPlanetHero() {
   const heroRef = useRef<HTMLDivElement>(null);
+  const [loadedPlanets, setLoadedPlanets] = useState(0);
 
   useEffect(() => {
     const hero = heroRef.current;
@@ -61,10 +62,25 @@ function EntryPlanetHero() {
 
   return (
     <div ref={heroRef} className="es__hero" aria-hidden="true">
-      <div className="es__planet-stage">
+      <div className={`es__planet-stage${loadedPlanets === 3 ? " es__planet-stage--cycling" : ""}`}>
         <span className="es__planet-glow" />
         <span className="es__planet-atmosphere" />
-        <img className="es__planet-image" src="/assets/entry/entry-planet-cutout.png" alt="" />
+        <img
+          className="es__planet-image es__planet-image--winter"
+          src="/assets/entry/entry-planet-winter.png"
+          alt=""
+          decoding="async"
+          draggable={false}
+          onLoad={() => setLoadedPlanets((loaded) => loaded | 1)}
+        />
+        <img
+          className="es__planet-image es__planet-image--autumn"
+          src="/assets/entry/entry-planet-autumn.png"
+          alt=""
+          decoding="async"
+          draggable={false}
+          onLoad={() => setLoadedPlanets((loaded) => loaded | 2)}
+        />
         <span className="es__planet-shade" />
         <span className="es__planet-sheen" />
       </div>
