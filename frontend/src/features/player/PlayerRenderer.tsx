@@ -8,8 +8,6 @@ import { COLLISION_GROUPS } from '@/global/constants';
 import type { ReactNode } from "react";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
-import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
-import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { WeaponRef } from '@/core/traits/WeaponRef';
@@ -28,10 +26,7 @@ import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { playerSettings } from '@/features/player/constants';
-import {
-  PLAYER_NAME_TAG_HEIGHT,
-  ProceduralPlayerModel,
-} from '@/features/player/components/ProceduralPlayerModel';
+import { ProceduralPlayerModel } from '@/features/player/components/ProceduralPlayerModel';
 
 const _playerFramePosition = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
@@ -53,7 +48,6 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
   const previousFramePositionRef = useRef<THREE.Vector3 | null>(null);
   const smoothedPlayerSpeedRef = useRef(0);
 
-  const localName = useNameTagStore(state => state.localName);
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const requestRespawn = useSpawnStore(state => state.requestRespawn);
@@ -249,13 +243,10 @@ const Player = ({ position = DEFAULT_PLAYER_POSITION, children }: { position?: [
         {/* userData: RemoteSnowballRenderer 충돌 핸들러에서 로컬 플레이어를 식별할 때 사용 */}
         <CapsuleCollider
           args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
+          friction={playerSettings.colliderFriction}
           collisionGroups={COLLISION_GROUPS.PLAYER}
         />
-        <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
-        {/* 내 이름표 (주황색) — positionRef 공유로 완전 동기화 */}
-        <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
-          <NameTagLabel displayName={localName} isLocal />
-        </group>
+        <CuboidCollider args={[0.7, 1.0, 0.7]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
         <ProceduralPlayerModel
           rootRef={meshRef}
           primaryMaterialRef={playerMaterialRef}
