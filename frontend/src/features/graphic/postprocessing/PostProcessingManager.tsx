@@ -22,10 +22,13 @@ interface Pipeline {
 
 export default function PostProcessingManager({
   depthOfFieldActive = true,
+  gameplayEffectsActive = true,
   antialias = false,
 }: {
   /** Keep the pipeline warm while bypassing DOF for overview/transition cameras. */
   depthOfFieldActive?: boolean;
+  /** Lobby cameras must not inherit dash blur from the last gameplay frame. */
+  gameplayEffectsActive?: boolean;
   /** Prepare edge smoothing once for the resident planet and its moving overview. */
   antialias?: boolean;
 }) {
@@ -136,19 +139,17 @@ export default function PostProcessingManager({
   }, [antialias, useScenePass, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
 
   useFrame(({ clock, camera }, delta) => {
+    const dofTarget = enabled && dofEnabled && depthOfFieldActive && camera.name !== 'DebugCamera';
+    // Disable blur immediately on an overview/return, including frames spent
+    // preparing shaders. Fade it in only when the gameplay camera is active.
+    dofBlendRef.current = dofTarget
+      ? dofBlendRef.current + (1 - dofBlendRef.current) * (1 - Math.exp(-Math.min(delta, 0.1) * 3))
+      : 0;
+    depthOfFieldUniforms.enabled.value = dofBlendRef.current;
+    updateDashEffect(clock.elapsedTime, delta, gameplayEffectsActive);
     if (useLoadingStore.getState().shaderStatus === 'compiling') return;
     if (useScenePass && !pipelineRef.current) return;
     const success = runtime.run(() => {
-      const dofTarget = enabled
-        && dofEnabled
-        && depthOfFieldActive
-        && camera.name !== 'DebugCamera'
-        ? 1
-        : 0;
-      dofBlendRef.current += (dofTarget - dofBlendRef.current)
-        * (1 - Math.exp(-Math.min(delta, 0.1) * 3));
-      depthOfFieldUniforms.enabled.value = dofBlendRef.current;
-      updateDashEffect(clock.elapsedTime, delta);
       const autoClear = gl.autoClear;
       const toneMapping = renderer.toneMapping;
       const outputColorSpace = renderer.outputColorSpace;

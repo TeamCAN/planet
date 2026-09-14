@@ -18,6 +18,16 @@ export function setEntryPlanetMotionTarget(target: "entry" | "select" | "launch"
   return motionVersion;
 }
 
+/** Restore the lobby pose even when navigation bypasses its animated buttons. */
+export function syncEntryPlanetMotionForScene(scene: string) {
+  const target = scene === 'ENTRY' ? 'entry'
+    : scene === 'PLANET_SELECT' || scene === 'SESSION_SELECT' ? 'select'
+    : null;
+  if (target === null) return;
+  const expected = target === 'entry' ? 0 : 1;
+  if (motionTarget !== expected) setEntryPlanetMotionTarget(target);
+}
+
 export function completeEntryPlanetMotion(version: number) {
   if (version === motionVersion) completedMotionVersion = version;
 }

@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, KeyboardControls } from "@react-three/drei";
 import { useRapier } from "@react-three/rapier";
-import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import GraphicsRuntimeBridge from "@/features/graphic/settings/GraphicsRuntimeBridge";
@@ -30,6 +30,7 @@ import {
   getEntryPlanetSpin,
   setEntryPlanetSpin,
   completeEntryPlanetMotion,
+  syncEntryPlanetMotionForScene,
 } from "@/scenes/entry/entryPlanetTransitionState";
 import { CameraSound } from "@/features/audio/CameraSound";
 import { AudioManager } from "@/features/audio/AudioManager";
@@ -56,6 +57,7 @@ import LandingPerformanceTracker from "@/global/components/canvas/helpers/Landin
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
+const LOBBY_CAMERA_POSITION: [number, number, number] = [0, 130, 1560];
 const IDENTITY_QUATERNION = new THREE.Quaternion();
 const UNIT_PLANET_SCALE = new THREE.Vector3(1, 1, 1);
 const LANDING_HANDOFF_MS = 1000;
@@ -341,19 +343,16 @@ function GamePlanetMiniature() {
   const planetCullingActive = isGameplay && lobbyPhase === "idle";
   const spinRef = useRef(getEntryPlanetSpin());
   const sideRef = useRef(420);
-  const initialPresence = useSceneStore.getState().currentScene === "PLANET_SELECT" ? 1 : 0;
+  const initialPresence = currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT" ? 1 : 0;
   const presenceRef = useRef(initialPresence);
   const motionVersionRef = useRef(getEntryPlanetMotion().version);
   const motionStartRef = useRef(0);
   const motionFromRef = useRef(initialPresence);
   const sweepStartRef = useRef<number | null>(null);
-  const cameraHomePositionRef = useRef(camera.position.clone());
-  const cameraHomeLookRef = useRef(
-    new THREE.Vector3(0, 0, -1)
-      .applyQuaternion(camera.quaternion)
-      .multiplyScalar(1000)
-      .add(camera.position),
-  );
+  // A restored game may already have its player camera active here. The lobby
+  // home must be authored independently of whichever camera mounted first.
+  const cameraHomePositionRef = useRef(new THREE.Vector3(...LOBBY_CAMERA_POSITION));
+  const cameraHomeLookRef = useRef(new THREE.Vector3(0, 0, 0));
   const cameraPositionRef = useRef(new THREE.Vector3());
   const cameraLookRef = useRef(new THREE.Vector3());
   const overviewCameraOffsetRef = useRef(new THREE.Vector3());
@@ -498,7 +497,7 @@ function GamePlanetMiniature() {
     if (wasGameplayRef.current) {
       wasGameplayRef.current = false;
       landingPhysicsPreparedRef.current = false;
-      presenceRef.current = currentScene === "PLANET_SELECT" ? 1 : 0;
+      presenceRef.current = currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT" ? 1 : 0;
       motionFromRef.current = presenceRef.current;
       sideRef.current = screenWidth < 760 ? 0 : screenWidth < 1120 ? 350 : 420;
       camera.position.copy(cameraHomePositionRef.current);
@@ -879,9 +878,11 @@ function LockedLobbyPlanet({
 
 function LobbyReadySignal({
   gameplayPrepared,
+  gameplayActive,
   onBasePrepared,
 }: {
   gameplayPrepared: boolean;
+  gameplayActive: boolean;
   onBasePrepared: () => void;
 }) {
   const setResourcesReady = useEntryUiStore((state) => state.setResourcesReady);
@@ -906,6 +907,12 @@ function LobbyReadySignal({
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       }
       if (cancelled) return;
+      if (gameplayActive) {
+        // Direct restoration has no selection/landing plan. Prepare the live
+        // player camera and shadows before allowing the loading screen to fade.
+        await prepareLandingScene(scene, camera, gl, prepareSceneView);
+        return;
+      }
       const position = useSpawnStore.getState().landingPosition;
       if (!position) throw new Error('Landing position is missing during preparation');
       const up = new THREE.Vector3(...position).normalize();
@@ -945,7 +952,7 @@ function LobbyReadySignal({
       window.cancelAnimationFrame(firstFrame);
       window.cancelAnimationFrame(secondFrame);
     };
-  }, [camera, gameplayPrepared, gl, objectCollidersReady, onBasePrepared, playerSpawnStatus, scene, sceneProgress, setResourcesReady, shaderStatus]);
+  }, [camera, gameplayActive, gameplayPrepared, gl, objectCollidersReady, onBasePrepared, playerSpawnStatus, scene, sceneProgress, setResourcesReady, shaderStatus]);
   return null;
 }
 
@@ -978,6 +985,7 @@ function SharedShadowMapMode({ active }: { active: boolean }) {
 
 function Scene() {
   const isGameplay = useSceneStore((state) => state.currentScene === "PLANET");
+  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
   const landingCamera = useSpawnStore((state) => state.landingCamera);
@@ -998,18 +1006,20 @@ function Scene() {
   }, [basePrepared, isGameplay, landingPosition]);
 
   useEffect(() => {
-    if (!isGameplay) return;
+    if (!isGameplay || !resourcesReady) return;
     // Both the landing camera and the pre-created player have copied the same
     // plan by this point. Clear it only now, never during prewarm.
     useSpawnStore.getState().consumeLandingDirection();
     useSpawnStore.getState().consumeLandingPosition();
-    beginBasicCameraHandoff(LANDING_HANDOFF_MS, useCameraStore.getState().basicCameraRef);
-    useLoadingStore.getState().setTransitionComplete(true);
+    if (landingCamera) {
+      beginBasicCameraHandoff(LANDING_HANDOFF_MS, useCameraStore.getState().basicCameraRef);
+      useLoadingStore.getState().setTransitionComplete(true);
+    }
     const landingCompleteTimer = window.setTimeout(() => {
       useEntryUiStore.getState().setPhase("idle");
     }, LANDING_HANDOFF_MS);
     return () => window.clearTimeout(landingCompleteTimer);
-  }, [isGameplay]);
+  }, [isGameplay, landingCamera, resourcesReady]);
   return (
     <>
       <fog attach="fog" args={["#6faee8", 3100, 9200]} />
@@ -1034,9 +1044,10 @@ function Scene() {
       <GamePlanetMiniature />
       <LowPolyWeather active={isGameplay} />
       {!isGameplay && <CameraSound soundName="wind" volume={0.12} loop />}
-      {!isGameplay && (
+      {(!isGameplay || !resourcesReady) && (
         <LobbyReadySignal
           gameplayPrepared={gameplayPrepared}
+          gameplayActive={isGameplay}
           onBasePrepared={handleBasePrepared}
         />
       )}
@@ -1098,7 +1109,19 @@ function LoadingPlanetPlaceholder() {
 }
 
 function PlanetBackground() {
-  const isGameplay = useSceneStore((state) => state.currentScene === "PLANET");
+  const currentScene = useSceneStore((state) => state.currentScene);
+  useLayoutEffect(() => {
+    syncEntryPlanetMotionForScene(currentScene);
+  }, [currentScene]);
+  useLayoutEffect(() => {
+    useLoadingStore.getState().beginLoadingSession();
+    useEntryUiStore.getState().resetResources();
+    return () => {
+      useEntryUiStore.getState().resetResources();
+      useSpawnStore.getState().clearLandingPlan();
+    };
+  }, []);
+  const isGameplay = currentScene === "PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const physicsActive = isGameplay || resourcesReady;
@@ -1109,7 +1132,7 @@ function PlanetBackground() {
       shadows
       frameloop="always"
       dpr={1}
-      camera={{ position: [0, 130, 1560], fov: 43, near: 1, far: 20000 }}
+      camera={{ position: LOBBY_CAMERA_POSITION, fov: 43, near: 1, far: 20000 }}
       gl={createWebGPURenderer}
       style={{
         position: "fixed",
@@ -1130,7 +1153,7 @@ function PlanetBackground() {
         <PlanetGeometryBoundary>
           <GpuPreparationProvider>
             <GraphicsRuntimeBridge>
-              <PostProcessingManager depthOfFieldActive={depthOfFieldActive} antialias />
+              <PostProcessingManager depthOfFieldActive={depthOfFieldActive} gameplayEffectsActive={depthOfFieldActive} antialias />
               <PhysicsWrapper inactive={!physicsActive}>
                 <ObjectColliderStreaming>
                   <Scene />

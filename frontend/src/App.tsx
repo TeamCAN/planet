@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useLayoutEffect, type ReactNode } from "react"
+import { Suspense, useLayoutEffect, useState, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -42,6 +42,7 @@ import { SnowHud } from '@/features/ui/components/SnowHud';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
 import PlayerCompass from '@/features/ui/components/PlayerCompass';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
+import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 
 function GameCanvas() {
   useLayoutEffect(() => {
@@ -97,7 +98,7 @@ function GameCanvas() {
         {currentScene === "PLANET" && <PlanetUiModeSwitch />}
         {currentScene === "PLANET" && <WeatherScreenOverlay />}
       </div>
-      <LoadingScreen headless />
+      <LoadingScreen />
       <AuthManager />
       <DebugHudManager />
       <PlayerDeathOverlayHost currentScene={currentScene as SceneType} />
@@ -144,11 +145,12 @@ function App() {
   const storedScene = useSceneStore((state) => state.currentScene);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
 
-  // Scene persistence is restored synchronously, while Firebase authentication
-  // is restored asynchronously. Keep the app in the resident Entry lobby until
-  // auth settles so a persisted game scene cannot briefly mount its Canvas and
-  // network connection only to tear both down again when auth sends us to Entry.
-  const currentScene = isAuthLoading ? "ENTRY" : storedScene;
+  // Canvas children read the scene store directly. Rendering Entry over a
+  // restored PLANET would still start gameplay underneath the auth screen.
+  if (isAuthLoading && storedScene !== "ENTRY") {
+    return <><BrowserTab /><LoadingScreen presentationOnly /></>;
+  }
+  const currentScene = storedScene;
 
   let scene: ReactNode;
   if (currentScene === "ENTRY") {
@@ -161,7 +163,7 @@ function App() {
     // Planet gameplay is activated inside the resident lobby Canvas.
     scene = null;
   } else {
-    scene = <GameCanvas />;
+    scene = <GameCanvas key={currentScene} />;
   }
 
   const showNetwork =
@@ -184,22 +186,40 @@ function App() {
       {currentScene === "PLANET_SELECT" && (
         <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
       )}
+      {currentScene === "SESSION_SELECT" && <LoadingScreen lobby />}
       {showNetwork && <NetworkManager sceneName={currentScene} />}
       {showSharedPlanet && (
         <>
-          <div className="game-hud-reveal game-hud-reveal--active">
-            <SnowballScoreboard />
-            <PlayerCompass />
-            <SnowHud />
-            <PlanetUiModeSwitch />
-            <WeatherScreenOverlay />
-          </div>
+          <PlanetGameplayOverlay />
           <AuthManager />
           <DebugHudManager />
           <PlayerDeathOverlayHost currentScene="PLANET" />
         </>
       )}
       <GraphicsApplyOverlay />
+    </>
+  );
+}
+
+function PlanetGameplayOverlay() {
+  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const isTransitionComplete = useLoadingStore((state) => state.isTransitionComplete);
+  // Capture the entry path once: becoming ready must not unmount the loader
+  // before its fade and physics handoff finish.
+  const [needsLoading] = useState(() =>
+    !useEntryUiStore.getState().resourcesReady || !useSpawnStore.getState().landingCamera,
+  );
+  const showHud = !needsLoading || isTransitionComplete;
+  return (
+    <>
+      {needsLoading && <LoadingScreen worldReady={resourcesReady} waitForPlayer />}
+      <div className={`game-hud-reveal${showHud ? ' game-hud-reveal--active' : ''}`} inert={!showHud} aria-hidden={!showHud}>
+        <SnowballScoreboard />
+        <PlayerCompass />
+        <SnowHud />
+        <PlanetUiModeSwitch />
+        <WeatherScreenOverlay />
+      </div>
     </>
   );
 }
