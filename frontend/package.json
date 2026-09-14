@@ -12,6 +12,7 @@
     "test:terrain-surface": "tsx src/scripts/_test-terrain-surface-index.ts",
     "test:jump-support": "tsx src/scripts/_test-jump-support.ts",
     "export:combat-terrain": "tsx src/scripts/export-combat-colliders.ts",
+    "test:hitscan-aim": "tsx src/scripts/_test-hitscan-aim.ts",
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
     "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"

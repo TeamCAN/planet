@@ -21,19 +21,25 @@ function getNormalVector(normal: VectorPayload | null, fallback: THREE.Vector3) 
   return _decalNormal.copy(fallback).normalize();
 }
 
-function WeaponTracer({ fire }: { fire: WeaponFireFx }) {
-  const age = performance.now() - fire.receivedAt;
+function WeaponTracer({ fire, now }: { fire: WeaponFireFx; now: number }) {
+  const age = Math.max(0, now - fire.receivedAt);
   const opacity = Math.max(0, 1 - age / 140);
-  const length = fire.weaponId === "PISTOL" ? 28 : 20;
+  let length = fire.weaponId === "PISTOL" ? 28 : 20;
   const visualOrigin = fire.muzzleOrigin ?? fire.origin;
 
   _origin.set(visualOrigin.x, visualOrigin.y, visualOrigin.z);
   _direction.set(fire.direction.x, fire.direction.y, fire.direction.z).normalize();
+  if (fire.tracerTarget) {
+    _direction.set(fire.tracerTarget.x, fire.tracerTarget.y, fire.tracerTarget.z).sub(_origin);
+    length = Math.min(length, _direction.length());
+    _direction.normalize();
+  }
   _midpoint.copy(_origin).addScaledVector(_direction, length / 2);
   _quaternion.setFromUnitVectors(_up, _direction);
 
   return (
-    <group position={_midpoint} quaternion={_quaternion}>
+    <group position={[_midpoint.x, _midpoint.y, _midpoint.z]}
+      quaternion={[_quaternion.x, _quaternion.y, _quaternion.z, _quaternion.w]}>
       <mesh>
         <cylinderGeometry args={[0.035, 0.01, length, 8]} />
         <meshBasicMaterial
@@ -56,12 +62,13 @@ function WeaponTracer({ fire }: { fire: WeaponFireFx }) {
   );
 }
 
-function WeaponImpact({ impact }: { impact: WeaponImpactFx }) {
-  const age = performance.now() - impact.receivedAt;
+function WeaponImpact({ impact, now }: { impact: WeaponImpactFx; now: number }) {
+  const age = Math.max(0, now - impact.receivedAt);
   const lifetime = getHitFeelSettings(impact.weaponId).impactMs;
   const t = Math.min(1, age / lifetime);
   const burst = 1 - Math.min(1, age / 70);
   const opacity = Math.max(0, 1 - t);
+  const explosive = impact.kind === "target";
   const coreScale = (impact.critical ? 0.58 : 0.38) + burst * 0.36;
   const ringScale = (impact.critical ? 0.8 : 0.56) + t * (impact.critical ? 2.4 : 1.55);
   const color = impact.critical ? "#fff7cf" : "#ffd39a";
@@ -70,6 +77,27 @@ function WeaponImpact({ impact }: { impact: WeaponImpactFx }) {
 
   return (
     <group position={[impact.position.x, impact.position.y, impact.position.z]}>
+      {explosive && <>
+        <mesh scale={0.4 + (1 - burst) * 2.8}>
+          <boxGeometry args={[1, 1, 1]} />
+          <meshBasicMaterial color="#fff5cf" transparent opacity={burst * 0.95} depthWrite={false} />
+        </mesh>
+        {Array.from({ length: 18 }, (_, index) => {
+          const y = 1 - 2 * (index + 0.5) / 18;
+          const radius = Math.sqrt(1 - y * y);
+          const angle = index * 2.39996;
+          const distance = 0.3 + (1 - Math.pow(1 - t, 3)) * (impact.weaponId === "PISTOL" ? 4.2 : 3.2);
+          const size = (0.35 + (index % 4) * 0.14) * (0.7 + t);
+          return <mesh key={index}
+            position={[Math.cos(angle) * radius * distance, y * distance, Math.sin(angle) * radius * distance]}
+            rotation={[index + t * 2, index * 0.7 + t, t * 3]} scale={size}>
+            <boxGeometry args={[1, 1, 1]} />
+            <meshBasicMaterial color={t < 0.2 ? "#fff0bd" : index % 3 === 0 ? "#5b5550" : "#ded9d0"}
+              transparent opacity={opacity * 0.85} depthWrite={false} />
+          </mesh>;
+        })}
+      </>}
+
       <mesh scale={coreScale}>
         <sphereGeometry args={[0.3, 12, 12]} />
         <meshBasicMaterial color={color} transparent opacity={Math.min(1, opacity + burst * 0.4)} depthWrite={false} />
@@ -94,8 +122,8 @@ function WeaponImpact({ impact }: { impact: WeaponImpactFx }) {
   );
 }
 
-function WeaponDecal({ decal, fallbackNormal }: { decal: WeaponDecalFx; fallbackNormal: THREE.Vector3 }) {
-  const age = performance.now() - decal.receivedAt;
+function WeaponDecal({ decal, fallbackNormal, now }: { decal: WeaponDecalFx; fallbackNormal: THREE.Vector3; now: number }) {
+  const age = Math.max(0, now - decal.receivedAt);
   const lifetime = getHitFeelSettings(decal.weaponId).decalMs;
   const opacity = Math.max(0, 1 - age / lifetime);
   const normal = getNormalVector(decal.normal, fallbackNormal);
@@ -114,6 +142,7 @@ function WeaponDecal({ decal, fallbackNormal }: { decal: WeaponDecalFx; fallback
 }
 
 export default function WeaponFireFxRenderer() {
+  const now = useWeaponFxStore(state => state.frameTime);
   const fires = useWeaponFxStore(state => state.fires);
   const impacts = useWeaponFxStore(state => state.impacts);
   const decals = useWeaponFxStore(state => state.decals);
@@ -127,13 +156,13 @@ export default function WeaponFireFxRenderer() {
   return (
     <>
       {fires.map((fire) => (
-        <WeaponTracer key={`${fire.remote ? "remote" : "local"}:${fire.shotId}:${fire.receivedAt}`} fire={fire} />
+        <WeaponTracer key={`${fire.remote ? "remote" : "local"}:${fire.shotId}:${fire.receivedAt}`} fire={fire} now={now} />
       ))}
       {impacts.map((impact) => (
-        <WeaponImpact key={impact.id} impact={impact} />
+        <WeaponImpact key={impact.id} impact={impact} now={now} />
       ))}
       {decals.map((decal) => (
-        <WeaponDecal key={decal.id} decal={decal} fallbackNormal={_fallbackForward} />
+        <WeaponDecal key={decal.id} decal={decal} fallbackNormal={_fallbackForward} now={now} />
       ))}
     </>
   );

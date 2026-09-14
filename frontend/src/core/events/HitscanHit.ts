@@ -14,6 +14,7 @@ export interface HitscanTargetCandidate {
 }
 
 export interface HitscanTargetCandidatePayload {
+  knockbackMultiplier?: number;
   shotId: string;
   targetKind: HitscanTargetKind | null;
   targetId: string | null;

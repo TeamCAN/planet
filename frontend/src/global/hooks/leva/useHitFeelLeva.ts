@@ -6,6 +6,16 @@ const pistol = getDefaultHitFeelSettings("PISTOL");
 
 export function useHitFeelLeva() {
   useControls("Hit Feel", () => ({
+    rifleKnockback: {
+      label: "Rifle Knockback x", value: rifle.knockbackMultiplier,
+      min: 0, max: 100, step: 0.1,
+      onChange: (value) => updateHitFeelSettings("RIFLE", { knockbackMultiplier: value }),
+    },
+    pistolKnockback: {
+      label: "Pistol Knockback x", value: pistol.knockbackMultiplier,
+      min: 0, max: 100, step: 0.1,
+      onChange: (value) => updateHitFeelSettings("PISTOL", { knockbackMultiplier: value }),
+    },
     rifleHitStopMs: {
       label: "Rifle Hit Stop",
       value: rifle.hitStopMs,

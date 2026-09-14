@@ -328,7 +328,10 @@ public class DedicatedSocketHandler {
 
 				runtime.tickEnemies(sessionId);
 				runtime.tickEnemyMovement(sessionId);
-				var enemies = runtime.drainEnemyState(sessionId);
+				for (var hit : runtime.drainEnemyHits(sessionId)) {
+                    server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_HIT, wire(sessionId, hit));
+                }
+                var enemies = runtime.drainEnemyState(sessionId);
 				if (enemies != null) {
 					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_STATE, wire(sessionId, Map.of("enemies", enemies)));
 				}

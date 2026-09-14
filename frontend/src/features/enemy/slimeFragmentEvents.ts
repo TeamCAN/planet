@@ -23,20 +23,20 @@ export function fragmentBurst(event: SlimeFragmentEvent) {
   const length = Math.hypot(event.position.x, event.position.y, event.position.z) || 1;
   const up = { x: event.position.x / length, y: event.position.y / length, z: event.position.z / length };
   const directionLength = Math.hypot(event.direction.x, event.direction.y, event.direction.z) || 1;
-  const spread = event.killed ? 1 : 0.55;
+  const spread = event.killed ? 1.3 : 0.8;
   const axis = (key: keyof Vec3): [number, number] => {
-    const center = (event.killed ? 0 : event.direction[key] / directionLength * 0.85) + up[key] * 0.55;
+    const center = (event.killed ? 0 : event.direction[key] / directionLength * 0.85) + up[key] * 0.95;
     return [center - spread, center + spread];
   };
   const strong = event.weapon === 'PISTOL';
   const scale = event.elite ? 1.4 : 1;
   return {
-    count: event.killed ? 42 : strong ? 20 : 12,
+    count: event.killed ? 180 : strong ? 96 : 64,
     overrides: {
       direction: [axis('x'), axis('y'), axis('z')],
-      speed: event.killed ? [4, 9] : strong ? [4, 7] : [2.5, 5],
-      size: [0.07 * scale, (event.killed ? 0.32 : strong ? 0.24 : 0.18) * scale],
-      lifetime: event.killed ? [0.5, 1] : [0.3, 0.7],
+      speed: event.killed ? [15, 30] : strong ? [12, 24] : [10, 20],
+      size: [0.1 * scale, (event.killed ? 0.65 : strong ? 0.48 : 0.38) * scale],
+      lifetime: event.killed ? [0.7, 1.4] : [0.45, 1],
       emitterRadius: [0, event.killed ? 0.65 * scale : 0.25 * scale],
     },
   };

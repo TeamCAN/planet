@@ -1,3 +1,4 @@
+import { FRAME_PRIORITY } from "@/global/framePriorities";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
 import { useRef } from "react";
@@ -33,7 +34,8 @@ export default function PlayerHeldWeaponRenderer() {
       if (_forward.lengthSq() < 0.000001) _forward.copy(character.planarForward).projectOnPlane(_up).normalize();
       if (_forward.lengthSq() < 0.000001) _forward.set(0, 0, -1).projectOnPlane(_up).normalize();
 
-      _bodyPosition.copy(_muzzlePosition).addScaledVector(_forward, -0.48);
+      // Both firearm models end at local z = 0.84 + 0.03 (muzzle cap).
+      _bodyPosition.copy(_muzzlePosition).addScaledVector(_forward, -0.87);
       group.position.copy(_bodyPosition);
       _rotationMatrix.lookAt(_forward, _zero, _up);
       group.quaternion.setFromRotationMatrix(_rotationMatrix);
@@ -41,7 +43,7 @@ export default function PlayerHeldWeaponRenderer() {
     });
 
     group.visible = visible;
-  }, 2);
+  }, FRAME_PRIORITY.heldWeapon);
 
   return (
     <group ref={groupRef}>

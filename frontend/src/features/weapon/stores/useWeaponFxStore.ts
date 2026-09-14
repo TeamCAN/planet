@@ -35,6 +35,7 @@ export interface WeaponDecalFx {
 }
 
 interface WeaponFxState {
+  frameTime: number;
   fires: WeaponFireFx[];
   impacts: WeaponImpactFx[];
   decals: WeaponDecalFx[];
@@ -57,6 +58,7 @@ interface WeaponFxState {
 }
 
 export const useWeaponFxStore = create<WeaponFxState>((set) => ({
+  frameTime: 0,
   fires: [],
   impacts: [],
   decals: [],
@@ -101,6 +103,7 @@ export const useWeaponFxStore = create<WeaponFxState>((set) => ({
   }),
   markHit: (killed = false) => set({ lastHitMarkerAt: performance.now(), lastHitKilled: killed }),
   drainExpired: (now) => set((state) => ({
+    frameTime: now,
     fires: state.fires.filter((fire) => now - fire.receivedAt < 140),
     impacts: state.impacts.filter((impact) => now - impact.receivedAt < getHitFeelSettings(impact.weaponId).impactMs),
     decals: state.decals.filter((decal) => now - decal.receivedAt < getHitFeelSettings(decal.weaponId).decalMs),

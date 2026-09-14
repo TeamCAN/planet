@@ -8,7 +8,14 @@ final class CombatBudget {
     private double candidateTokens = 10, pickupTokens = 10, fireDebt, fireTokens = 2;
     private long lastAt, highestShot;
     private final Map<String, Shot> shots = new LinkedHashMap<>();
-    record Shot(String weapon, long expiresAt, boolean consumed) {}
+    record Shot(String weapon, long expiresAt, boolean consumed,
+                DedicatedRoomRuntime.Vec3 origin, DedicatedRoomRuntime.Vec3 direction) {}
+
+    Shot shot(String id) { return shots.get(id); }
+    void setRay(String id, DedicatedRoomRuntime.Vec3 origin, DedicatedRoomRuntime.Vec3 direction) {
+        Shot shot = shots.get(id);
+        if (shot != null) shots.put(id, new Shot(shot.weapon(), shot.expiresAt(), shot.consumed(), origin, direction));
+    }
 
     CombatBudget(long now) { lastAt = now; }
 
@@ -45,7 +52,7 @@ final class CombatBudget {
         // One shared time debt prevents switching weapons from resetting the budget.
         if (fireTokens < 1 || fireDebt + interval > interval * 2 + .001) return false;
         fireDebt += interval; fireTokens--;
-        shots.put(id, new Shot(weapon, now + 2000, false));
+        shots.put(id, new Shot(weapon, now + 2000, false, null, null));
         return true;
     }
 
@@ -53,7 +60,7 @@ final class CombatBudget {
         refill(now);
         Shot shot = shots.get(id);
         if (shot == null || shot.consumed() || !shot.weapon().equals(weapon)) return false;
-        shots.put(id, new Shot(weapon, shot.expiresAt(), true));
+        shots.put(id, new Shot(weapon, shot.expiresAt(), true, shot.origin(), shot.direction()));
         return true;
     }
 
