@@ -34,7 +34,21 @@ class EnemyTerrainReactionTest {
         assertThat(pistol).isGreaterThan(rifle * 1.8);
     }
 
+    @Test void debugKnockbackSupportsZeroAndClampsOversizedValues() throws Exception {
+        double zero = displacement("RIFLE", 0);
+        double normal = displacement("RIFLE", 1);
+        double maximum = displacement("RIFLE", 100);
+        assertThat(normal).isGreaterThan(zero);
+        assertThat(maximum).isGreaterThan(normal * 10);
+        assertThat(displacement("RIFLE", 1000)).isCloseTo(maximum, within(0.00001));
+        assertThat(displacement("RIFLE", -1)).isCloseTo(zero, within(0.00001));
+    }
+
     private double displacement(String weapon) throws Exception {
+        return displacement(weapon, 3);
+    }
+
+    private double displacement(String weapon, double multiplier) throws Exception {
         AtomicLong now = new AtomicLong(10000);
         DedicatedRoomRuntime runtime = new DedicatedRoomRuntime(now::get);
         runtime.setTerrain(floor(499));
@@ -43,6 +57,7 @@ class EnemyTerrainReactionTest {
         Map<String, AtomicReference<EnemySnapshot>> enemies = CombatAuthorityTest.field(runtime, "a", "enemies");
         enemies.put("e", new AtomicReference<>(new EnemySnapshot("e", new Position(0,500.02,10), Rotation.IDENTITY,100,100,false,3.2)));
         var shot = CombatAuthorityTest.shot(1, "e", weapon);
+        shot.put("knockbackMultiplier", multiplier);
         shot.withObject("/direction").put("y",0).put("z",1);
         shot.withObject("/hitDirection").put("y",0).put("z",1);
         assertThat(runtime.applyWeaponFire("a","p",shot)).isTrue();

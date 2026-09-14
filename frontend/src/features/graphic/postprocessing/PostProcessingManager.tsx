@@ -1,3 +1,4 @@
+import { FRAME_PRIORITY } from '@/global/framePriorities';
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
@@ -141,6 +142,6 @@ export default function PostProcessingManager() {
       }
     }, 'scene pass 출력');
     if (success) runtime.rendered();
-  }, 1);
+  }, FRAME_PRIORITY.render);
   return null;
 }

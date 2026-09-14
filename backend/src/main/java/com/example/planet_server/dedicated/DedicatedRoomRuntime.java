@@ -48,7 +48,6 @@ public class DedicatedRoomRuntime {
 	private static final double ENEMY_CONTACT_RADIUS = 1.35;
 	private static final double HITSCAN_RIFLE_RANGE = 900;
 	private static final double HITSCAN_PISTOL_RANGE = 1200;
-	private static final double HITSCAN_MAX_AIM_ANGLE_COS = Math.cos(Math.toRadians(8));
 
 	// Mirrors MAX_FRAME_DELTA in frontend/src/global/constants.ts: caps the simulated step so a
 	// scheduler stall (GC pause, slow tick) can't fling an enemy across the map on the next tick.
@@ -140,6 +139,8 @@ public class DedicatedRoomRuntime {
 		}
 	}
 
+	public record EnemyHitEvent(String id, long hitSequence, Position position, Position direction, String weapon, boolean isElite, boolean killed) {}
+
 	public record EnemyDeathEvent(String id, Position position, boolean isElite) {}
 
 	public record ItemPickupResult(String itemId, String itemType) {}
@@ -173,6 +174,7 @@ public class DedicatedRoomRuntime {
 		volatile boolean enemiesInitialized;
 		final AtomicBoolean enemiesDirty = new AtomicBoolean();
 		final AtomicBoolean itemsDirty = new AtomicBoolean();
+		final Queue<EnemyHitEvent> pendingHits = new ConcurrentLinkedQueue<>();
 		final Queue<EnemyDeathEvent> pendingDeaths = new ConcurrentLinkedQueue<>();
 		final Queue<ContactDamageEvent> pendingContactDamage = new ConcurrentLinkedQueue<>();
 		final Map<String, Vec3> knockbacks = new HashMap<>();
@@ -308,6 +310,17 @@ public class DedicatedRoomRuntime {
 			return itemSnapshots(room);
 		}
 	}
+
+    public List<EnemyHitEvent> drainEnemyHits(String sessionId) {
+        RoomState room = rooms.get(sessionId);
+        if (room == null) return List.of();
+        synchronized (room) {
+            List<EnemyHitEvent> hits = new ArrayList<>();
+            EnemyHitEvent hit;
+            while ((hit = room.pendingHits.poll()) != null) hits.add(hit);
+            return hits;
+        }
+    }
 
 	public List<EnemyDeathEvent> drainEnemyDeaths(String sessionId) {
 		RoomState room = rooms.get(sessionId);
@@ -523,8 +536,13 @@ public class DedicatedRoomRuntime {
 			if (!data.path("shotId").isTextual() || vec3(data.get("origin")) == null
 					|| direction == null || direction.lengthSq() < 1e-6
 					|| (data.has("muzzleOrigin") && vec3(data.get("muzzleOrigin")) == null)) return false;
-			return budget(room, playerId).fire(data.path("shotId").asText(""),
-					data.path("weaponId").asText(""), clock.getAsLong());
+            Vec3 origin = vec3(data.get("origin"));
+            if (origin.subtract(requesterPosition(room, playerId)).lengthSq() > 20 * 20) return false;
+            String shotId = data.path("shotId").asText("");
+            CombatBudget budget = budget(room, playerId);
+            if (!budget.fire(shotId, data.path("weaponId").asText(""), clock.getAsLong())) return false;
+            budget.setRay(shotId, origin, direction.normalizeOrDefault(new Vec3(0, 0, 1)));
+            return true;
 		}
 	}
 	private CombatBudget budget(RoomState room, String playerId) {
@@ -564,10 +582,14 @@ public class DedicatedRoomRuntime {
             Vec3 up = Vec3.fromPosition(previous.position()).normalizeOrDefault(new Vec3(0, 1, 0));
             Vec3 tangent = direction.subtract(up.scale(direction.dot(up))).normalizeOrDefault(new Vec3(0, 0, 0));
             double impulseSpeed = "PISTOL".equals(weapon) ? 13 : 6;
+            double knockbackMultiplier = finiteNumber(data.get("knockbackMultiplier"))
+                    ? Math.max(0, Math.min(100, data.get("knockbackMultiplier").doubleValue())) : 3;
+            impulseSpeed *= knockbackMultiplier;
             room.knockbacks.put(target, tangent.scale(impulseSpeed * (previous.isElite() ? 0.55 : 1)));
             room.staggerUntil.put(target, clock.getAsLong() + ("PISTOL".equals(weapon) ? 220 : 110));
             ref.set(previous.hit(hp, weapon, direction.toPosition())); room.enemiesDirty.set(true);
 			boolean killed = hp == 0;
+            room.pendingHits.add(new EnemyHitEvent(target, previous.hitSequence() + 1, previous.position(), direction.toPosition(), weapon, previous.isElite(), killed));
 			if (killed) {
 				room.enemies.remove(target); room.knockbacks.remove(target); room.staggerUntil.remove(target);
 				room.pendingDeaths.add(new EnemyDeathEvent(target, previous.position(), previous.isElite()));
@@ -661,7 +683,17 @@ public class DedicatedRoomRuntime {
 		double range = hitscanRange(weaponId);
 		if (distance <= 1e-6 || range <= 0 || distance > range) return false;
 
-		return direction.dot(toEnemy.scale(1 / distance)) >= HITSCAN_MAX_AIM_ANGLE_COS;
+        CombatBudget.Shot shot = budget(room, shooterPlayerId).shot(data.path("shotId").asText(""));
+        if (shot == null || shot.origin() == null || shot.direction() == null) return false;
+        if (direction.dot(shot.direction()) < 0.999) return false;
+        // Camera shoulder offset dominates at close range. Validate against the recorded
+        // camera ray and a model envelope (including animation/network interpolation).
+        Vec3 fromCamera = Vec3.fromPosition(enemy.position()).subtract(shot.origin());
+        double alongRay = fromCamera.dot(shot.direction());
+        double envelope = (enemy.isElite() ? 1.7 : 1) * 2.3;
+        if (alongRay < -envelope || alongRay > range + envelope) return false;
+        return fromCamera.subtract(shot.direction().scale(Math.max(0, alongRay))).lengthSq()
+                <= envelope * envelope;
 	}
 
 	private static boolean finiteNumber(JsonNode node) {
@@ -830,7 +862,7 @@ public class DedicatedRoomRuntime {
 			room.playerHealth.clear(); room.playerDeathAt.clear();
 			room.knockbacks.clear(); room.staggerUntil.clear();
 			room.enemies.clear(); room.items.clear(); room.itemCreatedAt.clear();
-			room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();
+			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();
 			room.snowballs.clear(); room.nameTags.clear(); room.snowHills.clear();
 		}
 	}

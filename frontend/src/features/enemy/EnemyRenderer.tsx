@@ -1,7 +1,6 @@
-import { queueSlimeFragments } from "./slimeFragmentEvents";
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
-import { latestEnemySnapshots } from "@/features/network/networkEventQueue";
-import { CapsuleCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
+import { latestEnemySnapshots, latestEnemyHits } from "@/features/network/networkEventQueue";
+import { CuboidCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
@@ -29,7 +28,7 @@ export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfi
   const hitReactionRef = useRef<THREE.Group>(null);
   const materialRef = useRef<MeshStandardNodeMaterial>(null);
   const motionSpeedRef = useRef(0);
-  const seenHit = useRef(latestEnemySnapshots.get(id)?.hitSequence ?? 0);
+  const seenHit = useRef(latestEnemyHits.get(id)?.hitSequence ?? 0);
   const smoothedPosition = useRef(new THREE.Vector3());
   const smoothedRotation = useRef(new THREE.Quaternion());
   const serverRotation = useRef(new THREE.Quaternion());
@@ -92,10 +91,11 @@ export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfi
       if (enemy.id !== id) return;
       const snapshot = latestEnemySnapshots.get(id);
       if (snapshot) {
-        const sequence = snapshot.hitSequence ?? 0;
+        const hit = latestEnemyHits.get(id);
+        const sequence = hit?.hitSequence ?? 0;
         if (sequence > seenHit.current) {
           seenHit.current = sequence;
-          const weapon = snapshot.hitWeapon ?? "RIFLE";
+          const weapon = hit?.weapon ?? "RIFLE";
           const settings = getHitFeelSettings(weapon);
           const hitAt = performance.now();
           enemy.lastHitAt = hitAt;
@@ -103,8 +103,7 @@ export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfi
           enemy.hitStopUntil = hitAt + settings.hitStopMs;
           enemy.hitReactUntil = hitAt + settings.hitStopMs + settings.reactMs;
           enemy.lastHitWeaponId = weapon;
-          const direction = snapshot.hitDirection ?? { x: 0, y: 0, z: 1 };
-          queueSlimeFragments({ position: rbRef.current?.translation() ?? snapshot.position, direction, elite: isElite, weapon, killed: false });
+          const direction = hit?.direction ?? { x: 0, y: 0, z: 1 };
           localHit.current.set(direction.x, direction.y, direction.z);
           inverseRotation.current.set(snapshot.rotation.x, snapshot.rotation.y, snapshot.rotation.z, snapshot.rotation.w).invert();
           localHit.current.applyQuaternion(inverseRotation.current);
@@ -173,11 +172,12 @@ export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfi
       colliders={false}
       collisionGroups={COLLISION_GROUPS.ENEMY}
     >
-      <CapsuleCollider
+      <CuboidCollider
         ref={(collider) => {
           colliderRef.current = collider;
         }}
-        args={[ENEMY_COLLIDER.halfHeight * scale, ENEMY_COLLIDER.radius * scale]}
+        args={[ENEMY_COLLIDER.halfExtent * scale, ENEMY_COLLIDER.halfExtent * scale, ENEMY_COLLIDER.halfExtent * scale]}
+        position={[0, ENEMY_COLLIDER.centerY * scale, 0]}
         collisionGroups={COLLISION_GROUPS.ENEMY}
       />
       <group scale={scale}>

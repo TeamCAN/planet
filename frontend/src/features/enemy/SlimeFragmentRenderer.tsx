@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
-import { IcosahedronGeometry } from 'three';
+import { BoxGeometry } from 'three';
 import { Appearance, Blending, EmitterShape, Lighting, VFXParticles, useVFXStore } from 'r3f-vfx';
 import { clearSlimeFragments, drainSlimeFragments, fragmentBurst } from './slimeFragmentEvents';
 
@@ -11,7 +11,7 @@ const ELITE = 'slime-fragments-elite';
 // Stable systems: bursts do not mount materials, meshes, lights or physics bodies.
 const FragmentSystems = memo(function FragmentSystems() {
   const geometry = useMemo(() => {
-    const shard = new IcosahedronGeometry(1, 0);
+    const shard = new BoxGeometry(1, 1, 1);
     shard.scale(1, 0.62, 0.8);
     return shard;
   }, []);
@@ -20,7 +20,7 @@ const FragmentSystems = memo(function FragmentSystems() {
     key={elite ? ELITE : NORMAL}
     name={elite ? ELITE : NORMAL}
     geometry={geometry}
-    maxParticles={768}
+    maxParticles={1536}
     autoStart={false}
     emitterShape={EmitterShape.SPHERE}
     emitterRadius={[0, 0.25]}

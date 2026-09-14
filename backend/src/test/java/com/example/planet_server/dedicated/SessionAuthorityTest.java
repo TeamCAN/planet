@@ -139,4 +139,21 @@ class SessionAuthorityTest {
         assertThat(runtime.initialSync("a")).isEmpty();
         verify(sessions).leave("p", "a");
     }
+    @Test void everyAcceptedEnemyHitIsBroadcastToTheRoomBeforeSnapshots() throws Exception {
+        SocketIOClient shooter = socket("p", "a"); socket("observer", "a");
+        runtime.apply("a", "p", new DedicatedNetworkMessage("transform", CombatAuthorityTest.transform(0,500,0), "p"));
+        Map<String, java.util.concurrent.atomic.AtomicReference<DedicatedRoomRuntime.EnemySnapshot>> enemies = CombatAuthorityTest.field(runtime,"a","enemies");
+        enemies.put("e", new java.util.concurrent.atomic.AtomicReference<>(new DedicatedRoomRuntime.EnemySnapshot("e", new DedicatedRoomRuntime.Position(0,510,0), DedicatedRoomRuntime.Rotation.IDENTITY,50,50,false,3.2)));
+        for (int id = 1; id <= 2; id++) {
+            var shot = CombatAuthorityTest.shot(id,"e","RIFLE");
+            message(shooter, new DedicatedNetworkMessage("weaponFire",shot,"p",runtime.generation("a")));
+            message(shooter, new DedicatedNetworkMessage("weaponHitscanCandidate",shot,"p",runtime.generation("a")));
+        }
+        invoke("flushWorldStates",new Class<?>[0]);
+        verify(server.getRoomOperations("a"),times(2)).sendEvent(eq(DedicatedSocketEvents.ENEMY_HIT),any());
+        verify(server.getRoomOperations("a")).sendEvent(eq(DedicatedSocketEvents.ENEMY_DEATH),any());
+        verify(server.getRoomOperations("b"),never()).sendEvent(eq(DedicatedSocketEvents.ENEMY_HIT),any());
+        assertThat(runtime.drainEnemyHits("a")).isEmpty();
+    }
+
 }

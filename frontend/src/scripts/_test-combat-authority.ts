@@ -108,3 +108,22 @@ assert.equal(respawns, 1);
 useNetworkStore.setState({ roomId: '', requestPlayerRespawn: null });
 usePlayerDeathStore.getState().setRespawnHandler(null);
 console.log('Server contact health and approved respawn passed.');
+
+// Burst hits must remain distinct even when a single world snapshot covers them all.
+const { useSceneStore } = await import('../scenes/stores/useSceneStore');
+const fragments = await import('../features/enemy/slimeFragmentEvents');
+useSceneStore.setState({ currentScene: 'EMBER_PLANET' });
+queue.resetServerSnapshots(); fragments.clearSlimeFragments();
+const hitEvent = { id: 'slime', hitSequence: 1, position: { x: 0, y: 501, z: 0 },
+  direction: { x: 0, y: 0, z: 1 }, weapon: 'PISTOL' as const, isElite: false, killed: false };
+queue.queueEnemyHitEvent(hitEvent);
+queue.queueEnemyHitEvent({ ...hitEvent, hitSequence: 2, killed: true });
+queue.queueEnemyHitEvent(hitEvent);
+const fragmentEvents = fragments.drainSlimeFragments();
+assert.equal(fragmentEvents.length, 2);
+assert.equal(fragmentEvents[1].killed, true);
+assert.equal(fragmentEvents[1].weapon, 'PISTOL');
+assert.ok(fragments.fragmentBurst(fragmentEvents[1]).count > fragments.fragmentBurst(fragmentEvents[0]).count);
+queue.resetServerSnapshots();
+assert.equal(queue.latestEnemyHits.size, 0);
+console.log('Distinct room hit events, lethal fragments and replay suppression passed.');

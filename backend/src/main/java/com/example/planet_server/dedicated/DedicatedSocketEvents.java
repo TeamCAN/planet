@@ -20,6 +20,7 @@ public final class DedicatedSocketEvents {
 	public static final String ENEMY_DEATH = "enemy:death";
 	public static final String ITEM_STATE = "item:state";
 	public static final String ITEM_PICKUP_RESULT = "item:pickupResult";
+	public static final String ENEMY_HIT = "enemy:hit";
 	public static final String HITSCAN_RESULT = "weapon:hitscanResult";
 	public static final String PLAYER_DAMAGE = "player:damage";
 

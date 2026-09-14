@@ -45,6 +45,24 @@ class CombatAuthorityTest {
         enemies.put(id, new AtomicReference<>(new EnemySnapshot(id, new Position(0, 510, 0), Rotation.IDENTITY, hp, hp, false, 3.2)));
     }
 
+    @Test void closeShoulderCameraHitUsesRecordedRayAndRejectsChangedDirection() throws Exception {
+        runtime.createRoom("a"); player("a", "p");
+        Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");
+        enemies.put("e", new AtomicReference<>(new EnemySnapshot("e", new Position(0,500,1),
+                Rotation.IDENTITY,100,100,false,3.2)));
+        ObjectNode shot = shot(1, "e", "RIFLE");
+        shot.withObject("/origin").put("x",1).put("y",501).put("z",-3);
+        shot.withObject("/direction").put("x",-1).put("y",-1).put("z",4);
+        shot.withObject("/hitDirection").put("x",-1).put("y",-1).put("z",4);
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().accepted()).isTrue();
+        now.addAndGet(120);
+        shot.put("shotId", "2");
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        shot.withObject("/hitDirection").put("x",1).put("y",0).put("z",0);
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().accepted()).isFalse();
+    }
+
     @Test void acceptedFireIsRequiredAndEachShotCanDamageOnlyOnce() throws Exception {
         runtime.createRoom("a"); player("a", "p"); enemy("a", "enemy", 100);
         ObjectNode shot = shot(1, "enemy", "RIFLE");

@@ -1,6 +1,7 @@
 import type { WeaponId } from "@/features/weapon/weaponDefs";
 
 export interface HitFeelWeaponSettings {
+  knockbackMultiplier: number;
   hitStopMs: number;
   reactMs: number;
   impactMs: number;
@@ -15,9 +16,10 @@ export const HIT_FEEL_DECAL_LIMIT = 40;
 
 const DEFAULT_HIT_FEEL_SETTINGS: Record<WeaponId, HitFeelWeaponSettings> = {
   RIFLE: {
+    knockbackMultiplier: 3,
     hitStopMs: 65,
     reactMs: 140,
-    impactMs: 260,
+    impactMs: 550,
     decalMs: 1800,
     shakeIntensity: 0.018,
     shakeMs: 90,
@@ -25,9 +27,10 @@ const DEFAULT_HIT_FEEL_SETTINGS: Record<WeaponId, HitFeelWeaponSettings> = {
     fovRecovery: 18,
   },
   PISTOL: {
+    knockbackMultiplier: 3,
     hitStopMs: 95,
     reactMs: 180,
-    impactMs: 280,
+    impactMs: 600,
     decalMs: 1800,
     shakeIntensity: 0.032,
     shakeMs: 120,
@@ -35,9 +38,10 @@ const DEFAULT_HIT_FEEL_SETTINGS: Record<WeaponId, HitFeelWeaponSettings> = {
     fovRecovery: 16,
   },
   GRENADE: {
+    knockbackMultiplier: 1,
     hitStopMs: 0,
     reactMs: 0,
-    impactMs: 260,
+    impactMs: 550,
     decalMs: 1800,
     shakeIntensity: 0,
     shakeMs: 0,

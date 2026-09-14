@@ -15,6 +15,7 @@ import {
   pendingPeerRemovals,
   pendingRemoteSnowballs,
   pendingRemoteTransforms,
+  queueEnemyHitEvent,
   queueEnemyDeathEvent,
   queueEnemyServerState,
   queueGrenadeExplode,
@@ -38,6 +39,7 @@ import { calculateSnowballScore } from '@/features/snowball/score';
 import type {
   EnemyDeathServerEvent,
   InitialSyncPayload,
+  EnemyHitServerEvent,
   EnemyStatePayload,
   GrenadeExplodePayload,
   GrenadeThrowPayload,
@@ -231,6 +233,7 @@ export const useServerNetwork = () => {
       socket.on(socketEvents.initialSync, handleInitial);
       socket.on(socketEvents.worldState, handleWorld);
       socket.on(socketEvents.enemyState, (payload: EnemyStatePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyServerState(payload.enemies); });
+      socket.on(socketEvents.enemyHit, (payload: EnemyHitServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyHitEvent(payload); });
       socket.on(socketEvents.enemyDeath, (payload: EnemyDeathServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyDeathEvent(payload); });
       socket.on(socketEvents.itemState, (payload: ItemStatePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemServerState(payload.items); });
       socket.on(socketEvents.itemPickupResult, (payload: ItemPickupResultServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemPickupResultEvent(payload); });

@@ -1,3 +1,5 @@
+import { registerCrosshairElement } from "@/features/weapon/crosshairScreenPoint";
+import { useScreenAimStore } from "@/features/weapon/stores/useScreenAimStore";
 import { useEffect, useState } from "react";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
@@ -7,6 +9,7 @@ import "@/features/ui/styles/weapon-hud.css";
 const HIT_MARKER_MS = 150;
 
 export function Crosshair() {
+  const enemyId = useScreenAimStore(state => state.enemyId);
   const [, setHitMarkerTick] = useState(0);
   const isAiming = useWeaponHudStore(state => state.isAiming);
   const isReloading = useWeaponHudStore(state => state.isReloading);
@@ -28,5 +31,5 @@ export function Crosshair() {
 
   if (shouldHide) return null;
 
-  return <div className={`crosshair${hitMarkerActive ? (lastHitKilled ? " crosshair--hit crosshair--kill" : " crosshair--hit") : ""}`} aria-hidden="true" />;
+  return <div ref={registerCrosshairElement} data-target-id={enemyId ?? undefined} className={`crosshair${enemyId && !hitMarkerActive ? " crosshair--target" : ""}${hitMarkerActive ? (lastHitKilled ? " crosshair--hit crosshair--kill" : " crosshair--hit") : ""}`} aria-hidden="true" />;
 }

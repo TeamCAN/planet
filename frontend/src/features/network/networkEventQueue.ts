@@ -1,3 +1,5 @@
+import { queueSlimeFragments } from "@/features/enemy/slimeFragmentEvents";
+import type { EnemyHitServerEvent } from "./types";
 import type { ItemType } from "@/features/items/types";
 import { PickupReceipts, type HitscanResult } from "./combatProtocol";
 import type {
@@ -43,6 +45,15 @@ export const consumeWorldReplacement = () => {
 export const pendingWeaponFires: WeaponFirePayload[] = [];
 export const pendingHitscanResults: HitscanResult[] = [];
 export const pickupReceipts = new PickupReceipts();
+export const latestEnemyHits = new Map<string, EnemyHitServerEvent>();
+export function queueEnemyHitEvent(event: EnemyHitServerEvent) {
+  if ((latestEnemyHits.get(event.id)?.hitSequence ?? 0) >= event.hitSequence) return;
+  latestEnemyHits.set(event.id, event);
+  if (latestEnemyHits.size > 512) latestEnemyHits.delete(latestEnemyHits.keys().next().value!);
+  if (useSceneStore.getState().currentScene !== 'EMBER_PLANET') return;
+  queueSlimeFragments({ position: event.position, direction: event.direction,
+    elite: event.isElite, weapon: event.weapon, killed: event.killed });
+}
 export const latestEnemySnapshots = new Map<string, EnemyServerState>();
 let latestItems: ItemServerState[] = [];
 export const restoreServerSnapshots = () => {
@@ -51,6 +62,7 @@ export const restoreServerSnapshots = () => {
 };
 export const resetServerSnapshots = () => {
   pendingWorldReplacement = false;
+  latestEnemyHits.clear();
   latestEnemySnapshots.clear(); latestItems = [];
   pendingEnemyServerState = null; pendingItemServerState = null;
   pendingEnemyDeaths.length = 0; pendingHitscanResults.length = 0; pickupReceipts.clear();

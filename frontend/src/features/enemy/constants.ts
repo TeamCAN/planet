@@ -4,6 +4,6 @@ export const ENEMY_ELITE_BODY_COLOR = "#d6ff6f";
 export const ENEMY_ELITE_SCALE = 1.7;
 export const ENEMY_NORMAL_SCALE = 1;
 export const ENEMY_COLLIDER = {
-  halfHeight: 0.5,
-  radius: 0.5,
+  halfExtent: 0.7,
+  centerY: -0.3,
 };
