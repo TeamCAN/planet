@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { useSpawnStore } from '../features/spawn/stores/useSpawnStore';
+import { useEntryUiStore } from '../scenes/stores/useEntryUiStore';
 import {
   completeEntryPlanetMotion,
   getEntryPlanetMotion,
@@ -37,11 +38,22 @@ async function main() {
   spawn.consumeLandingDirection();
   spawn.consumeLandingPosition();
   assert.equal(useSpawnStore.getState().landingPlanId, firstId, 'Handoff must not remount the player');
+  const entry = useEntryUiStore.getState();
+  entry.resetResources();
+  entry.setResourcesReady(true);
+  entry.setResourcesReady(false);
+  assert.equal(useEntryUiStore.getState().hasPreparedResources, true, 'Return keeps the prepared gameplay tree resident');
+  assert.equal(useEntryUiStore.getState().resourcesReady, false, 'The next landing must finish preparation again');
+  assert.equal(useSpawnStore.getState().landingPlanId, firstId, 'Invalidating readiness must not remount the player on Entry');
   spawn.clearLandingPlan();
   assert.equal(useSpawnStore.getState().landingCamera, null, 'Return clears the old camera');
   spawn.setLandingPlan({ direction: [1, 0, 0], position: [510, 0, 0] });
   assert.equal(useSpawnStore.getState().landingPlanId, firstId + 1, 'Re-entry gets a fresh player');
   assert.deepEqual(useSpawnStore.getState().landingPosition, [510, 0, 0]);
+  entry.setResourcesReady(true);
+  assert.equal(useEntryUiStore.getState().resourcesReady, true, 'The next prepared landing becomes selectable');
+  entry.resetResources();
+  assert.equal(useEntryUiStore.getState().hasPreparedResources, false, 'Canvas disposal clears residency history');
 
   const originalFrame = globalThis.requestAnimationFrame;
   const frames: FrameRequestCallback[] = [];

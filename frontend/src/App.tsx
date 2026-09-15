@@ -40,6 +40,7 @@ import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
 import { SnowHud } from '@/features/ui/components/SnowHud';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import PlayerCompass from '@/features/ui/components/PlayerCompass';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
@@ -112,7 +113,10 @@ function GameCanvas() {
 
 function RuntimeSceneMonitor() {
   const active = useLevaRuntimeStore((state) => state.sceneMonitor);
-  return active ? <SceneMonitor /> : null;
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const visible = active && (currentScene !== 'PLANET' || planetUiMode === 'development');
+  return visible ? <SceneMonitor /> : null;
 }
 
 function RuntimeCameraRig() {

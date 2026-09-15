@@ -36,9 +36,11 @@ export function PlanetGameplaySystems({
 
   useEffect(() => {
     if (!active) {
-      setCoreActive(false);
-      setNetworkActive(false);
-      return;
+      const resetFrame = requestAnimationFrame(() => {
+        setCoreActive(false);
+        setNetworkActive(false);
+      });
+      return () => cancelAnimationFrame(resetFrame);
     }
     let coreFrame = 0;
     let networkFrame = 0;
@@ -75,12 +77,9 @@ export function PlanetGameplaySystems({
 }
 
 function DeferredWeather({ deferred }: { deferred: boolean }) {
-  const [ready, setReady] = useState(!deferred);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (!deferred) {
-      setReady(true);
-      return;
-    }
+    if (!deferred) return;
     let timeout = 0;
     let idle = 0;
     timeout = window.setTimeout(() => {
@@ -95,7 +94,7 @@ function DeferredWeather({ deferred }: { deferred: boolean }) {
       if (idle) window.cancelIdleCallback(idle);
     };
   }, [deferred]);
-  return ready ? <LowPolyWeather /> : null;
+  return !deferred || ready ? <LowPolyWeather /> : null;
 }
 
 export default function PlanetTestScene() {

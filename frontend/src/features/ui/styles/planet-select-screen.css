@@ -55,8 +55,7 @@
   z-index: 0;
 }
 
-.ps__vignette,
-.ps__warp {
+.ps__vignette {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -73,26 +72,6 @@
 @keyframes ps-vignette-in {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-.ps__warp {
-  z-index: 2;
-  opacity: 0;
-  background:
-    radial-gradient(circle at 50% 47%, rgba(239, 251, 255, 0.7) 0%, rgba(151, 222, 246, 0.2) 22%, transparent 58%),
-    linear-gradient(115deg, transparent 36%, rgba(255,255,255,0.12) 50%, transparent 64%);
-  transform: scale(0.55);
-}
-
-.ps--launching .ps__warp {
-  animation: ps-warp 2.2s cubic-bezier(.2, .7, .2, 1) both;
-}
-
-@keyframes ps-warp {
-  0% { opacity: 0; transform: scale(0.45) rotate(0deg); filter: blur(0); }
-  52% { opacity: 0.18; }
-  82% { opacity: 0.48; }
-  100% { opacity: 0.92; transform: scale(2.3) rotate(4deg); filter: blur(0); }
 }
 
 .ps__overlay {

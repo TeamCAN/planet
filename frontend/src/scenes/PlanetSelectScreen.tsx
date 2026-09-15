@@ -141,7 +141,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       inert={!active || returning ? true : undefined}
     >
       <div className="ps__vignette" />
-      <div className="ps__warp" />
       <main className="ps__overlay">
         <header className="ps__header">
           <h1 className="ps__title">Choose Your Planet</h1>
