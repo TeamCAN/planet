@@ -23,6 +23,8 @@ public final class DedicatedSocketEvents {
 	public static final String ENEMY_HIT = "enemy:hit";
 	public static final String HITSCAN_RESULT = "weapon:hitscanResult";
 	public static final String PLAYER_DAMAGE = "player:damage";
+    public static final String PROGRESSION_STATE = "progression:state";
+    public static final String SKILL_CAST = "skill:cast";
 
 	private DedicatedSocketEvents() {}
 }

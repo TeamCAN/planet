@@ -5,6 +5,7 @@ import { PositionDisplay } from './PositionDisplay';
 import { WeaponHud } from './WeaponHud';
 import { Crosshair } from './Crosshair';
 import { PlayerHealthHud } from './PlayerHealthHud';
+import { ProgressionHud } from '@/features/progression/ProgressionHud';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 function MovementControlsHint() {
@@ -63,6 +64,7 @@ export function DebugHudManager() {
       {isTpsGameplay && (
         <>
           <PlayerHealthHud />
+          <ProgressionHud />
           <WeaponHud />
           <Crosshair />
         </>

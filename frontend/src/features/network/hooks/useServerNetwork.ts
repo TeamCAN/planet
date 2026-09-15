@@ -64,6 +64,10 @@ import type {
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
 import type { ChatMessage } from '@/features/social/chat/types';
 
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
+import type { ProgressionResult, SkillCast } from '@/features/progression/types';
+import { queueSkillEffect } from '@/features/progression/skillEffectQueue';
+
 const queueTransform = (id: string, transform: NetworkTransform) => { pendingPeerRemovals.delete(id); pendingRemoteTransforms.set(id, transform); };
 const queueSnowball = (payload: SnowballSyncPayload) => pendingRemoteSnowballs.set(payload.ownerPeerId, payload);
 const queueNameTag = (payload: NameTagSyncPayload) => pendingNameTags.set(payload.peerId, payload);
@@ -151,7 +155,9 @@ export const useServerNetwork = () => {
       queueNameTag(value);
     });
     payload.snowImpactHills?.forEach(applyHill);
-    if (mine) queuePlayerDamage({ damage: 0, hp: payload.playerHealth?.[mine] ?? 100, initialSync: true });
+    if (payload.progression) useProgressionStore.getState().apply({ state: payload.progression, result: 'OK' });
+    if (mine) queuePlayerDamage({ damage: 0, hp: payload.playerHealth?.[mine] ?? 100,
+      maxHealth: payload.progression?.stats.maxHealth ?? 100, healthRevision: payload.healthRevisions?.[mine] ?? 0, initialSync: true });
     if (payload.enemies) queueEnemyServerState(payload.enemies);
     if (payload.items) queueItemServerState(payload.items);
   }, []);
@@ -238,6 +244,12 @@ export const useServerNetwork = () => {
       socket.on(socketEvents.itemState, (payload: ItemStatePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemServerState(payload.items); });
       socket.on(socketEvents.itemPickupResult, (payload: ItemPickupResultServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemPickupResultEvent(payload); });
       socket.on(socketEvents.playerDamage, (payload: PlayerDamagePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queuePlayerDamage(payload); });
+      socket.on(socketEvents.progressionState, (payload: ProgressionResult & SessionEnvelope) => {
+        if (eventGate.current.accept(payload)) useProgressionStore.getState().apply(payload);
+      });
+      socket.on(socketEvents.skillCast, (payload: SkillCast & SessionEnvelope) => {
+        if (eventGate.current.accept(payload) && useSceneStore.getState().currentScene === 'EMBER_PLANET') queueSkillEffect(payload);
+      });
       socket.on(socketEvents.networkMessage, handleMessage);
       socket.on(socketEvents.listSessions, handleSessionList);
       socket.on(socketEvents.sessionsUpdated, handleSessionList);
@@ -380,6 +392,9 @@ export const useServerNetwork = () => {
       syncSnowball: data => emitMessage({type:'snowballSync', data}), syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
       syncSnowTrail: data => emitMessage({type:'snowTrail', data}), syncWeaponFire, syncHitscanTargetCandidate, requestItemPickup, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
       requestSnowImpactHillCarve, requestPlayerRespawn: () => emitMessage({type:'playerRespawnRequest', data:{}}),
+      selectProgression: data => emitMessage({ type: 'progressionSelectRequest', data }),
+      syncProgression: () => emitMessage({ type: 'progressionSyncRequest', data: {} }),
+      activateSkill: () => emitMessage({ type: 'activeSkillRequest', data: {} }),
       broadcastPlayerLeave: () => emitMessage({type:'playerDeathRequest', data:{}}), disconnectAll });
   }, [connectionState, disconnectAll, emitMessage, playerId]);
 

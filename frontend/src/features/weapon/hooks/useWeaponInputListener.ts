@@ -3,6 +3,7 @@ import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
 import { useWeaponInputStore } from "@/features/weapon/stores/useWeaponInputStore";
 import { useThrowableInputStore } from "@/features/weapon/stores/useThrowableInputStore";
 import { WEAPON_ORDER } from "@/features/weapon/weaponDefs";
+import { progressionBlocksInput } from '@/features/progression/progressionInput';
 
 const WHEEL_SWITCH_THROTTLE_MS = 120;
 
@@ -14,7 +15,7 @@ function canCaptureWeaponInput() {
     active instanceof HTMLSelectElement ||
     active?.getAttribute("contenteditable") === "true";
 
-  return Boolean(document.pointerLockElement) && !isEditable;
+  return Boolean(document.pointerLockElement) && !isEditable && !progressionBlocksInput();
 }
 
 export function useWeaponInputListener() {

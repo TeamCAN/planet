@@ -27,6 +27,7 @@ export const useItemEffectStore = create<ItemEffectState>((set, get) => {
       freeTurnActive: true,
       freeTurnTimer: ITEM_DURATION.FREE_TURN,
     }),
+    // Experience crystals update progression through server snapshots, never local effect replay.
     DUMMY_DROP: () => {},
     DUMMY_DROP_ELITE: () => {},
   };

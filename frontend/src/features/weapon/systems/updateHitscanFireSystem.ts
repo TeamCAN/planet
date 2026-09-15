@@ -1,4 +1,5 @@
 import { resolveAimRay, type ScreenAim } from "@/features/weapon/screenAim";
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import { pendingHits } from "@/features/weapon/pendingHits";
 import type { World } from "koota";
 import * as THREE from "three";
@@ -102,7 +103,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     const isAiming = weapon.isAiming;
     ammo.magazineAmmo -= 1;
     weapon.shotSequence += 1;
-    weapon.fireCooldownUntil = now + 1000 / def.fireRate;
+    weapon.fireCooldownUntil = now + 1000 / (def.fireRate * useProgressionStore.getState().snapshot.stats.fireRateMultiplier);
     if (ammo.magazineAmmo <= 0 && canReloadAmmo(ammo, def)) {
       startReload(weapon, now);
     }

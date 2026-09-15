@@ -1,4 +1,5 @@
 import type { World } from "koota";
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
 import { isFirearmWeaponDefinition, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
@@ -27,7 +28,7 @@ export function updateReloadSystem(world: World) {
 
     if (weapon.isReloading) weapon.isAiming = false;
 
-    if (weapon.isReloading && now - weapon.reloadStartedAt >= def.reloadTime) {
+    if (weapon.isReloading && now - weapon.reloadStartedAt >= def.reloadTime * useProgressionStore.getState().snapshot.stats.reloadMultiplier) {
       completeReloadAmmo(ammo, def);
       weapon.isReloading = false;
     }
