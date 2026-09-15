@@ -1180,6 +1180,9 @@ function PlanetBackground() {
   return (
     <KeyboardControls map={keyboardControlMap}>
       <Canvas
+      // 초기화 중 씬을 떠나도 이벤트 연결 대상이 사라지지 않도록 앱 루트 사용
+      eventSource={document.getElementById("root") ?? document.body}
+      eventPrefix="client"
       shadows
       frameloop="always"
       dpr={1}

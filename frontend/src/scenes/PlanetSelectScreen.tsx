@@ -9,7 +9,6 @@ import { planPlayerSpawn } from "@/features/spawn/playerSpawn";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
-import LoadingScreen from "@/features/ui/components/LoadingScreen";
 
 type PlanetOption = {
   scene: string;
@@ -53,7 +52,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const setSelectedIndex = useEntryUiStore((state) => state.setSelectedPlanetIndex);
   const setPhase = useEntryUiStore((state) => state.setPhase);
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
-  const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
   const role = useNetworkStore((state) => state.role);
@@ -99,7 +97,13 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   };
 
   const handleSelect = async () => {
-    if (selectedPlanet.locked || busy || !resourcesReady) return;
+    if (selectedPlanet.locked || busy) return;
+    if (!useEntryUiStore.getState().resourcesReady) {
+      // 준비 중 입장은 인게임 로딩으로 넘겨 지형 준비 전 스폰 계산 방지
+      setPhase("idle");
+      setCurrentScene(selectedPlanet.scene);
+      return;
+    }
     if (!useSpawnStore.getState().landingPosition) {
       const planned = planPlayerSpawn(remotePlayers, role === "client");
       const spawnStore = useSpawnStore.getState();
@@ -123,16 +127,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     setPhase("idle");
     setCurrentScene("ENTRY");
   };
-
-  // Do not mount or expose the selection UI until the shared planet has
-  // finished geometry/cache hydration and its GPU resources are prepared.
-  if (!resourcesReady && !hasPreparedResources) {
-    return (
-      <div className="ps ps--loading" aria-busy="true">
-        <LoadingScreen lobby />
-      </div>
-    );
-  }
 
   return (
     <div
@@ -193,9 +187,9 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             size="md"
             type="button"
             onClick={handleSelect}
-            disabled={selectedPlanet.locked || busy || !resourcesReady}
+            disabled={selectedPlanet.locked || busy}
           >
-            {selectedPlanet.locked ? "Coming Soon" : isLaunching ? "Launching" : !resourcesReady ? "Preparing Landing…" : "Select Planet"}
+            {selectedPlanet.locked ? "Coming Soon" : isLaunching ? "Launching" : "Select Planet"}
           </HtmlButton>
 
           <HtmlButton
