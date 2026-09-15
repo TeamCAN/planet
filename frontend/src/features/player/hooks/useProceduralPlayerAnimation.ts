@@ -12,6 +12,7 @@ type ProceduralPlayerAnimationOptions = {
   slimeRef: RefObject<THREE.Group | null>;
   faceRef: RefObject<THREE.Group | null>;
   motionSpeedRef: RefObject<number>;
+  jumpMotionRef?: RefObject<{ readonly isGrounded: boolean; verticalVelocity: number } | null>;
   bodyHalfHeight: number;
   colliderBottom: number;
   sampleGround?: boolean;
@@ -80,6 +81,7 @@ export function useProceduralPlayerAnimation({
   slimeRef,
   faceRef,
   motionSpeedRef,
+  jumpMotionRef,
   bodyHalfHeight,
   colliderBottom,
   sampleGround = true,
@@ -89,6 +91,10 @@ export function useProceduralPlayerAnimation({
   const motionBlendRef = useRef(0);
   const wasMovingRef = useRef(false);
   const previousHopRef = useRef(0);
+  const visualHopRef = useRef(0);
+  const wasAirborneRef = useRef(false);
+  const landingSquashRef = useRef(0);
+  const fallSpeedRef = useRef(0);
   const hasGroundSampleRef = useRef(false);
   const groundPointRef = useRef(new THREE.Vector3());
   const groundNormalRef = useRef(new THREE.Vector3(0, 1, 0));
@@ -98,8 +104,19 @@ export function useProceduralPlayerAnimation({
     const slime = slimeRef.current;
     if (!root || !slime || delta <= 0) return;
 
+    const jumpMotion = jumpMotionRef?.current;
+    const airborne = jumpMotion ? !jumpMotion.isGrounded : false;
+    const verticalVelocity = jumpMotion?.verticalVelocity ?? 0;
+    if (wasAirborneRef.current && !airborne) {
+      phaseRef.current = 0;
+      landingSquashRef.current = THREE.MathUtils.clamp(fallSpeedRef.current / 45, 0.08, 0.26);
+    }
+    wasAirborneRef.current = airborne;
+    fallSpeedRef.current = airborne ? Math.max(0, -verticalVelocity) : 0;
+    landingSquashRef.current = THREE.MathUtils.damp(landingSquashRef.current, 0, 12, delta);
+
     const movementSpeed = Math.max(0, motionSpeedRef.current);
-    const targetMotionBlend = THREE.MathUtils.clamp(movementSpeed / 1.5, 0, 1);
+    const targetMotionBlend = airborne ? 0 : THREE.MathUtils.clamp(movementSpeed / 1.5, 0, 1);
     const isMoving = targetMotionBlend > 0.04;
     if (isMoving && !wasMovingRef.current) phaseRef.current = 0;
     wasMovingRef.current = isMoving;
@@ -114,17 +131,22 @@ export function useProceduralPlayerAnimation({
     const blend = motionBlendRef.current;
     const phaseAdvance = BASE_HOP_CYCLES_PER_SECOND * delta
       + movementSpeed * delta * DISTANCE_HOP_CYCLES_PER_UNIT;
-    phaseRef.current = (phaseRef.current + phaseAdvance) % 1;
+    if (!airborne) phaseRef.current = (phaseRef.current + phaseAdvance) % 1;
 
     const hopShape = sampleCurve(HOP_CURVE, phaseRef.current);
     const stretchShape = sampleCurve(STRETCH_CURVE, phaseRef.current);
     const idleBreath = Math.sin(state.clock.elapsedTime * 2.6) * 0.014 * (1 - blend);
-    const hopOffset = hopShape * HOP_HEIGHT * blend;
-    const targetScaleY = THREE.MathUtils.lerp(1, stretchShape, blend) + idleBreath;
+    visualHopRef.current = THREE.MathUtils.damp(
+      visualHopRef.current, airborne ? 0 : hopShape * HOP_HEIGHT * blend, 22, delta,
+    );
+    const hopOffset = visualHopRef.current;
+    const airStretch = 1 + THREE.MathUtils.clamp(verticalVelocity / 60, -0.06, 0.2);
+    const targetScaleY = (airborne ? airStretch : THREE.MathUtils.lerp(1, stretchShape, blend))
+      + idleBreath - landingSquashRef.current;
     const targetScaleXZ = THREE.MathUtils.clamp(1 / Math.sqrt(targetScaleY), 0.9, 1.2);
 
     let surfaceInfo = null;
-    if (sampleGround) {
+    if (sampleGround && !airborne) {
       root.updateWorldMatrix(true, false);
       root.getWorldPosition(_worldPosition);
       _worldUp.copy(_worldPosition).normalize();

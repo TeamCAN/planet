@@ -43,6 +43,7 @@ public class DedicatedRoomRuntime {
 	private static final double ENEMY_ELITE_MOVE_SPEED = 2.4;
 	private static final double ENEMY_MOVE_SEPARATION_RADIUS = 3.4;
 	private static final double ENEMY_SEPARATION_STRENGTH = 1.35;
+	private static final double ENEMY_MAX_SEPARATION_TO_CHASE_RATIO = 0.5;
 	private static final double ENEMY_CONTACT_DAMAGE = 12;
 	private static final long ENEMY_CONTACT_DAMAGE_INTERVAL_MS = 800;
 	private static final double ENEMY_CONTACT_RADIUS = 1.35;
@@ -413,6 +414,12 @@ public class DedicatedRoomRuntime {
 							.scale((1 - distance / ENEMY_MOVE_SEPARATION_RADIUS) * ENEMY_SEPARATION_STRENGTH));
 				}
 
+				// Bound the aggregate, not each neighbor's contribution: crowd size must never
+				// let separation cancel pursuit and leave a damage-free ring around the player.
+				double maxSeparation = Math.sqrt(moveDirection.lengthSq()) * ENEMY_MAX_SEPARATION_TO_CHASE_RATIO;
+				if (separation.lengthSq() > maxSeparation * maxSeparation) {
+					separation = separation.scale(maxSeparation / Math.sqrt(separation.lengthSq()));
+				}
 				moveDirection = moveDirection.add(separation);
 				if (moveDirection.lengthSq() < 1e-6) moveDirection = up.cross(new Vec3(1, 0, 0));
 
