@@ -22,81 +22,79 @@ interface AutomaticGpuPreparationTask {
 const ENABLE_SYNTHETIC_SCENE_COMPILATION = false;
 
 export default function ShaderCompileTracker() {
-  const lastCompiledTotal = useRef(-1);
   const compiledKeysRef = useRef(new Set<string>());
   const preparedTaskIdsRef = useRef(new Set<number>());
-  const preparationRunRef = useRef<Promise<void>>(Promise.resolve());
+  const compileQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const lastRequestKeyRef = useRef('');
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const get = useThree((state) => state.get);
   const { active, progress, total } = useProgress();
   const preparationTasks = useGpuPreparationTasks();
-  const sceneProgress = useLoadingStore((state) => state.sceneProgress);
-  const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
-  const readyToCompile = !active
-    && (total === 0 || progress >= 100)
-    && sceneProgress >= 100
-    && playerSpawnStatus !== 'resolving';
+  const sceneReady = useLoadingStore((state) => state.sceneProgress >= 100);
+  const spawnReady = useLoadingStore((state) => state.playerSpawnStatus !== 'resolving');
+  const resourcesReady = !active
+    && (total === 0 || progress >= 100);
+  const readyForFinalPass = sceneReady && spawnReady;
 
   useEffect(() => {
-    if (!readyToCompile) return;
-    const pendingTasks = preparationTasks.filter((task) => !preparedTaskIdsRef.current.has(task.id));
-    if (total === lastCompiledTotal.current && pendingTasks.length === 0) {
-      useLoadingStore.getState().setShaderStatus('complete');
-      return;
-    }
+    if (!resourcesReady) return;
+
+    const requestKey = [
+      total,
+      readyForFinalPass ? 'final' : 'initial',
+      preparationTasks.map((task) => task.id).join(','),
+    ].join('|');
+    if (requestKey === lastRequestKeyRef.current) return;
+    lastRequestKeyRef.current = requestKey;
 
     let disposed = false;
     const firstFrame = requestAnimationFrame(() => {
-      if (disposed) return;
-
-      const loadingStore = useLoadingStore.getState();
-      const camera = get().camera;
-      const nextFrame = createNextFrame();
-      // Compiling cloned renderables in a synthetic scene is unsafe for the
-      // current WebGPU/TSL stack: CSM nodes lose their live camera and several
-      // node materials are built in the vertex stage without uv/normal data.
-      // Let those programs compile against their real objects during loading.
-      const automaticTasks: AutomaticGpuPreparationTask[] = ENABLE_SYNTHETIC_SCENE_COMPILATION
-        ? collectAutomaticGpuTasks(scene, compiledKeysRef.current)
-        : [];
-      const customTasks = pendingTasks.filter((task) => task.prepare);
-      loadingStore.setShaderStatus('compiling');
-      loadingStore.beginGpuPreparation(automaticTasks.length + customTasks.length);
-      const run = preparationRunRef.current.then(async () => {
+      compileQueueRef.current = compileQueueRef.current.then(async () => {
         if (disposed) return;
-        await compileInitialGpuPrograms(
-          gl,
-          scene,
-          camera,
-          automaticTasks,
-          pendingTasks,
-          customTasks,
-          compiledKeysRef.current,
-          nextFrame,
-          (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
-          () => disposed,
-        );
-      });
-      preparationRunRef.current = run.catch(() => undefined);
-      void run
-        .then(() => {
-          if (disposed) return;
-          for (const task of pendingTasks) preparedTaskIdsRef.current.add(task.id);
-          lastCompiledTotal.current = total;
-          useLoadingStore.getState().setShaderStatus('complete');
-        }).catch((error: unknown) => {
+        const loadingStore = useLoadingStore.getState();
+        const camera = get().camera;
+        const nextFrame = createNextFrame();
+        // 현재 WebGPU/TSL 조합에서는 실제 장면의 노드 컨텍스트로 준비
+        const automaticTasks = ENABLE_SYNTHETIC_SCENE_COMPILATION
+          ? collectAutomaticGpuTasks(scene, compiledKeysRef.current)
+          : [];
+        const customTasks = preparationTasks.filter((task) => (
+          task.prepare && !preparedTaskIdsRef.current.has(task.id)
+        ));
+        loadingStore.setShaderStatus('compiling');
+        loadingStore.beginGpuPreparation(automaticTasks.length + customTasks.length);
+        try {
+          await compileInitialGpuPrograms(
+            gl,
+            scene,
+            camera,
+            automaticTasks,
+            preparationTasks,
+            customTasks,
+            compiledKeysRef.current,
+            preparedTaskIdsRef.current,
+            nextFrame,
+            (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
+            () => disposed,
+          );
+        } catch (error: unknown) {
           if (disposed) return;
           useLoadingStore.getState().setShaderStatus('idle');
+          lastRequestKeyRef.current = '';
           console.error('셰이더 사전 컴파일 실패', error);
-        });
+          return;
+        }
+        if (!disposed && readyForFinalPass) useLoadingStore.getState().setShaderStatus('complete');
+      });
     });
 
     return () => {
       disposed = true;
       cancelAnimationFrame(firstFrame);
+      if (lastRequestKeyRef.current === requestKey) lastRequestKeyRef.current = '';
     };
-  }, [get, gl, preparationTasks, readyToCompile, scene, total]);
+  }, [get, gl, preparationTasks, readyForFinalPass, resourcesReady, scene, total]);
 
   return null;
 }
@@ -113,6 +111,7 @@ async function compileInitialGpuPrograms(
   registeredTasks: readonly GpuPreparationTask[],
   customTasks: readonly GpuPreparationTask[],
   compiledKeys: Set<string>,
+  preparedTaskIds: Set<number>,
   nextFrame: () => Promise<void>,
   onProgress: (completed: number, label: string) => void,
   isCancelled: () => boolean,
@@ -147,6 +146,7 @@ async function compileInitialGpuPrograms(
       await task.prepare?.();
       completed += 1;
       onProgress(completed, task.label);
+      preparedTaskIds.add(task.id);
       task.reveal();
       await nextFrame();
     }
@@ -166,34 +166,31 @@ async function compileAutomaticGpuTasks(
   onStart?: (task: AutomaticGpuPreparationTask) => void,
   onComplete?: (task: AutomaticGpuPreparationTask) => void,
 ): Promise<void> {
+  if (tasks.length === 0) return;
+
   const preparationScene = createPreparationScene(scene);
   const compileCamera = camera.clone();
-  for (const task of tasks) {
-    onStart?.(task);
-    await nextFrame();
-    await compileAutomaticTask(gl, preparationScene, compileCamera, task);
-    compiledKeys.add(task.key);
-    onComplete?.(task);
-    await nextFrame();
-  }
-}
+  const clones = tasks.map((task) => {
+    const clone = cloneRenderableObject(task.sources[0]);
+    clone.name = `gpu-auto-${task.label}`;
+    clone.visible = true;
+    clone.frustumCulled = false;
+    preparationScene.add(clone);
+    return clone;
+  });
 
-async function compileAutomaticTask(
-  gl: RootState['gl'],
-  preparationScene: THREE.Scene,
-  camera: THREE.Camera,
-  task: AutomaticGpuPreparationTask,
-): Promise<void> {
-  const clone = cloneRenderableObject(task.sources[0]);
-  clone.name = `gpu-auto-${task.label}`;
-  clone.visible = true;
-  clone.frustumCulled = false;
-  preparationScene.add(clone);
+  for (const task of tasks) onStart?.(task);
+  await nextFrame();
   try {
-    await gl.compileAsync(preparationScene, camera);
+    await gl.compileAsync(preparationScene, compileCamera);
+    for (const task of tasks) {
+      compiledKeys.add(task.key);
+      onComplete?.(task);
+    }
   } finally {
-    preparationScene.remove(clone);
+    for (const clone of clones) preparationScene.remove(clone);
   }
+  await nextFrame();
 }
 
 function collectAutomaticGpuTasks(

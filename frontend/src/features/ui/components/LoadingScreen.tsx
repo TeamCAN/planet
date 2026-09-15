@@ -80,6 +80,7 @@ export default function LoadingScreen({
   const isLoading = lobby
     ? !lobbyResourcesReady
     : !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete
+      || playerSpawnStatus === 'resolving'
       || !worldReady || (waitForPlayer && playerSpawnStatus !== 'ready');
 
   const actualProgress =

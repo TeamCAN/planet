@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, KeyboardControls } from "@react-three/drei";
 import { useRapier } from "@react-three/rapier";
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import GraphicsRuntimeBridge from "@/features/graphic/settings/GraphicsRuntimeBridge";
@@ -36,19 +36,17 @@ import { CameraSound } from "@/features/audio/CameraSound";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "@/features/time/constants";
 import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "@/features/time/timeMath";
-import { getSharedTimeSeconds, getTimeScale, getVisualTimeSnapRevision, setTimeScale } from "@/features/time/timeRuntime";
+import { getSharedTimeSeconds, getTimeScale, setTimeScale } from "@/features/time/timeRuntime";
 import { useTimeStore } from "@/features/time/stores/useTimeStore";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
-import { updateTimeColorGrading } from "@/features/graphic/postprocessing/TimeColorGradingEffect";
-import { updatePlanetBounceLighting } from "@/features/graphic/planetBounceTexture";
 import GpuPreparationProvider from "@/features/graphic/gpuPreparation/GpuPreparationProvider";
 import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useLevaRuntimeStore } from "@/global/stores/useLevaRuntimeStore";
-import { CelestialVisuals, SunPositionGizmo, getTimeLightState } from "@/features/time";
+import { CelestialVisuals, SunPositionGizmo, getTimeLightState, TimeSystem } from "@/features/time";
 import CloudField from "@/features/cloud/CloudField";
 import { LowPolyWeather } from "@/features/weather";
 import { ObjectColliderStreaming } from "@/features/planet/objects/rendering/ObjectColliderStreaming";
@@ -57,10 +55,20 @@ import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { isLandingPlayerPrepared, prepareLandingScene } from "@/features/graphic/gpuPreparation/landingScenePreparation";
 import { prepareSceneView } from "@/features/graphic/gpuPreparation/sceneViewPreparation";
 import LandingPerformanceTracker from "@/global/components/canvas/helpers/LandingPerformanceTracker";
+import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
+import { CSMProvider } from "@/features/shadow/CSMProvider";
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
 const LOBBY_CAMERA_POSITION: [number, number, number] = [0, 130, 1560];
+const LOBBY_SKYBOX_FILES = [
+  '/assets/textures/skybox/px.png',
+  '/assets/textures/skybox/nx.png',
+  '/assets/textures/skybox/py.png',
+  '/assets/textures/skybox/ny.png',
+  '/assets/textures/skybox/pz.png',
+  '/assets/textures/skybox/nz.png',
+];
 const IDENTITY_QUATERNION = new THREE.Quaternion();
 const UNIT_PLANET_SCALE = new THREE.Vector3(1, 1, 1);
 const LANDING_HANDOFF_MS = 1000;
@@ -87,12 +95,6 @@ const _lobbySunHorizon = new THREE.Color(TIME_LIGHT_COLORS.horizon);
 const _lobbySunDay = new THREE.Color(TIME_LIGHT_COLORS.day);
 const _lobbyMoonColor = new THREE.Color(TIME_LIGHT_COLORS.moon);
 const _lobbyMoonPosition = new THREE.Vector3();
-const _lobbyKeyLightDirection = new THREE.Vector3();
-const LOBBY_MOON_ORBIT = {
-  orbitRadius: DEFAULT_TIME_CONFIG.orbitRadius,
-  orbitAxis: DEFAULT_TIME_CONFIG.moonOrbitAxis,
-  initialAngle: DEFAULT_TIME_CONFIG.moonInitialAngle,
-};
 const _lobbyBackgroundNight = new THREE.Color(TIME_LIGHT_COLORS.backgroundNight);
 const _lobbyBackgroundDawn = new THREE.Color(TIME_LIGHT_COLORS.backgroundDawn);
 const _lobbyBackgroundDay = new THREE.Color(TIME_LIGHT_COLORS.backgroundDay);
@@ -106,16 +108,24 @@ const _lobbyFogDay = new THREE.Color(TIME_FOG_COLORS.day);
 const _lobbyFogDusk = new THREE.Color(TIME_FOG_COLORS.dusk);
 const lobbyDaylight = { current: 1 };
 const lobbyPlanetOrientation = new THREE.Quaternion();
+const lobbySunLightState = {
+  position: new THREE.Vector3(900, 1050, 1250),
+  target: new THREE.Vector3(),
+  color: new THREE.Color(TIME_LIGHT_COLORS.day),
+  intensity: 2.1,
+  shadowIntensity: 0,
+};
+const getLobbySunLightState = () => lobbySunLightState;
 
 /** Keeps the lobby sky on the same shared solar clock and palette as Planet. */
 function LobbyTimeSky() {
   const previousElevationRef = useRef<number | null>(null);
-  const visualElevationRef = useRef<number | null>(null);
-  const visualTimeSnapRevisionRef = useRef(getVisualTimeSnapRevision());
-  const sunlightRef = useRef<THREE.DirectionalLight>(null);
   const moonlightRef = useRef<THREE.DirectionalLight>(null);
   const ambientRef = useRef<THREE.AmbientLight>(null);
   const hemisphereRef = useRef<THREE.HemisphereLight>(null);
+  const sunRef = useRef<THREE.Group>(null);
+  const sunCoreMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
+  const sunGlowMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
   const currentScene = useSceneStore((state) => state.currentScene);
   const storeUpdateRef = useRef(0);
 
@@ -141,61 +151,42 @@ function LobbyTimeSky() {
 
     _lobbySunPosition.normalize();
     const elevation = _lobbyObserverNormal.dot(_lobbySunPosition);
-    calculateOrbitPoint(progress, LOBBY_MOON_ORBIT, _lobbyMoonPosition).normalize();
-    const moonElevation = _lobbyObserverNormal.dot(_lobbyMoonPosition);
-    _lobbyMoonPosition.applyQuaternion(lobbyPlanetOrientation);
     // Local solar elevation stays constant while the miniature is rotated into
     // the final world frame. Direct and environment light follow that frame.
     _lobbySunPosition.applyQuaternion(lobbyPlanetOrientation);
     state.scene.environmentRotation.setFromQuaternion(lobbyPlanetOrientation);
     const previousElevation = previousElevationRef.current;
-    const elevationDelta = previousElevation === null ? 0 : elevation - previousElevation;
-    const isRising = Math.abs(elevationDelta) < 0.000001 || Math.abs(elevationDelta) > 0.1
-      ? useTimeStore.getState().isRising
-      : elevationDelta > 0;
+    const isRising = previousElevation === null || elevation >= previousElevation;
     previousElevationRef.current = elevation;
 
-    const snapRevision = getVisualTimeSnapRevision();
-    const shouldSnap = snapRevision !== visualTimeSnapRevisionRef.current;
-    visualTimeSnapRevisionRef.current = snapRevision;
-    const previousVisualElevation = visualElevationRef.current ?? elevation;
-    const maxVisualStep = 0.12 * Math.max(1, getTimeScale()) * delta;
-    const visualElevation = shouldSnap ? elevation : previousVisualElevation + THREE.MathUtils.clamp(
-      elevation - previousVisualElevation, -maxVisualStep, maxVisualStep,
-    );
-    visualElevationRef.current = visualElevation;
-    const daylight = THREE.MathUtils.smoothstep(visualElevation, -0.2, 0.32);
-    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(visualElevation), 0.25, 0.58);
-    const darkness = 1 - THREE.MathUtils.smoothstep(visualElevation, -0.42, -0.08);
-    const moonAboveHorizon = THREE.MathUtils.smoothstep(moonElevation, -0.1, 0.08);
-    const moonlight = darkness * moonAboveHorizon;
-    const blend = shouldSnap ? 1 : 1 - Math.exp(-delta * 1.8);
+    const daylight = THREE.MathUtils.smoothstep(elevation, -0.2, 0.32);
+    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(elevation), 0.25, 0.58);
+    const moonlight = 1 - THREE.MathUtils.smoothstep(elevation, -0.42, -0.08);
+    const blend = 1 - Math.exp(-delta * 1.8);
     lobbyDaylight.current = daylight;
-    updateTimeColorGrading(daylight, horizon, isRising);
 
     _lobbySunColor
       .copy(_lobbySunNight)
       .lerp(_lobbySunDay, daylight)
       .lerp(_lobbySunHorizon, horizon * 0.8);
-    if (sunlightRef.current) {
-      const entry = useEntryUiStore.getState();
-      const shadowsReady = currentScene === "PLANET" && entry.phase === "idle";
-      // Overview/return transforms move while the shadow map is frozen.
-      // Do not project that stale map onto a rotating or shrinking planet.
-      const shadowTarget = shadowsReady ? 1 : 0;
-      sunlightRef.current.shadow.intensity = THREE.MathUtils.damp(
-        sunlightRef.current.shadow.intensity, shadowTarget, shadowsReady ? 3 : 8, Math.min(delta, 0.1),
-      );
-      sunlightRef.current.position.copy(_lobbySunPosition).multiplyScalar(3600);
-      sunlightRef.current.color.lerp(_lobbySunColor, blend);
-      sunlightRef.current.intensity = THREE.MathUtils.lerp(
-        sunlightRef.current.intensity,
-        daylight * 2.35 + horizon * 1.05,
-        blend,
-      );
-    }
+    const entry = useEntryUiStore.getState();
+    const shadowsReady = currentScene === "PLANET" && entry.phase === "idle";
+    lobbySunLightState.shadowIntensity = THREE.MathUtils.damp(
+      lobbySunLightState.shadowIntensity,
+      shadowsReady ? 1 : 0,
+      shadowsReady ? 3 : 8,
+      Math.min(delta, 0.1),
+    );
+    lobbySunLightState.position.copy(_lobbySunPosition).multiplyScalar(3600);
+    lobbySunLightState.color.lerp(_lobbySunColor, blend);
+    lobbySunLightState.intensity = THREE.MathUtils.lerp(
+      lobbySunLightState.intensity,
+      daylight * 2.35 + horizon * 1.05,
+      blend,
+    );
     if (moonlightRef.current) {
-      moonlightRef.current.position.copy(_lobbyMoonPosition).multiplyScalar(3200);
+      _lobbyMoonPosition.copy(_lobbySunPosition).negate().multiplyScalar(3200);
+      moonlightRef.current.position.copy(_lobbyMoonPosition);
       moonlightRef.current.color.copy(_lobbyMoonColor);
       moonlightRef.current.intensity = THREE.MathUtils.lerp(
         moonlightRef.current.intensity,
@@ -221,33 +212,25 @@ function LobbyTimeSky() {
       hemisphereRef.current.intensity =
         THREE.MathUtils.lerp(0.68, 1.18, daylight) + horizon * 0.24;
     }
-    // Feed the new celestial renderer from the same rotated solar frame used
-    // by the resident lobby and landing lights.
-    const light = getTimeLightState();
-    light.target.set(0, 0, 0);
-    light.sunPosition.copy(_lobbySunPosition).multiplyScalar(5000);
-    light.moonPosition.copy(_lobbyMoonPosition).multiplyScalar(5000);
-    light.sunVisibility = THREE.MathUtils.smoothstep(visualElevation, -0.14, 0.04);
-    light.moonVisibility = moonAboveHorizon * THREE.MathUtils.lerp(0.34, 1, darkness);
-    light.starVisibility = darkness;
-    light.moonElevation = moonElevation;
-    const sunlightIntensity = daylight * 2.35 + horizon * 1.05;
-    const moonlightIntensity = moonlight * 1.55;
-    light.intensity = sunlightIntensity + moonlightIntensity;
-    const moonWeight = light.intensity > 0.000001 ? moonlightIntensity / light.intensity : 0;
-    _lobbyKeyLightDirection.copy(_lobbySunPosition).lerp(_lobbyMoonPosition, moonWeight).normalize();
-    light.position.copy(_lobbyKeyLightDirection).multiplyScalar(DEFAULT_TIME_CONFIG.orbitRadius);
-    light.direction.copy(_lobbyKeyLightDirection).negate();
-    light.color.copy(_lobbySunColor).lerp(_lobbyMoonColor, moonWeight);
+    if (sunRef.current) {
+      sunRef.current.position.copy(_lobbySunPosition).multiplyScalar(7200);
+      sunRef.current.lookAt(state.camera.position);
+      sunRef.current.visible = elevation > -0.16;
+    }
+    const sunOpacity = THREE.MathUtils.smoothstep(elevation, -0.16, 0.02);
+    if (sunCoreMaterialRef.current) {
+      sunCoreMaterialRef.current.color.copy(_lobbySunColor);
+      sunCoreMaterialRef.current.opacity = sunOpacity * 0.92;
+    }
+    if (sunGlowMaterialRef.current) {
+      sunGlowMaterialRef.current.color.copy(_lobbySunColor);
+      sunGlowMaterialRef.current.opacity = sunOpacity * (0.1 + horizon * 0.12);
+    }
 
     _lobbyTargetBackground
       .copy(_lobbyBackgroundNight)
       .lerp(_lobbyBackgroundDay, daylight)
       .lerp(_lobbyBackgroundDawn, horizon * 0.68);
-    updatePlanetBounceLighting(
-      _lobbyKeyLightDirection, light.color, light.intensity,
-      _lobbyTargetBackground, THREE.MathUtils.lerp(0.68, 1.18, daylight) + horizon * 0.24,
-    );
     if (state.scene.background instanceof THREE.Color) {
       state.scene.background.lerp(_lobbyTargetBackground, blend);
     }
@@ -274,19 +257,113 @@ function LobbyTimeSky() {
 
   return (
     <>
-      <directionalLight ref={sunlightRef} position={[900, 1050, 1250]} intensity={2.1} castShadow
-        shadow-mapSize-width={2048} shadow-mapSize-height={2048} shadow-bias={-0.00035}
-        shadow-camera-left={-1400} shadow-camera-right={1400} shadow-camera-top={1400}
-        shadow-camera-bottom={-1400} shadow-camera-near={100} shadow-camera-far={5200} />
       <directionalLight ref={moonlightRef} position={[-900, -1050, -1250]}
         color={TIME_LIGHT_COLORS.moon} intensity={0} />
       <ambientLight ref={ambientRef} color={TIME_LIGHT_COLORS.ambientNight} intensity={0.36} />
       <hemisphereLight ref={hemisphereRef} color={TIME_LIGHT_COLORS.skyDay}
         groundColor={TIME_LIGHT_COLORS.groundDay} intensity={1.1} />
+      <group ref={sunRef} renderOrder={-2}>
+        <mesh>
+          <circleGeometry args={[82, 48]} />
+          <meshBasicMaterial ref={sunCoreMaterialRef} transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <mesh position={[0, 0, -2]}>
+          <circleGeometry args={[190, 48]} />
+          <meshBasicMaterial ref={sunGlowMaterialRef} transparent opacity={0} depthWrite={false}
+            blending={THREE.AdditiveBlending} />
+        </mesh>
+      </group>
     </>
   );
 }
 
+function seeded(seed: number) {
+  const value = Math.sin(seed * 17.17) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function Stars() {
+  const farRef = useRef<THREE.Points>(null);
+  const nearRef = useRef<THREE.Points>(null);
+  const farMaterialRef = useRef<THREE.PointsMaterial>(null);
+  const nearMaterialRef = useRef<THREE.PointsMaterial>(null);
+  const geometries = useMemo(() => {
+    const createLayer = (count: number, minRadius: number, radiusSpread: number, seedOffset: number) => {
+    const positions = new Float32Array(count * 3);
+    for (let index = 0; index < count; index += 1) {
+        const theta = seeded(seedOffset + index * 3 + 1) * Math.PI * 2;
+        const phi = Math.acos(2 * seeded(seedOffset + index * 3 + 2) - 1);
+        const radius = minRadius + seeded(seedOffset + index * 3 + 3) * radiusSpread;
+      positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta);
+      positions[index * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+      positions[index * 3 + 2] = radius * Math.cos(phi);
+    }
+    const result = new THREE.BufferGeometry();
+    result.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    return result;
+    };
+    return {
+      far: createLayer(210, 6200, 6800, 0),
+      near: createLayer(54, 2600, 2600, 900),
+    };
+  }, []);
+
+  useEffect(() => () => {
+    geometries.far.dispose();
+    geometries.near.dispose();
+  }, [geometries]);
+
+  useFrame((_, delta) => {
+    if (farRef.current) farRef.current.rotation.y += delta * 0.0015;
+    if (nearRef.current) {
+      nearRef.current.rotation.y += delta * 0.004;
+      nearRef.current.rotation.x += delta * 0.0007;
+    }
+    const nightVisibility = 1 - lobbyDaylight.current;
+    if (farMaterialRef.current) {
+      farMaterialRef.current.opacity = THREE.MathUtils.lerp(0.035, 0.36, nightVisibility);
+    }
+    if (nearMaterialRef.current) {
+      nearMaterialRef.current.opacity = THREE.MathUtils.lerp(0.045, 0.52, nightVisibility);
+    }
+  });
+
+  return (
+    <group name="layered-stars">
+      <points ref={farRef} geometry={geometries.far}>
+        <pointsMaterial ref={farMaterialRef} color="#e7f1ff" size={5.2} sizeAttenuation transparent opacity={0.36} />
+      </points>
+      <points ref={nearRef} geometry={geometries.near}>
+        <pointsMaterial ref={nearMaterialRef} color="#ffffff" size={8.5} sizeAttenuation transparent opacity={0.52} />
+      </points>
+    </group>
+  );
+}
+
+function PlanetRevealVeil() {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const materialRef = useRef<THREE.MeshBasicMaterial>(null);
+  const startRef = useRef<number | null>(null);
+  useFrame(() => {
+    const now = performance.now();
+    startRef.current ??= now;
+    const progress = clamp01((now - startRef.current) / 280);
+    if (materialRef.current) materialRef.current.opacity = Math.pow(1 - progress, 2);
+    if (meshRef.current && progress >= 1) meshRef.current.visible = false;
+  });
+  return (
+    <mesh ref={meshRef} renderOrder={8}>
+      <icosahedronGeometry args={[431, 5]} />
+      <meshBasicMaterial
+        ref={materialRef}
+        color="#dfeefa"
+        transparent
+        opacity={1}
+        depthWrite={false}
+      />
+    </mesh>
+  );
+}
 function GamePlanetMiniature() {
   const screenWidth = useThree((state) => state.size.width);
   const camera = useThree((state) => state.camera);
@@ -770,6 +847,7 @@ function GamePlanetMiniature() {
             culling={planetCullingActive}
             objectColliders
           />
+          {!isGameplay && <PlanetRevealVeil />}
         </group>
         <LockedLobbyPlanet
           theme="ember"
@@ -984,21 +1062,21 @@ function Scene() {
     <>
       <fog attach="fog" args={["#6faee8", 3100, 9200]} />
       <SharedShadowMapMode active={isGameplay && lobbyPhase === "idle"} />
+      {isGameplay ? <TimeSystem /> : <LobbyTimeSky />}
+      <CSMProvider
+        lightIntensity={2.1}
+        lightColor={TIME_LIGHT_COLORS.day}
+        getLightState={isGameplay ? getTimeLightState : getLobbySunLightState}
+      />
       <AudioManager />
       {import.meta.env.DEV && <LandingPerformanceTracker />}
-      <LobbyTimeSky />
-      <Environment
-        files={[
-          '/assets/textures/skybox/px.png',
-          '/assets/textures/skybox/nx.png',
-          '/assets/textures/skybox/py.png',
-          '/assets/textures/skybox/ny.png',
-          '/assets/textures/skybox/pz.png',
-          '/assets/textures/skybox/nz.png',
-        ]}
-      />
-      <CelestialVisuals />
-      <CloudField radius={4200} opacity={0.23} cameraCentered />
+      <Suspense fallback={null}>
+        <Environment files={LOBBY_SKYBOX_FILES} />
+      </Suspense>
+      {isGameplay ? <CelestialVisuals /> : <Stars />}
+      {isGameplay
+        ? <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
+        : <CloudField radius={4200} opacity={0.74} cameraCentered />}
       <SnowyPlanetTerrainPhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
       />
@@ -1110,6 +1188,7 @@ function PlanetBackground() {
       }}
     >
       <color attach="background" args={["#78b9f2"]} />
+      <RuntimeSceneMonitor />
       <Suspense fallback={<LoadingPlanetPlaceholder />}>
         <PlanetGeometryBoundary>
           <GpuPreparationProvider>
@@ -1129,6 +1208,11 @@ function PlanetBackground() {
       </Canvas>
     </KeyboardControls>
   );
+}
+
+function RuntimeSceneMonitor() {
+  const active = useLevaRuntimeStore((state) => state.sceneMonitor);
+  return active ? <SceneMonitor /> : null;
 }
 
 // The lobby Canvas has no scene-dependent props. Keep App's ENTRY ↔
