@@ -9,6 +9,7 @@ import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { TerrainBiomeMaterial } from '@/features/graphic/materials/TerrainBiomeMaterial';
 import { IcePlateRenderer } from '@/features/planet/ice/IcePlateRenderer';
 import TerrainColliderStreamer from './TerrainColliderStreamer';
+import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
 
 interface SnowyPlanetRendererProps {
   /** trimesh collider로 RigidBody에 청크를 감쌀지. 배경용으로 쓸 땐 false */
@@ -77,6 +78,7 @@ const SnowyPlanet = ({
 }: SnowyPlanetRendererProps) => {
   const geo = useMemo(() => new Geometry(), []);
   const chunks = geo.snowyPlanetGeometry;
+  const meshCount = useProgressiveMeshCount(chunks.length);
   const colliderTiles = geo.planetColliderTiles;
   const terrainMaterial = useMemo(
     () => new TerrainBiomeMaterial({
@@ -98,8 +100,8 @@ const SnowyPlanet = ({
   return (
     <>
       {physics && <SnowSurfaceProvider />}
-      <group>
-        {chunks.map((chunkGeo, index) => (
+      <group name="preview-terrain-meshes" userData={{ prepared: meshCount === chunks.length }}>
+        {chunks.slice(0, meshCount).map((chunkGeo, index) => (
           <TerrainChunkMesh
             key={index}
             geometry={chunkGeo}

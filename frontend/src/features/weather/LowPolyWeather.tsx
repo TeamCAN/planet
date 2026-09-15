@@ -23,6 +23,7 @@ import { WeatherType } from './types';
 import { useGroundWeatherStore } from './useGroundWeatherStore';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
+import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
 
 const worldUp = new THREE.Vector3(0, 1, 0);
 const localUp = new THREE.Vector3(0, 1, 0);
@@ -178,9 +179,10 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
   lightningGeometry,
   particleDensity,
 }: SnowParticleSystemsProps) {
+  const preparedSystems = useProgressiveMeshCount(5, 1);
   return (
     <>
-      <VFXParticles
+      {preparedSystems >= 1 && <VFXParticles
         name="ground-weather-snow"
         geometry={shardGeometry}
         maxParticles={scaledParticleCount(450, particleDensity)}
@@ -206,8 +208,8 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         stretchBySpeed={{ factor: 0.035, maxStretch: 2.2 }}
         side={Side.DOUBLE}
         depthTest
-      />
-      <VFXParticles
+      />}
+      {preparedSystems >= 2 && <VFXParticles
         name="ground-weather-heavy-snow"
         geometry={shardGeometry}
         maxParticles={scaledParticleCount(480, particleDensity)}
@@ -233,8 +235,8 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         stretchBySpeed={{ factor: 0.03, maxStretch: 3.4 }}
         side={Side.DOUBLE}
         depthTest
-      />
-      <VFXParticles
+      />}
+      {preparedSystems >= 3 && <VFXParticles
         name="ground-weather-blizzard"
         geometry={blizzardGeometry}
         maxParticles={scaledParticleCount(1500, particleDensity)}
@@ -260,8 +262,8 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         stretchBySpeed={{ factor: 0.012, maxStretch: 5 }}
         side={Side.DOUBLE}
         depthTest
-      />
-      <VFXParticles
+      />}
+      {preparedSystems >= 4 && <VFXParticles
         name="ground-weather-lightning"
         geometry={lightningGeometry}
         maxParticles={72}
@@ -285,8 +287,8 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         side={Side.DOUBLE}
         depthTest
         renderOrder={8}
-      />
-      <VFXParticles
+      />}
+      {preparedSystems >= 5 && <VFXParticles
         name="ground-weather-thunder-sparks"
         geometry={shardGeometry}
         maxParticles={96}
@@ -311,12 +313,12 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
         side={Side.DOUBLE}
         depthTest
         renderOrder={7}
-      />
+      />}
     </>
   );
 });
 
-export default function LowPolyWeather({ active = true }: { active?: boolean }) {
+export default function LowPolyWeather({ active = true, prepareParticles = true }: { active?: boolean; prepareParticles?: boolean }) {
   const clearUniformsAppliedRef = useRef(false);
   const curlNoiseFrameRef = useRef(0);
   const localWeather = useGroundWeatherStore((state) => state.weather);
@@ -350,6 +352,7 @@ export default function LowPolyWeather({ active = true }: { active?: boolean }) 
   const vfxWarmedUpRef = useRef(false);
   const registerGpuPreparation = useGpuPreparationRegistration();
   useLayoutEffect(() => {
+    if (!prepareParticles) return;
     let disposed = false;
     const unregister = registerGpuPreparation?.({
       label: 'Weather particles',
@@ -365,7 +368,7 @@ export default function LowPolyWeather({ active = true }: { active?: boolean }) 
       disposed = true;
       unregister?.();
     };
-  }, [registerGpuPreparation]);
+  }, [prepareParticles, registerGpuPreparation]);
   const world = useWorld();
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
@@ -420,6 +423,7 @@ export default function LowPolyWeather({ active = true }: { active?: boolean }) 
   const snowMotion = SNOW_MOTION[effectiveWeather];
 
   useFrame((_, delta) => {
+    if (!prepareParticles) return;
     // Allocate and warm every particle system behind the lobby loading screen.
     // Emit inside the planet so warmup never appears in the overview camera.
     if (!vfxWarmedUpRef.current) {
@@ -929,12 +933,12 @@ export default function LowPolyWeather({ active = true }: { active?: boolean }) 
   return (
     <>
       {planetUiMode === 'development' && showWeatherAreas && <GroundWeatherRegions />}
-      <SnowParticleSystems
+      {prepareParticles && <SnowParticleSystems
         shardGeometry={shardGeometry}
         blizzardGeometry={blizzardGeometry}
         lightningGeometry={lightningGeometry}
         particleDensity={particleDensity}
-      />
+      />}
       <pointLight
         ref={thunderLightRef}
         color="#b9eaff"

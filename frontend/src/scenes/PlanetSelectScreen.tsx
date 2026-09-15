@@ -1,5 +1,5 @@
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
@@ -9,6 +9,8 @@ import { planPlayerSpawn } from "@/features/spawn/playerSpawn";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import LoadingScreen from "@/features/ui/components/LoadingScreen";
+import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
 
 type PlanetOption = {
   scene: string;
@@ -51,14 +53,18 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const selectedIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
   const setSelectedIndex = useEntryUiStore((state) => state.setSelectedPlanetIndex);
   const setPhase = useEntryUiStore((state) => state.setPhase);
-  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const phase = useEntryUiStore((state) => state.phase);
+  const previewReady = useEntryUiStore((state) => state.previewReady);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
+  const launchAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => launchAbortRef.current?.abort(), []);
   const role = useNetworkStore((state) => state.role);
   const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
   const busy = isLaunching || returning;
+  const flightStarted = isLaunching && phase === "launching";
 
   useEffect(() => {
     if (!active) return;
@@ -69,28 +75,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     return () => window.clearTimeout(resetTimer);
   }, [active, setPhase]);
 
-  useEffect(() => {
-    if (!resourcesReady || selectedIndex !== 0) return;
-    if (useSpawnStore.getState().landingPosition) return;
-    const prepare = () => {
-      // Recheck after the idle wait: preparation or a click may have installed a plan.
-      if (useSpawnStore.getState().landingPosition || useEntryUiStore.getState().phase === 'launching') return;
-      const planned = planPlayerSpawn(remotePlayers, role === "client");
-      const spawnStore = useSpawnStore.getState();
-      spawnStore.setLandingPlan(planned);
-    };
-    let idle = 0;
-    if ('requestIdleCallback' in window) {
-      idle = window.requestIdleCallback(prepare, { timeout: 900 });
-    } else {
-      idle = globalThis.requestAnimationFrame(prepare);
-    }
-    return () => {
-      if ('cancelIdleCallback' in window) window.cancelIdleCallback(idle);
-      else globalThis.cancelAnimationFrame(idle);
-    };
-  }, [remotePlayers, resourcesReady, role, selectedIndex]);
-
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
     setSelectedIndex((selectedIndex + direction + PLANETS.length) % PLANETS.length);
@@ -98,25 +82,25 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
 
   const handleSelect = async () => {
     if (selectedPlanet.locked || busy) return;
-    if (!useEntryUiStore.getState().resourcesReady) {
-      // 준비 중 입장은 인게임 로딩으로 넘겨 지형 준비 전 스폰 계산 방지
-      setPhase("idle");
-      setCurrentScene(selectedPlanet.scene);
-      return;
-    }
-    if (!useSpawnStore.getState().landingPosition) {
-      const planned = planPlayerSpawn(remotePlayers, role === "client");
-      const spawnStore = useSpawnStore.getState();
-      spawnStore.setLandingPlan(planned);
-    }
     setIsLaunching(true);
-    setPhase("launching");
-    const motionVersion = setEntryPlanetMotionTarget("launch");
+    const controller = new AbortController();
+    launchAbortRef.current = controller;
     try {
-      await waitForEntryPlanetMotion(motionVersion);
+      // Select 대기 상태가 그려진 뒤 물리·근거리 눈·착륙 준비 시작
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (controller.signal.aborted) return;
+      if (!useSpawnStore.getState().landingPosition) {
+        const planned = planPlayerSpawn(remotePlayers, role === "client");
+        useSpawnStore.getState().setLandingPlan(planned);
+      }
+      await waitForLandingResources(controller.signal);
+      if (controller.signal.aborted) return;
+      setPhase("launching");
+      const motionVersion = setEntryPlanetMotionTarget("launch");
+      await waitForEntryPlanetMotion(motionVersion, controller.signal);
       if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
     } catch {
-      setIsLaunching(false);
+      if (!controller.signal.aborted) { setIsLaunching(false); setPhase("idle"); }
     }
   };
 
@@ -128,9 +112,11 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     setCurrentScene("ENTRY");
   };
 
+  if (!previewReady) return <LoadingScreen presentationOnly />;
+
   return (
     <div
-      className={`ps ps--${selectedPlanet.theme}${isLaunching ? " ps--launching" : ""} ${active ? "ps--active" : "ps--inactive"}`}
+      className={`ps ps--${selectedPlanet.theme}${flightStarted ? " ps--launching" : ""} ${active ? "ps--active" : "ps--inactive"}`}
       aria-hidden={!active}
       inert={!active || returning ? true : undefined}
     >
@@ -188,8 +174,9 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             type="button"
             onClick={handleSelect}
             disabled={selectedPlanet.locked || busy}
+            aria-busy={isLaunching}
           >
-            {selectedPlanet.locked ? "Coming Soon" : isLaunching ? "Launching" : "Select Planet"}
+            {selectedPlanet.locked ? "Coming Soon" : flightStarted ? "Launching" : isLaunching ? "Please Wait" : "Select Planet"}
           </HtmlButton>
 
           <HtmlButton

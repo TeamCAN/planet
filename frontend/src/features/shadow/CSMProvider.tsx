@@ -7,6 +7,7 @@ import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/
 import { GraphicsCSMShadowNode } from './GraphicsCSMShadowNode';
 
 type Props = {
+  shadowsActive?: boolean;
   lightDirection?: [number, number, number];
   lightIntensity?: number;
   lightColor?: THREE.ColorRepresentation;
@@ -25,6 +26,7 @@ const fallbackLightDirection = new THREE.Vector3();
 const fallbackShadowCenter = new THREE.Vector3();
 
 export function CSMProvider({
+  shadowsActive = true,
   lightDirection = DEFAULT_LIGHT_DIRECTION,
   lightIntensity = 1.2,
   lightColor = '#ffffff',
@@ -78,10 +80,24 @@ export function CSMProvider({
     };
   }, [settings, supportsCsm, runtime, scene, lightDirection, lightColor, lightIntensity]);
 
+  useLayoutEffect(() => {
+    const light = lightRef.current;
+    if (!light) return;
+    // 그림자 shader 변형은 유지하고 로비에서는 shadow map 갱신만 중지
+    light.castShadow = settings.enabled;
+    light.shadow.autoUpdate = shadowsActive;
+    light.shadow.needsUpdate = shadowsActive;
+    csmRef.current?.setShadowUpdatesActive(shadowsActive);
+  }, [settings, shadowsActive, runtime]);
+
   useFrame(({ camera }) => {
     runtime.run(() => {
       const light = lightRef.current;
       if (!light) return;
+      if (!shadowsActive) {
+        light.shadow.needsUpdate = false;
+        csmRef.current?.lights.forEach((cascadeLight) => { if (cascadeLight.shadow) cascadeLight.shadow.needsUpdate = false; });
+      }
       const state = getLightState?.();
       if (state) {
         light.position.copy(state.position);

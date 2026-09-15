@@ -1,8 +1,8 @@
 /* eslint-disable react-hooks/immutability -- R3F 프레임에서 Three.js 객체 직접 갱신 */
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, KeyboardControls } from "@react-three/drei";
+import { Environment, KeyboardControls, useProgress } from "@react-three/drei";
 import { useRapier } from "@react-three/rapier";
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import GraphicsRuntimeBridge from "@/features/graphic/settings/GraphicsRuntimeBridge";
@@ -14,7 +14,7 @@ import { planetSettings } from "@/features/planet/constants";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { cameraSettings } from "@/features/camera/constants";
 import { snowballSettings } from "@/features/snowball/constants";
-import { planPlayerSpawn, resolveSpawnPositionFromTerrain } from "@/features/spawn/playerSpawn";
+import { resolveSpawnPositionFromTerrain } from "@/features/spawn/playerSpawn";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { COLLISION_GROUPS, keyboardControlMap } from "@/global/constants";
 import { PhysicsService } from "@/global/utils/PhysicsService";
@@ -44,8 +44,6 @@ import PostProcessingManager from "@/features/graphic/postprocessing/PostProcess
 import GpuPreparationProvider from "@/features/graphic/gpuPreparation/GpuPreparationProvider";
 import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
-import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useLevaRuntimeStore } from "@/global/stores/useLevaRuntimeStore";
 import { CelestialVisuals, SunPositionGizmo, getTimeLightState, TimeSystem } from "@/features/time";
 import CloudField from "@/features/cloud/CloudField";
@@ -53,12 +51,18 @@ import { LowPolyWeather } from "@/features/weather";
 import { ObjectColliderStreaming } from "@/features/planet/objects/rendering/ObjectColliderStreaming";
 import { useObjectCollidersReady } from "@/features/planet/objects/rendering/ObjectColliderStreamingContext";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
-import { isLandingPlayerPrepared, prepareLandingScene } from "@/features/graphic/gpuPreparation/landingScenePreparation";
-import { prepareSceneView } from "@/features/graphic/gpuPreparation/sceneViewPreparation";
+import { isLandingPlayerPrepared, prepareLandingScene, withCameraView, withLandingSceneView } from "@/features/graphic/gpuPreparation/landingScenePreparation";
+import { compileSceneView, prepareSceneView, prepareSceneDepthView } from "@/features/graphic/gpuPreparation/sceneViewPreparation";
 import LandingPerformanceTracker from "@/global/components/canvas/helpers/LandingPerformanceTracker";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import { usePlanetUiModeStore } from "@/features/ui/stores/usePlanetUiModeStore";
+import { preparePlanetSelectVisuals } from "@/features/graphic/gpuPreparation/planetSelectPreparation";
+import { prepareSceneInBatches } from '@/features/graphic/gpuPreparation/sceneBatchPreparation';
+import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
+import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
+import { celestialVisualScene } from '@/features/time/celestialScene';
+import { isGameplayBackgroundObject, withGameplayBackground } from '@/features/graphic/gpuPreparation/gameplayBackgroundPreparation';
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
@@ -120,7 +124,7 @@ const lobbySunLightState = {
 const getLobbySunLightState = () => lobbySunLightState;
 
 /** Keeps the lobby sky on the same shared solar clock and palette as Planet. */
-function LobbyTimeSky() {
+function LobbyTimeSky({ active = true }: { active?: boolean }) {
   const previousElevationRef = useRef<number | null>(null);
   const moonlightRef = useRef<THREE.DirectionalLight>(null);
   const ambientRef = useRef<THREE.AmbientLight>(null);
@@ -139,6 +143,10 @@ function LobbyTimeSky() {
   }, [currentScene]);
 
   useFrame((state, delta) => {
+    if (!active) {
+      if (moonlightRef.current) moonlightRef.current.intensity = 0;
+      return;
+    }
     const progress = getOrbitProgress(getSharedTimeSeconds(), DEFAULT_TIME_CONFIG.dayDuration);
     calculateOrbitPoint(progress, DEFAULT_TIME_CONFIG, _lobbySunPosition);
 
@@ -261,10 +269,10 @@ function LobbyTimeSky() {
     <>
       <directionalLight ref={moonlightRef} position={[-900, -1050, -1250]}
         color={TIME_LIGHT_COLORS.moon} intensity={0} />
-      <ambientLight ref={ambientRef} color={TIME_LIGHT_COLORS.ambientNight} intensity={0.36} />
-      <hemisphereLight ref={hemisphereRef} color={TIME_LIGHT_COLORS.skyDay}
+      <ambientLight name="shared-time-ambient" ref={ambientRef} color={TIME_LIGHT_COLORS.ambientNight} intensity={0.36} />
+      <hemisphereLight name="shared-time-hemisphere" ref={hemisphereRef} color={TIME_LIGHT_COLORS.skyDay}
         groundColor={TIME_LIGHT_COLORS.groundDay} intensity={1.1} />
-      <group ref={sunRef} renderOrder={-2}>
+      <group ref={sunRef} renderOrder={-2} visible={active}>
         <mesh>
           <circleGeometry args={[82, 48]} />
           <meshBasicMaterial ref={sunCoreMaterialRef} transparent opacity={0} depthWrite={false} />
@@ -366,7 +374,7 @@ function PlanetRevealVeil() {
     </mesh>
   );
 }
-function GamePlanetMiniature() {
+function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) {
   const screenWidth = useThree((state) => state.size.width);
   const camera = useThree((state) => state.camera);
   const { world: rapierWorld } = useRapier();
@@ -847,7 +855,7 @@ function GamePlanetMiniature() {
             waterDepthEffects
             icePlates
             culling={planetCullingActive}
-            objectColliders
+            objectColliders={physicsPrepared}
           />
           {!isGameplay && <PlanetRevealVeil />}
         </group>
@@ -873,7 +881,7 @@ function LockedLobbyPlanet({
 }) {
   const ember = theme === "ember";
   return (
-    <group visible={visible} rotation={[0.08, 0, -0.04]}>
+    <group name={`planet-select-${theme}`} visible={visible} rotation={[0.08, 0, -0.04]}>
       <mesh castShadow receiveShadow>
         <icosahedronGeometry args={[430, 5]} />
         <meshStandardMaterial
@@ -916,14 +924,42 @@ function LockedLobbyPlanet({
   );
 }
 
+function PreviewReadySignal() {
+  const { active, total } = useProgress();
+  const shaderStatus = useLoadingStore((state) => state.shaderStatus);
+  const ready = useEntryUiStore((state) => state.previewReady);
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    if (ready || active || shaderStatus !== 'complete') return;
+    let cancelled = false;
+    const startedAt = performance.now();
+    const prepare = async () => {
+      // 프레임 지연으로 생성되는 눈 메시와 텍스처 요청 반영
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      while (!cancelled && (!scene.getObjectByName('snow-shell-meshes') || scene.getObjectByName('preview-ice-plates')?.userData.prepared !== true)) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+      if (cancelled || useProgress.getState().active) return;
+      await preparePlanetSelectVisuals(scene, camera, { compileAsync: compileSceneView }, prepareSceneView, () => cancelled);
+      if (cancelled || useProgress.getState().active) return;
+      useEntryUiStore.getState().setPreviewReady(true);
+      if (import.meta.env.DEV) console.info('[Select visual preparation]', {
+        totalMilliseconds: Math.round(useEntryUiStore.getState().previewLoadMs),
+        finalGpuMilliseconds: Math.round(performance.now() - startedAt),
+      });
+    };
+    void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error));
+    return () => { cancelled = true; };
+  }, [active, camera, gl, ready, scene, shaderStatus, total]);
+  return null;
+}
+
 function LobbyReadySignal({
   gameplayPrepared,
   gameplayActive,
-  onBasePrepared,
 }: {
   gameplayPrepared: boolean;
   gameplayActive: boolean;
-  onBasePrepared: () => void;
 }) {
   const setResourcesReady = useEntryUiStore((state) => state.setResourcesReady);
   const objectCollidersReady = useObjectCollidersReady();
@@ -941,11 +977,13 @@ function LobbyReadySignal({
     let firstFrame = 0;
 
     const prepare = async () => {
-      await gl.compileAsync(scene, camera);
+      await prepareSceneInBatches(scene, camera, () => compileSceneView(scene, camera), undefined, () => cancelled);
       if (cancelled || !gameplayPrepared) return;
-      while (!cancelled && !isLandingPlayerPrepared(scene)) {
+      while (!cancelled && (!isLandingPlayerPrepared(scene) || scene.getObjectByName('snow-shell-meshes')?.userData.closeLodsPrepared !== true)) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       }
+      if (cancelled) return;
+      await SnowDepthField.waitUntilPrepared();
       if (cancelled) return;
       if (gameplayActive) {
         // Direct restoration has no selection/landing plan. Prepare the live
@@ -958,9 +996,9 @@ function LobbyReadySignal({
       const up = new THREE.Vector3(...position).normalize();
       const orientation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
       const lookAt = new THREE.Vector3(...position).addScaledVector(up, cameraSettings.yOffset);
-      const view = new THREE.PerspectiveCamera(75,
-        camera instanceof THREE.PerspectiveCamera ? camera.aspect : 1, 0.1, 20000);
-      view.layers.mask = camera.layers.mask;
+      const gameplayCamera = useCameraStore.getState().basicCameraRef;
+      if (!gameplayCamera) throw new Error('Gameplay camera is missing during preparation');
+      const view = gameplayCamera.clone();
       view.up.copy(up);
       view.position.copy(lookAt).add(new THREE.Vector3(0, 0,
         cameraSettings.initialDistance + snowballSettings.initialRadius * cameraSettings.radiusDistanceMultiplier,
@@ -971,7 +1009,18 @@ function LobbyReadySignal({
       useLoadingStore.getState().setGpuPreparationCompleted(
         useLoadingStore.getState().gpuPreparationTotal, 'Landing view and shadows',
       );
-      await prepareLandingScene(scene, view, gl, prepareSceneView);
+      const targetView = <T,>(operation: () => T) => withCameraView(gameplayCamera, view,
+        () => withGameplayBackground(scene, celestialVisualScene, operation));
+      // 카메라 식별자가 shader 캐시 키에 포함되므로 실제 게임 카메라로 준비
+      await targetView(() => withLandingSceneView(scene, () => prepareSceneInBatches(scene, gameplayCamera,
+        () => targetView(() => withLandingSceneView(scene, () => compileSceneView(scene, gameplayCamera), false)),
+        undefined, () => cancelled)));
+      if (cancelled) return;
+      await targetView(() => prepareSceneDepthView(scene, gameplayCamera));
+      if (cancelled) return;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (cancelled) return;
+      await targetView(() => prepareLandingScene(scene, gameplayCamera, gl, prepareSceneView));
       if (import.meta.env.DEV) console.info('[Landing preparation]', {
         milliseconds: Math.round(performance.now() - startedAt),
         playerPrepared: true,
@@ -982,7 +1031,6 @@ function LobbyReadySignal({
       firstFrame = window.requestAnimationFrame(() => {
         secondFrame = window.requestAnimationFrame(() => {
           if (gameplayPrepared) setResourcesReady(true);
-          else onBasePrepared();
         });
       });
     }).catch((error: unknown) => console.error('착륙 화면 사전 준비 실패', error));
@@ -992,7 +1040,7 @@ function LobbyReadySignal({
       window.cancelAnimationFrame(firstFrame);
       window.cancelAnimationFrame(secondFrame);
     };
-  }, [camera, gameplayActive, gameplayPrepared, gl, objectCollidersReady, onBasePrepared, playerSpawnStatus, scene, sceneProgress, setResourcesReady, shaderStatus]);
+  }, [camera, gameplayActive, gameplayPrepared, gl, objectCollidersReady, playerSpawnStatus, scene, sceneProgress, setResourcesReady, shaderStatus]);
   return null;
 }
 
@@ -1023,10 +1071,33 @@ function SharedShadowMapMode({ active }: { active: boolean }) {
   return null;
 }
 
+function GameplayBackgroundPreparation() {
+  const { scene, get } = useThree();
+  const register = useGpuPreparationRegistration();
+  useLayoutEffect(() => {
+    let cancelled = false;
+    const unregister = register?.({
+      label: 'Gameplay sky and clouds', meshes: [], reveal: () => undefined,
+      prepare: async () => {
+        const camera = get().camera;
+        const view = <T,>(operation: () => T) => withGameplayBackground(scene, celestialVisualScene, operation);
+        // 입장 직후 생성되던 구름·천체 GPU 프로그램을 숨겨진 상태에서 분산 준비
+        await view(() => prepareSceneInBatches(scene, camera,
+          () => view(() => compileSceneView(scene, camera)),
+          () => view(() => prepareSceneView(scene, camera)),
+          () => cancelled, isGameplayBackgroundObject));
+      },
+    });
+    return () => { cancelled = true; unregister?.(); };
+  }, [get, register, scene]);
+  return null;
+}
+
 function Scene() {
   const currentScene = useSceneStore((state) => state.currentScene);
   const isGameplay = currentScene === "PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const previewReady = useEntryUiStore((state) => state.previewReady);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
@@ -1036,24 +1107,6 @@ function Scene() {
   const gameplayPrepared = isGameplay || landingPosition !== null;
   // Entry 복귀 시 게임 트리 제거·재생성에 따른 동기 처리 지연 방지
   const keepGameplayMounted = gameplayPrepared || hasPreparedResources;
-  const [basePrepared, setBasePrepared] = useState(isGameplay);
-  const handleBasePrepared = useCallback(() => setBasePrepared(true), []);
-
-  useEffect(() => {
-    if (
-      currentScene !== "PLANET_SELECT"
-      || !basePrepared
-      || landingPosition
-      || isGameplay
-      || useSpawnStore.getState().landingPosition
-    ) return;
-    const planned = planPlayerSpawn(
-      useRemotePlayerStore.getState().remotePlayers,
-      useNetworkStore.getState().role === "client",
-    );
-    const spawnStore = useSpawnStore.getState();
-    spawnStore.setLandingPlan(planned);
-  }, [basePrepared, currentScene, isGameplay, landingPosition]);
 
   useEffect(() => {
     if (!isGameplay || !resourcesReady) return;
@@ -1074,8 +1127,11 @@ function Scene() {
     <>
       <fog attach="fog" args={["#6faee8", 3100, 9200]} />
       <SharedShadowMapMode active={isGameplay && lobbyPhase === "idle"} />
-      {isGameplay ? <TimeSystem /> : <LobbyTimeSky />}
+      <LobbyTimeSky active={!isGameplay} />
+      {isGameplay && <TimeSystem sharedLights />}
+      <pointLight name="resident-player-night-light" position={[0, 3, 0]} color="#aebcff" intensity={0} distance={36} decay={2} />
       <CSMProvider
+        shadowsActive={isGameplay && lobbyPhase === 'idle'}
         lightIntensity={2.1}
         lightColor={TIME_LIGHT_COLORS.day}
         getLightState={isGameplay ? getTimeLightState : getLobbySunLightState}
@@ -1085,21 +1141,28 @@ function Scene() {
       <Suspense fallback={null}>
         <Environment files={LOBBY_SKYBOX_FILES} />
       </Suspense>
-      {isGameplay ? <CelestialVisuals /> : <Stars />}
-      {isGameplay
-        ? <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
-        : <CloudField radius={4200} opacity={0.74} cameraCentered />}
-      <SnowyPlanetTerrainPhysics
+      <group name="lobby-background" visible={!isGameplay}>
+        <Stars />
+        <CloudField radius={4200} opacity={0.74} cameraCentered />
+      </group>
+      {keepGameplayMounted && <>
+        <CelestialVisuals active={isGameplay} />
+        <group name="gameplay-background" visible={isGameplay}>
+          <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
+        </group>
+        <GameplayBackgroundPreparation />
+      </>}
+      {gameplayPrepared && <SnowyPlanetTerrainPhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
-      />
-      <GamePlanetMiniature />
-      <LowPolyWeather active={isGameplay} />
+      />}
+      <GamePlanetMiniature physicsPrepared={gameplayPrepared} />
+      <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />
       {!isGameplay && <CameraSound soundName="wind" volume={0.12} loop />}
-      {(!isGameplay || !resourcesReady) && (currentScene !== "ENTRY" || !hasPreparedResources) && (
+      {!previewReady && <PreviewReadySignal />}
+      {gameplayPrepared && (!isGameplay || !resourcesReady) && (
         <LobbyReadySignal
           gameplayPrepared={gameplayPrepared}
           gameplayActive={isGameplay}
-          onBasePrepared={handleBasePrepared}
         />
       )}
       {keepGameplayMounted && (
@@ -1167,6 +1230,7 @@ function PlanetBackground() {
   useLayoutEffect(() => {
     useLoadingStore.getState().beginLoadingSession();
     useEntryUiStore.getState().resetResources();
+    useEntryUiStore.getState().beginPreviewPreparation();
     return () => {
       useEntryUiStore.getState().resetResources();
       useSpawnStore.getState().clearLandingPlan();
@@ -1176,6 +1240,7 @@ function PlanetBackground() {
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const physicsActive = isGameplay || resourcesReady;
+  const landingPosition = useSpawnStore((state) => state.landingPosition);
   const depthOfFieldActive = isGameplay && lobbyPhase === "idle";
   return (
     <KeyboardControls map={keyboardControlMap}>
@@ -1208,13 +1273,13 @@ function PlanetBackground() {
         <PlanetGeometryBoundary>
           <GpuPreparationProvider>
             <GraphicsRuntimeBridge>
-              <PostProcessingManager depthOfFieldActive={depthOfFieldActive} gameplayEffectsActive={depthOfFieldActive} antialias />
+              <PostProcessingManager prepareGameplayEffects={isGameplay || landingPosition !== null} depthOfFieldActive={depthOfFieldActive} gameplayEffectsActive={depthOfFieldActive} antialias />
               <PhysicsWrapper inactive={!physicsActive}>
                 <ObjectColliderStreaming>
                   <Scene />
                 </ObjectColliderStreaming>
                 <ScenePreparationTracker />
-                <ShaderCompileTracker />
+                <ShaderCompileTracker waitForGameplay={isGameplay || landingPosition !== null} />
               </PhysicsWrapper>
             </GraphicsRuntimeBridge>
           </GpuPreparationProvider>

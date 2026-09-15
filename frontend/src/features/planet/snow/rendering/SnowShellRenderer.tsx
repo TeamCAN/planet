@@ -1,5 +1,5 @@
 ﻿import * as THREE from 'three';
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
     getSnowShellSubchunk,
@@ -18,6 +18,12 @@ import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { CULLING_PREPARE_FRAME_PRIORITY } from '@/features/planet/culling/PlanetCullingRoot';
 import { useSnowImpactHillStore } from '../impact/SnowImpactHillStore';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
+import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
+import { readPreparedSnowLods } from '../geometry/snowLodPreparation';
+import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
+import { useTexture } from '@react-three/drei';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -108,31 +114,62 @@ function SnowShellSubchunkMesh({
 export default function SnowShellRenderer() {
     const [ready, setReady] = useState(false);
     useEffect(() => {
+        useTexture.preload('/assets/textures/snow/snow-surface.png');
         const id = requestAnimationFrame(() => setReady(true));
         return () => cancelAnimationFrame(id);
     }, []);
 
     if (!ready) return null;
 
-    return <SnowShellMeshes />;
+    return <Suspense fallback={null}><PreparedSnowShell /></Suspense>;
 }
 
-function SnowShellMeshes() {
+function PreparedSnowShell() {
+    const isGameplay = useSceneStore((state) => state.currentScene === 'PLANET');
+    const landingPlanned = useSpawnStore((state) => state.landingPosition !== null);
+    const landingReady = useEntryUiStore((state) => state.resourcesReady);
+    const prepareCloseLods = isGameplay || landingPlanned || landingReady;
+    const [closeLodsReady, setCloseLodsReady] = useState(false);
+    useEffect(() => {
+        if (!prepareCloseLods) return;
+        let cancelled = false;
+        const prepare = async () => {
+            try { readPreparedSnowLods([64, 32, 16], MAIN_SUBDIVISIONS); }
+            catch (pending: unknown) {
+                if (!(pending instanceof Promise)) throw pending;
+                await pending;
+            }
+            if (!cancelled) setCloseLodsReady(true);
+        };
+        void prepare().catch((error: unknown) => console.error('근거리 눈 준비 실패', error));
+        return () => { cancelled = true; };
+    }, [prepareCloseLods]);
+    const prepared = prepareCloseLods && closeLodsReady;
+    // 근거리 LOD 대기 중에도 기존 프리뷰 눈 메시 유지
+    readPreparedSnowLods(prepared ? [64, 32, 16] : [16], MAIN_SUBDIVISIONS);
+    return <SnowShellMeshes prepareCloseLods={prepared} />;
+}
+
+function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
     const impactHills = useSnowImpactHillStore((state) => state.hills);
+    const loadedSnowTexture = useTexture('/assets/textures/snow/snow-surface.png');
     const snowTexture = useMemo(() => {
-        const texture = new THREE.TextureLoader().load('/assets/textures/snow/snow-surface.png');
+        const texture = loadedSnowTexture.clone();
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.wrapS = THREE.MirroredRepeatWrapping;
         texture.wrapT = THREE.MirroredRepeatWrapping;
+        texture.needsUpdate = true;
         return texture;
-    }, []);
+    }, [loadedSnowTexture]);
     const mainDescriptors = useMemo(
         () => createSubchunkDescriptors(MAIN_SUBDIVISIONS),
         [],
     );
 
+    const meshCount = useProgressiveMeshCount(mainDescriptors.length);
     const lodSets = useMemo(
-        () => SNOW_SHELL_LODS.map((lod) => ({
+        // 원거리 프리뷰에 필요한 LOD만 먼저 생성하고 근거리 LOD는 착륙 준비로 지연
+        () => (prepareCloseLods ? SNOW_SHELL_LODS : SNOW_SHELL_LODS.slice(-1)).map((lod) => ({
             ...lod,
             geometries: mainDescriptors.map((descriptor) => (
                 getSnowShellSubchunk(
@@ -144,7 +181,7 @@ function SnowShellMeshes() {
                 )
             )),
         })),
-        [mainDescriptors],
+        [mainDescriptors, prepareCloseLods],
     );
     const cullingChunks = useMemo(
         () => lodSets[0].geometries,
@@ -188,6 +225,7 @@ function SnowShellMeshes() {
     const nearRequestSeqRef = useRef(0);
 
     useEffect(() => {
+        if (!prepareCloseLods) return;
         const worker = new Worker(new URL('../geometry/snowSubchunk.worker.ts', import.meta.url), { type: 'module' });
         const inFlightKeys = nearInFlightKeysRef.current;
         nearWorkerRef.current = worker;
@@ -230,7 +268,7 @@ function SnowShellMeshes() {
             nearWorkerBusyRef.current = false;
             inFlightKeys.clear();
         };
-    }, []);
+    }, [prepareCloseLods]);
 
     const debugLoggedRef = useRef(0);
     useFrame(({ camera }) => {
@@ -313,14 +351,16 @@ function SnowShellMeshes() {
         const nearPromotedCount = promotedNearIds.size;
         const nearRetainedCount = releasedNearIds.size;
 
-        const lodCounts = new Array(SNOW_SHELL_LODS.length).fill(0);
+        const lodCounts = new Array(lodSets.length).fill(0);
         let nearDetailCount = 0;
         let hiddenCount = 0;
         for (let descriptorIndex = 0; descriptorIndex < mainDescriptors.length; descriptorIndex++) {
             const descriptor = mainDescriptors[descriptorIndex];
             const mesh = mainRefs.current[descriptorIndex];
             const cameraDistance = cameraDistances[descriptorIndex];
-            const lodIndex = SNOW_SHELL_LODS.findIndex((lod) => cameraDistance <= lod.maxCameraDistance);
+            const matchedLod = lodSets.findIndex((lod) => cameraDistance <= lod.maxCameraDistance);
+            const lodIndex = matchedLod < 0 && useSceneStore.getState().currentScene !== 'PLANET'
+                ? lodSets.length - 1 : matchedLod;
             const wantsNearDetail = activeNearIds.has(descriptor.id);
             const hasNearDetail = wantsNearDetail && isNearDetailReady(descriptor, nearReadyKeysRef.current);
 
@@ -364,20 +404,20 @@ function SnowShellMeshes() {
     }, CULLING_PREPARE_FRAME_PRIORITY);
 
     return (
-        <>
-            {mainDescriptors.map((descriptor, descriptorIndex) => (
+        <group name="snow-shell-meshes" userData={{ closeLodsPrepared: prepareCloseLods, prepared: meshCount === mainDescriptors.length }}>
+            {mainDescriptors.slice(0, meshCount).map((descriptor, descriptorIndex) => (
                 <SnowShellSubchunkMesh
                     key={`main-${descriptor.id}`}
                     descriptor={descriptor}
                     descriptorIndex={descriptorIndex}
-                    geometry={lodSets[SNOW_SHELL_LODS.length - 1].geometries[descriptorIndex]}
+                    geometry={lodSets[lodSets.length - 1].geometries[descriptorIndex]}
                     cullingGeometry={cullingChunks[descriptorIndex]}
                     material={material}
                     setMeshRef={setMainRef}
                     enabledRefs={cullingEnabledRefs}
                 />
             ))}
-        </>
+        </group>
     );
 }
 

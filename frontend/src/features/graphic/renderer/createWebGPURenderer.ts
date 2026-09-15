@@ -1,4 +1,5 @@
 import { WebGPURenderer } from 'three/webgpu';
+import { enableAsyncComputePreparation } from './asyncComputePreparation';
 export { getRendererBackendName } from './rendererCapabilities';
 
 const WEBGL_OVERRIDE_KEY = 'planet.renderer.forceWebGL';
@@ -42,5 +43,24 @@ async function initializeRenderer(props: Record<string, unknown>) {
   });
 
   await renderer.init();
+  enableAsyncComputePreparation(renderer);
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('loading-perf')) {
+    const renderObject = renderer.renderObject;
+    let depth = 0;
+    let samples: { name: string; cameraId: number; material: string; milliseconds: number }[] = [];
+    renderer.renderObject = function (...args: Parameters<typeof renderObject>) {
+      if (depth === 0) samples = [];
+      depth += 1;
+      const startedAt = performance.now();
+      let result;
+      try { result = renderObject.apply(this, args); }
+      finally { depth -= 1; }
+      const milliseconds = performance.now() - startedAt;
+      if (depth > 0 && milliseconds > 3 && args[0].name !== 'RTT') samples.push({ name: args[0].name || args[0].parent?.name || args[0].type, cameraId: args[2].id, material: args[4].type, milliseconds: Math.round(milliseconds) });
+      if (milliseconds > 30) console.info('[Slow render object] ' + JSON.stringify({ name: args[0].name || args[0].parent?.name, camera: args[2].name, cameraId: args[2].id, material: args[4].type, milliseconds: Math.round(milliseconds) }));
+      if (depth === 0 && milliseconds > 100) console.info('[Slow render breakdown] ' + JSON.stringify(samples));
+      return result;
+    };
+  }
   return renderer;
 }
