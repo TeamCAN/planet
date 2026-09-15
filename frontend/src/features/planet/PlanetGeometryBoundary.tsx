@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import * as THREE from 'three';
 import Geometry from './Geometry';
 import type {
@@ -26,13 +26,16 @@ function preloadPlanetGeometry(): void {
 
 export default function PlanetGeometryBoundary({ children }: { children: ReactNode }) {
   readPlanetGeometry();
+  useLayoutEffect(() => {
+    const loading = useLoadingStore.getState();
+    loading.setGeometryStage('loading-cache');
+    loading.setGeometryProgress(100);
+  }, []);
   return children;
 }
 
 function readPlanetGeometry(): void {
   if (resourceState.status === 'complete') {
-    useLoadingStore.getState().setGeometryStage('loading-cache');
-    useLoadingStore.getState().setGeometryProgress(100);
     return;
   }
   if (resourceState.status === 'error') throw resourceState.error;

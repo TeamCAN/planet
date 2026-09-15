@@ -146,6 +146,7 @@ export default function GraphicsSettingsPanel() {
         <summary>실제 적용값 자세히 보기</summary>
         <p>Backend: {effective?.backend ?? '대기'}</p>
         <p>DPR: {effective?.dpr.toFixed(2) ?? '대기'}</p>
+        <p>입자 밀도: {effective ? `${Math.round(effective.values.particles.density * 100)}%` : '대기'}</p>
         <p>그림자: {effective?.values.shadows.enabled
           ? `${effective.values.shadows.cascades} / ${effective.values.shadows.mapSizes.slice(0, effective.values.shadows.cascades).join(', ')}`
           : 'OFF'}</p>
