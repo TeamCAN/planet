@@ -1,0 +1,15 @@
+.planet-return-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2600;
+  background: #080e14;
+  pointer-events: auto;
+  opacity: 1;
+}
+.planet-return-overlay--covering { animation: planet-return-cover 400ms ease-in-out both; }
+.planet-return-overlay--revealing { animation: planet-return-reveal 700ms ease-in-out both; }
+@keyframes planet-return-cover { from { opacity: 0; } to { opacity: 1; } }
+@keyframes planet-return-reveal { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .planet-return-overlay--covering, .planet-return-overlay--revealing { animation-duration: 100ms; }
+}

@@ -1,4 +1,4 @@
-﻿import { IsCamera } from "@/core/traits/IsCamera";
+import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import { CharacterRef, type Character } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
@@ -22,7 +22,6 @@ import {
 import { planetSettings } from "@/features/planet/constants";
 import { readLandingHeading } from "@/features/camera/landingView";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-
 type BasicCameraMode = "default" | "snow" | "tps";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations

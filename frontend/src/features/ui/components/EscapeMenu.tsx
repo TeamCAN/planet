@@ -10,6 +10,7 @@ import { useGamePhaseStore } from '@/scenes/stores/useGamePhaseStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import '@/features/ui/styles/escape-menu.css';
 import { usePlayerDeathStore } from '@/features/player/death';
+import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
@@ -147,7 +148,13 @@ export default function EscapeMenu() {
                 <div className="settings-section-heading"><h3>기본 조작</h3><span>KEYBOARD</span></div>
                 <div className="settings-list controls-grid">
                   <div className="settings-row"><span className="settings-row__copy"><strong>이동</strong><small>행성 표면을 이동합니다.</small></span><span className="settings-keyboard"><kbd>W</kbd><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></span></div>
-                  <div className="settings-row"><span className="settings-row__copy"><strong>대시</strong><small>빠르게 가속합니다.</small></span><kbd>SHIFT</kbd></div>
+                  <div className="settings-row"><span className="settings-row__copy"><strong>대시</strong><small>빠르게 가속합니다.</small></span><kbd>{PLAYER_CONTROL_BINDINGS.boost.label}</kbd></div>
+                  <div className="settings-row"><span className="settings-row__copy"><strong>엎드리기</strong><small>자세를 낮춥니다.</small></span><kbd>{PLAYER_CONTROL_BINDINGS.prone.label}</kbd></div>
+                  {currentScene === 'EMBER_PLANET' && <>
+                    <div className="settings-row"><span className="settings-row__copy"><strong>무기 선택</strong><small>소총 · 권총 · 수류탄을 선택합니다.</small></span><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></div>
+                    <div className="settings-row"><span className="settings-row__copy"><strong>발사 / 투척</strong><small>수류탄은 누른 뒤 놓으면 던집니다.</small></span><kbd>좌클릭</kbd></div>
+                    <div className="settings-row"><span className="settings-row__copy"><strong>조준 / 재장전</strong></span><span><kbd>우클릭</kbd> <kbd>R</kbd></span></div>
+                  </>}
                   <div className="settings-row"><span className="settings-row__copy"><strong>메뉴</strong><small>설정 화면을 열고 닫습니다.</small></span><kbd>ESC</kbd></div>
                 </div>
               </section>

@@ -34,8 +34,8 @@ export default function LevaProvider() {
       <AudioControls />
       <ToonRenderingControls />
       <SnowImpactHillControls />
-      <WeaponRecoilControls />
       <WeatherControls />
+      <WeaponRecoilControls />
       <Leva hidden={hidden} />
     </>
   );

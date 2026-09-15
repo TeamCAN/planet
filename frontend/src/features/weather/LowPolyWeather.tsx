@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { windUniforms } from './windUniforms';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
@@ -22,7 +23,6 @@ import { WeatherType } from './types';
 import { useGroundWeatherStore } from './useGroundWeatherStore';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
-import { windUniforms } from './windUniforms';
 
 const worldUp = new THREE.Vector3(0, 1, 0);
 const localUp = new THREE.Vector3(0, 1, 0);
@@ -317,6 +317,8 @@ const SnowParticleSystems = memo(function SnowParticleSystems({
 });
 
 export default function LowPolyWeather({ active = true }: { active?: boolean }) {
+  const clearUniformsAppliedRef = useRef(false);
+  const curlNoiseFrameRef = useRef(0);
   const localWeather = useGroundWeatherStore((state) => state.weather);
   const localIntensity = useGroundWeatherStore((state) => state.intensity);
   const manualWeather = useGroundWeatherStore((state) => state.manualWeather);
@@ -364,8 +366,6 @@ export default function LowPolyWeather({ active = true }: { active?: boolean }) 
       unregister?.();
     };
   }, [registerGpuPreparation]);
-  const curlNoiseFrameRef = useRef(0);
-  const clearUniformsAppliedRef = useRef(false);
   const world = useWorld();
   const camera = useThree((state) => state.camera);
   const scene = useThree((state) => state.scene);
@@ -590,23 +590,6 @@ export default function LowPolyWeather({ active = true }: { active?: boolean }) 
         .addScaledVector(localUp, emitterHeight * 0.35 * weatherMix.blizzard);
     }
 
-    if (!vfxWarmedUpRef.current) {
-      const vfxStore = useVFXStore.getState();
-      const systemNames = [
-        ...SNOW_SYSTEM_NAMES,
-        'ground-weather-lightning',
-        'ground-weather-thunder-sparks',
-      ];
-      vfxWarmedUpRef.current = systemNames.every((name) => {
-        const particles = vfxStore.getParticles(name);
-        if (!particles) return false;
-        updateUniformsPartial(
-          particles.uniforms as Parameters<typeof updateUniformsPartial>[0],
-          { direction: WARMUP_DIRECTION },
-        );
-        return vfxStore.emit(name, { x: 0, y: 0, z: 0, count: 1 });
-      });
-    }
     const thunderLight = thunderLightRef.current;
     const lightningBolt = lightningBoltRef.current;
     const boltAge = thunderFlashAgeRef.current;

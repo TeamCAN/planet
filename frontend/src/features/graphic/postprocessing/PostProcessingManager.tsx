@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
-import { NoColorSpace, RedFormat, RenderTarget, UnsignedByteType, Vector2 } from 'three';
 import type Node from 'three/src/nodes/core/Node.js';
-import { mrt, output as mrtOutput, pass, renderOutput, smoothstep, vec4 } from 'three/tsl';
+import { mrt, output as sceneOutput, pass, renderOutput, smoothstep, vec4 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { dashRadialBlur } from './DashRadialBlurEffect';
 import { dashSpeedLines, updateDashEffect } from './DashSpeedLinesEffect';
@@ -14,10 +13,8 @@ import { useGpuPreparationRegistration } from '../gpuPreparation/GpuPreparationR
 import { useGraphicsRuntime } from '../settings/GraphicsRuntimeContext';
 import { timeColorGrading } from './TimeColorGradingEffect';
 import { registerSceneViewPreparation } from '../gpuPreparation/sceneViewPreparation';
-import {
-  CELESTIAL_DISTANCE,
-  celestialVisualScene,
-} from '@/features/time/celestialScene';
+import { NoColorSpace, RedFormat, RenderTarget, UnsignedByteType, Vector2 } from 'three';
+import { CELESTIAL_DISTANCE, celestialVisualScene } from '@/features/time/celestialScene';
 import { CLOUD_MASK_OUTPUT } from '@/features/cloud/cloudMask';
 
 interface Pipeline {
@@ -26,16 +23,15 @@ interface Pipeline {
   postProcessing: PostProcessing;
 }
 
-// 야간 보정 이후의 합성 알파를 0~1 구름 커버리지로 정규화
-const CLOUD_COVERAGE_ALPHA_RANGE = 0.14;
-const CLOUD_CELESTIAL_OCCLUSION_THRESHOLD = 0.65;
-
 export default function PostProcessingManager({
   depthOfFieldActive = true,
+  gameplayEffectsActive = true,
   antialias = false,
 }: {
   /** Keep the pipeline warm while bypassing DOF for overview/transition cameras. */
   depthOfFieldActive?: boolean;
+  /** Lobby cameras must not inherit dash blur from the last gameplay frame. */
+  gameplayEffectsActive?: boolean;
   /** Prepare edge smoothing once for the resident planet and its moving overview. */
   antialias?: boolean;
 }) {
@@ -43,6 +39,8 @@ export default function PostProcessingManager({
   const renderer = gl as unknown as WebGPURenderer;
   const runtime = useGraphicsRuntime();
   const { enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled } = runtime.effective.values.postprocessing;
+  // Low/WebGL also needs cloud occlusion and celestial composition.
+  const useScenePass = true;
   const registerGpuPreparation = useGpuPreparationRegistration();
   const pipelineRef = useRef<Pipeline | null>(null);
   const scenePassRef = useRef<ReturnType<typeof pass> | null>(null);
@@ -52,6 +50,7 @@ export default function PostProcessingManager({
   useLayoutEffect(() => registerSceneViewPreparation(scene, async (camera) => {
     const pipeline = pipelineRef.current;
     if (!pipeline) {
+      if (useScenePass) throw new Error('Landing render pipeline is not ready');
       const size = renderer.getDrawingBufferSize(new Vector2());
       const temporaryTarget = new RenderTarget(size.x, size.y);
       const previousTarget = renderer.getRenderTarget();
@@ -72,6 +71,7 @@ export default function PostProcessingManager({
       return;
     }
     const previousCamera = pipeline.scenePass.camera;
+    const previousCelestialCamera = pipeline.celestialPass.camera;
     const previousDof = depthOfFieldUniforms.enabled.value;
     const target = renderer.getRenderTarget();
     const autoClear = renderer.autoClear;
@@ -80,12 +80,14 @@ export default function PostProcessingManager({
     const xrEnabled = renderer.xr.enabled;
     try {
       pipeline.scenePass.camera = camera;
+      pipeline.celestialPass.camera = camera;
       depthOfFieldUniforms.enabled.value = enabled && dofEnabled ? 1 : 0;
       if (!runtime.run(() => pipeline.postProcessing.render())) {
         throw new Error('Landing render preparation failed');
       }
     } finally {
       pipeline.scenePass.camera = previousCamera;
+      pipeline.celestialPass.camera = previousCelestialCamera;
       depthOfFieldUniforms.enabled.value = previousDof;
       renderer.autoClear = autoClear;
       renderer.toneMapping = toneMapping;
@@ -96,7 +98,7 @@ export default function PostProcessingManager({
     // A one-pixel readback waits for submitted GPU work, not just JS/rAF.
     // Keep the same scene-pass target so gameplay reuses its transmission caches.
     await renderer.readRenderTargetPixelsAsync(pipeline.scenePass.renderTarget, 0, 0, 1, 1);
-  }), [scene, renderer, enabled, dofEnabled, runtime]);
+  }), [scene, renderer, enabled, dofEnabled, runtime, useScenePass]);
 
   useLayoutEffect(() => {
     // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
@@ -105,13 +107,9 @@ export default function PostProcessingManager({
     cloudMaskTexture.format = RedFormat;
     cloudMaskTexture.type = UnsignedByteType;
     cloudMaskTexture.colorSpace = NoColorSpace;
-    scenePass.setMRT(mrt({
-      output: mrtOutput,
-      [CLOUD_MASK_OUTPUT]: vec4(0),
-    }));
+    scenePass.setMRT(mrt({ output: sceneOutput, [CLOUD_MASK_OUTPUT]: vec4(0) }));
     const celestialPass = pass(celestialVisualScene, get().camera, { depthBuffer: false });
     celestialPass.setResolutionScale(0.75);
-    // 메인 장면 깊이로 가림을 판정하므로 천체 패스 자체의 깊이 텍스처 제거
     celestialPass.renderTarget.depthTexture = null;
     scenePassRef.current = scenePass;
     celestialPassRef.current = celestialPass;
@@ -124,6 +122,7 @@ export default function PostProcessingManager({
   }, [scene, get]);
 
   useLayoutEffect(() => {
+    if (!useScenePass) return;
     let pipeline: Pipeline | null = null;
     const ready = runtime.run(() => {
       const scenePass = scenePassRef.current;
@@ -137,28 +136,15 @@ export default function PostProcessingManager({
       if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
       if (enabled) output = timeColorGrading(output);
       const celestialSource = celestialPass.getTextureNode();
-      const cloudCoverage = scenePass.getTextureNode(CLOUD_MASK_OUTPUT).r
-        .div(CLOUD_COVERAGE_ALPHA_RANGE)
-        .clamp(0, 1);
+      const cloudCoverage = scenePass.getTextureNode(CLOUD_MASK_OUTPUT).r.div(0.14).clamp(0, 1);
       const celestialVisible = scenePass.getViewZNode().lessThan(-CELESTIAL_DISTANCE);
-      const celestialTransmittance = smoothstep(
-        0,
-        CLOUD_CELESTIAL_OCCLUSION_THRESHOLD,
-        cloudCoverage,
-      ).oneMinus();
-      output = output.add(vec4(
-        celestialSource.rgb.mul(celestialVisible).mul(celestialTransmittance),
-        0,
-      ));
-      // FXAA는 디스플레이 공간 입력을 사용하므로 출력 변환을 한 번만 적용
+      const transmittance = smoothstep(0, 0.65, cloudCoverage).oneMinus();
+      output = output.add(vec4(celestialSource.rgb.mul(celestialVisible).mul(transmittance), 0));
+      // FXAA expects display-space input. Apply output conversion exactly once.
       if (antialias) output = fxaa(renderOutput(output, renderer.toneMapping, renderer.outputColorSpace));
       const postProcessing = new PostProcessing(renderer, output);
       postProcessing.outputColorTransform = !antialias;
-      pipeline = {
-        scenePass,
-        celestialPass,
-        postProcessing,
-      };
+      pipeline = { scenePass, celestialPass, postProcessing };
       pipelineRef.current = pipeline;
     });
     const unregister = ready ? registerGpuPreparation?.({
@@ -176,34 +162,34 @@ export default function PostProcessingManager({
       if (pipelineRef.current === pipeline) pipelineRef.current = null;
       pipeline?.postProcessing.dispose();
     };
-  }, [antialias, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
+  }, [antialias, useScenePass, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
 
   useFrame(({ clock, camera }, delta) => {
+    const dofTarget = enabled && dofEnabled && depthOfFieldActive && camera.name !== 'DebugCamera';
+    // Disable blur immediately on an overview/return, including frames spent
+    // preparing shaders. Fade it in only when the gameplay camera is active.
+    dofBlendRef.current = dofTarget
+      ? dofBlendRef.current + (1 - dofBlendRef.current) * (1 - Math.exp(-Math.min(delta, 0.1) * 3))
+      : 0;
+    depthOfFieldUniforms.enabled.value = dofBlendRef.current;
+    updateDashEffect(clock.elapsedTime, delta, gameplayEffectsActive);
     if (useLoadingStore.getState().shaderStatus === 'compiling') return;
-    const pipeline = pipelineRef.current;
-    if (!pipeline) return;
+    if (useScenePass && !pipelineRef.current) return;
     const success = runtime.run(() => {
-      const dofTarget = enabled
-        && dofEnabled
-        && depthOfFieldActive
-        && camera.name !== 'DebugCamera'
-        ? 1
-        : 0;
-      dofBlendRef.current += (dofTarget - dofBlendRef.current)
-        * (1 - Math.exp(-Math.min(delta, 0.1) * 3));
-      depthOfFieldUniforms.enabled.value = dofBlendRef.current;
-      updateDashEffect(clock.elapsedTime, delta);
       const autoClear = gl.autoClear;
       const toneMapping = renderer.toneMapping;
       const outputColorSpace = renderer.outputColorSpace;
       const target = renderer.getRenderTarget();
       const xrEnabled = renderer.xr.enabled;
       try {
-        // 후처리 효과를 끈 WebGL2에서도 천체는 이 합성 경로를 사용해야 한다.
-        // 직접 렌더 후 천체를 덧그리면 구름 마스크를 적용할 수 없어 별이 구름 위에 보인다.
-        pipeline.scenePass.camera = camera;
-        pipeline.celestialPass.camera = camera;
-        pipeline.postProcessing.render();
+        if (useScenePass && pipelineRef.current) {
+          pipelineRef.current.scenePass.camera = camera;
+          pipelineRef.current.celestialPass.camera = camera;
+          pipelineRef.current.postProcessing.render();
+        } else {
+          gl.autoClear = true;
+          gl.render(scene, camera);
+        }
       } finally {
         gl.autoClear = autoClear;
         renderer.toneMapping = toneMapping;
@@ -211,7 +197,7 @@ export default function PostProcessingManager({
         renderer.xr.enabled = xrEnabled;
         renderer.setRenderTarget(target);
       }
-    }, 'scene pass 출력');
+    }, useScenePass ? 'scene pass 출력' : '직접 렌더');
     if (success) runtime.rendered();
   }, 1);
   return null;
