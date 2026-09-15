@@ -1,5 +1,15 @@
 # 병합 기능 복구 점검
 
+## Select UI 우선 표시와 준비 중 입장
+
+최신 사용자 요청에 따라 Planet Select UI는 resourcesReady·hasPreparedResources를 기다리지 않고 즉시 표시. 선택·Entry 복귀 버튼을 리소스 준비와 분리.
+
+- 선택 화면의 배경 Canvas에서 기존 지형·GPU·플레이어·충돌체·착륙 준비 진행.
+- 준비 중에도 Select Planet 사용 가능. 준비 중 클릭하면 기존 PLANET 로딩 경로에서 남은 준비를 대기하고 준비되지 않은 지형으로 스폰 계획을 계산하지 않음.
+- 준비 완료 후 클릭은 기존 착륙 카메라 연출과 렌더 완료 대기 유지.
+- 빠른 씬 이탈 중 비동기 Canvas 초기화의 이벤트 연결 대상이 null이 되는 오류를 방지하도록 앱 루트에 연결하고 client 좌표 사용.
+- 검증: 실제 빌드에서 준비 전에 Select UI 표시와 활성 입장 버튼 확인. TypeScript·변경 파일 ESLint·Vite 빌드 및 Entry 복귀·착륙 준비 검사 통과. 전체 신규 게스트 입장 검사는 기존 인증·세션 요청 실패로 제한.
+
 ## Entry의 Canvas 제거
 
 사용자 추가 요청에 따라 Entry에서는 PlanetBackground를 마운트하지 않고 이미지 UI만 표시. Planet Select·Session Select·PLANET 사이에서는 기존 Canvas 공유.
