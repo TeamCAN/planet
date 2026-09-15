@@ -10,9 +10,53 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { calculateSnowballScore } from "@/features/snowball/score";
+import { NETWORK_UPDATE_INTERVAL } from "@/features/network/constants";
+import type { NetworkTransform, SnowballSyncPayload } from "@/features/network/types";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
 const _vec3 = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
+const POSITION_EPSILON_SQ = 0.0004;
+const ROTATION_DOT_THRESHOLD = 0.99999;
+const RADIUS_EPSILON = 0.001;
+const NETWORK_HEARTBEAT_MS = 1000;
+
+function transformChanged(
+    previous: NetworkTransform | null,
+    position: NetworkTransform['position'],
+    rotation: NetworkTransform['rotation'],
+    isProne: boolean,
+) {
+    if (!previous || previous.isProne !== isProne) return true;
+    const dx = previous.position.x - position.x;
+    const dy = previous.position.y - position.y;
+    const dz = previous.position.z - position.z;
+    if (dx * dx + dy * dy + dz * dz > POSITION_EPSILON_SQ) return true;
+    const dot = Math.abs(
+        previous.rotation.x * rotation.x
+        + previous.rotation.y * rotation.y
+        + previous.rotation.z * rotation.z
+        + previous.rotation.w * rotation.w
+    );
+    return dot < ROTATION_DOT_THRESHOLD;
+}
+
+function snowballChanged(previous: SnowballSyncPayload | null, next: SnowballSyncPayload) {
+    if (!previous || previous.snowballId !== next.snowballId) return true;
+    if (Math.abs(previous.radius - next.radius) > RADIUS_EPSILON) return true;
+    if (previous.bonusScore !== next.bonusScore || previous.totalScore !== next.totalScore) return true;
+    if (!previous.position || !next.position || !previous.rotation || !next.rotation) return true;
+    const dx = previous.position.x - next.position.x;
+    const dy = previous.position.y - next.position.y;
+    const dz = previous.position.z - next.position.z;
+    if (dx * dx + dy * dy + dz * dz > POSITION_EPSILON_SQ) return true;
+    const dot = Math.abs(
+        previous.rotation.x * next.rotation.x
+        + previous.rotation.y * next.rotation.y
+        + previous.rotation.z * next.rotation.z
+        + previous.rotation.w * next.rotation.w
+    );
+    return dot < ROTATION_DOT_THRESHOLD;
+}
 
 /**
  * 네트워크 동기화를 담당하는 Lifecycle 컴포넌트
@@ -29,12 +73,16 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
     const playerId         = useNetworkStore(state => state.playerId);
 
     const tickAccRef = useRef(0); // 누적 delta (ms)
+    const lastTransformRef = useRef<NetworkTransform | null>(null);
+    const lastSnowballRef = useRef<SnowballSyncPayload | null>(null);
+    const lastTransformSentAtRef = useRef(-Infinity);
+    const lastSnowballSentAtRef = useRef(-Infinity);
 
-    useFrame((_, delta) => {
+    useFrame((state, delta) => {
         if (!active) return;
         tickAccRef.current += delta * 1000;
-        if (tickAccRef.current < 1000 / 30) return;
-        tickAccRef.current %= 1000 / 30; // 잉여분 이월 — 오차 누적 방지
+        if (tickAccRef.current < NETWORK_UPDATE_INTERVAL) return;
+        tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지
         if (usePlayerDeathStore.getState().status === 'dead') return;
 
         // ── 플레이어 Transform 동기화 ──────────────────────────────────────
@@ -46,7 +94,17 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
                 const rot = ctrl.rigidBody.rotation();
                 _quat.set(rot.x, rot.y, rot.z, rot.w);
 
-                syncTransform(_vec3, _quat);
+                const now = state.clock.elapsedTime * 1000;
+                const position = { x: _vec3.x, y: _vec3.y, z: _vec3.z };
+                const rotation = { x: _quat.x, y: _quat.y, z: _quat.z, w: _quat.w };
+                if (
+                    now - lastTransformSentAtRef.current >= NETWORK_HEARTBEAT_MS
+                    || transformChanged(lastTransformRef.current, position, rotation, ctrl.isProne)
+                ) {
+                    syncTransform(position, rotation, ctrl.isProne);
+                    lastTransformRef.current = { position, rotation, isProne: ctrl.isProne };
+                    lastTransformSentAtRef.current = now;
+                }
             });
         }
 
@@ -54,7 +112,7 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
         if (syncSnowball && playerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
                 const bonusScore = useSnowballStore.getState().bonusScore;
-                syncSnowball({
+                const payload: SnowballSyncPayload = {
                     snowballId:  snowball.id,
                     ownerPeerId: playerId,
                     radius:      snowball.radius,
@@ -71,7 +129,16 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
                         z: snowball.targetRotation.z,
                         w: snowball.targetRotation.w,
                     },
-                });
+                };
+                const now = state.clock.elapsedTime * 1000;
+                if (
+                    now - lastSnowballSentAtRef.current >= NETWORK_HEARTBEAT_MS
+                    || snowballChanged(lastSnowballRef.current, payload)
+                ) {
+                    syncSnowball(payload);
+                    lastSnowballRef.current = payload;
+                    lastSnowballSentAtRef.current = now;
+                }
             });
         }
 

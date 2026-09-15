@@ -119,6 +119,13 @@ export default function SnowShellRenderer() {
 
 function SnowShellMeshes() {
     const impactHills = useSnowImpactHillStore((state) => state.hills);
+    const snowTexture = useMemo(() => {
+        const texture = new THREE.TextureLoader().load('/assets/textures/snow/snow-surface.png');
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = THREE.MirroredRepeatWrapping;
+        texture.wrapT = THREE.MirroredRepeatWrapping;
+        return texture;
+    }, []);
     const mainDescriptors = useMemo(
         () => createSubchunkDescriptors(MAIN_SUBDIVISIONS),
         [],
@@ -149,15 +156,21 @@ function SnowShellMeshes() {
             snowColor: snowGlobePalette.snow,
             roughness: 0.95,
             metalness: 0.0,
-            flatShading: true,
+            flatShading: false,
+            snowTexture,
+            snowTextureScale: 0.035,
             maxSnowHeight: snowShellSettings.maxSnowHeight,
             // Push carved vertices below the planet surface so z-test hides them
             carveDepth: 1.0,
             // Show the inner wall too when the camera is inside a trail
             side: THREE.FrontSide,
         }),
-        [],
+        [snowTexture],
     );
+    useEffect(() => () => {
+        material.dispose();
+        snowTexture.dispose();
+    }, [material, snowTexture]);
     const mainRefs = useRef<(THREE.Mesh | null)[]>([]);
     const cullingEnabledRefs = useRef<boolean[]>([]);
     const setMainRef = useCallback((index: number, mesh: THREE.Mesh | null) => {

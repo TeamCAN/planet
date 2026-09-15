@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier, RigidBody, RapierRigidBody, BallCollider } from '@react-three/rapier';
 import { useWorld } from 'koota/react';
@@ -8,10 +8,14 @@ import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballHit } from '@/core/events/SnowballHit';
 import { snowballSettings } from './constants';
-import type { SnowballSyncPayload } from '@/features/network/types';
 import type { Entity } from 'koota';
-import { createNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
-import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/features/player/remotePlayerRegistry';
+import { getSharedNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
+import {
+    remoteInterpolatedPositions,
+    remoteInterpolatedRotations,
+    remoteNetworkSnowballs,
+} from '@/features/player/remotePlayerRegistry';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
@@ -37,36 +41,16 @@ const _invRot = new THREE.Quaternion();
 const _rollPos = new THREE.Vector3();
 const _rollBasisRot = new THREE.Quaternion();
 
-// Shallow equality check used by memo() to skip re-renders when position is unchanged
-const sameVec3 = (
-    a?: { x: number; y: number; z: number },
-    b?: { x: number; y: number; z: number },
-) => (
-    a?.x === b?.x &&
-    a?.y === b?.y &&
-    a?.z === b?.z
-);
-
-// Shallow equality check used by memo() to skip re-renders when rotation is unchanged
-const sameQuat = (
-    a?: { x: number; y: number; z: number; w: number },
-    b?: { x: number; y: number; z: number; w: number },
-) => (
-    a?.x === b?.x &&
-    a?.y === b?.y &&
-    a?.z === b?.z &&
-    a?.w === b?.w
-);
-
 interface RemoteSnowballRendererProps {
-    snowball: SnowballSyncPayload;
+    ownerPeerId: string;
+    snowballId: string;
+    radius: number;
     parented?: boolean;
 }
 
 // Renders another peer's snowball from synced network data and locally detects
 // overlap with the local player to raise a SnowballHit event.
-function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRendererProps) {
-    const { ownerPeerId, radius } = snowball;
+function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: RemoteSnowballRendererProps) {
     const kootaWorld = useWorld();
     const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null);
@@ -76,7 +60,8 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     const rollQuat = useRef(new THREE.Quaternion());
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
     const isOverlappingLocalPlayerRef = useRef(false);
-    const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
+    const localPlayerEntityRef = useRef<Entity | null>(null);
+    const noisyGeometry = getSharedNoisySnowballGeometry();
 
     // Play a dissolve-in shader effect when this remote snowball first appears
     useDissolveEntry(visualRef, {
@@ -86,6 +71,9 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     });
 
     useFrame(() => {
+        const snowball = remoteNetworkSnowballs.get(ownerPeerId);
+        if (!snowball) return;
+        const liveRadius = snowball.radius;
         const playerPos = remoteInterpolatedPositions.get(ownerPeerId);
         const playerRot = remoteInterpolatedRotations.get(ownerPeerId);
         if (!playerPos || !playerRot) return;
@@ -96,12 +84,12 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             _worldSnowballPos.set(snowball.position.x, snowball.position.y, snowball.position.z);
         } else {
             // Fallback for legacy payloads that only sync radius.
-            const zOffset = snowballSettings.pushOffset + radius;
+            const zOffset = snowballSettings.pushOffset + liveRadius;
             _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
             _intendedPos.copy(playerPos).add(_offset);
 
             _downDir.copy(_playerUp).negate();
-            const searchHeight = radius + 5;
+            const searchHeight = liveRadius + 5;
             _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
 
             const surfaceInfo = PhysicsService.getSurfaceInfo(
@@ -114,12 +102,12 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             );
 
             if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
-                _targetOffset.copy(_playerUp).multiplyScalar(radius);
+                _targetOffset.copy(_playerUp).multiplyScalar(liveRadius);
                 _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
             } else if (lastRollPosRef.current) {
                 _worldSnowballPos.copy(lastRollPosRef.current);
             } else {
-                _targetOffset.copy(_playerUp).multiplyScalar(radius);
+                _targetOffset.copy(_playerUp).multiplyScalar(liveRadius);
                 _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
             }
         }
@@ -152,7 +140,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
 
         // 굴림 회전: 월드 이동량 기반
         if (meshRef.current) {
-            meshRef.current.scale.setScalar(radius);
+            meshRef.current.scale.setScalar(liveRadius);
 
             _rollPos.copy(_worldSnowballPos);
             _rollBasisRot.copy(_snowballRot);
@@ -174,7 +162,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
                     const axisLen = _rAxis.length();
                     if (axisLen >= 0.001) {
                         _rAxis.divideScalar(axisLen);
-                        _rDeltaQ.setFromAxisAngle(_rAxis, dist / radius);
+                        _rDeltaQ.setFromAxisAngle(_rAxis, dist / liveRadius);
                         rollQuat.current.premultiply(_rDeltaQ).normalize();
                         meshRef.current.quaternion.copy(rollQuat.current);
                     }
@@ -182,24 +170,23 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             }
         }
 
-        // Look up the local player's current entity/position to test for a hit below
-        const localPlayerHit: { entity: Entity | null; position: THREE.Vector3 | null } = {
-            entity: null,
-            position: null,
-        };
-        kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl], entity) => {
-            localPlayerHit.entity = entity;
-            localPlayerHit.position = ctrl.targetTranslation
-                ? new THREE.Vector3(ctrl.targetTranslation.x, ctrl.targetTranslation.y, ctrl.targetTranslation.z)
-                : new THREE.Vector3(ctrl.position.x, ctrl.position.y, ctrl.position.z);
-        });
-
-        if (!localPlayerHit.entity || !localPlayerHit.position) return;
+        if (!localPlayerEntityRef.current) {
+            kootaWorld.query(IsPlayer, CharacterRef).updateEach((_, entity) => {
+                localPlayerEntityRef.current = entity;
+            });
+        }
+        const localPlayerEntity = localPlayerEntityRef.current;
+        if (!localPlayerEntity) return;
 
         // Distance-based overlap test against the local player, gated by a "was already
         // overlapping" flag so a single collision only spawns one SnowballHit event
-        const hitDistance = radius + 0.75;
-        const isOverlapping = localPlayerHit.position.distanceTo(_worldSnowballPos) <= hitDistance;
+        const localPlayerPosition = usePlayerStatsStore.getState().position;
+        const deltaX = localPlayerPosition[0] - _worldSnowballPos.x;
+        const deltaY = localPlayerPosition[1] - _worldSnowballPos.y;
+        const deltaZ = localPlayerPosition[2] - _worldSnowballPos.z;
+        const hitDistance = liveRadius + 0.75;
+        const isOverlapping = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ
+            <= hitDistance * hitDistance;
         if (!isOverlapping) {
             isOverlappingLocalPlayerRef.current = false;
             return;
@@ -212,9 +199,9 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
         kootaWorld.spawn(
             SnowballHit({
                 ownerEntity: null,
-                targetEntity: localPlayerHit.entity,
+                targetEntity: localPlayerEntity,
                 hitPosition: { x: _worldSnowballPos.x, y: _worldSnowballPos.y, z: _worldSnowballPos.z },
-                impactRadius: radius,
+                impactRadius: liveRadius,
                 timestamp: Date.now(),
                 ownerProcessed: true,
                 targetProcessed: false,
@@ -238,6 +225,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
                     castShadow
                     receiveShadow
                     geometry={noisyGeometry}
+                    dispose={null}
                 >
                     <SnowballMaterial color="#b0e0ff" />
                 </mesh>
@@ -246,12 +234,10 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     );
 }
 
-// Custom equality: only re-render when the synced payload's identity/transform actually changed
+// 눈덩이 형상이 바뀔 때만 물리 콜라이더 재생성
 export default memo(RemoteSnowballRenderer, (prev, next) => (
-    prev.snowball.snowballId === next.snowball.snowballId &&
-    prev.snowball.ownerPeerId === next.snowball.ownerPeerId &&
-    prev.snowball.radius === next.snowball.radius &&
-    prev.parented === next.parented &&
-    sameVec3(prev.snowball.position, next.snowball.position) &&
-    sameQuat(prev.snowball.rotation, next.snowball.rotation)
+    prev.snowballId === next.snowballId &&
+    prev.ownerPeerId === next.ownerPeerId &&
+    prev.radius === next.radius &&
+    prev.parented === next.parented
 ));

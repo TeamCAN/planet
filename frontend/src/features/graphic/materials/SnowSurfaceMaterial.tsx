@@ -3,6 +3,7 @@ import {
   MathUtils,
   type ColorRepresentation,
   type MeshStandardMaterialParameters,
+  type Texture,
 } from 'three';
 import {
   createSnowSurfaceShader,
@@ -11,6 +12,8 @@ import {
 
 export interface SnowSurfaceMaterialParams extends MeshStandardMaterialParameters {
   snowColor?: ColorRepresentation;
+  snowTexture?: Texture;
+  snowTextureScale?: number;
   maxSnowHeight?: number;
   carveDepth?: number;
 }
@@ -22,10 +25,16 @@ export class SnowSurfaceMaterial extends MeshStandardNodeMaterial {
   private readonly impactHillParamsValues;
 
   constructor(params: SnowSurfaceMaterialParams = {}) {
-    const { snowColor, maxSnowHeight, carveDepth, ...rest } = params;
+    const { snowColor, snowTexture, snowTextureScale, maxSnowHeight, carveDepth, ...rest } = params;
     super(rest);
 
-    const shader = createSnowSurfaceShader({ snowColor, maxSnowHeight, carveDepth });
+    const shader = createSnowSurfaceShader({
+      snowColor,
+      snowTexture,
+      snowTextureScale,
+      maxSnowHeight,
+      carveDepth,
+    });
     this.snowColorNode = shader.snowColorNode;
     this.impactHillCountNode = shader.impactHillCountNode;
     this.impactHillCenterRadiusValues = shader.impactHillCenterRadiusValues;

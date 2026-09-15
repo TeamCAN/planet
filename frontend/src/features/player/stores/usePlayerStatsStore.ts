@@ -15,6 +15,8 @@ export interface PlayerStatsState {
 
   setPosition: (position: [number, number, number]) => void;
   setDashState: (isDashing: boolean, isInvincible: boolean, cooldownRemaining: number) => void;
+  applyDamage: (damage: number) => number;
+  resetHealth: () => void;
 }
 
 export const usePlayerStatsStore = create<PlayerStatsState>((set) => ({
@@ -46,4 +48,20 @@ export const usePlayerStatsStore = create<PlayerStatsState>((set) => ({
         ? state
         : { isDashing, isInvincible, dashCooldownRemaining: cooldownRemaining }
     ),
+  applyDamage: (damage) => {
+    let nextHealth = 0;
+    set((state) => {
+      if (damage <= 0 || state.health <= 0) {
+        nextHealth = state.health;
+        return state;
+      }
+
+      nextHealth = Math.max(0, state.health - damage);
+      return { health: nextHealth };
+    });
+    return nextHealth;
+  },
+  resetHealth: () => set((state) => (
+    state.health === state.maxHealth ? state : { health: state.maxHealth }
+  )),
 }));

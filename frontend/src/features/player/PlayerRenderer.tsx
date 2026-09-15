@@ -11,6 +11,8 @@ import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
+import { WeaponRef } from '@/core/traits/WeaponRef';
+import { ThrowableRef } from '@/core/traits/ThrowableRef';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
@@ -19,6 +21,7 @@ import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import * as THREE from 'three';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
+import PlayerWindEffect from '@/features/weather/PlayerWindEffect';
 import { dashSpeedLinesUniforms } from '@/features/graphic/postprocessing/DashSpeedLinesEffect';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { useTimeStore } from '@/features/time';
@@ -201,7 +204,6 @@ const Player = ({
 
       previousFramePositionRef.current.copy(_playerFramePosition);
     }
-
   }, 1);
 
   useEffect(() => () => {
@@ -235,6 +237,8 @@ const Player = ({
           CharacterRef(controller),
           ThreeRef(meshRef.current),
           ReceivesPlanetLightBounce(),
+          WeaponRef(),
+          ThrowableRef(),
         );
         resetBasicCameraState();
         useLoadingStore.getState().completePlayerSpawn();
@@ -251,10 +255,12 @@ const Player = ({
           if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
           controller.oldUp.copy(controller.currentUp);
           controller.planarForward.set(0, 0, -1);
+          controller.resetPosture();
           previousFramePositionRef.current = null;
           smoothedPlayerSpeedRef.current = 0;
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
+          usePlayerStatsStore.getState().resetHealth();
 
           requestRespawn();
           return true;
@@ -304,6 +310,7 @@ const Player = ({
     <group ref={playerRootRef} name="local-player-visual" visible={active} userData={{ loadingPrepared: spawnRevealReady }}>
       <group ref={groupRef} name="local-player-dissolve" visible={spawnRevealReady}>
         <PlayerBiomeTracker />
+        {active && !isDead && <PlayerWindEffect />}
         {spawnRevealReady && <PlayerMovementVFX enabled={active && !isDead} />}
         <RigidBody
           ref={rbRef}

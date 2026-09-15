@@ -23,26 +23,28 @@ export function DynamicBoxObstacle({ id, position, size = [1, 1, 1], layer = Obs
   const kootaWorld = useWorld();
   const rigidBodyRef = useRef<RapierRigidBody>(null);
   const meshRef = useRef<THREE.Mesh>(null);
+  const [positionX, positionY, positionZ] = position;
+  const [sizeX, sizeY, sizeZ] = size;
 
   // Register the obstacle entity and store entry on mount, and clean both up on unmount.
   useEffect(() => {
     if (!meshRef.current) return;
     const entity = kootaWorld.spawn(
       IsObstacle(),
-      ObstacleRef({ id, size, type: 'box', layer }),
+      ObstacleRef({ id, size: [sizeX, sizeY, sizeZ], type: 'box', layer }),
       ThreeRef(meshRef.current),
       ReceivesPlanetLightBounce(),
     );
 
     useObstacleStore.getState().addObstacle({
-      id, position, size, type: 'box', layer,
+      id, position: [positionX, positionY, positionZ], size: [sizeX, sizeY, sizeZ], type: 'box', layer,
     });
 
     return () => {
       entity.destroy();
       useObstacleStore.getState().removeObstacle(id);
     };
-  }, [kootaWorld, id, size, layer]);
+  }, [kootaWorld, id, layer, positionX, positionY, positionZ, sizeX, sizeY, sizeZ]);
 
   // Sync the rigid body's live position into the obstacle store each frame.
   useFrame(() => {

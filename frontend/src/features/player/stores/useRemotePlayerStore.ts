@@ -5,28 +5,40 @@ import type { NetworkTransform } from '@/features/network/types';
 interface RemotePlayersStore {
     remotePlayers: Record<string, NetworkTransform>;
     updateRemotePlayer: (id: string, transform: NetworkTransform) => void;
-    updateRemotePlayers: (updates: ReadonlyMap<string, NetworkTransform>) => void;
+    updateRemotePlayers: (transforms: ReadonlyMap<string, NetworkTransform>) => void;
     removeRemotePlayer: (id: string) => void;
 }
+
+const sameTransform = (a: NetworkTransform | undefined, b: NetworkTransform) => Boolean(
+    a
+    && a.position.x === b.position.x
+    && a.position.y === b.position.y
+    && a.position.z === b.position.z
+    && a.rotation.x === b.rotation.x
+    && a.rotation.y === b.rotation.y
+    && a.rotation.z === b.rotation.z
+    && a.rotation.w === b.rotation.w
+    && Boolean(a.isProne) === Boolean(b.isProne)
+);
 
 export const useRemotePlayerStore = create<RemotePlayersStore>((set) => ({
     remotePlayers: {},
 
     updateRemotePlayer: (id, transform) =>
-        set((state) => ({
-            remotePlayers: { ...state.remotePlayers, [id]: transform }
-        })),
+        set((state) => sameTransform(state.remotePlayers[id], transform)
+            ? state
+            : { remotePlayers: { ...state.remotePlayers, [id]: transform } }),
 
-    updateRemotePlayers: (updates) => {
-        if (updates.size === 0) return;
+    updateRemotePlayers: (transforms) =>
         set((state) => {
-            const remotePlayers = { ...state.remotePlayers };
-            updates.forEach((transform, id) => {
-                remotePlayers[id] = transform;
+            let next = state.remotePlayers;
+            transforms.forEach((transform, id) => {
+                if (sameTransform(next[id], transform)) return;
+                if (next === state.remotePlayers) next = { ...state.remotePlayers };
+                next[id] = transform;
             });
-            return { remotePlayers };
-        });
-    },
+            return next === state.remotePlayers ? state : { remotePlayers: next };
+        }),
 
     // Drop the given peer's transform entry from the map (e.g. on disconnect).
     removeRemotePlayer: (id) =>

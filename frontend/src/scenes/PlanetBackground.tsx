@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, KeyboardControls } from "@react-three/drei";
 import { useRapier } from "@react-three/rapier";
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import GraphicsRuntimeBridge from "@/features/graphic/settings/GraphicsRuntimeBridge";
@@ -46,7 +46,8 @@ import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePre
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useLevaRuntimeStore } from "@/global/stores/useLevaRuntimeStore";
-import { SunPositionGizmo } from "@/features/time";
+import { CelestialVisuals, SunPositionGizmo, getTimeLightState } from "@/features/time";
+import CloudField from "@/features/cloud/CloudField";
 import { LowPolyWeather } from "@/features/weather";
 import { ObjectColliderStreaming } from "@/features/planet/objects/rendering/ObjectColliderStreaming";
 import { useObjectCollidersReady } from "@/features/planet/objects/rendering/ObjectColliderStreamingContext";
@@ -105,9 +106,6 @@ function LobbyTimeSky() {
   const moonlightRef = useRef<THREE.DirectionalLight>(null);
   const ambientRef = useRef<THREE.AmbientLight>(null);
   const hemisphereRef = useRef<THREE.HemisphereLight>(null);
-  const sunRef = useRef<THREE.Group>(null);
-  const sunCoreMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
-  const sunGlowMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
   const currentScene = useSceneStore((state) => state.currentScene);
   const storeUpdateRef = useRef(0);
 
@@ -196,20 +194,16 @@ function LobbyTimeSky() {
       hemisphereRef.current.intensity =
         THREE.MathUtils.lerp(0.68, 1.18, daylight) + horizon * 0.24;
     }
-    if (sunRef.current) {
-      sunRef.current.position.copy(_lobbySunPosition).multiplyScalar(7200);
-      sunRef.current.lookAt(state.camera.position);
-      sunRef.current.visible = elevation > -0.16;
-    }
-    const sunOpacity = THREE.MathUtils.smoothstep(elevation, -0.16, 0.02);
-    if (sunCoreMaterialRef.current) {
-      sunCoreMaterialRef.current.color.copy(_lobbySunColor);
-      sunCoreMaterialRef.current.opacity = sunOpacity * 0.92;
-    }
-    if (sunGlowMaterialRef.current) {
-      sunGlowMaterialRef.current.color.copy(_lobbySunColor);
-      sunGlowMaterialRef.current.opacity = sunOpacity * (0.1 + horizon * 0.12);
-    }
+    // Feed the new celestial renderer from the same rotated solar frame used
+    // by the resident lobby and landing lights.
+    const light = getTimeLightState();
+    light.target.set(0, 0, 0);
+    light.sunPosition.copy(_lobbySunPosition).multiplyScalar(5000);
+    light.moonPosition.copy(_lobbyMoonPosition).multiplyScalar(5000);
+    light.sunVisibility = THREE.MathUtils.smoothstep(elevation, -0.16, 0.02);
+    light.moonVisibility = THREE.MathUtils.smoothstep(-elevation, -0.16, 0.02) * (1 - daylight * 0.7);
+    light.starVisibility = 1 - THREE.MathUtils.smoothstep(elevation, -0.2, 0.08);
+    light.moonElevation = -elevation;
 
     _lobbyTargetBackground
       .copy(_lobbyBackgroundNight)
@@ -250,81 +244,7 @@ function LobbyTimeSky() {
       <ambientLight ref={ambientRef} color={TIME_LIGHT_COLORS.ambientNight} intensity={0.36} />
       <hemisphereLight ref={hemisphereRef} color={TIME_LIGHT_COLORS.skyDay}
         groundColor={TIME_LIGHT_COLORS.groundDay} intensity={1.1} />
-      <group ref={sunRef} renderOrder={-2}>
-        <mesh>
-          <circleGeometry args={[82, 48]} />
-          <meshBasicMaterial ref={sunCoreMaterialRef} transparent opacity={0} depthWrite={false} />
-        </mesh>
-        <mesh position={[0, 0, -2]}>
-          <circleGeometry args={[190, 48]} />
-          <meshBasicMaterial ref={sunGlowMaterialRef} transparent opacity={0} depthWrite={false}
-            blending={THREE.AdditiveBlending} />
-        </mesh>
-      </group>
     </>
-  );
-}
-
-function seeded(seed: number) {
-  const value = Math.sin(seed * 17.17) * 43758.5453;
-  return value - Math.floor(value);
-}
-
-function Stars() {
-  const farRef = useRef<THREE.Points>(null);
-  const nearRef = useRef<THREE.Points>(null);
-  const farMaterialRef = useRef<THREE.PointsMaterial>(null);
-  const nearMaterialRef = useRef<THREE.PointsMaterial>(null);
-  const geometries = useMemo(() => {
-    const createLayer = (count: number, minRadius: number, radiusSpread: number, seedOffset: number) => {
-    const positions = new Float32Array(count * 3);
-    for (let index = 0; index < count; index += 1) {
-        const theta = seeded(seedOffset + index * 3 + 1) * Math.PI * 2;
-        const phi = Math.acos(2 * seeded(seedOffset + index * 3 + 2) - 1);
-        const radius = minRadius + seeded(seedOffset + index * 3 + 3) * radiusSpread;
-      positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[index * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-      positions[index * 3 + 2] = radius * Math.cos(phi);
-    }
-    const result = new THREE.BufferGeometry();
-    result.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    return result;
-    };
-    return {
-      far: createLayer(210, 6200, 6800, 0),
-      near: createLayer(54, 2600, 2600, 900),
-    };
-  }, []);
-
-  useEffect(() => () => {
-    geometries.far.dispose();
-    geometries.near.dispose();
-  }, [geometries]);
-
-  useFrame((_, delta) => {
-    if (farRef.current) farRef.current.rotation.y += delta * 0.0015;
-    if (nearRef.current) {
-      nearRef.current.rotation.y += delta * 0.004;
-      nearRef.current.rotation.x += delta * 0.0007;
-    }
-    const nightVisibility = 1 - lobbyDaylight.current;
-    if (farMaterialRef.current) {
-      farMaterialRef.current.opacity = THREE.MathUtils.lerp(0.035, 0.36, nightVisibility);
-    }
-    if (nearMaterialRef.current) {
-      nearMaterialRef.current.opacity = THREE.MathUtils.lerp(0.045, 0.52, nightVisibility);
-    }
-  });
-
-  return (
-    <group name="layered-stars">
-      <points ref={farRef} geometry={geometries.far}>
-        <pointsMaterial ref={farMaterialRef} color="#e7f1ff" size={5.2} sizeAttenuation transparent opacity={0.36} />
-      </points>
-      <points ref={nearRef} geometry={geometries.near}>
-        <pointsMaterial ref={nearMaterialRef} color="#ffffff" size={8.5} sizeAttenuation transparent opacity={0.52} />
-      </points>
-    </group>
   );
 }
 
@@ -1037,7 +957,8 @@ function Scene() {
           '/assets/textures/skybox/nz.png',
         ]}
       />
-      <Stars />
+      <CelestialVisuals />
+      <CloudField radius={4200} opacity={0.23} cameraCentered />
       <SnowyPlanetTerrainPhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
       />

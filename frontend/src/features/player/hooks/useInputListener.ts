@@ -12,6 +12,7 @@ export const useInputListener = (active = true) => {
   activeRef.current = active;
 
   useEffect(() => {
+
     // Push every keyboard state change into the store; unsubscribe on unmount.
     const unsubscribe = subscribe((state) => {
       if (!activeRef.current) return;
@@ -26,6 +27,6 @@ export const useInputListener = (active = true) => {
       setInputs(get() as unknown as Parameters<typeof setInputs>[0]);
       return;
     }
-    setInputs({ forward: false, backward: false, left: false, right: false, shift: false });
+    setInputs({ forward: false, backward: false, left: false, right: false, boost: false, prone: false, up: false, down: false });
   }, [active, get, setInputs]);
 };

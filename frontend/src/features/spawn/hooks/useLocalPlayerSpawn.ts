@@ -24,7 +24,6 @@ export function useLocalPlayerSpawn(): {
   const role = useNetworkStore(state => state.role);
   const spawnRequestId = useNetworkStore(state => state.spawnRequestId);
   const respawnRequestId = useSpawnStore(state => state.respawnRequestId);
-  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
 
   const [initialLandingPlan] = useState(() => {
     const state = useSpawnStore.getState();
@@ -101,12 +100,12 @@ export function useLocalPlayerSpawn(): {
     spawnDirectionRef.current = plannedLandingDirectionRef.current
       ? new THREE.Vector3(...plannedLandingDirectionRef.current).normalize()
       : shouldUseNetworkSpawn
-        ? pickSpawnDirection(remotePlayers)
+        ? pickSpawnDirection(useRemotePlayerStore.getState().remotePlayers)
         : getRandomPlanetDirection();
     plannedLandingDirectionRef.current = null;
     useSpawnStore.getState().setPhysicsAnchor(spawnDirectionRef.current.toArray());
     useLoadingStore.getState().beginPlayerSpawn();
-  }, [position, remotePlayers, role, spawnSequence]);
+  }, [position, role, spawnSequence]);
 
   useFrame(() => {
     if (position) return;
