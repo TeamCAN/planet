@@ -188,7 +188,7 @@ function createStarGeometry(layer: number) {
   return geometry;
 }
 
-export function CelestialVisuals() {
+export function CelestialVisuals({ active = true }: { active?: boolean }) {
   const sunRef = useRef<THREE.Group>(null);
   const moonRef = useRef<THREE.Group>(null);
   const starsRef = useRef<THREE.Group>(null);
@@ -254,7 +254,7 @@ export function CelestialVisuals() {
   });
 
   return createPortal(
-    <>
+    <group name="gameplay-celestials" visible={active}>
       <group ref={starsRef} rotation={[0.18, -0.42, 0.08]}>
         {starGeometries.map((geometry, layer) => (
           <points key={layer} geometry={geometry} renderOrder={-30 + layer}>
@@ -324,7 +324,7 @@ export function CelestialVisuals() {
           />
         </sprite>
       </group>
-    </>,
+    </group>,
     celestialVisualScene,
   );
 }

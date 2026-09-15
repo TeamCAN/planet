@@ -10,6 +10,15 @@ import { useGraphicsRuntime } from '@/features/graphic/settings/GraphicsRuntimeC
 import {
   WATER_RENDER_LAYER,
 } from './renderLayers';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
+import { useProgressiveMeshCount } from './hooks/useProgressiveMeshCount';
+import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
+import { prepareSceneInBatches } from '@/features/graphic/gpuPreparation/sceneBatchPreparation';
+import type { WebGPURenderer } from 'three/webgpu';
+import { registerSceneDepthPreparation } from '@/features/graphic/gpuPreparation/sceneViewPreparation';
+import { withCameraView } from '@/features/graphic/gpuPreparation/landingScenePreparation';
 
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
   colorWrite: false,
@@ -55,12 +64,15 @@ function Water({
   animated = true,
 }: WaterRendererProps) {
   const { gl, scene } = useThree();
+  const get = useThree((state) => state.get);
+  const registerGpuPreparation = useGpuPreparationRegistration();
   const runtime = useGraphicsRuntime();
   const depthEnabled = depthEffects && runtime.effective.values.water.depthEnabled;
   const rootRef = useRef<THREE.Group>(null);
   const worldScaleRef = useRef(new THREE.Vector3(1, 1, 1));
   const geometry = useMemo(() => new Geometry(), []);
   const chunks = geometry.waterGeometry;
+  const meshCount = useProgressiveMeshCount(chunks.length);
   const [depthWidth, depthHeight] = depthEnabled ? runtime.effective.waterSize : [1, 1];
   const { depthTexture, renderTarget, material } = useMemo(() => {
     const depthTexture = new THREE.DepthTexture(depthWidth, depthHeight, THREE.UnsignedIntType);
@@ -85,26 +97,68 @@ function Water({
     depthTexture.dispose();
   }, [material, renderTarget, depthTexture]);
 
+  useLayoutEffect(() => {
+    if (!depthEnabled || !renderTarget) return;
+    let cancelled = false;
+    const prepare = async (camera: THREE.Camera) => {
+        if (useSceneStore.getState().currentScene === 'PLANET_SELECT') {
+          while (!cancelled && scene.getObjectByName('preview-terrain-meshes')?.userData.prepared !== true) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          }
+        }
+        if (cancelled) return;
+        const view = camera.clone();
+        const renderer = gl as unknown as WebGPURenderer;
+        const withDepthPass = <T,>(operation: () => T) => {
+          const layers = camera.layers.mask;
+          const target = renderer.getRenderTarget();
+          const mrt = renderer.getMRT();
+          const override = scene.overrideMaterial;
+          const shadowAutoUpdate = gl.shadowMap.autoUpdate;
+          try {
+            camera.layers.set(0);
+            renderer.setRenderTarget(renderTarget);
+            renderer.setMRT(null);
+            scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
+            gl.shadowMap.autoUpdate = false;
+            return withCameraView(camera, view, operation);
+          } finally {
+            renderer.setRenderTarget(target);
+            renderer.setMRT(mrt);
+            scene.overrideMaterial = override;
+            gl.shadowMap.autoUpdate = shadowAutoUpdate;
+            camera.layers.mask = layers;
+          }
+        };
+        // Select 공개 후 첫 수심 패스에서 발생하던 shader 생성 비용 사전 분산
+        await withDepthPass(() => prepareSceneInBatches(scene, camera, () => withDepthPass(() => renderer.compileAsync(scene, camera)), () => withDepthPass(() => renderer.render(scene, camera)), () => cancelled));
+    };
+    const unregisterDepth = registerSceneDepthPreparation(scene, prepare);
+    const unregister = registerGpuPreparation?.({
+      label: 'Water depth pass', meshes: [], reveal: () => undefined,
+      prepare: () => prepare(get().camera),
+    });
+    return () => { cancelled = true; unregister?.(); unregisterDepth(); };
+  }, [depthEnabled, renderTarget, registerGpuPreparation, get, gl, scene]);
+
   useFrame((state) => {
     const camera = state.camera;
     camera.layers.enable(WATER_RENDER_LAYER);
 
     const depthPrepassActive = depthEnabled
+      && useLoadingStore.getState().shaderStatus !== 'compiling'
+      && (useSceneStore.getState().currentScene !== 'PLANET_SELECT' || useEntryUiStore.getState().previewReady)
       && (shouldRenderDepthPrepass?.() ?? true);
 
     if (depthPrepassActive && renderTarget) runtime.run(() => {
       const originalLayerMask = camera.layers.mask;
       const originalOverrideMaterial = scene.overrideMaterial;
-      const originalShadowEnabled = gl.shadowMap.enabled;
       const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
       const oldTarget = gl.getRenderTarget();
       try {
         camera.layers.set(0);
         scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
-        // The nested water depth pass does not need lighting or shadows. Keeping
-        // shadow rendering disabled also avoids stale WebGPU shadow nodes while
-        // the render target is recreated during scene transitions.
-        gl.shadowMap.enabled = false;
+        // 깊이 전용 material로 그림자 계산 생략, enabled 유지로 색상 패스 캐시 무효화 방지
         gl.shadowMap.autoUpdate = false;
         gl.setRenderTarget(renderTarget);
         gl.clear(true, true, true);
@@ -113,7 +167,6 @@ function Water({
         gl.setRenderTarget(oldTarget);
         camera.layers.mask = originalLayerMask;
         scene.overrideMaterial = originalOverrideMaterial;
-        gl.shadowMap.enabled = originalShadowEnabled;
         gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
       }
     }, '물 깊이 패스');
@@ -132,8 +185,8 @@ function Water({
   }, CULLING_PREPARE_FRAME_PRIORITY);
 
   return (
-    <group ref={rootRef} dispose={null}>
-      {chunks.map((chunkGeometry, index) => (
+    <group ref={rootRef} name="preview-water-meshes" userData={{ prepared: meshCount === chunks.length }} dispose={null}>
+      {chunks.slice(0, meshCount).map((chunkGeometry, index) => (
         <WaterChunk
           key={index}
           geometry={chunkGeometry}

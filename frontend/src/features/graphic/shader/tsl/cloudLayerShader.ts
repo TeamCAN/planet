@@ -17,9 +17,9 @@ import {
 } from './cloudNoise';
 
 export function createCloudLayerShader(seed: number, opacity: number, cameraCentered = false) {
-  const skyDirection = cameraCentered
+  const skyDirection = (cameraCentered
     ? positionWorld.sub(cameraPosition).normalize()
-    : positionWorld.normalize();
+    : positionWorld.normalize()).toVar();
   const observerUp = cameraCentered ? vec3(0, 1, 0) : cameraPosition.normalize();
   const elevation = skyDirection.dot(observerUp).clamp(-0.35, 1);
   const drift = vec3(time.mul(0.0018), 0, time.mul(0.0007));
@@ -32,15 +32,15 @@ export function createCloudLayerShader(seed: number, opacity: number, cameraCent
   const broad = sampleCloudFractalNoise(
     skyDirection.mul(cameraCentered ? 2.2 : 1.35).add(seedOffset).add(drift),
     { octaves: 4 },
-  );
+  ).toVar();
   const medium = sampleCloudFractalNoise(
     skyDirection.mul(cameraCentered ? 5.2 : 3.6).add(seedOffset.mul(1.73)).add(drift.mul(1.35)),
     { octaves: 3, lacunarity: 2.1 },
-  );
+  ).toVar();
   const detail = sampleCloudFractalNoise(
     skyDirection.mul(9).add(seedOffset.mul(2.41)).add(drift.mul(1.8)),
     { octaves: 2, lacunarity: 2.2, diminish: 0.48, normalization: 0.34 },
-  );
+  ).toVar();
 
   // 지평선 위의 낮고 넓은 구름띠만 남기는 고도 마스크
   const aboveHorizon = cameraCentered
@@ -54,7 +54,7 @@ export function createCloudLayerShader(seed: number, opacity: number, cameraCent
     ? smoothstep(-0.12, 0.34, elevation).oneMinus()
     : smoothstep(0.08, 0.48, elevation).oneMinus();
   const coverage = combineCloudNoise(broad, 0.64, detail, 0.09, medium, 0.27)
-    .add(horizon.mul(0.035));
+    .add(horizon.mul(0.035)).toVar();
 
   // 높은 임계값으로 맑은 영역을 확보하고 솟은 적운 윤곽만 연결
   const density = softenCloudDensity(coverage, cameraCentered

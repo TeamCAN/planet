@@ -1,7 +1,35 @@
 import assert from 'node:assert/strict';
-import { BoxGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three';
-import { LANDING_FRAME_NAMES, prepareLandingScene, withLandingSceneView } from '../features/graphic/gpuPreparation/landingScenePreparation';
-import { prepareSceneView, registerSceneViewPreparation } from '../features/graphic/gpuPreparation/sceneViewPreparation';
+import { BoxGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
+import { LANDING_FRAME_NAMES, prepareLandingScene, withCameraView, withLandingSceneView } from '../features/graphic/gpuPreparation/landingScenePreparation';
+import { prepareSceneDepthView, prepareSceneView, registerSceneDepthPreparation, registerSceneViewPreparation } from '../features/graphic/gpuPreparation/sceneViewPreparation';
+
+const residentCamera = new PerspectiveCamera();
+residentCamera.position.set(9, 8, 7);
+const cameraId = residentCamera.id;
+const targetCamera = residentCamera.clone();
+targetCamera.position.set(-8, 2, 15);
+let finishCameraView!: () => void;
+const cameraFence = withCameraView(residentCamera, targetCamera, () => {
+  assert.equal(residentCamera.id, cameraId);
+  assert.deepEqual(residentCamera.position.toArray(), targetCamera.position.toArray());
+  return new Promise<void>((resolve) => { finishCameraView = resolve; });
+});
+assert.equal(residentCamera.id, cameraId);
+assert.deepEqual(residentCamera.position.toArray(), [9, 8, 7]);
+finishCameraView();
+await cameraFence;
+assert.throws(() => withCameraView(residentCamera, targetCamera, () => { throw new Error('view failed'); }), /view failed/);
+assert.deepEqual(residentCamera.position.toArray(), [9, 8, 7]);
+
+const depthScene = new Scene();
+let depthCameraId = -1;
+const unregisterDepth = registerSceneDepthPreparation(depthScene, async (camera) => { depthCameraId = camera.id; });
+await prepareSceneDepthView(depthScene, residentCamera);
+assert.equal(depthCameraId, cameraId);
+unregisterDepth();
+depthCameraId = -1;
+await prepareSceneDepthView(depthScene, residentCamera);
+assert.equal(depthCameraId, -1);
 
 const scene = new Scene();
 const frames = LANDING_FRAME_NAMES.map((name) => {
@@ -27,6 +55,14 @@ const light = new DirectionalLight();
 light.castShadow = true;
 light.shadow.intensity = 0.25;
 scene.add(light);
+const cascade = Object.assign(new Object3D(), { shadow: light.shadow.clone() });
+cascade.castShadow = true;
+cascade.shadow.intensity = .13;
+scene.add(cascade);
+const originalCamera = new PerspectiveCamera();
+const landingCamera = new PerspectiveCamera();
+const csm = { camera: originalCamera, updateFrustums: () => undefined };
+Object.assign(light.shadow, { shadowNode: csm });
 const previous = frames.map((frame) => ({ position: frame.position.clone(), quaternion: frame.quaternion.clone(), scale: frame.scale.clone() }));
 const assertRestored = () => {
   frames.forEach((frame, index) => {
@@ -38,6 +74,8 @@ const assertRestored = () => {
   assert.equal(mesh.visible, false);
   assert.equal(mesh.frustumCulled, true);
   assert.equal(light.shadow.intensity, 0.25);
+  assert.equal(cascade.shadow.intensity, .13);
+  assert.equal(csm.camera, originalCamera);
 };
 assert.throws(() => withLandingSceneView(scene, () => { throw new Error('render failed'); }));
 assertRestored();
@@ -47,13 +85,15 @@ const unregister = registerSceneViewPreparation(scene, () => {
   assert.ok(frames.every((frame) => frame.position.lengthSq() === 0 && frame.scale.x === 1));
   assert.equal(player.visible, true);
   assert.equal(mesh.visible, true, 'Hidden snow LOD must be rendered during landing preparation');
-  assert.equal(mesh.frustumCulled, false);
+  assert.equal(mesh.frustumCulled, true, 'Landing preparation must retain camera frustum culling');
   assert.equal(light.shadow.intensity, 1);
+  assert.equal(cascade.shadow.intensity, 1, 'CSM lightweight cascade shadows must be prepared too');
+  assert.equal(csm.camera, landingCamera, 'CSM must prepare the landing camera rather than the preview camera');
   return gpuFence;
 });
 const renderer = { shadowMap: { needsUpdate: false } };
 let complete = false;
-const pending = prepareLandingScene(scene, new PerspectiveCamera(), renderer, prepareSceneView).then(() => { complete = true; });
+const pending = prepareLandingScene(scene, landingCamera, renderer, prepareSceneView).then(() => { complete = true; });
 assertRestored();
 await Promise.resolve();
 assert.equal(complete, false, 'Loading must wait for the GPU fence');

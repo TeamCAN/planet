@@ -12,10 +12,13 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useGpuPreparationRegistration } from '../gpuPreparation/GpuPreparationRegistry';
 import { useGraphicsRuntime } from '../settings/GraphicsRuntimeContext';
 import { timeColorGrading } from './TimeColorGradingEffect';
-import { registerSceneViewPreparation } from '../gpuPreparation/sceneViewPreparation';
-import { NoColorSpace, RedFormat, RenderTarget, UnsignedByteType, Vector2 } from 'three';
+import { compileSceneView, compileWithoutFrameCopies, registerSceneViewPreparation } from '../gpuPreparation/sceneViewPreparation';
+import { ColorManagement, NoColorSpace, NoToneMapping, RedFormat, RenderTarget, UnsignedByteType, Vector2 } from 'three';
 import { CELESTIAL_DISTANCE, celestialVisualScene } from '@/features/time/celestialScene';
 import { CLOUD_MASK_OUTPUT } from '@/features/cloud/cloudMask';
+import { prepareSceneInBatches } from '../gpuPreparation/sceneBatchPreparation';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
@@ -27,6 +30,7 @@ export default function PostProcessingManager({
   depthOfFieldActive = true,
   gameplayEffectsActive = true,
   antialias = false,
+  prepareGameplayEffects = true,
 }: {
   /** Keep the pipeline warm while bypassing DOF for overview/transition cameras. */
   depthOfFieldActive?: boolean;
@@ -34,6 +38,7 @@ export default function PostProcessingManager({
   gameplayEffectsActive?: boolean;
   /** Prepare edge smoothing once for the resident planet and its moving overview. */
   antialias?: boolean;
+  prepareGameplayEffects?: boolean;
 }) {
   const { gl, scene, get } = useThree();
   const renderer = gl as unknown as WebGPURenderer;
@@ -43,6 +48,7 @@ export default function PostProcessingManager({
   const useScenePass = true;
   const registerGpuPreparation = useGpuPreparationRegistration();
   const pipelineRef = useRef<Pipeline | null>(null);
+  const visiblePipelineRef = useRef<Pipeline | null>(null);
   const scenePassRef = useRef<ReturnType<typeof pass> | null>(null);
   const celestialPassRef = useRef<ReturnType<typeof pass> | null>(null);
   const dofBlendRef = useRef(0);
@@ -81,7 +87,7 @@ export default function PostProcessingManager({
     try {
       pipeline.scenePass.camera = camera;
       pipeline.celestialPass.camera = camera;
-      depthOfFieldUniforms.enabled.value = enabled && dofEnabled ? 1 : 0;
+      depthOfFieldUniforms.enabled.value = enabled && dofEnabled && depthOfFieldActive ? 1 : 0;
       if (!runtime.run(() => pipeline.postProcessing.render())) {
         throw new Error('Landing render preparation failed');
       }
@@ -98,7 +104,26 @@ export default function PostProcessingManager({
     // A one-pixel readback waits for submitted GPU work, not just JS/rAF.
     // Keep the same scene-pass target so gameplay reuses its transmission caches.
     await renderer.readRenderTargetPixelsAsync(pipeline.scenePass.renderTarget, 0, 0, 1, 1);
-  }), [scene, renderer, enabled, dofEnabled, runtime, useScenePass]);
+  }, (camera) => {
+    const pipeline = pipelineRef.current;
+    if (!pipeline) throw new Error('Scene compile pipeline is not ready');
+    const target = renderer.getRenderTarget();
+    const mrt = renderer.getMRT();
+    const toneMapping = renderer.toneMapping;
+    const outputColorSpace = renderer.outputColorSpace;
+    try {
+      renderer.setRenderTarget(pipeline.scenePass.renderTarget);
+      renderer.setMRT(pipeline.scenePass.getMRT());
+      renderer.toneMapping = NoToneMapping;
+      renderer.outputColorSpace = ColorManagement.workingColorSpace;
+      return compileWithoutFrameCopies(renderer, () => renderer.compileAsync(scene, camera)).then(() => undefined);
+    } finally {
+      renderer.setRenderTarget(target);
+      renderer.setMRT(mrt);
+      renderer.toneMapping = toneMapping;
+      renderer.outputColorSpace = outputColorSpace;
+    }
+  }), [scene, renderer, enabled, dofEnabled, depthOfFieldActive, runtime, useScenePass]);
 
   useLayoutEffect(() => {
     // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
@@ -131,9 +156,9 @@ export default function PostProcessingManager({
       const source = scenePass.getTextureNode();
       // WebGPU의 transmission 복사 경로를 유지하되 OFF 효과 노드는 생성하지 않음
       let output: Node = enabled ? source.add(toonOutline(source).sub(source)) : source;
-      if (enabled && radialBlurEnabled) output = output.add(dashRadialBlur(source).sub(source));
-      if (enabled && speedLinesEnabled) output = output.add(dashSpeedLines(source).sub(source));
-      if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
+      if (prepareGameplayEffects && enabled && radialBlurEnabled) output = output.add(dashRadialBlur(source).sub(source));
+      if (prepareGameplayEffects && enabled && speedLinesEnabled) output = output.add(dashSpeedLines(source).sub(source));
+      if (prepareGameplayEffects && enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
       if (enabled) output = timeColorGrading(output);
       const celestialSource = celestialPass.getTextureNode();
       const cloudCoverage = scenePass.getTextureNode(CLOUD_MASK_OUTPUT).r.div(0.14).clamp(0, 1);
@@ -151,18 +176,53 @@ export default function PostProcessingManager({
       label: 'Post-processing pipeline', meshes: [],
       prepare: async () => {
         if (!pipeline) return;
+        const preparedPipeline = pipeline;
+        if (useSceneStore.getState().currentScene === 'PLANET_SELECT') {
+          while (['preview-terrain-meshes', 'preview-water-meshes', 'snow-shell-meshes', 'preview-ice-plates'].some((name) => scene.getObjectByName(name)?.userData.prepared !== true)) {
+            if (pipelineRef.current !== preparedPipeline) return;
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          }
+        }
         pipeline.scenePass.camera = get().camera;
         pipeline.celestialPass.camera = get().camera;
-        if (!runtime.run(() => pipeline?.postProcessing.render())) throw new Error('후처리 준비 실패');
+        if (!visiblePipelineRef.current) {
+          const hidden: { object: import('three').Object3D; visible: boolean }[] = [];
+          scene.traverse((object) => {
+            if (!('geometry' in object)) return;
+            hidden.push({ object, visible: object.visible });
+            object.visible = false;
+          });
+          try {
+            // 후처리 그래프의 지연 생성 target·pass 설정을 메시 컴파일보다 먼저 확정
+            if (!runtime.run(() => preparedPipeline.postProcessing.render())) throw new Error('후처리 그래프 초기화 실패');
+          } finally {
+            hidden.forEach(({ object, visible }) => { object.visible = visible; });
+          }
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          if (pipelineRef.current !== preparedPipeline) return;
+        }
+        await prepareSceneInBatches(scene, get().camera, () => compileSceneView(scene, get().camera), () => {
+          if (!runtime.run(() => pipeline?.postProcessing.render())) throw new Error('후처리 준비 실패');
+        }, () => pipelineRef.current !== pipeline);
+        if (pipelineRef.current === preparedPipeline) {
+          const previous = visiblePipelineRef.current;
+          visiblePipelineRef.current = preparedPipeline;
+          if (previous && previous !== preparedPipeline) previous.postProcessing.dispose();
+        }
       },
       reveal: () => undefined,
     }) : undefined;
     return () => {
       unregister?.();
       if (pipelineRef.current === pipeline) pipelineRef.current = null;
-      pipeline?.postProcessing.dispose();
+      if (visiblePipelineRef.current !== pipeline) pipeline?.postProcessing.dispose();
     };
-  }, [antialias, useScenePass, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
+  }, [antialias, prepareGameplayEffects, useScenePass, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation]);
+
+  useLayoutEffect(() => () => {
+    visiblePipelineRef.current?.postProcessing.dispose();
+    visiblePipelineRef.current = null;
+  }, []);
 
   useFrame(({ clock, camera }, delta) => {
     const dofTarget = enabled && dofEnabled && depthOfFieldActive && camera.name !== 'DebugCamera';
@@ -173,7 +233,8 @@ export default function PostProcessingManager({
       : 0;
     depthOfFieldUniforms.enabled.value = dofBlendRef.current;
     updateDashEffect(clock.elapsedTime, delta, gameplayEffectsActive);
-    if (useLoadingStore.getState().shaderStatus === 'compiling') return;
+    if (useLoadingStore.getState().shaderStatus === 'compiling' && !visiblePipelineRef.current) return;
+    if (useSceneStore.getState().currentScene === 'PLANET_SELECT' && !useEntryUiStore.getState().previewReady) return;
     if (useScenePass && !pipelineRef.current) return;
     const success = runtime.run(() => {
       const autoClear = gl.autoClear;
@@ -182,10 +243,11 @@ export default function PostProcessingManager({
       const target = renderer.getRenderTarget();
       const xrEnabled = renderer.xr.enabled;
       try {
-        if (useScenePass && pipelineRef.current) {
-          pipelineRef.current.scenePass.camera = camera;
-          pipelineRef.current.celestialPass.camera = camera;
-          pipelineRef.current.postProcessing.render();
+        const pipeline = visiblePipelineRef.current ?? pipelineRef.current;
+        if (useScenePass && pipeline) {
+          pipeline.scenePass.camera = camera;
+          pipeline.celestialPass.camera = camera;
+          pipeline.postProcessing.render();
         } else {
           gl.autoClear = true;
           gl.render(scene, camera);

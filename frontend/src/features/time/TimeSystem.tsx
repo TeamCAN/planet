@@ -1,5 +1,5 @@
-import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "./constants";
 import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "./timeMath";
@@ -18,6 +18,7 @@ import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStor
 interface TimeSystemProps {
   config?: Partial<TimeSystemConfig>;
   paused?: boolean;
+  sharedLights?: boolean;
 }
 
 const _playerNormal = new THREE.Vector3();
@@ -50,9 +51,16 @@ const _fogDay = new THREE.Color(TIME_FOG_COLORS.day);
 const _fogDusk = new THREE.Color(TIME_FOG_COLORS.dusk);
 const VISUAL_ELEVATION_SPEED = 0.12;
 
-export function TimeSystem({ config: configOverrides, paused = false }: TimeSystemProps) {
+export function TimeSystem({ config: configOverrides, paused = false, sharedLights = false }: TimeSystemProps) {
+  const scene = useThree((state) => state.scene);
   const ambientRef = useRef<THREE.AmbientLight>(null);
   const hemisphereRef = useRef<THREE.HemisphereLight>(null);
+  useLayoutEffect(() => {
+    if (!sharedLights) return;
+    // 로비에서 컴파일된 조명 객체를 유지하고 게임 시간에 맞춰 값만 갱신
+    ambientRef.current = scene.getObjectByName('shared-time-ambient') as THREE.AmbientLight;
+    hemisphereRef.current = scene.getObjectByName('shared-time-hemisphere') as THREE.HemisphereLight;
+  }, [scene, sharedLights]);
   const pausedTimeRef = useRef<number | null>(null);
   const previousElevationRef = useRef<number | null>(null);
   const visualElevationRef = useRef<number | null>(null);
@@ -188,6 +196,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
   });
 
+  if (sharedLights) return null;
   return (
     <>
       <ambientLight ref={ambientRef} color={_ambientNight} intensity={0.4} />

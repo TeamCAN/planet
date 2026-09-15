@@ -21,7 +21,7 @@ interface AutomaticGpuPreparationTask {
 
 const ENABLE_SYNTHETIC_SCENE_COMPILATION = false;
 
-export default function ShaderCompileTracker() {
+export default function ShaderCompileTracker({ waitForGameplay = true }: { waitForGameplay?: boolean }) {
   const compiledKeysRef = useRef(new Set<string>());
   const preparedTaskIdsRef = useRef(new Set<number>());
   const compileQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -35,7 +35,7 @@ export default function ShaderCompileTracker() {
   const spawnReady = useLoadingStore((state) => state.playerSpawnStatus !== 'resolving');
   const resourcesReady = !active
     && (total === 0 || progress >= 100);
-  const readyForFinalPass = sceneReady && spawnReady;
+  const readyForFinalPass = !waitForGameplay || (sceneReady && spawnReady);
 
   useEffect(() => {
     if (!resourcesReady) return;

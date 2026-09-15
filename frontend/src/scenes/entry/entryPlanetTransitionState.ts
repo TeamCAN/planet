@@ -33,12 +33,14 @@ export function completeEntryPlanetMotion(version: number) {
 }
 
 /** Resolve after the renderer has committed the last animation frame. */
-export async function waitForEntryPlanetMotion(version: number) {
+export async function waitForEntryPlanetMotion(version: number, signal?: AbortSignal) {
   do {
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (signal?.aborted) throw new Error('Planet transition cancelled');
     if (version !== motionVersion) throw new Error('Planet transition was superseded');
   } while (completedMotionVersion !== version);
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  if (signal?.aborted) throw new Error('Planet transition cancelled');
   if (version !== motionVersion) throw new Error('Planet transition was superseded');
 }
 
