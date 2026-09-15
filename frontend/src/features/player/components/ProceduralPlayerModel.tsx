@@ -10,6 +10,7 @@ type ProceduralPlayerModelProps = {
   rootRef: RefObject<THREE.Group | null>;
   primaryMaterialRef?: RefObject<MeshStandardNodeMaterial | null>;
   motionSpeedRef: RefObject<number>;
+  jumpMotionRef?: RefObject<{ readonly isGrounded: boolean; verticalVelocity: number } | null>;
   bodyColor?: THREE.ColorRepresentation;
   sampleGround?: boolean;
 };
@@ -27,6 +28,7 @@ export function ProceduralPlayerModel({
   rootRef,
   primaryMaterialRef,
   motionSpeedRef,
+  jumpMotionRef,
   bodyColor = LOCAL_BODY_COLOR,
   sampleGround = true,
 }: ProceduralPlayerModelProps) {
@@ -38,6 +40,7 @@ export function ProceduralPlayerModel({
     slimeRef,
     faceRef,
     motionSpeedRef,
+    jumpMotionRef,
     bodyHalfHeight: BODY_HALF_HEIGHT,
     colliderBottom: COLLIDER_BOTTOM,
     sampleGround,

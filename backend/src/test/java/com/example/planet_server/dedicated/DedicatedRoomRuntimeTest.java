@@ -266,6 +266,37 @@ class DedicatedRoomRuntimeTest {
 		assertThat(runtime.drainContactDamage(sessionId)).isEmpty();
 	}
 
+	@Test
+	void surroundingCrowdsReachContactRangeAndDealDamage() {
+		for (int count : new int[] {1, 2, 5, 12, 30}) {
+			var now = new java.util.concurrent.atomic.AtomicLong(10000);
+			DedicatedRoomRuntime runtime = new DedicatedRoomRuntime(now::get);
+			runtime.setTerrain(new CombatCollisionWorld(List.of()));
+			String sessionId = "crowd-" + count;
+			runtime.createRoom(sessionId);
+			setPlayerPosition(runtime, sessionId, "player", 0, 501.02, 0);
+			var enemies = RoomStateHandle.of(runtime, sessionId).enemies();
+			for (int i = 0; i < count; i++) {
+				double angle = 2 * Math.PI * i / count;
+				String id = "enemy-" + i;
+				var position = runtime.groundPosition(new DedicatedRoomRuntime.Vec3(
+						3 * Math.cos(angle), 501.02, 3 * Math.sin(angle)), false).toPosition();
+				enemies.put(id, new AtomicReference<>(new EnemySnapshot(
+						id, position, Rotation.IDENTITY, 100, 100, false, 3.2)));
+			}
+			runtime.tickEnemyMovement(sessionId);
+			assertThat(runtime.drainContactDamage(sessionId)).isEmpty();
+			List<ContactDamageEvent> damage = List.of();
+			for (int tick = 0; tick < 80 && damage.isEmpty(); tick++) {
+				now.addAndGet(50);
+				runtime.tickEnemyMovement(sessionId);
+				damage = runtime.drainContactDamage(sessionId);
+			}
+			assertThat(damage).as("contact damage from a crowd of %s", count).isNotEmpty();
+			assertThat(damage).extracting(ContactDamageEvent::playerId).containsOnly("player");
+		}
+	}
+
 	private static void hitscan(DedicatedRoomRuntime runtime, String sessionId, String targetId, String weaponId) {
 		Position enemyPosition = currentEnemies(runtime, sessionId).stream().filter(enemy -> enemy.id().equals(targetId))
                 .map(EnemySnapshot::position).findFirst().orElse(new Position(0, 500, 0));
