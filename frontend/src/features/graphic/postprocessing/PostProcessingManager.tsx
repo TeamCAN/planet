@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PostProcessing, type WebGPURenderer } from 'three/webgpu';
 import type Node from 'three/src/nodes/core/Node.js';
-import { pass, renderOutput } from 'three/tsl';
+import { mrt, output as sceneOutput, pass, renderOutput, smoothstep, vec4 } from 'three/tsl';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { dashRadialBlur } from './DashRadialBlurEffect';
 import { dashSpeedLines, updateDashEffect } from './DashSpeedLinesEffect';
@@ -13,10 +13,13 @@ import { useGpuPreparationRegistration } from '../gpuPreparation/GpuPreparationR
 import { useGraphicsRuntime } from '../settings/GraphicsRuntimeContext';
 import { timeColorGrading } from './TimeColorGradingEffect';
 import { registerSceneViewPreparation } from '../gpuPreparation/sceneViewPreparation';
-import { RenderTarget, Vector2 } from 'three';
+import { NoColorSpace, RedFormat, RenderTarget, UnsignedByteType, Vector2 } from 'three';
+import { CELESTIAL_DISTANCE, celestialVisualScene } from '@/features/time/celestialScene';
+import { CLOUD_MASK_OUTPUT } from '@/features/cloud/cloudMask';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
+  celestialPass: ReturnType<typeof pass>;
   postProcessing: PostProcessing;
 }
 
@@ -36,10 +39,12 @@ export default function PostProcessingManager({
   const renderer = gl as unknown as WebGPURenderer;
   const runtime = useGraphicsRuntime();
   const { enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled } = runtime.effective.values.postprocessing;
-  const useScenePass = antialias || enabled || runtime.effective.backend === 'webgpu';
+  // Low/WebGL also needs cloud occlusion and celestial composition.
+  const useScenePass = true;
   const registerGpuPreparation = useGpuPreparationRegistration();
   const pipelineRef = useRef<Pipeline | null>(null);
   const scenePassRef = useRef<ReturnType<typeof pass> | null>(null);
+  const celestialPassRef = useRef<ReturnType<typeof pass> | null>(null);
   const dofBlendRef = useRef(0);
 
   useLayoutEffect(() => registerSceneViewPreparation(scene, async (camera) => {
@@ -66,6 +71,7 @@ export default function PostProcessingManager({
       return;
     }
     const previousCamera = pipeline.scenePass.camera;
+    const previousCelestialCamera = pipeline.celestialPass.camera;
     const previousDof = depthOfFieldUniforms.enabled.value;
     const target = renderer.getRenderTarget();
     const autoClear = renderer.autoClear;
@@ -74,12 +80,14 @@ export default function PostProcessingManager({
     const xrEnabled = renderer.xr.enabled;
     try {
       pipeline.scenePass.camera = camera;
+      pipeline.celestialPass.camera = camera;
       depthOfFieldUniforms.enabled.value = enabled && dofEnabled ? 1 : 0;
       if (!runtime.run(() => pipeline.postProcessing.render())) {
         throw new Error('Landing render preparation failed');
       }
     } finally {
       pipeline.scenePass.camera = previousCamera;
+      pipeline.celestialPass.camera = previousCelestialCamera;
       depthOfFieldUniforms.enabled.value = previousDof;
       renderer.autoClear = autoClear;
       renderer.toneMapping = toneMapping;
@@ -95,10 +103,21 @@ export default function PostProcessingManager({
   useLayoutEffect(() => {
     // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
     const scenePass = pass(scene, get().camera);
+    const cloudMaskTexture = scenePass.getTexture(CLOUD_MASK_OUTPUT);
+    cloudMaskTexture.format = RedFormat;
+    cloudMaskTexture.type = UnsignedByteType;
+    cloudMaskTexture.colorSpace = NoColorSpace;
+    scenePass.setMRT(mrt({ output: sceneOutput, [CLOUD_MASK_OUTPUT]: vec4(0) }));
+    const celestialPass = pass(celestialVisualScene, get().camera, { depthBuffer: false });
+    celestialPass.setResolutionScale(0.75);
+    celestialPass.renderTarget.depthTexture = null;
     scenePassRef.current = scenePass;
+    celestialPassRef.current = celestialPass;
     return () => {
       scenePassRef.current = null;
+      celestialPassRef.current = null;
       scenePass.dispose();
+      celestialPass.dispose();
     };
   }, [scene, get]);
 
@@ -107,7 +126,8 @@ export default function PostProcessingManager({
     let pipeline: Pipeline | null = null;
     const ready = runtime.run(() => {
       const scenePass = scenePassRef.current;
-      if (!scenePass) throw new Error('scene pass 준비 필요');
+      const celestialPass = celestialPassRef.current;
+      if (!scenePass || !celestialPass) throw new Error('scene pass 준비 필요');
       const source = scenePass.getTextureNode();
       // WebGPU의 transmission 복사 경로를 유지하되 OFF 효과 노드는 생성하지 않음
       let output: Node = enabled ? source.add(toonOutline(source).sub(source)) : source;
@@ -115,11 +135,16 @@ export default function PostProcessingManager({
       if (enabled && speedLinesEnabled) output = output.add(dashSpeedLines(source).sub(source));
       if (enabled && dofEnabled) output = output.add(depthOfField(source, scenePass.getViewZNode()).sub(source));
       if (enabled) output = timeColorGrading(output);
+      const celestialSource = celestialPass.getTextureNode();
+      const cloudCoverage = scenePass.getTextureNode(CLOUD_MASK_OUTPUT).r.div(0.14).clamp(0, 1);
+      const celestialVisible = scenePass.getViewZNode().lessThan(-CELESTIAL_DISTANCE);
+      const transmittance = smoothstep(0, 0.65, cloudCoverage).oneMinus();
+      output = output.add(vec4(celestialSource.rgb.mul(celestialVisible).mul(transmittance), 0));
       // FXAA expects display-space input. Apply output conversion exactly once.
       if (antialias) output = fxaa(renderOutput(output, renderer.toneMapping, renderer.outputColorSpace));
       const postProcessing = new PostProcessing(renderer, output);
       postProcessing.outputColorTransform = !antialias;
-      pipeline = { scenePass, postProcessing };
+      pipeline = { scenePass, celestialPass, postProcessing };
       pipelineRef.current = pipeline;
     });
     const unregister = ready ? registerGpuPreparation?.({
@@ -127,6 +152,7 @@ export default function PostProcessingManager({
       prepare: async () => {
         if (!pipeline) return;
         pipeline.scenePass.camera = get().camera;
+        pipeline.celestialPass.camera = get().camera;
         if (!runtime.run(() => pipeline?.postProcessing.render())) throw new Error('후처리 준비 실패');
       },
       reveal: () => undefined,
@@ -158,6 +184,7 @@ export default function PostProcessingManager({
       try {
         if (useScenePass && pipelineRef.current) {
           pipelineRef.current.scenePass.camera = camera;
+          pipelineRef.current.celestialPass.camera = camera;
           pipelineRef.current.postProcessing.render();
         } else {
           gl.autoClear = true;

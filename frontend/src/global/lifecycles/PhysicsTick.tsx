@@ -1,6 +1,5 @@
 import { useWorld } from "koota/react";
 import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
-import { updateSnowballSystem } from "@/core/systems/updateSnowballSystem";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useSkipUnfocusedFrame } from "../hooks/useSkipUnfocusedFrame";
@@ -26,8 +25,7 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
     // one update (e.g. instantly growing the snowball via rollingTime)
     const delta = Math.min(rawDelta, MAX_FRAME_DELTA);
 
-    updatePlayerMovement(world, delta);
-    updateSnowballSystem(world, rapierWorld, delta);
+    updatePlayerMovement(world, rapierWorld, delta);
   }, -100);
 
 

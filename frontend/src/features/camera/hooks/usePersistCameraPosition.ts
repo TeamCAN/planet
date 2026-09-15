@@ -16,13 +16,14 @@ export const usePersistCameraPosition = (camRef: React.RefObject<THREE.Perspecti
   });
 
   useEffect(() => {
+    const lastPosition = lastPositionRef.current;
     if (camRef.current) {
-      lastPositionRef.current.copy(camRef.current.position);
+      lastPosition.copy(camRef.current.position);
     }
     // On unmount, persist the last position so it can be reused as the
     // debug camera's initial position.
     return () => {
-      useCameraStore.getState().setDebugCameraInitialPosition(lastPositionRef.current.clone());
+      useCameraStore.getState().setDebugCameraInitialPosition(lastPosition.clone());
     }
-  }, [])
+  }, [camRef])
 }

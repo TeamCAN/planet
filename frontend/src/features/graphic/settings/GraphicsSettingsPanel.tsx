@@ -76,6 +76,16 @@ export default function GraphicsSettingsPanel() {
         </Field>
       </section>
 
+      <section className="graphics-settings__group" aria-labelledby="graphics-particles-title">
+        <h3 id="graphics-particles-title">파티클</h3>
+        <Field label="전체 밀도">
+          <input type="range" min="0.25" max="1" step="0.05" value={values.particles.density}
+            style={{ '--range-progress': `${(values.particles.density - 0.25) / 0.75 * 100}%` } as CSSProperties}
+            onChange={(event) => edit({ particles: { density: event.target.valueAsNumber } })} />
+          <output>{Math.round(values.particles.density * 100)}%</output>
+        </Field>
+      </section>
+
       <section className="graphics-settings__group" aria-labelledby="graphics-shadow-title">
         <h3 id="graphics-shadow-title">그림자</h3>
         <Field label="활성화"><input type="checkbox" checked={values.shadows.enabled}

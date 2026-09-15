@@ -1,11 +1,10 @@
 import { useWorld } from "koota/react";
 import { updateBasicCameraPosition } from "@/core/systems/updateBasicCameraPosition";
 import { updateDebugCameraPosition } from "@/core/systems/updateDebugCameraPosition";
+import { updateTpsAimSystem } from "@/core/systems/updateTpsAimSystem";
 import { useFrame } from "@react-three/fiber";
 import { useInputListener } from "@/features/player/hooks/useInputListener";
 import { updatePlanetSnapSystem } from "@/core/systems/updatePlanetSnapSystem";
-import { processOffensiveHit } from "@/features/snowball/systems/processOffensiveHit";
-import { processDefensiveHit } from "@/features/snowball/systems/processDefensiveHit";
 import { TriplexContext } from "@/TriplexContext";
 import React from "react";
 import { useSkipUnfocusedFrame } from "@/global/hooks/useSkipUnfocusedFrame";
@@ -26,15 +25,10 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
     updatePlanetSnapSystem(world, steppedWorld);
   });
 
-  // Skip input/frame handling entirely when running inside the Triplex editor
-  if (triplexContext.isTriplex) {
-    return null;
-  }
-
-  useInputListener(active);
+  useInputListener(active && !triplexContext.isTriplex);
 
   useFrame((_, delta) => {
-    if (!active) return;
+    if (!active || triplexContext.isTriplex) return;
     updatePlanetLightBounceSystem(world);
 
     // Skip the first frame after regaining tab focus to avoid a large delta spike
@@ -49,8 +43,7 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
     } else {
       updateBasicCameraPosition(world, delta);
     }
-    processOffensiveHit(world);
-    processDefensiveHit(world);
+    updateTpsAimSystem(world);
   }, -3);
 
 

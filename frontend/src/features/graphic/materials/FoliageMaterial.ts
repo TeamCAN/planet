@@ -3,7 +3,10 @@ import {
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
 } from 'three/webgpu';
-import { createFoliageShader } from '@/features/graphic/shader/tsl/foliageShader';
+import {
+  createFoliageShader,
+  createFoliageShadowVertexNode,
+} from '@/features/graphic/shader/tsl/foliageShader';
 
 export class FoliageNodeMaterial extends MeshStandardNodeMaterial {
   constructor(
@@ -28,7 +31,7 @@ export class FoliageNodeMaterial extends MeshStandardNodeMaterial {
 }
 
 export function createFoliageShadowMaterial(texture: THREE.Texture) {
-  return new MeshBasicNodeMaterial({
+  const material = new MeshBasicNodeMaterial({
     colorWrite: false,
     depthWrite: false,
     depthTest: false,
@@ -36,4 +39,6 @@ export function createFoliageShadowMaterial(texture: THREE.Texture) {
     alphaTest: 0.34,
     side: THREE.DoubleSide,
   });
+  material.vertexNode = createFoliageShadowVertexNode();
+  return material;
 }
