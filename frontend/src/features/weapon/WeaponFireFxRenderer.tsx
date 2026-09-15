@@ -8,8 +8,8 @@ const _midpoint = new THREE.Vector3();
 const _quaternion = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 
-function WeaponTracer({ fire }: { fire: WeaponFireFx }) {
-  const age = performance.now() - fire.receivedAt;
+function WeaponTracer({ fire, renderedAt }: { fire: WeaponFireFx; renderedAt: number }) {
+  const age = Math.max(0, renderedAt - fire.receivedAt);
   const opacity = Math.max(0, 1 - age / 140);
   const length = fire.weaponId === "PISTOL" ? 28 : 20;
   const visualOrigin = fire.muzzleOrigin ?? fire.origin;
@@ -43,8 +43,8 @@ function WeaponTracer({ fire }: { fire: WeaponFireFx }) {
   );
 }
 
-function WeaponImpact({ impact }: { impact: WeaponImpactFx }) {
-  const age = performance.now() - impact.receivedAt;
+function WeaponImpact({ impact, renderedAt }: { impact: WeaponImpactFx; renderedAt: number }) {
+  const age = Math.max(0, renderedAt - impact.receivedAt);
   const opacity = Math.max(0, 1 - age / 120);
   const scale = 0.35 + age / 120;
 
@@ -59,6 +59,7 @@ function WeaponImpact({ impact }: { impact: WeaponImpactFx }) {
 export default function WeaponFireFxRenderer() {
   const fires = useWeaponFxStore(state => state.fires);
   const impacts = useWeaponFxStore(state => state.impacts);
+  const renderedAt = useWeaponFxStore(state => state.renderedAt);
 
   useFrame(() => {
     useWeaponFxStore.getState().drainExpired(performance.now());
@@ -67,10 +68,10 @@ export default function WeaponFireFxRenderer() {
   return (
     <>
       {fires.map((fire) => (
-        <WeaponTracer key={`${fire.remote ? "remote" : "local"}:${fire.shotId}:${fire.receivedAt}`} fire={fire} />
+        <WeaponTracer key={`${fire.remote ? "remote" : "local"}:${fire.shotId}:${fire.receivedAt}`} fire={fire} renderedAt={renderedAt} />
       ))}
       {impacts.map((impact) => (
-        <WeaponImpact key={impact.id} impact={impact} />
+        <WeaponImpact key={impact.id} impact={impact} renderedAt={renderedAt} />
       ))}
     </>
   );

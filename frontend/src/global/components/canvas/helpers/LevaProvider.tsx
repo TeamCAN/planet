@@ -64,11 +64,12 @@ function SceneMonitorControls() {
 
 function RuntimeControls() {
   const currentScene = useSceneStore((state) => state.currentScene);
-  const [{ collider }] = useControls(() => ({
+  const [{ collider }, setRuntimeControls] = useControls(() => ({
     Runtime: folder({
       scene: {
         options: Object.keys(SCENES),
         value: currentScene,
+        transient: false,
         onChange: (scene: string) => {
           if (useSceneStore.getState().currentScene !== scene) useSceneStore.getState().setCurrentScene(scene);
         },
@@ -76,6 +77,10 @@ function RuntimeControls() {
       collider: false,
     }, { collapsed: true }),
   }));
+
+  useEffect(() => {
+    setRuntimeControls({ scene: currentScene });
+  }, [currentScene, setRuntimeControls]);
 
   useEffect(() => {
     useLevaRuntimeStore.setState({ collider });

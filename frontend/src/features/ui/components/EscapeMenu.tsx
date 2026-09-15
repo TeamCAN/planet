@@ -10,6 +10,7 @@ import { useGamePhaseStore } from '@/scenes/stores/useGamePhaseStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import '@/features/ui/styles/escape-menu.css';
 import { usePlayerDeathStore } from '@/features/player/death';
+import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
@@ -41,19 +42,21 @@ export default function EscapeMenu() {
     setEntryTransition(mode);
     if (document.pointerLockElement) document.exitPointerLock();
 
-    // 로딩 오버레이가 먼저 한 프레임 그려진 뒤 무거운 인증/씬 상태를 정리한다.
+    // 전환 오버레이가 그려진 뒤 인증·씬 상태 정리
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const startedAt = performance.now();
-
+    // 기존 준비 이력은 유지하고 다음 착륙은 다시 준비
+    useEntryUiStore.getState().setResourcesReady(false);
     if (mode === 'logout' && isAuthenticated) {
-      await logout();
+      // 로컬 상태는 즉시 정리하고 원격 로그아웃 응답은 별도 처리
+      void logout();
     } else {
       useGamePhaseStore.getState().backToEntry();
       useSceneStore.getState().setCurrentScene('ENTRY');
     }
 
-    const remaining = Math.max(0, 650 - (performance.now() - startedAt));
-    window.setTimeout(() => setEntryTransition(null), remaining);
+    // Entry 화면 반영 후 전환 오버레이 제거
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    setEntryTransition(null);
   };
 
   useEffect(() => {
@@ -90,7 +93,9 @@ export default function EscapeMenu() {
   }, [currentScene, hidden]);
 
   useEffect(() => {
-    if (playerSpawnStatus === 'ready') setOpenedScene(null);
+    if (playerSpawnStatus !== 'ready') return;
+    const frameId = window.requestAnimationFrame(() => setOpenedScene(null));
+    return () => window.cancelAnimationFrame(frameId);
   }, [playerSpawnStatus]);
 
   if (entryTransition) {

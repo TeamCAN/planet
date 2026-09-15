@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/immutability -- R3F 프레임에서 Three.js 객체 직접 갱신 */
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, KeyboardControls } from "@react-three/drei";
 import { useRapier } from "@react-three/rapier";
@@ -57,6 +58,7 @@ import { prepareSceneView } from "@/features/graphic/gpuPreparation/sceneViewPre
 import LandingPerformanceTracker from "@/global/components/canvas/helpers/LandingPerformanceTracker";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
+import { usePlanetUiModeStore } from "@/features/ui/stores/usePlanetUiModeStore";
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
@@ -215,7 +217,7 @@ function LobbyTimeSky() {
     if (sunRef.current) {
       sunRef.current.position.copy(_lobbySunPosition).multiplyScalar(7200);
       sunRef.current.lookAt(state.camera.position);
-      sunRef.current.visible = elevation > -0.16;
+      sunRef.current.visible = currentScene === "ENTRY" && elevation > -0.16;
     }
     const sunOpacity = THREE.MathUtils.smoothstep(elevation, -0.16, 0.02);
     if (sunCoreMaterialRef.current) {
@@ -1022,26 +1024,36 @@ function SharedShadowMapMode({ active }: { active: boolean }) {
 }
 
 function Scene() {
-  const isGameplay = useSceneStore((state) => state.currentScene === "PLANET");
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const isGameplay = currentScene === "PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
+  const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
   const landingCamera = useSpawnStore((state) => state.landingCamera);
   const landingPosition = useSpawnStore((state) => state.landingPosition);
   const landingPlanId = useSpawnStore((state) => state.landingPlanId);
   const gameplayPrepared = isGameplay || landingPosition !== null;
+  // Entry 복귀 시 게임 트리 제거·재생성에 따른 동기 처리 지연 방지
+  const keepGameplayMounted = gameplayPrepared || hasPreparedResources;
   const [basePrepared, setBasePrepared] = useState(isGameplay);
   const handleBasePrepared = useCallback(() => setBasePrepared(true), []);
 
   useEffect(() => {
-    if (!basePrepared || landingPosition || isGameplay || useSpawnStore.getState().landingPosition) return;
+    if (
+      currentScene !== "PLANET_SELECT"
+      || !basePrepared
+      || landingPosition
+      || isGameplay
+      || useSpawnStore.getState().landingPosition
+    ) return;
     const planned = planPlayerSpawn(
       useRemotePlayerStore.getState().remotePlayers,
       useNetworkStore.getState().role === "client",
     );
     const spawnStore = useSpawnStore.getState();
     spawnStore.setLandingPlan(planned);
-  }, [basePrepared, isGameplay, landingPosition]);
+  }, [basePrepared, currentScene, isGameplay, landingPosition]);
 
   useEffect(() => {
     if (!isGameplay || !resourcesReady) return;
@@ -1083,14 +1095,14 @@ function Scene() {
       <GamePlanetMiniature />
       <LowPolyWeather active={isGameplay} />
       {!isGameplay && <CameraSound soundName="wind" volume={0.12} loop />}
-      {(!isGameplay || !resourcesReady) && (
+      {(!isGameplay || !resourcesReady) && (currentScene !== "ENTRY" || !hasPreparedResources) && (
         <LobbyReadySignal
           gameplayPrepared={gameplayPrepared}
           gameplayActive={isGameplay}
           onBasePrepared={handleBasePrepared}
         />
       )}
-      {(gameplayPrepared || isGameplay) && (
+      {keepGameplayMounted && (
         <>
           <BasicCameraRenderer
             makeDefault={isGameplay && !debugCamera}
@@ -1212,7 +1224,10 @@ function PlanetBackground() {
 
 function RuntimeSceneMonitor() {
   const active = useLevaRuntimeStore((state) => state.sceneMonitor);
-  return active ? <SceneMonitor /> : null;
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const visible = active && (currentScene !== 'PLANET' || planetUiMode === 'development');
+  return visible ? <SceneMonitor /> : null;
 }
 
 // The lobby Canvas has no scene-dependent props. Keep App's ENTRY ↔
