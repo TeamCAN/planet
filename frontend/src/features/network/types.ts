@@ -3,6 +3,7 @@ import type { NameTagSyncPayload } from "@/features/nameTag/types";
 import type { SnowImpactHillData } from "@/features/planet/snow";
 import type { HitscanTargetCandidatePayload } from "@/core/events/HitscanHit";
 import type { ItemType } from "@/features/items/types";
+import type { ProgressionSelectRequest, ProgressionSnapshot } from '@/features/progression/types';
 
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
@@ -126,6 +127,8 @@ export interface ItemPickupResultServerEvent {
 // 서버 authoritative enemy contact damage 이벤트 (DedicatedRoomRuntime.ContactDamageEvent와 계약 일치).
 // 요청을 보낸 소켓이 아니라 피해 대상의 소켓에만 direct send되므로, 수신 자체가 곧 "나에게 온 피해"다.
 export interface PlayerDamagePayload {
+    healthRevision?: number;
+    maxHealth?: number;
     initialSync?: boolean;
     hp: number;
     damage: number;
@@ -156,6 +159,8 @@ export interface GrenadeExplodePayload {
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
+    healthRevisions?: Record<string, number>;
+    progression?: ProgressionSnapshot;
     playerHealth?: Record<string, number>;
     players: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
@@ -209,6 +214,8 @@ export type NetworkMessage =
     | { type: "weaponFire"; data: WeaponFirePayload; senderId?: string }
     | { type: "weaponHitscanCandidate"; data: WeaponHitscanCandidatePayload; senderId?: string }
     | { type: "itemPickupRequest"; data: ItemPickupRequestPayload; senderId?: string }
+    | { type: 'progressionSelectRequest'; data: ProgressionSelectRequest; senderId?: string }
+    | { type: 'progressionSyncRequest' | 'activeSkillRequest'; data: Record<string, never>; senderId?: string }
     | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
     | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }

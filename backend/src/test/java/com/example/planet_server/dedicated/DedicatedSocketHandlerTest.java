@@ -23,6 +23,35 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 class DedicatedSocketHandlerTest {
 	private static final ObjectMapper mapper = new ObjectMapper();
 
+    @Test void progressionIsPrivateUsesAuthenticatedPlayerAndSurvivesInitialSync() throws Exception {
+        var server = mock(SocketIOServer.class);
+        var clients = new DedicatedClientRegistry();
+        var runtime = new DedicatedRoomRuntime(); runtime.createRoom("room");
+        var client = mock(SocketIOClient.class);
+        when(client.getSessionId()).thenReturn(UUID.randomUUID());
+        clients.authenticate(client, "real-player"); clients.join(client, "room");
+        runtime.apply("room", "real-player", new DedicatedNetworkMessage("transform", CombatAuthorityTest.transform(0,500,0), "real-player"));
+        Map<String, PlayerProgression> states = CombatAuthorityTest.field(runtime, "room", "progression");
+        states.get("real-player").addExperience(40);
+        var s = states.get("real-player").snapshot(0);
+        var data = mapper.createObjectNode().put("offerId", s.offer().offerId()).put("upgradeId", s.offer().options().getFirst())
+                .put("expectedRevision", s.revision()).put("playerId", "forged").put("experience", 99999);
+        var handler = new DedicatedSocketHandler(server, null, clients, null, runtime);
+        var method = DedicatedSocketHandler.class.getDeclaredMethod("message", SocketIOClient.class, DedicatedNetworkMessage.class);
+        method.setAccessible(true);
+        method.invoke(handler, client, new DedicatedNetworkMessage("progressionSelectRequest", data, "forged", runtime.generation("room")));
+        verify(client).sendEvent(eq("progression:state"), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
+                && "OK".equals(map.get("result")) && map.get("state") instanceof Map<?, ?> state
+                && Integer.valueOf(2).equals(state.get("level")) && Integer.valueOf(0).equals(state.get("pendingChoices"))));
+        assertThat(states).doesNotContainKey("forged");
+        verify(server, never()).getRoomOperations(any());
+        var sync = DedicatedSocketHandler.class.getDeclaredMethod("sendInitialSync", SocketIOClient.class);
+        sync.setAccessible(true); sync.invoke(handler, client);
+        verify(client).sendEvent(eq(DedicatedSocketEvents.SYNC_INITIAL), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
+                && map.get("progression") instanceof Map<?, ?> state && Integer.valueOf(2).equals(state.get("level"))));
+        handler.shutdown();
+    }
+
 	@Test
 	void weaponFireIsSupportedAndSenderIdIsTrustedFromServerPlayer() throws Exception {
 		DedicatedSocketHandler handler = new DedicatedSocketHandler(null, null, null, null, null);

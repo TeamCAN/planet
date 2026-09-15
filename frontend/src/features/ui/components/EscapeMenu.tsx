@@ -3,11 +3,14 @@ import { requestCameraPointerLock } from '@/features/camera/requestCameraPointer
 import GraphicsSettingsPanel from '@/features/graphic/settings/GraphicsSettingsPanel';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { progressionBlocksInput } from '@/features/progression/progressionInput';
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import '@/features/ui/styles/escape-menu.css';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
 export default function EscapeMenu() {
+  const progressionOpen = useProgressionStore(state => state.open);
   const currentScene = useSceneStore((state) => state.currentScene);
   const isTransitionComplete = useLoadingStore((state) => state.isTransitionComplete);
   const [openedScene, setOpenedScene] = useState<string | null>(null);
@@ -24,7 +27,7 @@ export default function EscapeMenu() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.repeat || hidden) return;
+      if (event.key !== 'Escape' || event.repeat || hidden || progressionBlocksInput()) return;
       // 포인터 잠금 중 ESC는 브라우저의 잠금 해제를 우선 사용
       if (document.pointerLockElement) return;
       event.preventDefault();
@@ -39,7 +42,7 @@ export default function EscapeMenu() {
       if (currentPointerLockElement instanceof HTMLCanvasElement) {
         previousPointerLockElementRef.current = currentPointerLockElement;
       }
-      if (previousPointerLockElement && !currentPointerLockElement && !hidden) {
+      if (previousPointerLockElement && !currentPointerLockElement && !hidden && !progressionBlocksInput()) {
         if (previousPointerLockElement instanceof HTMLCanvasElement) {
           previousPointerLockElementRef.current = previousPointerLockElement;
         }
@@ -48,14 +51,16 @@ export default function EscapeMenu() {
       previousPointerLockElement = currentPointerLockElement;
     };
     window.addEventListener('keydown', onKeyDown);
+    const unsubscribeProgression = useProgressionStore.subscribe(state => { if (state.open) setOpenedScene(null); });
     document.addEventListener('pointerlockchange', onPointerLockChange);
     return () => {
+      unsubscribeProgression();
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
     };
   }, [currentScene, hidden]);
 
-  if (!open || hidden) return null;
+  if (!open || hidden || progressionOpen) return null;
   return (
     <div className="escape-menu" role="dialog" aria-modal="true" aria-label="게임 메뉴">
       <div className="escape-menu__panel">

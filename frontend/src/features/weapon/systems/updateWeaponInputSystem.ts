@@ -1,4 +1,5 @@
 import type { World } from "koota";
+import { progressionBlocksInput } from '@/features/progression/progressionInput';
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
 import { useWeaponInputStore } from "@/features/weapon/stores/useWeaponInputStore";
@@ -20,5 +21,9 @@ export function updateWeaponInputSystem(world: World) {
     weapon.lastConsumedTriggerSeq = input.triggerPressSeq;
     weapon.lastConsumedReloadSeq = input.reloadPressSeq;
     weapon.lastConsumedSwitchSeq = input.switchWeaponRequestSeq;
+    if (progressionBlocksInput()) {
+      weapon.triggerHeld = false; weapon.aimHeld = false; weapon.isAiming = false;
+      weapon.triggerPressedThisFrame = false; weapon.reloadPressedThisFrame = false; weapon.switchWeaponRequested = null;
+    }
   });
 }

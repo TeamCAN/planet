@@ -303,6 +303,8 @@ class DedicatedRoomRuntimeTest {
         String shooter = "shooter-" + java.util.UUID.randomUUID();
 		setPlayerPosition(runtime, sessionId, shooter, enemyPosition.x(), enemyPosition.y() - 10, enemyPosition.z());
 		ObjectNode data = hitscanData(targetId, weaponId);
+        // The recorded ray must start at the test shooter, including randomly spawned x/z.
+        data.putObject("origin").put("x", enemyPosition.x()).put("y", enemyPosition.y() - 10).put("z", enemyPosition.z());
 		ObjectNode direction = data.putObject("hitDirection");
 		direction.put("x", 0);
 		direction.put("y", 1);

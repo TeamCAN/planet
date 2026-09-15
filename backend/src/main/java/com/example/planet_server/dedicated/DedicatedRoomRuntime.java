@@ -60,10 +60,6 @@ public class DedicatedRoomRuntime {
 	private static final long ITEM_TTL_MS = 120000;
 	private static final int MAX_ITEMS = 256;
 
-	// Only weapons listed here
-	// deal hitscan damage; anything else (e.g. GRENADE, which explodes via a separate channel) is ignored.
-	private static final Map<String, Double> ENEMY_HITSCAN_DAMAGE = Map.of("RIFLE", 25.0, "PISTOL", 45.0);
-
 	record Vec3(double x, double y, double z) {
 		Vec3 normalizeOrDefault(Vec3 fallback) {
 			double lengthSq = x * x + y * y + z * z;
@@ -146,9 +142,14 @@ public class DedicatedRoomRuntime {
 
 	public record ItemPickupResult(String itemId, String itemType) {}
 
-	public record ContactDamageEvent(String playerId, double damage, double hp) {
+	public record ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision) {
+        public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth) { this(playerId, damage, hp, maxHealth, -1); }
+		public ContactDamageEvent(String playerId, double damage, double hp) { this(playerId, damage, hp, 100); }
 		public ContactDamageEvent(String playerId, double damage) { this(playerId, damage, 100 - damage); }
 	}
+
+    public record ProgressionResult(PlayerProgression.Snapshot state, String result) {}
+    public record SkillEvent(String id, String playerId, String skillId, Position origin, List<Position> targets, double radius) {}
 
 	private record PlayerPosition(String playerId, Vec3 position) {}
 
@@ -158,6 +159,9 @@ public class DedicatedRoomRuntime {
 		long sequence;
 		final Map<String, Long> transformAt = new ConcurrentHashMap<>();
 		final Map<String, Double> playerHealth = new HashMap<>();
+        final Map<String, Long> healthRevisions = new HashMap<>();
+        final Map<String, PlayerProgression> progression = new HashMap<>();
+        final Queue<SkillEvent> pendingSkills = new ConcurrentLinkedQueue<>();
 		final Map<String, Long> playerDeathAt = new HashMap<>();
 		final Map<String, CombatBudget> budgets = new ConcurrentHashMap<>();
 		final Map<String, Long> itemCreatedAt = new ConcurrentHashMap<>();
@@ -213,6 +217,7 @@ public class DedicatedRoomRuntime {
 							|| !finiteNumber(message.data().path("rotation").get("w"))) return;
 					room.players.put(playerId, message.data().deepCopy());
 					room.playerHealth.putIfAbsent(playerId, 100.0);
+                    room.progression.computeIfAbsent(playerId, ignored -> new PlayerProgression());
 					room.transformAt.put(playerId, clock.getAsLong());
 					room.pendingPlayers.put(playerId, room.players.get(playerId));
 				}
@@ -252,7 +257,8 @@ public class DedicatedRoomRuntime {
 			if (room.closed) return Map.of();
 			return Map.of("players", Map.copyOf(room.players), "snowballs", Map.copyOf(room.snowballs),
 					"nameTags", Map.copyOf(room.nameTags), "snowImpactHills", List.copyOf(room.snowHills.values()),
-						"enemies", enemySnapshots(room), "items", itemSnapshots(room), "playerHealth", Map.copyOf(room.playerHealth));
+						"enemies", enemySnapshots(room), "items", itemSnapshots(room), "playerHealth", Map.copyOf(room.playerHealth),
+                        "healthRevisions", Map.copyOf(room.healthRevisions));
 		}
 	}
 
@@ -387,7 +393,7 @@ public class DedicatedRoomRuntime {
 					if (position.distanceTo(player.position()) <= ENEMY_CONTACT_RADIUS
 							&& isContactDamageOffCooldown(room, enemyId, player.playerId(), now)) {
 						room.contactCooldowns.put(contactKey(enemyId, player.playerId()), now);
-						damagePlayer(room, player.playerId(), ENEMY_CONTACT_DAMAGE);
+                        damagePlayer(room, player.playerId(), Math.max(1, ENEMY_CONTACT_DAMAGE - progression(room, player.playerId()).stats().armor()));
 					}
 				}
 
@@ -547,7 +553,7 @@ public class DedicatedRoomRuntime {
             if (origin.subtract(requesterPosition(room, playerId)).lengthSq() > 20 * 20) return false;
             String shotId = data.path("shotId").asText("");
             CombatBudget budget = budget(room, playerId);
-            if (!budget.fire(shotId, data.path("weaponId").asText(""), clock.getAsLong())) return false;
+            if (!budget.fire(shotId, data.path("weaponId").asText(""), clock.getAsLong(), progression(room, playerId).stats().fireRateMultiplier())) return false;
             budget.setRay(shotId, origin, direction.normalizeOrDefault(new Vec3(0, 0, 1)));
             return true;
 		}
@@ -582,7 +588,8 @@ public class DedicatedRoomRuntime {
 			EnemySnapshot previous = ref.get();
 			if (previous.hp() <= 0 || !isValidHitscanCandidate(room, playerId, previous, weapon, data))
 				return Optional.of(rejected);
-			double damage = Math.min(previous.hp(), hitscanDamage(weapon));
+            var stats = progression(room, playerId).stats();
+			double damage = Math.min(previous.hp(), "PISTOL".equals(weapon) ? stats.pistolDamage() : stats.rifleDamage());
 			if (damage <= 0) return Optional.of(rejected);
 			double hp = previous.hp() - damage;
 			Vec3 direction = vec3(data.get("hitDirection")).normalizeOrDefault(new Vec3(0, 0, 1));
@@ -607,13 +614,14 @@ public class DedicatedRoomRuntime {
 	}
 
 	private double damagePlayer(RoomState room, String playerId, double damage) {
+        if (progression(room, playerId).shieldUntil > clock.getAsLong()) return 0;
 		double previous = room.playerHealth.getOrDefault(playerId, 0.0);
 		double applied = Math.min(previous, Math.max(0, damage));
 		if (applied <= 0) return 0;
 		double hp = previous - applied;
 		room.playerHealth.put(playerId, hp);
 		if (hp == 0) room.playerDeathAt.put(playerId, clock.getAsLong());
-		room.pendingContactDamage.add(new ContactDamageEvent(playerId, applied, hp));
+		room.pendingContactDamage.add(healthEvent(room, playerId, applied));
 		return applied;
 	}
 
@@ -621,7 +629,12 @@ public class DedicatedRoomRuntime {
 	public void requestPlayerDeath(String sessionId, String playerId) {
 		RoomState room = rooms.get(sessionId);
 		if (room == null) return;
-		synchronized (room) { if (!room.closed) damagePlayer(room, playerId, 100); }
+		synchronized (room) {
+            if (!room.closed && room.playerHealth.containsKey(playerId)) {
+                progression(room, playerId).shieldUntil = 0;
+                damagePlayer(room, playerId, room.playerHealth.get(playerId));
+            }
+        }
 	}
 
 	public Optional<ContactDamageEvent> requestPlayerRespawn(String sessionId, String playerId) {
@@ -631,16 +644,148 @@ public class DedicatedRoomRuntime {
 			Long diedAt = room.playerDeathAt.get(playerId);
 			if (room.closed) return Optional.empty();
 			if (diedAt == null) {
-				return room.playerHealth.getOrDefault(playerId, 0.0) == 100.0
-						? Optional.of(new ContactDamageEvent(playerId, 0, 100)) : Optional.empty();
+                double max = progression(room, playerId).stats().maxHealth();
+				return room.playerHealth.getOrDefault(playerId, 0.0) == max
+						? Optional.of(new ContactDamageEvent(playerId, 0, max, max, room.healthRevisions.getOrDefault(playerId, 0L))) : Optional.empty();
 			}
 			if (clock.getAsLong() - diedAt < 1000) return Optional.empty();
 			room.pendingContactDamage.removeIf(event -> event.playerId().equals(playerId));
-			room.playerDeathAt.remove(playerId); room.playerHealth.put(playerId, 100.0);
+            double max = progression(room, playerId).stats().maxHealth();
+			room.playerDeathAt.remove(playerId); room.playerHealth.put(playerId, max);
 			room.transformAt.remove(playerId);
-			return Optional.of(new ContactDamageEvent(playerId, 0, 100));
+			return Optional.of(healthEvent(room, playerId, 0));
 		}
 	}
+
+    private PlayerProgression progression(RoomState room, String playerId) {
+        return room.progression.computeIfAbsent(playerId, ignored -> new PlayerProgression());
+    }
+
+    public Optional<ProgressionResult> progressionState(String sessionId, String playerId) {
+        RoomState room = rooms.get(sessionId);
+        if (room == null) return Optional.empty();
+        synchronized (room) {
+            if (room.closed) return Optional.empty();
+            return Optional.of(new ProgressionResult(progression(room, playerId).snapshot(clock.getAsLong()), "OK"));
+        }
+    }
+
+    public Optional<ProgressionResult> progressionRequest(String sessionId, String playerId, String type, JsonNode data) {
+        RoomState room = rooms.get(sessionId);
+        if (room == null) return Optional.empty();
+        synchronized (room) {
+            if (room.closed) return Optional.empty();
+            var progress = progression(room, playerId);
+            long now = clock.getAsLong();
+            String result = "OK";
+            if (!progress.allowRequest(now)) result = "RATE_LIMITED";
+            else if (!"progressionSyncRequest".equals(type)) {
+                if (!inEnemyScene(room, playerId) || requesterPosition(room, playerId) == null
+                        || room.playerHealth.getOrDefault(playerId, 0.0) <= 0) result = "NOT_ALIVE";
+                else if ("progressionSelectRequest".equals(type)) {
+                    double previousMax = progress.stats().maxHealth();
+                    result = progress.select(data.path("offerId").asText(""), data.path("upgradeId").asText(""),
+                            data.path("expectedRevision").isIntegralNumber() ? data.path("expectedRevision").asLong(-1) : -1);
+                    if ("OK".equals(result)) healPlayer(room, playerId,
+                            "HEAL".equals(data.path("upgradeId").asText()) ? 25 : progress.stats().maxHealth() - previousMax);
+                } else if ("activeSkillRequest".equals(type)) {
+                    if (!progress.activateShield(now)) result = "NOT_READY";
+                    else room.pendingSkills.add(new SkillEvent(UUID.randomUUID().toString(), playerId, "SHIELD",
+                            requesterPosition(room, playerId).toPosition(), List.of(), 2));
+                }
+            }
+            return Optional.of(new ProgressionResult(progress.snapshot(now), result));
+        }
+    }
+
+    private void healPlayer(RoomState room, String playerId, double amount) {
+        double hp = room.playerHealth.getOrDefault(playerId, 0.0);
+        double max = progression(room, playerId).stats().maxHealth();
+        if (hp <= 0 || amount <= 0 || hp >= max) return;
+        double next = Math.min(max, hp + amount);
+        room.playerHealth.put(playerId, next);
+        // Zero damage is an absolute health update, not a negative damage/hit effect.
+        room.pendingContactDamage.add(healthEvent(room, playerId, 0));
+    }
+
+    private ContactDamageEvent healthEvent(RoomState room, String playerId, double damage) {
+        long revision = room.healthRevisions.merge(playerId, 1L, Long::sum);
+        return new ContactDamageEvent(playerId, damage, room.playerHealth.getOrDefault(playerId, 0.0),
+                progression(room, playerId).stats().maxHealth(), revision);
+    }
+
+    /** Bounded work: at most two enemy scans per active player per cooldown, no catch-up bursts. */
+    public void tickProgression(String sessionId) {
+        RoomState room = rooms.get(sessionId);
+        if (room == null) return;
+        synchronized (room) {
+            if (room.closed) return;
+            long now = clock.getAsLong();
+            for (var entry : room.progression.entrySet()) {
+                String playerId = entry.getKey();
+                var p = entry.getValue();
+                long elapsed = p.lastTickAt < 0 ? 0 : Math.min(1000, Math.max(0, now - p.lastTickAt));
+                boolean healDue = p.lastTickAt < 0 || elapsed >= 200;
+                if (healDue) p.lastTickAt = now;
+                Vec3 origin = requesterPosition(room, playerId);
+                if (origin == null || !inEnemyScene(room, playerId) || room.playerHealth.getOrDefault(playerId, 0.0) <= 0) {
+                    p.lastTickAt = now;
+                    continue;
+                }
+                if (healDue) healPlayer(room, playerId, p.stats().regeneration() * elapsed / 1000.0);
+                int arc = p.rank(PlayerProgression.Upgrade.ARC_BOLT);
+                if (arc > 0 && now >= p.nextArcAt) {
+                    p.nextArcAt = now + 1800 - 150L * (arc - 1);
+                    autoAttack(room, playerId, origin, "ARC_BOLT", 18 + 2 * (arc - 1), 20 + 10 * (arc - 1), 1 + (arc - 1) / 2);
+                }
+                int pulse = p.rank(PlayerProgression.Upgrade.PULSE);
+                if (pulse > 0 && now >= p.nextPulseAt) {
+                    p.nextPulseAt = now + 4000 - 250L * (pulse - 1);
+                    autoAttack(room, playerId, origin, "PULSE", 5 + .75 * (pulse - 1), 15 + 10 * (pulse - 1), ENEMY_MAX_COUNT);
+                }
+            }
+        }
+    }
+
+    private void autoAttack(RoomState room, String playerId, Vec3 origin, String skill, double range, double damage, int count) {
+        Vec3 eye = origin.add(origin.normalizeOrDefault(new Vec3(0, 1, 0)).scale(1.2));
+        List<EnemySnapshot> targets = room.enemies.values().stream().map(AtomicReference::get)
+                .filter(enemy -> enemy.hp() > 0 && origin.distanceTo(Vec3.fromPosition(enemy.position())) <= range)
+                .sorted(java.util.Comparator.comparingDouble(enemy -> origin.distanceTo(Vec3.fromPosition(enemy.position()))))
+                .filter(enemy -> {
+                    Vec3 center = Vec3.fromPosition(enemy.position());
+                    var hit = terrain().trace(eye, center);
+                    return hit == null || hit.position().distanceTo(eye) + .3 >= center.distanceTo(eye);
+                }).limit(count).toList();
+        if (targets.isEmpty()) return;
+        for (var enemy : targets) {
+            var ref = room.enemies.get(enemy.id());
+            if (ref == null || ref.get().hp() <= 0) continue;
+            var previous = ref.get();
+            double hp = Math.max(0, previous.hp() - damage);
+            Position direction = Vec3.fromPosition(previous.position()).subtract(origin).normalizeOrDefault(new Vec3(0, 1, 0)).toPosition();
+            // Existing hit particles use the firearm visual vocabulary; the separate skill event renders the attack itself.
+            ref.set(previous.hit(hp, "RIFLE", direction));
+            room.enemiesDirty.set(true);
+            room.pendingHits.add(new EnemyHitEvent(previous.id(), previous.hitSequence() + 1, previous.position(), direction, "RIFLE", previous.isElite(), hp == 0));
+            if (hp == 0) {
+                room.enemies.remove(previous.id()); room.knockbacks.remove(previous.id()); room.staggerUntil.remove(previous.id());
+                room.pendingDeaths.add(new EnemyDeathEvent(previous.id(), previous.position(), previous.isElite()));
+                spawnDrop(room, previous);
+            }
+        }
+        room.pendingSkills.add(new SkillEvent(UUID.randomUUID().toString(), playerId, skill, origin.toPosition(),
+                targets.stream().map(EnemySnapshot::position).toList(), range));
+    }
+
+    public List<SkillEvent> drainSkills(String sessionId) {
+        RoomState room = rooms.get(sessionId);
+        if (room == null) return List.of();
+        synchronized (room) {
+            List<SkillEvent> events = new ArrayList<>(room.pendingSkills);
+            room.pendingSkills.clear(); return events;
+        }
+    }
 
 	private void spawnDrop(RoomState room, EnemySnapshot deadEnemy) {
 		String itemType = deadEnemy.isElite() ? "DUMMY_DROP_ELITE" : "DUMMY_DROP";
@@ -662,11 +807,6 @@ public class DedicatedRoomRuntime {
 			room.items.remove(oldest); room.itemCreatedAt.remove(oldest); room.itemsDirty.set(true);
 		}
 	}
-	private static double hitscanDamage(String weaponId) {
-		if (weaponId == null) return 0;
-		return ENEMY_HITSCAN_DAMAGE.getOrDefault(weaponId, 0.0);
-	}
-
 	private static double hitscanRange(String weaponId) {
 		return switch (weaponId) {
 			case "RIFLE" -> HITSCAN_RIFLE_RANGE;
@@ -742,7 +882,8 @@ public class DedicatedRoomRuntime {
 
 			Vec3 requester = requesterPosition(room, requesterPlayerId);
 			if (requester == null) return Optional.empty();
-			if (requester.distanceTo(Vec3.fromPosition(current.position())) > ITEM_PICKUP_RADIUS) return Optional.empty();
+            double radius = current.itemType().startsWith("DUMMY_DROP") ? progression(room, requesterPlayerId).stats().pickupRadius() : ITEM_PICKUP_RADIUS;
+			if (requester.distanceTo(Vec3.fromPosition(current.position())) > radius) return Optional.empty();
 
 			// Only the caller that actually flips active true -> false wins the pickup; a concurrent
 			// winner for the same item makes this CAS fail and this caller is rejected instead.
@@ -751,6 +892,9 @@ public class DedicatedRoomRuntime {
 			room.items.remove(itemId, ref);
 			room.itemCreatedAt.remove(itemId);
 			room.itemsDirty.set(true);
+            progression(room, requesterPlayerId).addExperience(switch (current.itemType()) {
+                case "DUMMY_DROP" -> 10; case "DUMMY_DROP_ELITE" -> 40; default -> 0;
+            });
 			return Optional.of(new ItemPickupResult(itemId, current.itemType()));
 		}
 	}
@@ -852,6 +996,9 @@ public class DedicatedRoomRuntime {
 			room.players.remove(playerId);
 			room.pendingPlayers.remove(playerId); room.pendingSnowballs.remove(playerId);
 			room.playerHealth.remove(playerId); room.playerDeathAt.remove(playerId);
+            room.progression.remove(playerId);
+            room.healthRevisions.remove(playerId);
+            room.pendingSkills.removeIf(event -> event.playerId().equals(playerId));
 			room.transformAt.remove(playerId); room.budgets.remove(playerId);
 			room.pendingContactDamage.removeIf(event -> event.playerId().equals(playerId));
 			room.snowballs.remove(playerId);
@@ -867,6 +1014,8 @@ public class DedicatedRoomRuntime {
 			room.closed = true; rooms.remove(sessionId, room);
 			room.players.clear(); room.pendingPlayers.clear(); room.pendingSnowballs.clear(); room.transformAt.clear(); room.budgets.clear();
 			room.playerHealth.clear(); room.playerDeathAt.clear();
+            room.progression.clear(); room.pendingSkills.clear();
+            room.healthRevisions.clear();
 			room.knockbacks.clear(); room.staggerUntil.clear();
 			room.enemies.clear(); room.items.clear(); room.itemCreatedAt.clear();
 			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();

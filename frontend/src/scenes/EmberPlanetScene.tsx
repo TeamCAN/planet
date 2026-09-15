@@ -9,6 +9,7 @@ import NetworkTick from "@/global/lifecycles/NetworkTick";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import WeaponGameplayTick from "@/features/weapon/lifecycles/WeaponGameplayTick";
+import { SkillEffects } from '@/features/progression/SkillEffects';
 import WeaponFireFxRenderer from "@/features/weapon/WeaponFireFxRenderer";
 import { GrenadeExplosionFxRenderer } from "@/features/weapon/GrenadeExplosionFxRenderer";
 import { GrenadeRenderer } from "@/features/weapon/GrenadeRenderer";
@@ -30,6 +31,7 @@ export default function EmberPlanetScene() {
       <WorldTick />
       <PhysicsTick />
       <WeaponGameplayTick />
+      <SkillEffects />
       <EnemyGameplayTick />
       <NetworkTick />
       <NetworkEventDrainer />

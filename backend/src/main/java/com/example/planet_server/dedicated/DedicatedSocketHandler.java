@@ -196,9 +196,19 @@ public class DedicatedSocketHandler {
 		}
 		if ("itemPickupRequest".equals(message.type())) {
 			runtime.applyItemPickupRequest(state.sessionId(), state.playerId(), trusted.data())
-					.ifPresent(result -> client.sendEvent(DedicatedSocketEvents.ITEM_PICKUP_RESULT, wire(state.sessionId(), result)));
+					.ifPresent(result -> {
+                        client.sendEvent(DedicatedSocketEvents.ITEM_PICKUP_RESULT, wire(state.sessionId(), result));
+                        runtime.progressionState(state.sessionId(), state.playerId()).ifPresent(progress ->
+                                client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(state.sessionId(), progress)));
+                    });
 			return;
 		}
+        if ("progressionSelectRequest".equals(message.type()) || "progressionSyncRequest".equals(message.type())
+                || "activeSkillRequest".equals(message.type())) {
+            runtime.progressionRequest(state.sessionId(), state.playerId(), message.type(), trusted.data()).ifPresent(result ->
+                    client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(state.sessionId(), result)));
+            return;
+        }
 		runtime.apply(state.sessionId(), state.playerId(), trusted);
 		if ("transform".equals(message.type()) || "snowballSync".equals(message.type())
 				|| "weaponHitscanCandidate".equals(message.type())) return;
@@ -232,7 +242,8 @@ public class DedicatedSocketHandler {
 		return switch (type) {
 			case "transform", "snowballSync", "snowImpactHill", "snowImpactHillCarveResult",
 					"snowImpactHillRemove", "snowTrail", "weaponFire", "grenadeThrow", "grenadeExplode",
-					"chat", "nameTagSync", "playerDeathRequest", "playerRespawnRequest", "weaponHitscanCandidate", "itemPickupRequest" -> true;
+					"chat", "nameTagSync", "playerDeathRequest", "playerRespawnRequest", "weaponHitscanCandidate", "itemPickupRequest",
+                    "progressionSelectRequest", "progressionSyncRequest", "activeSkillRequest" -> true;
 			default -> false;
 		};
 	}
@@ -240,7 +251,11 @@ public class DedicatedSocketHandler {
 	private synchronized void sendInitialSync(SocketIOClient client) {
 		clients.get(client)
 				.filter(state -> state.sessionId() != null)
-				.ifPresent(state -> client.sendEvent(DedicatedSocketEvents.SYNC_INITIAL, wire(state.sessionId(), runtime.initialSync(state.sessionId()))));
+                .ifPresent(state -> {
+                    var initial = new java.util.HashMap<>(runtime.initialSync(state.sessionId()));
+                    runtime.progressionState(state.sessionId(), state.playerId()).ifPresent(p -> initial.put("progression", p.state()));
+                    client.sendEvent(DedicatedSocketEvents.SYNC_INITIAL, wire(state.sessionId(), initial));
+                });
 	}
 
 	private void leave(SocketIOClient client) {
@@ -328,6 +343,10 @@ public class DedicatedSocketHandler {
 
 				runtime.tickEnemies(sessionId);
 				runtime.tickEnemyMovement(sessionId);
+                runtime.tickProgression(sessionId);
+                for (var skill : runtime.drainSkills(sessionId)) {
+                    server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.SKILL_CAST, wire(sessionId, skill));
+                }
 				for (var hit : runtime.drainEnemyHits(sessionId)) {
                     server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_HIT, wire(sessionId, hit));
                 }

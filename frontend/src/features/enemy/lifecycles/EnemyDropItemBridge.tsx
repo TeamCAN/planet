@@ -11,6 +11,7 @@ import { useItemSpawnStore } from "@/features/items/stores/useItemSpawnStore";
 import { processItemPickupResultSystem } from "@/features/items/systems/processItemPickupResultSystem";
 import { processItemServerStateSystem } from "@/features/items/systems/processItemServerStateSystem";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
 
 const _playerPos = new THREE.Vector3();
 const _itemPos = new THREE.Vector3();
@@ -63,7 +64,8 @@ export function EnemyDropItemBridge() {
       }
 
       _itemPos.set(item.position[0], item.position[1], item.position[2]);
-      if (_playerPos.distanceTo(_itemPos) > ITEM_PICKUP_RADIUS) {
+      const pickupRadius = item.type.startsWith('DUMMY_DROP') ? useProgressionStore.getState().snapshot.stats.pickupRadius : ITEM_PICKUP_RADIUS;
+      if (_playerPos.distanceTo(_itemPos) > pickupRadius) {
         nextRetryAt.delete(item.id);
         return;
       }
