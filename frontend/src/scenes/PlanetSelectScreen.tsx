@@ -1,3 +1,4 @@
+import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useEffect, useState } from "react";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
@@ -58,7 +59,8 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const role = useNetworkStore((state) => state.role);
   const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
-  const busy = isLaunching;
+  const returning = usePlanetReturnStore(state => state.phase !== 'idle');
+  const busy = isLaunching || returning;
 
   useEffect(() => {
     if (!active) return;
@@ -136,7 +138,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     <div
       className={`ps ps--${selectedPlanet.theme}${isLaunching ? " ps--launching" : ""} ${active ? "ps--active" : "ps--inactive"}`}
       aria-hidden={!active}
-      inert={!active ? true : undefined}
+      inert={!active || returning ? true : undefined}
     >
       <div className="ps__vignette" />
       <main className="ps__overlay">

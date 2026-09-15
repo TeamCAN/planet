@@ -36,10 +36,12 @@ import { CameraSound } from "@/features/audio/CameraSound";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "@/features/time/constants";
 import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "@/features/time/timeMath";
-import { getSharedTimeSeconds, getTimeScale, setTimeScale } from "@/features/time/timeRuntime";
+import { getSharedTimeSeconds, getTimeScale, getVisualTimeSnapRevision, setTimeScale } from "@/features/time/timeRuntime";
 import { useTimeStore } from "@/features/time/stores/useTimeStore";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
+import { updateTimeColorGrading } from "@/features/graphic/postprocessing/TimeColorGradingEffect";
+import { updatePlanetBounceLighting } from "@/features/graphic/planetBounceTexture";
 import GpuPreparationProvider from "@/features/graphic/gpuPreparation/GpuPreparationProvider";
 import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
@@ -85,6 +87,12 @@ const _lobbySunHorizon = new THREE.Color(TIME_LIGHT_COLORS.horizon);
 const _lobbySunDay = new THREE.Color(TIME_LIGHT_COLORS.day);
 const _lobbyMoonColor = new THREE.Color(TIME_LIGHT_COLORS.moon);
 const _lobbyMoonPosition = new THREE.Vector3();
+const _lobbyKeyLightDirection = new THREE.Vector3();
+const LOBBY_MOON_ORBIT = {
+  orbitRadius: DEFAULT_TIME_CONFIG.orbitRadius,
+  orbitAxis: DEFAULT_TIME_CONFIG.moonOrbitAxis,
+  initialAngle: DEFAULT_TIME_CONFIG.moonInitialAngle,
+};
 const _lobbyBackgroundNight = new THREE.Color(TIME_LIGHT_COLORS.backgroundNight);
 const _lobbyBackgroundDawn = new THREE.Color(TIME_LIGHT_COLORS.backgroundDawn);
 const _lobbyBackgroundDay = new THREE.Color(TIME_LIGHT_COLORS.backgroundDay);
@@ -102,6 +110,8 @@ const lobbyPlanetOrientation = new THREE.Quaternion();
 /** Keeps the lobby sky on the same shared solar clock and palette as Planet. */
 function LobbyTimeSky() {
   const previousElevationRef = useRef<number | null>(null);
+  const visualElevationRef = useRef<number | null>(null);
+  const visualTimeSnapRevisionRef = useRef(getVisualTimeSnapRevision());
   const sunlightRef = useRef<THREE.DirectionalLight>(null);
   const moonlightRef = useRef<THREE.DirectionalLight>(null);
   const ambientRef = useRef<THREE.AmbientLight>(null);
@@ -131,19 +141,37 @@ function LobbyTimeSky() {
 
     _lobbySunPosition.normalize();
     const elevation = _lobbyObserverNormal.dot(_lobbySunPosition);
+    calculateOrbitPoint(progress, LOBBY_MOON_ORBIT, _lobbyMoonPosition).normalize();
+    const moonElevation = _lobbyObserverNormal.dot(_lobbyMoonPosition);
+    _lobbyMoonPosition.applyQuaternion(lobbyPlanetOrientation);
     // Local solar elevation stays constant while the miniature is rotated into
     // the final world frame. Direct and environment light follow that frame.
     _lobbySunPosition.applyQuaternion(lobbyPlanetOrientation);
     state.scene.environmentRotation.setFromQuaternion(lobbyPlanetOrientation);
     const previousElevation = previousElevationRef.current;
-    const isRising = previousElevation === null || elevation >= previousElevation;
+    const elevationDelta = previousElevation === null ? 0 : elevation - previousElevation;
+    const isRising = Math.abs(elevationDelta) < 0.000001 || Math.abs(elevationDelta) > 0.1
+      ? useTimeStore.getState().isRising
+      : elevationDelta > 0;
     previousElevationRef.current = elevation;
 
-    const daylight = THREE.MathUtils.smoothstep(elevation, -0.2, 0.32);
-    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(elevation), 0.25, 0.58);
-    const moonlight = 1 - THREE.MathUtils.smoothstep(elevation, -0.42, -0.08);
-    const blend = 1 - Math.exp(-delta * 1.8);
+    const snapRevision = getVisualTimeSnapRevision();
+    const shouldSnap = snapRevision !== visualTimeSnapRevisionRef.current;
+    visualTimeSnapRevisionRef.current = snapRevision;
+    const previousVisualElevation = visualElevationRef.current ?? elevation;
+    const maxVisualStep = 0.12 * Math.max(1, getTimeScale()) * delta;
+    const visualElevation = shouldSnap ? elevation : previousVisualElevation + THREE.MathUtils.clamp(
+      elevation - previousVisualElevation, -maxVisualStep, maxVisualStep,
+    );
+    visualElevationRef.current = visualElevation;
+    const daylight = THREE.MathUtils.smoothstep(visualElevation, -0.2, 0.32);
+    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(visualElevation), 0.25, 0.58);
+    const darkness = 1 - THREE.MathUtils.smoothstep(visualElevation, -0.42, -0.08);
+    const moonAboveHorizon = THREE.MathUtils.smoothstep(moonElevation, -0.1, 0.08);
+    const moonlight = darkness * moonAboveHorizon;
+    const blend = shouldSnap ? 1 : 1 - Math.exp(-delta * 1.8);
     lobbyDaylight.current = daylight;
+    updateTimeColorGrading(daylight, horizon, isRising);
 
     _lobbySunColor
       .copy(_lobbySunNight)
@@ -167,8 +195,7 @@ function LobbyTimeSky() {
       );
     }
     if (moonlightRef.current) {
-      _lobbyMoonPosition.copy(_lobbySunPosition).negate().multiplyScalar(3200);
-      moonlightRef.current.position.copy(_lobbyMoonPosition);
+      moonlightRef.current.position.copy(_lobbyMoonPosition).multiplyScalar(3200);
       moonlightRef.current.color.copy(_lobbyMoonColor);
       moonlightRef.current.intensity = THREE.MathUtils.lerp(
         moonlightRef.current.intensity,
@@ -200,15 +227,27 @@ function LobbyTimeSky() {
     light.target.set(0, 0, 0);
     light.sunPosition.copy(_lobbySunPosition).multiplyScalar(5000);
     light.moonPosition.copy(_lobbyMoonPosition).multiplyScalar(5000);
-    light.sunVisibility = THREE.MathUtils.smoothstep(elevation, -0.16, 0.02);
-    light.moonVisibility = THREE.MathUtils.smoothstep(-elevation, -0.16, 0.02) * (1 - daylight * 0.7);
-    light.starVisibility = 1 - THREE.MathUtils.smoothstep(elevation, -0.2, 0.08);
-    light.moonElevation = -elevation;
+    light.sunVisibility = THREE.MathUtils.smoothstep(visualElevation, -0.14, 0.04);
+    light.moonVisibility = moonAboveHorizon * THREE.MathUtils.lerp(0.34, 1, darkness);
+    light.starVisibility = darkness;
+    light.moonElevation = moonElevation;
+    const sunlightIntensity = daylight * 2.35 + horizon * 1.05;
+    const moonlightIntensity = moonlight * 1.55;
+    light.intensity = sunlightIntensity + moonlightIntensity;
+    const moonWeight = light.intensity > 0.000001 ? moonlightIntensity / light.intensity : 0;
+    _lobbyKeyLightDirection.copy(_lobbySunPosition).lerp(_lobbyMoonPosition, moonWeight).normalize();
+    light.position.copy(_lobbyKeyLightDirection).multiplyScalar(DEFAULT_TIME_CONFIG.orbitRadius);
+    light.direction.copy(_lobbyKeyLightDirection).negate();
+    light.color.copy(_lobbySunColor).lerp(_lobbyMoonColor, moonWeight);
 
     _lobbyTargetBackground
       .copy(_lobbyBackgroundNight)
       .lerp(_lobbyBackgroundDay, daylight)
       .lerp(_lobbyBackgroundDawn, horizon * 0.68);
+    updatePlanetBounceLighting(
+      _lobbyKeyLightDirection, light.color, light.intensity,
+      _lobbyTargetBackground, THREE.MathUtils.lerp(0.68, 1.18, daylight) + horizon * 0.24,
+    );
     if (state.scene.background instanceof THREE.Color) {
       state.scene.background.lerp(_lobbyTargetBackground, blend);
     }
@@ -725,6 +764,7 @@ function GamePlanetMiniature() {
         >
           <SnowyPlanetWorldRenderer
             physics={false}
+            snowShell
             waterDepthEffects
             icePlates
             culling={planetCullingActive}

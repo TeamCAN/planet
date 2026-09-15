@@ -17,6 +17,8 @@ frames[0].add(frames[1]);
 frames[1].add(frames[2]);
 const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
 frames[2].add(mesh);
+mesh.userData.snowShellSubchunk = 'test-snow-shell';
+mesh.visible = false;
 const player = new Group();
 player.name = 'local-player-visual';
 player.visible = false;
@@ -33,6 +35,7 @@ const assertRestored = () => {
     assert.ok(frame.scale.equals(previous[index].scale));
   });
   assert.equal(player.visible, false);
+  assert.equal(mesh.visible, false);
   assert.equal(mesh.frustumCulled, true);
   assert.equal(light.shadow.intensity, 0.25);
 };
@@ -43,6 +46,7 @@ const gpuFence = new Promise<void>((resolve) => { finishGpu = resolve; });
 const unregister = registerSceneViewPreparation(scene, () => {
   assert.ok(frames.every((frame) => frame.position.lengthSq() === 0 && frame.scale.x === 1));
   assert.equal(player.visible, true);
+  assert.equal(mesh.visible, true, 'Hidden snow LOD must be rendered during landing preparation');
   assert.equal(mesh.frustumCulled, false);
   assert.equal(light.shadow.intensity, 1);
   return gpuFence;

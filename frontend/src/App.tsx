@@ -44,6 +44,9 @@ import PlayerCompass from '@/features/ui/components/PlayerCompass';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 
+import PlanetReturnOverlay from '@/scenes/PlanetReturnOverlay';
+import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
+
 function GameCanvas() {
   useLayoutEffect(() => {
     useLoadingStore.getState().beginLoadingSession();
@@ -198,6 +201,7 @@ function App() {
         </>
       )}
       <GraphicsApplyOverlay />
+      <PlanetReturnOverlay />
     </>
   );
 }
@@ -210,7 +214,8 @@ function PlanetGameplayOverlay() {
   const [needsLoading] = useState(() =>
     !useEntryUiStore.getState().resourcesReady || !useSpawnStore.getState().landingCamera,
   );
-  const showHud = !needsLoading || isTransitionComplete;
+  const returning = usePlanetReturnStore(state => state.phase !== 'idle');
+  const showHud = !returning && (!needsLoading || isTransitionComplete);
   return (
     <>
       {needsLoading && <LoadingScreen worldReady={resourcesReady} waitForPlayer />}
