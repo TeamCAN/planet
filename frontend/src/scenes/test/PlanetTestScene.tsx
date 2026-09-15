@@ -70,7 +70,7 @@ export function PlanetGameplaySystems({
     {renderPlanet && <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />}
     {renderWeather && active && <DeferredWeather deferred={deferWeather} />}
     {renderWeather && <CloudField radius={planetSettings.radius + 680} opacity={0.23} />}
-    <group visible={active}><RemotePlayersRenderer /></group>
+    {networkActive && <RemotePlayersRenderer />}
   </>
 }
 

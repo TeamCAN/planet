@@ -47,6 +47,7 @@ interface EntryUiState {
   setPhase: (phase: LobbyPhase) => void;
   setSelectedPlanetIndex: (index: number) => void;
   setResourcesReady: (ready: boolean) => void;
+  resetResources: () => void;
 }
 
 /**
@@ -65,6 +66,7 @@ export const useEntryUiStore = create<EntryUiState>((set) => ({
   selectedPlanetIndex: 0,
   resourcesReady: false,
   hasPreparedResources: false,
+  resetResources: () => set({ resourcesReady: false, hasPreparedResources: false }),
   setView: (view) => set({ view }),
   setPhase: (phase) => set({ phase }),
   setSelectedPlanetIndex: (selectedPlanetIndex) => set({ selectedPlanetIndex }),

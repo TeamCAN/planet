@@ -235,8 +235,13 @@ function SnowShellMeshes() {
     const debugLoggedRef = useRef(0);
     useFrame(({ camera }) => {
         material.setImpactHills(impactHills);
-        const cameraRadius = camera.position.length();
-        const camDir = cameraDirRef.current.copy(camera.position);
+        const camDir = camera.getWorldPosition(cameraDirRef.current);
+        const coordinateRoot = mainRefs.current[0]?.parent;
+        if (coordinateRoot) {
+            coordinateRoot.updateWorldMatrix(true, false);
+            coordinateRoot.worldToLocal(camDir);
+        }
+        const cameraRadius = camDir.length();
         if (cameraRadius > 1e-6) camDir.multiplyScalar(1 / cameraRadius);
 
         const cameraDistances = new Array<number>(mainDescriptors.length);

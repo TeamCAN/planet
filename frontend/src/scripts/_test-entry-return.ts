@@ -2,11 +2,27 @@ import assert from 'node:assert/strict';
 import { useSpawnStore } from '../features/spawn/stores/useSpawnStore';
 import {
   completeEntryPlanetMotion,
+  getEntryPlanetMotion,
   setEntryPlanetMotionTarget,
+  syncEntryPlanetMotionForScene,
   waitForEntryPlanetMotion,
 } from '../scenes/entry/entryPlanetTransitionState';
 
 async function main() {
+  setEntryPlanetMotionTarget('entry');
+  syncEntryPlanetMotionForScene('PLANET_SELECT');
+  assert.equal(getEntryPlanetMotion().target, 1, 'Restored selection must not drift back toward Entry');
+  const restoredVersion = getEntryPlanetMotion().version;
+  syncEntryPlanetMotionForScene('PLANET_SELECT');
+  assert.equal(getEntryPlanetMotion().version, restoredVersion, 'Repeated scene sync must not restart motion');
+  setEntryPlanetMotionTarget('launch');
+  syncEntryPlanetMotionForScene('PLANET');
+  assert.equal(getEntryPlanetMotion().target, 2, 'Gameplay must preserve the completed landing motion');
+  syncEntryPlanetMotionForScene('SESSION_SELECT');
+  assert.equal(getEntryPlanetMotion().target, 1, 'Direct session selection uses the centered lobby pose');
+  syncEntryPlanetMotionForScene('ENTRY');
+  assert.equal(getEntryPlanetMotion().target, 0, 'Entry restores its own pose');
+
   const spawn = useSpawnStore.getState();
   let notifications = 0;
   const unsubscribe = useSpawnStore.subscribe((state) => {

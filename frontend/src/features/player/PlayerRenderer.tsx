@@ -27,13 +27,13 @@ import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStor
 import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
-import { playerSettings } from '@/features/player/constants';
 import {
   PLAYER_NAME_TAG_HEIGHT,
   ProceduralPlayerModel,
 } from '@/features/player/components/ProceduralPlayerModel';
 import { DEFAULT_PLAYER_COLOR, getPlayerColor } from '@/features/player/playerColor';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
+import { playerSettings } from '@/features/player/constants';
 
 const _playerFramePosition = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;

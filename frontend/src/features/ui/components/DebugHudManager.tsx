@@ -7,6 +7,8 @@ import { SnowHud } from './SnowHud';
 import { WeaponHud } from './WeaponHud';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 
 function MovementControlsHint() {
   return (
@@ -47,6 +49,8 @@ export function DebugHudManager() {
   });
   const currentScene = useSceneStore((state) => state.currentScene);
   const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const ready = useLoadingStore((state) => state.isTransitionComplete);
+  const returning = usePlanetReturnStore((state) => state.phase !== 'idle');
 
   useEffect(() => {
     document.body.appendChild(container);
@@ -57,11 +61,11 @@ export function DebugHudManager() {
   const isTpsGameplay = currentScene === 'EMBER_PLANET';
   const showDebug = currentScene !== 'PLANET' || planetUiMode === 'development';
 
-  return createPortal(
+  return ready && !returning ? createPortal(
     <>
       {showDebug && (isSnowGameplay || isTpsGameplay) && <PositionDisplay />}
       {(isSnowGameplay || isTpsGameplay) && <MovementControlsHint />}
-      {isSnowGameplay && <SnowHud />}
+      {currentScene === 'GAME' && <SnowHud />}
       {isTpsGameplay && (
         <>
           <PlayerHealthHud />
@@ -71,5 +75,5 @@ export function DebugHudManager() {
       )}
     </>,
     container,
-  );
+  ) : null;
 }
