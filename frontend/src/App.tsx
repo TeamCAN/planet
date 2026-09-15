@@ -180,11 +180,8 @@ function App() {
     currentScene !== "ENTRY" && currentScene !== "PLANET_SELECT";
   const showLobbyScene =
     currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
-  // Keep the shared planet Canvas mounted behind Entry so geometry hydration,
-  // cache loading, and GPU preparation happen before the user clicks Enter.
-  // Entry's opaque layer sits above it, and the same Canvas is reused by the
-  // planet-selection scene without a costly remount on the click frame.
-  const showPlanetBackground = currentScene === "ENTRY" || showLobbyScene;
+  // Entry는 이미지 UI만 사용하고 행성 선택·게임 사이에서 Canvas 공유
+  const showPlanetBackground = showLobbyScene;
   const showSharedPlanet = currentScene === "PLANET";
 
   return (
