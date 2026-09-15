@@ -16,13 +16,8 @@ type ResourceState =
   | { status: 'complete' }
   | { status: 'error'; error: Error };
 
+// 첫 Canvas 진입 시 로딩하고 이후 진입에서는 완료 상태·지형 캐시 재사용
 let resourceState: ResourceState = { status: 'idle' };
-
-function preloadPlanetGeometry(): void {
-  if (resourceState.status !== 'idle') return;
-  const promise = loadPlanetGeometry();
-  resourceState = { status: 'pending', promise };
-}
 
 export default function PlanetGeometryBoundary({ children }: { children: ReactNode }) {
   readPlanetGeometry();
@@ -127,7 +122,3 @@ function deserializeGeometry(payload: GeometryChunkPayload): THREE.BufferGeometr
   geometry.computeBoundingSphere();
   return geometry;
 }
-
-// Start the expensive worker as soon as this module enters the initial bundle,
-// before React reaches the Entry scene's Suspense boundary.
-preloadPlanetGeometry();

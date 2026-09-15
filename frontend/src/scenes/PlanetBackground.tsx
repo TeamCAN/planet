@@ -1230,6 +1230,5 @@ function RuntimeSceneMonitor() {
   return visible ? <SceneMonitor /> : null;
 }
 
-// The lobby Canvas has no scene-dependent props. Keep App's ENTRY ↔
-// PLANET_SELECT update from reconciling the complete R3F planet tree.
+// 행성 선택·게임 사이에서 상주 Canvas를 공유하고 부모의 불필요한 재조정 방지
 export default memo(PlanetBackground);

@@ -1,5 +1,15 @@
 # 병합 기능 복구 점검
 
+## Entry의 Canvas 제거
+
+사용자 추가 요청에 따라 Entry에서는 PlanetBackground를 마운트하지 않고 이미지 UI만 표시. Planet Select·Session Select·PLANET 사이에서는 기존 Canvas 공유.
+
+- 앱 모듈 import 시 시작하던 지형 Worker 미리 실행 제거. 첫 Canvas 진입 시 지형 로딩 시작.
+- PlanetGeometryBoundary의 모듈 완료 상태와 Geometry의 정적 지형 데이터를 유지하여 같은 실행 세션의 재진입 시 Worker·지형 생성·역직렬화 생략.
+- 새로고침 후에는 기존 IndexedDB 지형·배치 캐시 사용. 기존 설정별 캐시 키·검증·캐시 실패 시 생성 경로 유지.
+- Canvas 종료 시 착륙·GPU 준비 상태는 초기화. 재진입 시 GPU 업로드·셰이더·충돌체는 다시 준비하고 Select 버튼의 준비 완료 조건 유지. GPU 리소스까지 메모리 지형 캐시와 동일하게 재사용되는 것은 아님.
+- 검증: TypeScript·변경 파일 ESLint·Vite 빌드·Entry 복귀 및 착륙 준비 검사 통과. 실제 빌드의 Entry DOM에서 Canvas 0개 확인. 신규 게스트 전환의 전체 검증은 기존 인증·세션 요청 실패로 제한.
+
 ## 다른 컴퓨터의 diff 로그 반영
 
 추가 기준: 사용자 제공 `D:/Downloads/log`의 16개 파일 diff. `PLANET → ENTRY` 지연 개선 변경 포함 확인.
