@@ -13,7 +13,7 @@ export function withLandingSceneView<T>(scene: Scene, render: () => T): T {
   const culling: { object: Object3D; enabled: boolean }[] = [];
   const shadows: { light: DirectionalLight; intensity: number }[] = [];
   scene.traverse((object) => {
-    if (object.name === 'local-player-visual' || object.name === 'local-player-dissolve') {
+    if (object.name === 'local-player-visual' || object.name === 'local-player-dissolve' || object.userData.snowShellSubchunk !== undefined) {
       visibility.push({ object, visible: object.visible });
       object.visible = true;
     }

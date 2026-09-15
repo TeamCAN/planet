@@ -1,9 +1,11 @@
+import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PositionDisplay } from './PositionDisplay';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import { WeaponHud } from './WeaponHud';
+import { SnowHud } from './SnowHud';
 import { Crosshair } from './Crosshair';
 import { PlayerHealthHud } from './PlayerHealthHud';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
@@ -24,9 +26,11 @@ export function DebugHudManager() {
     return () => { document.body.removeChild(container); };
   }, [container]);
 
-  return ready ? createPortal(
+  const returning = usePlanetReturnStore(state => state.phase !== 'idle');
+  return ready && !returning ? createPortal(
     <>
       {visible && <PositionDisplay />}
+      {currentScene === 'GAME' && <SnowHud />}
       {currentScene === 'EMBER_PLANET' && <><WeaponHud /><Crosshair /><PlayerHealthHud /></>}
     </>,
     container,

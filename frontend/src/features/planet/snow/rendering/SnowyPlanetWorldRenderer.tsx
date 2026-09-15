@@ -16,6 +16,7 @@ const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 interface SnowyPlanetWorldRendererProps {
   physics?: boolean;
   waterDepthEffects?: boolean;
+  snowShell?: boolean;
   objects?: boolean;
   icePlates?: boolean;
   /** 부모 좌표계 안에서 움직이는 메뉴 프리뷰에서는 false로 둔다. */
@@ -48,6 +49,7 @@ function EnablePlanetRenderLayers() {
 // Top-level composition of the snowy planet scene: terrain, decorative objects, and skybox environment
 function SnowyPlanetWorldRenderer({
   physics = true,
+  snowShell = physics,
   waterDepthEffects = physics,
   objects = true,
   icePlates = physics,
@@ -68,6 +70,7 @@ function SnowyPlanetWorldRenderer({
     <>
       <SnowyPlanetRenderer
         physics={physics}
+        snowShell={snowShell}
         waterDepthEffects={waterDepthEffects}
         icePlates={icePlates}
         physicsAnchor={physicsAnchor}

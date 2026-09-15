@@ -15,6 +15,8 @@ interface SnowyPlanetRendererProps {
   physics?: boolean;
   /** WaterRenderer 동반 렌더 여부 */
   water?: boolean;
+  /** Render the textured snow independently of terrain physics. */
+  snowShell?: boolean;
   /** 물리 활성화 여부와 별개로 물 수심 색상 및 해안 포말을 렌더링할지 여부 */
   waterDepthEffects?: boolean;
   /** 물리가 없는 프리뷰에서도 얼음판을 렌더링할지 여부 */
@@ -68,6 +70,7 @@ function TerrainChunkMesh({ geometry, index, material, setChunkRef }: TerrainChu
 const SnowyPlanet = ({
   physics = true,
   water = true,
+  snowShell = physics,
   waterDepthEffects = physics,
   icePlates = physics,
   physicsAnchor,
@@ -110,7 +113,7 @@ const SnowyPlanet = ({
         <TerrainColliderStreamer tiles={colliderTiles} initialAnchor={physicsAnchor} />
       )}
       {icePlates && <IcePlateRenderer chunks={chunks} physics={physics} />}
-      {physics && <SnowShellRenderer />}
+      {snowShell && <SnowShellRenderer />}
       {water && <WaterRenderer physics={physics} depthEffects={waterDepthEffects} />}
     </>
   );

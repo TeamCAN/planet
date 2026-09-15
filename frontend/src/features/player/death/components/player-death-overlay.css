@@ -65,8 +65,6 @@
 .player-death-overlay__actions button:focus-visible { outline: 2px solid #bdd9df; outline-offset: 4px; }
 .player-death-overlay__actions button:disabled { cursor: default; opacity: .4; }
 .player-death-overlay--leaving .player-death-overlay__content { opacity: .45; transition-duration: 450ms; }
-.player-death-overlay--leaving { animation: player-death-return 650ms ease-out forwards; }
-@keyframes player-death-return { from { opacity: 1; } to { opacity: 0; } }
 .player-death-overlay__error { color: #dfbcb4; font-size: 12px; line-height: 1.7; }
 @keyframes player-death-darken { from { opacity: 0; } to { opacity: 1; } }
 @media (max-height: 700px) {
