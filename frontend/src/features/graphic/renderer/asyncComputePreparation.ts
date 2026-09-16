@@ -1,4 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 interface ComputeNode { version: number; addEventListener?: (type: string, listener: () => void) => void }
 interface ComputePipeline { computeProgram: object }
@@ -37,7 +38,7 @@ export function enableAsyncComputePreparation(renderer: WebGPURenderer): void {
     }
     const preparation = queue.then(async () => {
       if (nodes.every((node) => preparedVersions.get(node) === node.version)) return;
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await yieldToLoadingTask();
       if (nodes.some((node) => disposed.has(node))) return;
       const createPipeline = backend.createComputePipeline;
       const dispatch = backend.compute;

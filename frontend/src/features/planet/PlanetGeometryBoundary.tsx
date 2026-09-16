@@ -9,6 +9,9 @@ import type {
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTexture';
 import { hydratePlanetObjectPlacements } from './objects/proceduralPlacement';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+
+const HYDRATION_BUDGET_MS = 4;
 
 type ResourceState =
   | { status: 'idle' }
@@ -89,14 +92,17 @@ async function hydratePlanetGeometry(response: PlanetGeometryCompleteResponse): 
   const payloads = [...response.terrain, ...response.water];
   const geometries: THREE.BufferGeometry[] = [];
   const startProgress = response.source === 'cache' ? 0 : 90;
-  const batchSize = 4;
+  let batchStartedAt = performance.now();
 
   for (let index = 0; index < payloads.length; index += 1) {
     geometries.push(deserializeGeometry(payloads[index]));
     loadingStore.setGeometryProgress(
       startProgress + (index + 1) / payloads.length * (100 - startProgress),
     );
-    if ((index + 1) % batchSize === 0) await nextFrame();
+    if (performance.now() - batchStartedAt >= HYDRATION_BUDGET_MS) {
+      await yieldToLoadingTask();
+      batchStartedAt = performance.now();
+    }
   }
 
   const terrain = geometries.slice(0, response.terrain.length);
@@ -105,10 +111,6 @@ async function hydratePlanetGeometry(response: PlanetGeometryCompleteResponse): 
   hydratePlanetObjectPlacements(response.placementCacheKey, response.placements);
   updatePlanetBounceTexture(response.bounceMap);
   useLoadingStore.getState().setGeometryProgress(100);
-}
-
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 function deserializeGeometry(payload: GeometryChunkPayload): THREE.BufferGeometry {

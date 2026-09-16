@@ -3,6 +3,13 @@ import { createNoise3D } from 'simplex-noise';
 import alea from 'alea';
 import { planetSettings } from '@/features/planet/constants';
 import {
+    createTerrainNoise,
+    getTerrainSettingsCacheKey,
+    sampleTerrainElevation,
+    type TerrainNoise3D,
+    type TerrainSampleMetadata,
+} from '@/features/planet/terrainElevation';
+import {
     buildIndexedIcosphereChunk,
     buildIndexedIcosphereSubchunk,
     getChunkCorners,
@@ -10,11 +17,9 @@ import {
 } from './IndexedIcosahedron';
 import { snowShellSettings } from '../config/constants';
 import {
-    BIOME_WEIGHT_COUNT,
     BiomeId,
-    getDominantBiomeId,
+    classifyBiome,
     sampleIcePatch,
-    writeBiomeWeights,
 } from '@/features/biome';
 
 // Snow shell chunk geometry 빌더
@@ -36,7 +41,7 @@ const DEFAULTS: SnowGeometryConfig = {
     detail: 256,
     ...snowShellSettings,
 };
-const SNOW_SHELL_CACHE_VERSION = 7;
+const SNOW_SHELL_CACHE_VERSION = 17;
 
 // 단일 base face에 해당하는 snow shell chunk
 export interface SnowShellChunk {
@@ -68,13 +73,14 @@ interface SnowSubchunkCacheEntry {
 const _subchunkCache = new Map<string, SnowSubchunkCacheEntry>();
 const _lookupCache = new Map<string, TerrainLookup>();
 let _subchunkCacheClock = 0;
-const _surfaceSampleNoise3D = createNoise3D(alea('seed'));
+const _surfaceSampleNoise3D = createTerrainNoise();
 
 // 캐시된 20개 chunk 반환 (config 변경 시 재빌드)
 export function getSnowShellChunks(config: Partial<SnowGeometryConfig> = {}): SnowShellChunk[] {
     const cfg: SnowGeometryConfig = { ...DEFAULTS, ...config };
     const key = [
         SNOW_SHELL_CACHE_VERSION,
+        getTerrainSettingsCacheKey(),
         cfg.detail,
         cfg.patchNoiseScale,
         cfg.patchThreshold,
@@ -98,7 +104,7 @@ export function sampleSnowSurfaceRadius(
 ): number {
     const unitDirection = direction.clone().normalize();
     return planetSettings.radius
-        + getTerrainElevation(unitDirection, planetSettings.radius, _surfaceSampleNoise3D)
+        + getTerrainElevation(unitDirection, _surfaceSampleNoise3D)
         + maxSnowHeight;
 }
 
@@ -267,7 +273,7 @@ function _buildAll(cfg: SnowGeometryConfig): SnowShellChunk[] {
 }
 
 function _getTerrainLookup(cfg: SnowGeometryConfig): TerrainLookup {
-    const key = [cfg.patchNoiseScale].join('|');
+    const key = [getTerrainSettingsCacheKey(), cfg.patchNoiseScale].join('|');
     const cached = _lookupCache.get(key);
     if (cached) return cached;
 
@@ -285,6 +291,7 @@ function _getSubchunkCacheKey(
 ): string {
     return [
         SNOW_SHELL_CACHE_VERSION,
+        getTerrainSettingsCacheKey(),
         cfg.detail,
         cfg.patchNoiseScale,
         cfg.patchThreshold,
@@ -331,37 +338,20 @@ const LOOKUP_W = 1024;
 const LOOKUP_H = 512;
 
 interface TerrainLookup {
-    // texel당 (elevation, patchValue) interleaved
+    // texel당 (elevation, patchValue, islandFlag) interleaved
     data: Float32Array;
     w: number;
     h: number;
 }
 
-// 7개 mountain peak 방향 (Geometry.ts와 동일)
-const MOUNTAIN_CENTERS: ReadonlyArray<[number, number, number]> = (() => {
-    const v = new THREE.Vector3();
-    const raw: Array<[number, number, number]> = [
-        [0, -1, 0], [1, 0.1, 0], [-1, -0.2, 0.1], [0.2, 0.3, 1],
-        [-0.3, 0.2, -1], [0.6, -0.6, 0.6], [-0.5, 0.5, -0.7],
-    ];
-    return raw.map(([x, y, z]) => {
-        v.set(x, y, z).normalize();
-        return [v.x, v.y, v.z];
-    });
-})();
-
 // 지형 lookup 베이크
 function _bakeTerrainLookup(cfg: SnowGeometryConfig): TerrainLookup {
-    const noise3D = createNoise3D(alea('seed'));
+    const noise3D = createTerrainNoise();
     const patchNoise3D = createNoise3D(alea('snow-patch'));
     const baseR = planetSettings.radius;
-    const seaIce = planetSettings.seaLevel + 0.5;
-    const baseNoiseScale = planetSettings.baseNoiseScale;
-    const baseNoiseAmp = planetSettings.baseNoiseAmplitude;
-    const mountainHeight = planetSettings.mountainHeight;
-    const mountainScale = planetSettings.mountainScaleFactor;
 
-    const data = new Float32Array(LOOKUP_W * LOOKUP_H * 2);
+    const data = new Float32Array(LOOKUP_W * LOOKUP_H * 3);
+    const terrainMetadata: TerrainSampleMetadata = { isIsland: false };
 
     for (let y = 0; y < LOOKUP_H; y++) {
         const vNorm = (y + 0.5) / LOOKUP_H;
@@ -382,32 +372,7 @@ function _bakeTerrainLookup(cfg: SnowGeometryConfig): TerrainLookup {
             const wy = uy * baseR;
             const wz = uz * baseR;
 
-            // base FBM (5 옥타브)
-            const baseNoise = _fbmInline(
-                wx * baseNoiseScale, wy * baseNoiseScale, wz * baseNoiseScale,
-                5, 0.5, 2.0, noise3D,
-            ) * baseNoiseAmp;
-
-            // mountain (7 peak inlined)
-            let mtn = 0;
-            for (let p = 0; p < MOUNTAIN_CENTERS.length; p++) {
-                const peak = MOUNTAIN_CENTERS[p];
-                const d = ux * peak[0] + uy * peak[1] + uz * peak[2];
-                const w = (d - mountainScale) / 0.15;
-                if (w > 0) {
-                    const w2 = w * w;
-                    const w4 = w2 * w2;
-                    const w8 = w4 * w4;
-                    mtn += w8 * w4 * mountainHeight;
-                }
-            }
-            let elev = baseNoise + mtn;
-
-            // ice patch (smoothstep + lerp)
-            const icePatch = sampleIcePatch(ux, uy, uz, noise3D);
-            const iceT = (icePatch - 0.4) / 0.2;
-            const iceMask = iceT <= 0 ? 0 : iceT >= 1 ? 1 : iceT * iceT * (3 - 2 * iceT);
-            elev = elev + (seaIce - elev) * iceMask;
+            const elev = sampleTerrainElevation(ux, uy, uz, noise3D, terrainMetadata);
 
             // patch noise (2 옥타브)
             const patchVal = _fbmInline(
@@ -415,9 +380,10 @@ function _bakeTerrainLookup(cfg: SnowGeometryConfig): TerrainLookup {
                 2, 0.5, 2.0, patchNoise3D,
             );
 
-            const idx = (y * LOOKUP_W + x) * 2;
+            const idx = (y * LOOKUP_W + x) * 3;
             data[idx] = elev;
             data[idx + 1] = patchVal;
+            data[idx + 2] = Number(terrainMetadata.isIsland);
         }
     }
 
@@ -440,18 +406,18 @@ function _applyLookupToChunk(
     const edgeLo = cfg.patchThreshold - cfg.patchEdgeFade;
     const edgeSpan = Math.max(1e-4, 2 * cfg.patchEdgeFade);
     const seaLevel = planetSettings.seaLevel;
+    const terrainDetail = planetSettings.detail + 1;
 
     const unit = new THREE.Vector3();
-    const terrainSample = new THREE.Vector2();
+    const terrainSample = new THREE.Vector3();
     const vertexBary = new THREE.Vector3();
     const terrainPoint = new THREE.Vector3();
-    const biomeWeights = new Float32Array(BIOME_WEIGHT_COUNT);
     const corners = getChunkCorners(chunkId).map(
         ([x, y, z]) => new THREE.Vector3(x, y, z),
     ) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
     const chunkFrame = createChunkBaryFrame(corners);
     const terrainFaces = new Map<string, TerrainFace>();
-    const terrainNoise3D = createNoise3D(alea('seed'));
+    const terrainNoise3D = createTerrainNoise();
 
     for (let vertexIndex = 0; vertexIndex < N; vertexIndex++) {
         const i3 = vertexIndex * 3;
@@ -461,6 +427,7 @@ function _applyLookupToChunk(
         sampleTerrainLookup(lookup, unit.x, unit.y, unit.z, terrainSample);
         const elev = terrainSample.x;
         const patchVal = terrainSample.y;
+        const isIsland = terrainSample.z > 0.5;
         let snowCoverage = 0;
         if (elev > seaLevel + 1) {
             const t = patchVal <= edgeLo ? 0
@@ -472,23 +439,25 @@ function _applyLookupToChunk(
         const terrainFace = getTerrainFace(
             corners,
             vertexBary,
-            planetSettings.detail,
+            terrainDetail,
             baseR,
             terrainNoise3D,
             terrainFaces,
         );
         const slope = 1 - Math.max(0, terrainFace.normal.dot(unit));
         const icePatch = sampleIcePatch(unit.x, unit.y, unit.z, terrainNoise3D);
-        writeBiomeWeights({ elevation: elev, slope, patch: icePatch }, biomeWeights, 0);
-        const dominantBiome = getDominantBiomeId(
-            biomeWeights[BiomeId.Snow],
-            biomeWeights[BiomeId.Rock],
-            biomeWeights[BiomeId.Ice],
-            biomeWeights[BiomeId.Underwater],
-        );
-        aSnowable[vertexIndex] = dominantBiome === BiomeId.Snow ? snowCoverage : 0;
+        const dominantBiome = classifyBiome({
+            elevation: elev,
+            slope,
+            patch: icePatch,
+            isIsland,
+        });
+        aSnowable[vertexIndex] = dominantBiome === BiomeId.Snow
+            || dominantBiome === BiomeId.Island
+            ? snowCoverage
+            : 0;
 
-        interpolateTerrainFacePoint(terrainFace, vertexBary, planetSettings.detail, terrainPoint);
+        interpolateTerrainFacePoint(terrainFace, vertexBary, terrainDetail, terrainPoint);
         pos[i3] = terrainPoint.x;
         pos[i3 + 1] = terrainPoint.y;
         pos[i3 + 2] = terrainPoint.z;
@@ -506,8 +475,8 @@ function sampleTerrainLookup(
     ux: number,
     uy: number,
     uz: number,
-    out: THREE.Vector2,
-): THREE.Vector2 {
+    out: THREE.Vector3,
+): THREE.Vector3 {
     const lon = Math.atan2(uz, ux);
     const lat = Math.asin(THREE.MathUtils.clamp(uy, -1, 1));
     const u = lon / (Math.PI * 2) + 0.5;
@@ -523,10 +492,10 @@ function sampleTerrainLookup(
     const x0w = ((x0 % W) + W) % W;
     const x1w = (x0w + 1) % W;
     const y1 = y0 + 1;
-    const i00 = (y0 * W + x0w) * 2;
-    const i10 = (y0 * W + x1w) * 2;
-    const i01 = (y1 * W + x0w) * 2;
-    const i11 = (y1 * W + x1w) * 2;
+    const i00 = (y0 * W + x0w) * 3;
+    const i10 = (y0 * W + x1w) * 3;
+    const i01 = (y1 * W + x0w) * 3;
+    const i11 = (y1 * W + x1w) * 3;
     const w00 = (1 - tx) * (1 - ty);
     const w10 = tx * (1 - ty);
     const w01 = (1 - tx) * ty;
@@ -534,6 +503,7 @@ function sampleTerrainLookup(
     const data = lookup.data;
     out.x = w00 * data[i00] + w10 * data[i10] + w01 * data[i01] + w11 * data[i11];
     out.y = w00 * data[i00 + 1] + w10 * data[i10 + 1] + w01 * data[i01 + 1] + w11 * data[i11 + 1];
+    out.z = w00 * data[i00 + 2] + w10 * data[i10 + 2] + w01 * data[i01 + 2] + w11 * data[i11 + 2];
     return out;
 }
 
@@ -586,7 +556,7 @@ function getTerrainFace(
     bary: THREE.Vector3,
     detail: number,
     baseR: number,
-    terrainNoise3D: (x: number, y: number, z: number) => number,
+    terrainNoise3D: TerrainNoise3D,
     cache: Map<string, TerrainFace>,
 ): TerrainFace {
     const faceCorners = getTerrainFaceCorners(bary.y, bary.z, detail);
@@ -694,18 +664,16 @@ function getTerrainFacePoint(
         .addScaledVector(corners[2], bary.c * invDetail)
         .normalize();
     applyTerrainTangentialJitter(dir, 1.0515 / detail * planetSettings.vertexJitter, terrainNoise3D);
-    return dir.multiplyScalar(baseR + getTerrainElevation(dir, baseR, terrainNoise3D));
+    return dir.multiplyScalar(baseR + getTerrainElevation(dir, terrainNoise3D));
 }
 
 const _terrainJitterBasis = new THREE.Vector3();
 const _terrainJitterTangentA = new THREE.Vector3();
 const _terrainJitterTangentB = new THREE.Vector3();
-const _terrainWarped = new THREE.Vector3();
-
 function applyTerrainTangentialJitter(
     unitV: THREE.Vector3,
     magnitude: number,
-    noise3D: (x: number, y: number, z: number) => number,
+    noise3D: TerrainNoise3D,
 ): void {
     if (magnitude <= 0) return;
 
@@ -725,57 +693,9 @@ function applyTerrainTangentialJitter(
 
 function getTerrainElevation(
     unitV: THREE.Vector3,
-    baseR: number,
-    noise3D: (x: number, y: number, z: number) => number,
+    noise3D: TerrainNoise3D,
 ): number {
-    const vx = unitV.x * baseR;
-    const vy = unitV.y * baseR;
-    const vz = unitV.z * baseR;
-
-    const wx = _fbmInline(vx, vy, vz, 3, 0.5, 2.0, noise3D) * 0.5;
-    const wy = _fbmInline(vy, vz, vx + 10, 3, 0.8, 2.0, noise3D) * 0.5;
-    const wz = _fbmInline(vz, vx, vy + 20, 3, 0.1, 2.0, noise3D) * 0.5;
-    _terrainWarped.set(vx + wx, vy + wy, vz + wz);
-
-    const baseNoise = _fbmInline(
-        _terrainWarped.x * planetSettings.baseNoiseScale,
-        _terrainWarped.y * planetSettings.baseNoiseScale,
-        _terrainWarped.z * planetSettings.baseNoiseScale,
-        5, 0.5, 2.0, noise3D,
-    ) * planetSettings.baseNoiseAmplitude;
-
-    let finalElevation = baseNoise + getTerrainMountainHeight(unitV);
-
-    if (finalElevation < planetSettings.seaLevel) {
-        finalElevation = getAdjustedTerrainWaterDepth(
-            finalElevation,
-            planetSettings.seaLevel,
-        );
-    }
-
-    const icePatch = sampleIcePatch(unitV.x, unitV.y, unitV.z, noise3D);
-    const iceMask = THREE.MathUtils.smoothstep(icePatch, 0.4, 0.6);
-    return THREE.MathUtils.lerp(finalElevation, planetSettings.seaLevel + 0.5, iceMask);
-}
-
-function getTerrainMountainHeight(unitV: THREE.Vector3): number {
-    let totalMountainHeight = 0;
-    for (let i = 0; i < MOUNTAIN_CENTERS.length; i++) {
-        const peak = MOUNTAIN_CENTERS[i];
-        const dot = unitV.x * peak[0] + unitV.y * peak[1] + unitV.z * peak[2];
-        const weight = Math.max(0, (dot - planetSettings.mountainScaleFactor) / 0.15);
-        totalMountainHeight += Math.pow(weight, 12) * planetSettings.mountainHeight;
-    }
-    return totalMountainHeight;
-}
-
-function getAdjustedTerrainWaterDepth(
-    baseElevation: number,
-    seaLevel: number,
-): number {
-    const depth = seaLevel - baseElevation;
-    // 렌더 지형과 같은 비율로 해저 높이를 압축해 눈 표면 조회 결과를 일치시킨다.
-    return seaLevel - depth * planetSettings.underwaterDepthScale;
+    return sampleTerrainElevation(unitV.x, unitV.y, unitV.z, noise3D);
 }
 
 // inline FBM (수백만 회 호출 → 함수 호출 오버헤드 제거)

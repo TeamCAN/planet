@@ -67,6 +67,7 @@ function randomSpawnDelay() {
 function createWindRibbonGeometry(): THREE.BufferGeometry {
   const vertexCount = (SEGMENTS + 1) * 2;
   const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
   const shape0 = new Float32Array(vertexCount * 4);
   const shape1 = new Float32Array(vertexCount * 4);
   const indices: number[] = [];
@@ -96,6 +97,8 @@ function createWindRibbonGeometry(): THREE.BufferGeometry {
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  for (let vertex = 0; vertex < vertexCount; vertex++) normals[vertex * 3 + 2] = 1;
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   geometry.setAttribute('windShape0', new THREE.BufferAttribute(shape0, 4));
   geometry.setAttribute('windShape1', new THREE.BufferAttribute(shape1, 4));
   geometry.setIndex(indices);

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import type { Collider } from '@dimforge/rapier3d-compat';
@@ -12,6 +12,7 @@ import {
   ObjectCollidersReadyContext,
   type RegisterObjectColliders,
 } from './ObjectColliderStreamingContext';
+import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 
 /** Owns fixed colliders in final world coordinates, independent of lobby visuals. */
 export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
@@ -30,7 +31,7 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
     })),
   ), [stream, world]);
 
-  useFrame(() => {
+  const updateStream = useCallback(() => {
     const spawn = useSpawnStore.getState();
     const isGameplay = useSceneStore.getState().currentScene === 'PLANET';
     const anchor = isGameplay
@@ -38,9 +39,19 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
       : spawn.landingPosition;
     if (!anchor || Math.hypot(...anchor) < 1) {
       setReady(false);
-      return;
+      return false;
     }
-    setReady(stream.update(anchor));
+    const nextReady = stream.update(anchor);
+    setReady(nextReady);
+    return nextReady;
+  }, [stream]);
+
+  // Physics streaming must also make progress while the R3F frame loop is
+  // throttled or paused in a background tab.
+  useEffect(() => scheduleLoadingRetry(updateStream), [updateStream]);
+
+  useFrame(() => {
+    updateStream();
   }, -110);
 
   return (

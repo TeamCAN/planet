@@ -1,11 +1,11 @@
 import type { Camera, Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
-export function compileWithoutFrameCopies<T>(renderer: WebGPURenderer, operation: () => T): T {
+export async function compileWithoutFrameCopies<T>(renderer: WebGPURenderer, operation: () => T | PromiseLike<T>): Promise<Awaited<T>> {
   const copy = renderer.copyFramebufferToTexture;
   // r182 compile의 ScreenNode 갱신은 이전 framebuffer 참조, 컴파일 중 화면 복사 생략
   renderer.copyFramebufferToTexture = () => undefined;
-  try { return operation(); }
+  try { return await operation(); }
   finally { renderer.copyFramebufferToTexture = copy; }
 }
 

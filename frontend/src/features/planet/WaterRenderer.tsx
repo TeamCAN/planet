@@ -19,6 +19,7 @@ import { prepareSceneInBatches } from '@/features/graphic/gpuPreparation/sceneBa
 import type { WebGPURenderer } from 'three/webgpu';
 import { registerSceneDepthPreparation } from '@/features/graphic/gpuPreparation/sceneViewPreparation';
 import { withCameraView } from '@/features/graphic/gpuPreparation/landingScenePreparation';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
   colorWrite: false,
@@ -105,7 +106,7 @@ function Water({
     const prepare = async (camera: THREE.Camera) => {
         if (useSceneStore.getState().currentScene === 'PLANET_SELECT') {
           while (!cancelled && scene.getObjectByName('preview-terrain-meshes')?.userData.prepared !== true) {
-            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            await yieldToLoadingTask();
           }
         }
         if (cancelled) return;

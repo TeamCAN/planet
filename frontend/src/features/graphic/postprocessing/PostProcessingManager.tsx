@@ -19,6 +19,7 @@ import { CLOUD_MASK_OUTPUT } from '@/features/cloud/cloudMask';
 import { prepareSceneInBatches } from '../gpuPreparation/sceneBatchPreparation';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
@@ -157,7 +158,7 @@ export default function PostProcessingManager({
         if (useSceneStore.getState().currentScene === 'PLANET_SELECT') {
           while (['preview-terrain-meshes', 'preview-water-meshes', 'snow-shell-meshes', 'preview-ice-plates'].some((name) => scene.getObjectByName(name)?.userData.prepared !== true)) {
             if (pipelineRef.current !== preparedPipeline) return;
-            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            await yieldToLoadingTask();
           }
         }
         pipeline.scenePass.camera = get().camera;
@@ -175,7 +176,8 @@ export default function PostProcessingManager({
           } finally {
             hidden.forEach(({ object, visible }) => { object.visible = visible; });
           }
-          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          await yieldToLoadingTask();
+          await yieldToLoadingTask();
           if (pipelineRef.current !== preparedPipeline) return;
         }
         await prepareSceneInBatches(scene, get().camera, () => compileSceneView(scene, get().camera), () => {

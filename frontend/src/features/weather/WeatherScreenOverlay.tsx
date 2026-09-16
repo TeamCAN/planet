@@ -3,6 +3,10 @@ import { useTimeStore } from '@/features/time';
 import { useBiomeStore } from '@/features/biome/stores/useBiomeStore';
 import { WeatherType, type WeatherType as WeatherKind } from './types';
 import { useGroundWeatherStore } from './useGroundWeatherStore';
+import {
+  WATER_MASK_DELAY_SECONDS,
+  WATER_MASK_FILL_SECONDS,
+} from '@/features/biome/waterTiming';
 import './WeatherScreenOverlay.css';
 
 const FROST_TEXTURE_URL = '/assets/textures/weather/frost-screen-casual.png';
@@ -230,7 +234,10 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
       const weatherStrength = getWeatherFrostStrength(effectiveWeather);
       const biome = useBiomeStore.getState();
       const waterStrength = biome.isWater
-        ? Math.min(1, Math.max(0, (biome.underwaterElapsed - 0.35) / 6.4))
+        ? Math.min(1, Math.max(
+          0,
+          (biome.underwaterElapsed - WATER_MASK_DELAY_SECONDS) / WATER_MASK_FILL_SECONDS,
+        ))
         : 0;
 
       let edgeTarget = 0;
