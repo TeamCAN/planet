@@ -40,7 +40,6 @@ async function main() {
   assert.deepEqual(variants.map((v) => v.visible), initial);
   const entry = useEntryUiStore.getState();
   entry.resetResources();
-  entry.beginPreviewPreparation();
   entry.setPreviewReady(true);
   assert.equal(useEntryUiStore.getState().previewReady, true);
   assert.equal(useEntryUiStore.getState().resourcesReady, false, 'Visual readiness must not imply landing readiness');

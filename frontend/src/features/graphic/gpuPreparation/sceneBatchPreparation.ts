@@ -1,4 +1,4 @@
-import { Camera, type Material, Object3D, Scene } from 'three';
+import { Camera, Object3D, Scene } from 'three';
 
 export async function prepareSceneInBatches(
   scene: Scene,
@@ -17,21 +17,11 @@ export async function prepareSceneInBatches(
     if ('geometry' in object && 'material' in object && camera.layers.test(object.layers) && include(object)) eligible.push(object);
   });
   const visibility = objects.map((object) => object.visible);
-  const transmissionAnchor = !scene.overrideMaterial ? eligible.find((object) => {
-    const material = (object as Object3D & { material: Material | Material[] }).material;
-    return (Array.isArray(material) ? material : [material]).some((value) => (
-      (value as Material & { transmission?: number }).transmission! > 0
-    ));
-  }) : undefined;
-  const anchorCulled = transmissionAnchor?.frustumCulled;
   const restore = () => {
     objects.forEach((object, index) => { object.visible = visibility[index]; });
-    if (transmissionAnchor && anchorCulled !== undefined) transmissionAnchor.frustumCulled = anchorCulled;
   };
   const select = (start: number, end: number) => {
     const selected = new Set(eligible.slice(start, end));
-    // 얼음의 transmission 사전 패스에도 각 opaque 묶음의 shader·버퍼 준비
-    if (transmissionAnchor) { selected.add(transmissionAnchor); transmissionAnchor.frustumCulled = false; }
     objects.forEach((object) => { object.visible = selected.has(object); });
   };
   try {
@@ -51,7 +41,6 @@ export async function prepareSceneInBatches(
       start = end;
       if (!representatives.size && eligible.length !== 0) continue;
       const compileMs = performance.now() - startedAt;
-      if (import.meta.env?.DEV && new URLSearchParams(location.search).has('loading-perf') && compileMs > 30) console.info('[GPU compile batch] ' + JSON.stringify({ objects: [...representatives].map((object) => object.name || object.parent?.name || object.type), compileMs: Math.round(compileMs) }));
       if (compileMs > 15) batchSize = 1;
       else if (compileMs < 8) batchSize = Math.min(16, batchSize + 1);
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -71,7 +60,6 @@ export async function prepareSceneInBatches(
       if (fence) renderFences.push(fence.catch((error: unknown) => { failure = error; }));
       const renderMs = performance.now() - startedAt;
       restore();
-      if (import.meta.env?.DEV && new URLSearchParams(location.search).has('loading-perf') && renderMs > 30) console.info('[GPU batch] ' + JSON.stringify({ start, total: eligible.length, renderMs: Math.round(renderMs) }));
       start = end;
       if (renderMs > 20) batchSize = 1;
       else if (renderMs < 8) batchSize = Math.min(16, batchSize + 1);
@@ -81,6 +69,5 @@ export async function prepareSceneInBatches(
     if (failure) throw failure;
   } finally {
     restore();
-    if (transmissionAnchor && anchorCulled !== undefined) transmissionAnchor.frustumCulled = anchorCulled;
   }
 }

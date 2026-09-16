@@ -267,7 +267,7 @@ function LobbyTimeSky({ active = true }: { active?: boolean }) {
 
   return (
     <>
-      <directionalLight ref={moonlightRef} position={[-900, -1050, -1250]}
+      <directionalLight name="lobby-moon-light" visible={active} ref={moonlightRef} position={[-900, -1050, -1250]}
         color={TIME_LIGHT_COLORS.moon} intensity={0} />
       <ambientLight name="shared-time-ambient" ref={ambientRef} color={TIME_LIGHT_COLORS.ambientNight} intensity={0.36} />
       <hemisphereLight name="shared-time-hemisphere" ref={hemisphereRef} color={TIME_LIGHT_COLORS.skyDay}
@@ -712,8 +712,8 @@ function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) 
       THREE.MathUtils.lerp(PLANET_SCALE, PLANET_SELECT_SCALE, selectPresence),
     );
     group.rotation.set(0.2, 0, -0.15);
-    spinGroup.rotation.y = spinRef.current
-      + introRotation;
+    // 사전 렌더의 quaternion 복원으로 바뀐 Euler X·Z축도 함께 초기화
+    spinGroup.rotation.set(0, spinRef.current + introRotation, 0);
 
     if (
       (currentScene === "ENTRY" || currentScene === "PLANET_SELECT")
@@ -932,7 +932,6 @@ function PreviewReadySignal() {
   useEffect(() => {
     if (ready || active || shaderStatus !== 'complete') return;
     let cancelled = false;
-    const startedAt = performance.now();
     const prepare = async () => {
       // 프레임 지연으로 생성되는 눈 메시와 텍스처 요청 반영
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -943,10 +942,6 @@ function PreviewReadySignal() {
       await preparePlanetSelectVisuals(scene, camera, { compileAsync: compileSceneView }, prepareSceneView, () => cancelled);
       if (cancelled || useProgress.getState().active) return;
       useEntryUiStore.getState().setPreviewReady(true);
-      if (import.meta.env.DEV) console.info('[Select visual preparation]', {
-        totalMilliseconds: Math.round(useEntryUiStore.getState().previewLoadMs),
-        finalGpuMilliseconds: Math.round(performance.now() - startedAt),
-      });
     };
     void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error));
     return () => { cancelled = true; };
@@ -977,7 +972,6 @@ function LobbyReadySignal({
     let firstFrame = 0;
 
     const prepare = async () => {
-      await prepareSceneInBatches(scene, camera, () => compileSceneView(scene, camera), undefined, () => cancelled);
       if (cancelled || !gameplayPrepared) return;
       while (!cancelled && (!isLandingPlayerPrepared(scene) || scene.getObjectByName('snow-shell-meshes')?.userData.closeLodsPrepared !== true)) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -1005,7 +999,6 @@ function LobbyReadySignal({
       ).applyQuaternion(orientation));
       view.lookAt(lookAt);
       view.updateMatrixWorld();
-      const startedAt = performance.now();
       useLoadingStore.getState().setGpuPreparationCompleted(
         useLoadingStore.getState().gpuPreparationTotal, 'Landing view and shadows',
       );
@@ -1021,10 +1014,6 @@ function LobbyReadySignal({
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       if (cancelled) return;
       await targetView(() => prepareLandingScene(scene, gameplayCamera, gl, prepareSceneView));
-      if (import.meta.env.DEV) console.info('[Landing preparation]', {
-        milliseconds: Math.round(performance.now() - startedAt),
-        playerPrepared: true,
-      });
     };
     void prepare().then(() => {
       if (cancelled) return;
@@ -1230,7 +1219,6 @@ function PlanetBackground() {
   useLayoutEffect(() => {
     useLoadingStore.getState().beginLoadingSession();
     useEntryUiStore.getState().resetResources();
-    useEntryUiStore.getState().beginPreviewPreparation();
     return () => {
       useEntryUiStore.getState().resetResources();
       useSpawnStore.getState().clearLandingPlan();

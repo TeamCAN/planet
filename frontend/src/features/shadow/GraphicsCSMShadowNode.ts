@@ -14,7 +14,7 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
     this.shadowUpdatesActive = active;
     this.lights.forEach((light) => {
       if (!light.shadow) return;
-      light.shadow.autoUpdate = active;
+      light.shadow.autoUpdate = false;
       light.shadow.needsUpdate = active;
     });
   }
@@ -30,7 +30,7 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
     this.lights.forEach((light, index) => {
       if (!light.shadow) return;
       const shadow = light.shadow as LightShadow & { filterNode?: typeof BasicShadowFilter };
-      shadow.autoUpdate = this.shadowUpdatesActive;
+      shadow.autoUpdate = false;
       shadow.needsUpdate = this.shadowUpdatesActive;
       const size = this.settings.mapSizes[index];
       shadow.mapSize.set(size, size);

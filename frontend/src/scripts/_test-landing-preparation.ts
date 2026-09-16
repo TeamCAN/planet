@@ -103,6 +103,22 @@ assert.equal(complete, true);
 assert.equal(renderer.shadowMap.needsUpdate, true);
 unregister();
 assert.throws(() => prepareSceneView(scene, new PerspectiveCamera()));
+// 90도를 넘긴 자전에서 quaternion 복원 후 Euler 축 재표현 재현
+const spin = frames[1];
+spin.rotation.set(0, Math.PI * 0.75, 0);
+withLandingSceneView(scene, () => undefined, false);
+assert.ok(Math.abs(spin.rotation.x) > 3 && Math.abs(spin.rotation.z) > 3);
+spin.rotation.y = Math.PI * 0.75;
+const expectedSpin = new Group();
+expectedSpin.rotation.set(0, Math.PI * 0.75, 0);
+assert.ok(spin.quaternion.angleTo(expectedSpin.quaternion) > 1, 'Y-only updates must reproduce the flipped preview');
+for (let frame = 0; frame < 120; frame++) {
+  const angle = Math.PI * 0.75 + frame * 0.01;
+  withLandingSceneView(scene, () => undefined, false);
+  spin.rotation.set(0, angle, 0);
+  expectedSpin.rotation.set(0, angle, 0);
+  assert.ok(spin.quaternion.angleTo(expectedSpin.quaternion) < 1e-7, 'Preview spin must remain stable across preparation passes');
+}
 mesh.geometry.dispose();
 (mesh.material as MeshBasicMaterial).dispose();
 console.log('Landing preparation: synchronous scene restoration, failed rendering, GPU completion and registry cleanup passed.');
