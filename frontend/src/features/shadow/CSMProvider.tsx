@@ -39,6 +39,7 @@ export function CSMProvider({
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const csmRef = useRef<GraphicsCSMShadowNode | null>(null);
   const cameraProjectionKeyRef = useRef('');
+  const shadowElapsedRef = useRef(0);
 
   useLayoutEffect(() => {
     const light = new THREE.DirectionalLight(lightColor, lightIntensity);
@@ -85,19 +86,27 @@ export function CSMProvider({
     if (!light) return;
     // 그림자 shader 변형은 유지하고 로비에서는 shadow map 갱신만 중지
     light.castShadow = settings.enabled;
-    light.shadow.autoUpdate = shadowsActive;
+    light.shadow.autoUpdate = false;
     light.shadow.needsUpdate = shadowsActive;
+    shadowElapsedRef.current = 0;
     csmRef.current?.setShadowUpdatesActive(shadowsActive);
   }, [settings, shadowsActive, runtime]);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera }, delta) => {
     runtime.run(() => {
       const light = lightRef.current;
       if (!light) return;
-      if (!shadowsActive) {
-        light.shadow.needsUpdate = false;
-        csmRef.current?.lights.forEach((cascadeLight) => { if (cascadeLight.shadow) cascadeLight.shadow.needsUpdate = false; });
-      }
+      // WebGPU는 renderer 대신 개별 shadow의 갱신 플래그 참조
+      shadowElapsedRef.current = shadowsActive ? shadowElapsedRef.current + Math.min(delta, 0.1) : 0;
+      const updateShadows = shadowsActive && shadowElapsedRef.current >= 1 / 60;
+      if (updateShadows) shadowElapsedRef.current %= 1 / 60;
+      light.shadow.autoUpdate = false;
+      light.shadow.needsUpdate = updateShadows;
+      csmRef.current?.lights.forEach((cascadeLight) => {
+        if (!cascadeLight.shadow) return;
+        cascadeLight.shadow.autoUpdate = false;
+        cascadeLight.shadow.needsUpdate = updateShadows;
+      });
       const state = getLightState?.();
       if (state) {
         light.position.copy(state.position);

@@ -25,6 +25,8 @@ const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
   depthWrite: true,
   depthTest: true,
 });
+// 수심 패스는 깊이만 기록하므로 기본 material의 조명·그림자 노드 생성 제외
+DEPTH_ONLY_MATERIAL.lights = false;
 
 interface WaterRendererProps {
   physics?: boolean;
@@ -153,12 +155,14 @@ function Water({
     if (depthPrepassActive && renderTarget) runtime.run(() => {
       const originalLayerMask = camera.layers.mask;
       const originalOverrideMaterial = scene.overrideMaterial;
+      const originalShadowEnabled = gl.shadowMap.enabled;
       const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
       const oldTarget = gl.getRenderTarget();
       try {
         camera.layers.set(0);
         scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
-        // 깊이 전용 material로 그림자 계산 생략, enabled 유지로 색상 패스 캐시 무효화 방지
+        // 정상 렌더의 수심 패스는 최적화 이전처럼 그림자 기능도 비활성화
+        gl.shadowMap.enabled = false;
         gl.shadowMap.autoUpdate = false;
         gl.setRenderTarget(renderTarget);
         gl.clear(true, true, true);
@@ -167,6 +171,7 @@ function Water({
         gl.setRenderTarget(oldTarget);
         camera.layers.mask = originalLayerMask;
         scene.overrideMaterial = originalOverrideMaterial;
+        gl.shadowMap.enabled = originalShadowEnabled;
         gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
       }
     }, '물 깊이 패스');

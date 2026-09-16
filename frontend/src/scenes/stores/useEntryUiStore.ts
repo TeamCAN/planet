@@ -43,15 +43,12 @@ interface EntryUiState {
   selectedPlanetIndex: number;
   resourcesReady: boolean;
   previewReady: boolean;
-  previewStartedAt: number;
-  previewLoadMs: number;
   hasPreparedResources: boolean;
   setView: (view: LobbyView) => void;
   setPhase: (phase: LobbyPhase) => void;
   setSelectedPlanetIndex: (index: number) => void;
   setResourcesReady: (ready: boolean) => void;
   setPreviewReady: (ready: boolean) => void;
-  beginPreviewPreparation: () => void;
   resetResources: () => void;
 }
 
@@ -71,15 +68,9 @@ export const useEntryUiStore = create<EntryUiState>((set) => ({
   selectedPlanetIndex: 0,
   resourcesReady: false,
   previewReady: false,
-  previewStartedAt: 0,
-  previewLoadMs: 0,
   hasPreparedResources: false,
-  resetResources: () => set({ resourcesReady: false, previewReady: false, previewStartedAt: 0, previewLoadMs: 0, hasPreparedResources: false }),
-  beginPreviewPreparation: () => set({ previewReady: false, previewStartedAt: performance.now(), previewLoadMs: 0 }),
-  setPreviewReady: (previewReady) => set((state) => ({
-    previewReady,
-    previewLoadMs: previewReady ? performance.now() - state.previewStartedAt : 0,
-  })),
+  resetResources: () => set({ resourcesReady: false, previewReady: false, hasPreparedResources: false }),
+  setPreviewReady: (previewReady) => set({ previewReady }),
   setView: (view) => set({ view }),
   setPhase: (phase) => set({ phase }),
   setSelectedPlanetIndex: (selectedPlanetIndex) => set({ selectedPlanetIndex }),

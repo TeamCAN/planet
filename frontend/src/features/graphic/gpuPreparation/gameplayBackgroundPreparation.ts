@@ -12,6 +12,7 @@ export function withGameplayBackground<T>(scene: Scene, celestialScene: Scene, o
   };
   set(gameplay, true);
   set(lobby, false);
+  set(scene.getObjectByName('lobby-moon-light'), false);
   set(celestial, true);
   celestial?.children.forEach((object) => set(object, true));
   try { return operation(); }
