@@ -13,6 +13,7 @@
     "test:jump-support": "tsx src/scripts/_test-jump-support.ts",
     "export:combat-terrain": "tsx src/scripts/export-combat-colliders.ts",
     "test:hitscan-aim": "tsx src/scripts/_test-hitscan-aim.ts",
+    "test:weapon-fx": "tsx src/scripts/_test-weapon-fx.ts",
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
     "test:progression": "tsx src/scripts/_test-progression.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",

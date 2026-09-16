@@ -26,7 +26,7 @@ export const useProgressionStore = create<ProgressionStore>((set, get) => ({
     set({ snapshot: state, awaiting: false, result,
       shieldReadyAt: performance.now() + state.shieldCooldownMs,
       shieldUntil: performance.now() + state.shieldRemainingMs,
-      open: get().open });
+      open: state.pendingChoices > 0 && get().open });
   },
   reset: () => set({ snapshot: initialProgression(), open: false, awaiting: false, result: 'OK', shieldReadyAt: 0, shieldUntil: 0 }),
 }));

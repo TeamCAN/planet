@@ -219,7 +219,7 @@ function createRenderableProgramKey(object: RenderableObject): string {
     .sort()
     .join(',');
   const objectKind = object instanceof THREE.InstancedMesh
-    ? 'instanced'
+    ? object.instanceColor ? 'instanced-color' : 'instanced'
     : object instanceof THREE.SkinnedMesh
       ? 'skinned'
       : object.type;
@@ -264,6 +264,7 @@ function getRenderableLabel(object: RenderableObject): string {
 function cloneRenderableObject(source: RenderableObject): RenderableObject {
   if (source instanceof THREE.InstancedMesh) {
     const clone = new THREE.InstancedMesh(source.geometry, source.material, 1);
+    if (source.instanceColor) clone.setColorAt(0, new THREE.Color('white'));
     clone.castShadow = source.castShadow;
     clone.receiveShadow = source.receiveShadow;
     return clone as RenderableObject;

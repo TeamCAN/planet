@@ -4,6 +4,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 class PlayerProgressionTest {
+    @Test void deathResetsProgressionAndPreservesRevisionOrdering() throws Exception {
+        var now = new java.util.concurrent.atomic.AtomicLong(10000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("a");
+        runtime.apply("a", "p", new com.example.planet_server.dedicated.dto.DedicatedNetworkMessage(
+            "transform", CombatAuthorityTest.transform(0,500,0), "p"));
+        java.util.Map<String, PlayerProgression> entries = CombatAuthorityTest.field(runtime, "a", "progression");
+        var p = entries.get("p");
+        acquire(p, PlayerProgression.Upgrade.SHIELD, 1);
+        assertThat(p.activateShield(now.get())).isTrue();
+        long revision = p.snapshot(now.get()).revision();
+        runtime.requestPlayerDeath("a", "p");
+        var reset = runtime.progressionState("a", "p").orElseThrow().state();
+        assertThat(reset.level()).isEqualTo(1);
+        assertThat(reset.experience()).isZero();
+        assertThat(reset.pendingChoices()).isZero();
+        assertThat(reset.offer()).isNull();
+        assertThat(reset.upgradeRanks()).isEmpty();
+        assertThat(reset.stats()).isEqualTo(new PlayerProgression().stats());
+        assertThat(reset.shieldCooldownMs()).isZero();
+        assertThat(reset.shieldRemainingMs()).isZero();
+        assertThat(reset.revision()).isGreaterThan(revision);
+        runtime.requestPlayerDeath("a", "p");
+        assertThat(p.snapshot(now.get()).revision()).isEqualTo(reset.revision());
+        now.addAndGet(1000);
+        assertThat(runtime.requestPlayerRespawn("a", "p").orElseThrow().hp()).isEqualTo(100);
+    }
+
     static void acquire(PlayerProgression p, PlayerProgression.Upgrade upgrade, int rank) {
         p.addExperience(Integer.MAX_VALUE);
         for (int i = 0; i < 60 && p.rank(upgrade) < rank; i++) {

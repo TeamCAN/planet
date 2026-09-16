@@ -27,6 +27,13 @@ final class PlayerProgression {
     private long requestAt = -1;
     private int requestTokens = 10;
 
+    void resetOnDeath() {
+        level = 1; experience = 0; pendingChoices = 0;
+        ranks.clear(); offer = null; revision++;
+        lastTickAt = -1; nextArcAt = 0; nextPulseAt = 0;
+        shieldUntil = 0; shieldReadyAt = 0;
+    }
+
     int rank(Upgrade id) { return ranks.getOrDefault(id, 0); }
     int required() { return level == MAX_LEVEL ? 0 : 20 + 10 * (level - 1); }
     boolean allowRequest(long now) {

@@ -73,6 +73,7 @@ final class CombatCollisionWorld {
                 hit=new Hit(start.add(direction.scale(fraction)),normal,fraction);
             }
         }
-        return hit;
+        var structureHit = CombatStructures.trace(start, end, 0);
+        return structureHit != null && (hit == null || structureHit.fraction() < hit.fraction()) ? structureHit : hit;
     }
 }

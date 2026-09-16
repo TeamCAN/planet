@@ -82,3 +82,13 @@ useProgressionStore.getState().reset();
 assert.equal(useProgressionStore.getState().snapshot.level, 1);
 assert.equal(useProgressionStore.getState().snapshot.offer, null);
 console.log('Progression snapshots, health ordering, input isolation, upgraded reload, and bounded skill effects passed.');
+
+// Death snapshots supersede upgrades, close the choice UI, and reject delayed old offers.
+useProgressionStore.getState().apply({ state: snapshot, result: 'OK' });
+useProgressionStore.setState({ open: true, awaiting: true });
+useProgressionStore.getState().apply({ state: { ...initialProgression(), revision: 5 }, result: 'OK' });
+useProgressionStore.getState().apply({ state: snapshot, result: 'OK' });
+assert.equal(useProgressionStore.getState().snapshot.level, 1);
+assert.deepEqual(useProgressionStore.getState().snapshot.upgradeRanks, {});
+assert.equal(useProgressionStore.getState().open, false);
+assert.equal(useProgressionStore.getState().awaiting, false);

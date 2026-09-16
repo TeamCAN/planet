@@ -433,7 +433,7 @@ public class DedicatedRoomRuntime {
 				Vec3 impulse = room.knockbacks.getOrDefault(enemyId, new Vec3(0, 0, 0));
                 double chaseSpeed = now < room.staggerUntil.getOrDefault(enemyId, 0L) ? 0 : currentSnapshot.moveSpeed();
                 Vec3 candidatePosition = position.add(moveDirectionNorm.scale(chaseSpeed * deltaSeconds)).add(impulse.scale(deltaSeconds));
-                Vec3 nextPosition = groundPosition(candidatePosition, currentSnapshot.isElite());
+                Vec3 nextPosition = CombatStructures.move(position, groundPosition(candidatePosition, currentSnapshot.isElite()), currentSnapshot.isElite());
                 Vec3 remainingImpulse = impulse.scale(Math.exp(-7 * deltaSeconds));
                 if (remainingImpulse.lengthSq() < 0.01) { room.knockbacks.remove(enemyId); room.staggerUntil.remove(enemyId); }
                 else room.knockbacks.put(enemyId, remainingImpulse);
@@ -620,7 +620,10 @@ public class DedicatedRoomRuntime {
 		if (applied <= 0) return 0;
 		double hp = previous - applied;
 		room.playerHealth.put(playerId, hp);
-		if (hp == 0) room.playerDeathAt.put(playerId, clock.getAsLong());
+		if (hp == 0) {
+            room.playerDeathAt.put(playerId, clock.getAsLong());
+            progression(room, playerId).resetOnDeath();
+        }
 		room.pendingContactDamage.add(healthEvent(room, playerId, applied));
 		return applied;
 	}
