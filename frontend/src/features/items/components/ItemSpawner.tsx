@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import { useRapier } from '@react-three/rapier';
@@ -81,9 +82,9 @@ function createItem(id: string, playerPos: THREE.Vector3, rapierWorld: RapierWor
   return { id, type, position, up, active: true, respawnAt: null };
 }
 
-// Manages the lifecycle of world items: initial spawn, per-frame pickup detection
-// (by player or snowball proximity), effect application, and delayed respawning.
-export function ItemSpawner() {
+// Local-only item sandbox used by test scenes. Networked Ember gameplay renders and
+// picks up server-authoritative drops through EnemyDropItemBridge instead.
+export function LocalTestItemSpawner() {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
   const spawnedRef = useRef(false);
@@ -92,6 +93,8 @@ export function ItemSpawner() {
   const items = useItemSpawnStore(s => s.items);
 
   useFrame((_, delta) => {
+    // This fixture is only for the offline snow test scene.
+    if (useNetworkStore.getState().roomId) return;
     useItemEffectStore.getState().tick(delta);
 
     const { setItems, pickUpItem, respawnItem } = useItemSpawnStore.getState();
@@ -150,6 +153,7 @@ export function ItemSpawner() {
     currentItems.forEach(item => {
       if (
         !item.active &&
+        item.respawnable !== false &&
         item.respawnAt !== null &&
         now - item.respawnAt >= ITEM_SPAWN.respawnDelay
       ) {

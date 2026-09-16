@@ -60,7 +60,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const [isLaunching, setIsLaunching] = useState(false);
   const launchAbortRef = useRef<AbortController | null>(null);
   useEffect(() => () => launchAbortRef.current?.abort(), []);
-  const role = useNetworkStore((state) => state.role);
+  const roomId = useNetworkStore((state) => state.roomId);
   const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
@@ -73,9 +73,9 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     // landing preparation now so waiting here actually warms gameplay.
     return scheduleLoadingTask(() => {
       if (!active || useSpawnStore.getState().landingPosition) return;
-      useSpawnStore.getState().setLandingPlan(planPlayerSpawn(remotePlayers, role === "client"));
+      useSpawnStore.getState().setLandingPlan(planPlayerSpawn(remotePlayers, Boolean(roomId)));
     });
-  }, [active, previewReady, remotePlayers, role]);
+  }, [active, previewReady, remotePlayers, roomId]);
 
   useEffect(() => {
     if (!active) return;
@@ -102,7 +102,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
       if (!useSpawnStore.getState().landingPosition) {
-        const planned = planPlayerSpawn(remotePlayers, role === "client");
+        const planned = planPlayerSpawn(remotePlayers, Boolean(roomId));
         useSpawnStore.getState().setLandingPlan(planned);
       }
       await waitForLandingResources(controller.signal);

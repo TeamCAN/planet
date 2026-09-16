@@ -1,4 +1,5 @@
 import type { World } from "koota";
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { ThrowableRef } from "@/core/traits/ThrowableRef";
 import { WeaponRef } from "@/core/traits/WeaponRef";
@@ -31,7 +32,7 @@ export function syncWeaponHudSystem(world: World) {
 
     const ammo = weapon.ammoByWeaponId[weapon.currentWeaponId];
     const reloadProgress = weapon.isReloading
-      ? Math.min(1, (now - weapon.reloadStartedAt) / def.reloadTime)
+      ? Math.min(1, (now - weapon.reloadStartedAt) / (def.reloadTime * useProgressionStore.getState().snapshot.stats.reloadMultiplier))
       : 0;
 
     useWeaponHudStore.getState().setSnapshot({

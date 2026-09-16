@@ -69,7 +69,7 @@ export const WEAPON_DEFS = {
     recoilYaw: 0.014,
     recoilRecovery: 13,
     hipSpreadDeg: 1.8,
-    adsSpreadDeg: 0.15,
+    adsSpreadDeg: 0,
     adsRecoilMultiplier: 0.65,
   },
   PISTOL: {
@@ -85,7 +85,7 @@ export const WEAPON_DEFS = {
     recoilYaw: 0.022,
     recoilRecovery: 17,
     hipSpreadDeg: 1.2,
-    adsSpreadDeg: 0.1,
+    adsSpreadDeg: 0,
     adsRecoilMultiplier: 0.75,
   },
   GRENADE: {

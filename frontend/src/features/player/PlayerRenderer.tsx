@@ -32,6 +32,8 @@ import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { playerSettings } from '@/features/player/constants';
 
 const _playerFramePosition = new THREE.Vector3();
+const _playerFrameDisplacement = new THREE.Vector3();
+const _playerFrameUp = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
@@ -59,6 +61,9 @@ const Player = ({
   const positionRef = useRef(position);
   const previousFramePositionRef = useRef<THREE.Vector3 | null>(null);
   const smoothedPlayerSpeedRef = useRef(0);
+  const animationMoveSpeedRef = useRef(0);
+  const characterAnimationRef = useRef<Character | null>(null);
+
   const [spawnRevealReady, setSpawnRevealReady] = useState(false);
   const playerId = useNetworkStore(state => state.playerId);
   const roomId = useNetworkStore(state => state.roomId);
@@ -179,6 +184,15 @@ const Player = ({
       ]);
 
       if (previousFramePositionRef.current) {
+        _playerFrameUp.copy(_playerFramePosition).normalize();
+        _playerFrameDisplacement.subVectors(_playerFramePosition, previousFramePositionRef.current);
+        _playerFrameDisplacement.addScaledVector(_playerFrameUp, -_playerFrameDisplacement.dot(_playerFrameUp));
+        animationMoveSpeedRef.current = THREE.MathUtils.damp(
+          animationMoveSpeedRef.current,
+          Math.min(_playerFrameDisplacement.length() / delta, MAX_DASH_EFFECT_SPEED),
+          14,
+          delta,
+        );
         const measuredSpeed = Math.min(
           _playerFramePosition.distanceTo(previousFramePositionRef.current) / delta,
           MAX_DASH_EFFECT_SPEED,
@@ -221,6 +235,7 @@ const Player = ({
         sensorColliderRef.current = rbRef.current.collider(1);
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
+        characterAnimationRef.current = controller;
         controller.visualObject = meshRef.current ?? null;
 
         playerEntity = kootaWorld.spawn(
@@ -249,6 +264,7 @@ const Player = ({
           controller.resetPosture();
           previousFramePositionRef.current = null;
           smoothedPlayerSpeedRef.current = 0;
+          animationMoveSpeedRef.current = 0;
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
           usePlayerStatsStore.getState().resetHealth();
@@ -283,6 +299,7 @@ const Player = ({
 
     return () => {
       disposed = true;
+      characterAnimationRef.current = null;
       cancelSetupRetry();
       if (respawnHandlerRef.current) {
         usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
@@ -320,6 +337,7 @@ const Player = ({
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}
               motionSpeedRef={smoothedPlayerSpeedRef}
+              jumpMotionRef={characterAnimationRef}
               bodyColor={playerColor}
               isDead={isDead}
             />

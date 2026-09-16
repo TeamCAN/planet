@@ -14,6 +14,8 @@ import { dashSpeedLinesUniforms } from "@/features/graphic/postprocessing/DashSp
 import {
   consumeCameraMouseDelta,
   consumeCameraRecoil,
+  consumeCameraShake,
+  consumeFovPunch,
   getCameraAbsolutePitch,
   resetCameraInput,
   setCameraAbsolutePitch,
@@ -190,9 +192,10 @@ const updateSceneBasicCameraPosition = (
   const absolutePitch = getCameraAbsolutePitch();
   const { dx, dy } = consumeCameraMouseDelta();
   const recoil = consumeCameraRecoil(delta);
+  const shake = mode === "tps" ? consumeCameraShake() : { x: 0, y: 0 };
 
-  const yawDelta = (-dx * debugCameraSettings.mouseSensitivity) + recoil.yaw;
-  const pitchDelta = (-dy * debugCameraSettings.mouseSensitivity) + recoil.pitch;
+  const yawDelta = (-dx * debugCameraSettings.mouseSensitivity) + recoil.yaw + shake.x;
+  const pitchDelta = (-dy * debugCameraSettings.mouseSensitivity) + recoil.pitch + shake.y;
 
   if (yawDelta !== 0) {
     _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
@@ -314,8 +317,9 @@ const updateSceneBasicCameraPosition = (
 
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
+      const fovPunch = mode === "tps" ? consumeFovPunch(delta) : 0;
       const targetFov = mode === "tps"
-        ? Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend)
+        ? Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend) + fovPunch
         : cameraSettings.defaultFov;
       if (Math.abs(cam.fov - targetFov) > 0.001) {
         cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);

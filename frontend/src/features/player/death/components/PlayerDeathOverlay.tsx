@@ -17,6 +17,7 @@ function DeathScreen({ onMoveToLobby }: PlayerDeathOverlayProps) {
   const [error, setError] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
   const message = usePlayerDeathStore((state) => state.message);
+  const respawnPending = usePlayerDeathStore(state => state.respawnPending);
   const canRespawn = usePlayerDeathStore((state) => state.canRespawn);
   const respawnPlayer = usePlayerDeathStore((state) => state.respawnPlayer);
 
@@ -75,11 +76,11 @@ function DeathScreen({ onMoveToLobby }: PlayerDeathOverlayProps) {
         <div className="player-death-overlay__divider" aria-hidden="true" />
         <p className="player-death-overlay__reassurance">당신의 여정은 아직 끝나지 않았습니다.</p>
         <div className="player-death-overlay__actions">
-          <button type="button" className="player-death-overlay__respawn" onClick={() => { if (ready) respawnPlayer(); }} disabled={!ready || !canRespawn || isMovingToLobby}>
-            다시 깨어나기 <span aria-hidden="true">↗</span>
+          <button type="button" className="player-death-overlay__respawn" onClick={respawnPlayer} disabled={!ready || !canRespawn || respawnPending || isMovingToLobby}>
+            {respawnPending ? '리스폰 중...' : '다시 태어나기'} <span aria-hidden="true">↗</span>
           </button>
           <button type="button" className="player-death-overlay__leave" onClick={() => void handleMoveToLobby()} disabled={!ready || !onMoveToLobby || isMovingToLobby}>
-            {isMovingToLobby ? '행성을 떠나는 중…' : '행성 선택으로 돌아가기'}
+            {isMovingToLobby ? '행성으로 이동 중…' : '행성 선택으로 돌아가기'}
           </button>
         </div>
         {error && <p className="player-death-overlay__error" role="alert">{error}</p>}
