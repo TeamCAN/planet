@@ -68,7 +68,6 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
 
   return null;
 }
-
 async function prepareRegisteredGpuTasks(
   registeredTasks: readonly GpuPreparationTask[],
   customTasks: readonly GpuPreparationTask[],

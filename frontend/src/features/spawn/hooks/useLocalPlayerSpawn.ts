@@ -21,7 +21,7 @@ export function useLocalPlayerSpawn(): {
   key: string | undefined;
 } {
   const { world: rapierWorld } = useRapier();
-  const role = useNetworkStore(state => state.role);
+  const roomId = useNetworkStore(state => state.roomId);
   const spawnRequestId = useNetworkStore(state => state.spawnRequestId);
   const respawnRequestId = useSpawnStore(state => state.respawnRequestId);
 
@@ -41,31 +41,31 @@ export function useLocalPlayerSpawn(): {
       ? new THREE.Vector3(...initialLandingPlan.direction).normalize()
       : getRandomPlanetDirection(),
   );
-  const previousRoleRef = useRef(role);
+  const previousRoomIdRef = useRef(roomId);
   const previousSpawnRequestIdRef = useRef(spawnRequestId);
   const previousRespawnRequestIdRef = useRef(respawnRequestId);
-  const networkSpawnPendingRef = useRef(role === "client");
+  const networkSpawnPendingRef = useRef(Boolean(roomId));
   const preparedSpawnSequenceRef = useRef(-1);
 
   useEffect(() => {
-    const previousRole = previousRoleRef.current;
-    if (previousRole === role) return;
+    const previousRoomId = previousRoomIdRef.current;
+    if (previousRoomId === roomId) return;
 
-    previousRoleRef.current = role;
-    if (role === "client" && previousRole !== "client" && !position) {
+    previousRoomIdRef.current = roomId;
+    if (roomId && !previousRoomId && !position) {
       networkSpawnPendingRef.current = true;
       queueMicrotask(() => {
         setPosition(null);
         setSpawnSequence(sequence => sequence + 1);
       });
     }
-  }, [position, role]);
+  }, [position, roomId]);
 
   useEffect(() => {
     if (previousSpawnRequestIdRef.current === spawnRequestId) return;
 
     previousSpawnRequestIdRef.current = spawnRequestId;
-    // Joining the session after descent must not relocate the pre-created player.
+    // 착륙 후 세션 참가 시 기존 플레이어 위치 유지
     if (plannedLandingPositionRef.current && position) {
       plannedLandingPositionRef.current = null;
       networkSpawnPendingRef.current = false;
@@ -84,18 +84,18 @@ export function useLocalPlayerSpawn(): {
     previousRespawnRequestIdRef.current = respawnRequestId;
     plannedLandingPositionRef.current = null;
     plannedLandingDirectionRef.current = null;
-    networkSpawnPendingRef.current = role === "client";
+    networkSpawnPendingRef.current = Boolean(roomId);
     queueMicrotask(() => {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [respawnRequestId, role]);
+  }, [respawnRequestId, roomId]);
 
   useLayoutEffect(() => {
     if (position || preparedSpawnSequenceRef.current === spawnSequence) return;
 
     preparedSpawnSequenceRef.current = spawnSequence;
-    const shouldUseNetworkSpawn = role === "client" || networkSpawnPendingRef.current;
+    const shouldUseNetworkSpawn = Boolean(roomId) || networkSpawnPendingRef.current;
     spawnStartedAtRef.current = performance.now();
     spawnDirectionRef.current = plannedLandingDirectionRef.current
       ? new THREE.Vector3(...plannedLandingDirectionRef.current).normalize()
@@ -105,7 +105,7 @@ export function useLocalPlayerSpawn(): {
     plannedLandingDirectionRef.current = null;
     useSpawnStore.getState().setPhysicsAnchor(spawnDirectionRef.current.toArray());
     useLoadingStore.getState().beginPlayerSpawn();
-  }, [position, role, spawnSequence]);
+  }, [position, roomId, spawnSequence]);
 
   useEffect(() => {
     if (position) return;

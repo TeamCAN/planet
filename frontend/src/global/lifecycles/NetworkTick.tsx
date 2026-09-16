@@ -19,8 +19,10 @@ const _quat = new THREE.Quaternion();
 const POSITION_EPSILON_SQ = 0.0004;
 const ROTATION_DOT_THRESHOLD = 0.99999;
 const RADIUS_EPSILON = 0.001;
+// 서버 좌표 만료(1초) 전 정지 플레이어 위치 갱신
+const NETWORK_HEARTBEAT_MS = 250;
+const SNOWBALL_HEARTBEAT_MS = 1000;
 const VELOCITY_EPSILON = 0.01;
-const NETWORK_HEARTBEAT_MS = 1000;
 
 function transformChanged(
     previous: NetworkTransform | null,
@@ -89,7 +91,6 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지
         if (usePlayerDeathStore.getState().status === 'dead') return;
 
-        // ── 플레이어 Transform 동기화 ──────────────────────────────────────
         if (syncTransform) {
             world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
                 const pos = ctrl.position;
@@ -112,7 +113,6 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
             });
         }
 
-        // ── 눈덩이 상태 동기화 (radius + transform 전송) ──
         if (syncSnowball && playerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
                 const bonusScore = useSnowballStore.getState().bonusScore;
@@ -140,7 +140,7 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
                 };
                 const now = state.clock.elapsedTime * 1000;
                 if (
-                    now - lastSnowballSentAtRef.current >= NETWORK_HEARTBEAT_MS
+                    now - lastSnowballSentAtRef.current >= SNOWBALL_HEARTBEAT_MS
                     || snowballChanged(lastSnowballRef.current, payload)
                 ) {
                     syncSnowball(payload);

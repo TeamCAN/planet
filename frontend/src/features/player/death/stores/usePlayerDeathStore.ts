@@ -1,9 +1,12 @@
 import { create } from 'zustand';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { pickDeathMessage } from '../deathMessages';
 import type { DeathCause, DeathStatus, RespawnPlayerHandler, TriggerDeathOptions } from '../types';
 
 interface PlayerDeathState {
   status: DeathStatus;
+  respawnPending: boolean;
+  approveRespawn: () => void;
   cause: DeathCause | null;
   message: string;
   autoRespawn: boolean;
@@ -18,6 +21,7 @@ interface PlayerDeathState {
 
 export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
   status: 'alive',
+  respawnPending: false,
   cause: null,
   message: '',
   autoRespawn: false,
@@ -41,11 +45,25 @@ export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
     const state = get();
     if (state.status !== 'dead' || !state.respawnHandler) return false;
 
+    const network = useNetworkStore.getState();
+    if (network.roomId) {
+      if (network.connectionState !== 'connected' || !network.requestPlayerRespawn) return false;
+      set({ respawnPending: true });
+      network.requestPlayerRespawn();
+      return false;
+    }
+
     const didRespawn = state.respawnHandler();
     if (!didRespawn) return false;
 
     state.markAlive();
     return true;
+  },
+
+  approveRespawn: () => {
+    const state = get();
+    if (!state.respawnPending || state.status !== 'dead' || !state.respawnHandler) return;
+    if (state.respawnHandler()) state.markAlive();
   },
 
   setRespawnHandler: (handler) =>
@@ -66,6 +84,7 @@ export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
   markAlive: () =>
     set({
       status: 'alive',
+      respawnPending: false,
       cause: null,
       message: '',
       autoRespawn: false,

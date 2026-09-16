@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Crosshair } from './Crosshair';
 import { PlayerHealthHud } from './PlayerHealthHud';
+import { ProgressionHud } from '@/features/progression/ProgressionHud';
 import { PositionDisplay } from './PositionDisplay';
 import { SnowHud } from './SnowHud';
 import { WeaponHud } from './WeaponHud';
@@ -69,6 +70,7 @@ export function DebugHudManager() {
       {isTpsGameplay && (
         <>
           <PlayerHealthHud />
+          <ProgressionHud />
           <WeaponHud />
           <Crosshair />
         </>

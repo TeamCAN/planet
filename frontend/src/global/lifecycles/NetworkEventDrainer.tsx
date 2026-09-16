@@ -1,11 +1,13 @@
 import { useFrame } from '@react-three/fiber';
 import {
+    consumeWorldReplacement,
     pendingNameTags,
     pendingPeerRemovals,
     pendingRemoteSnowballs,
     pendingRemoteTransforms,
 } from '@/features/network/networkEventQueue';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
+import { processPlayerDamageSystem } from '@/features/player/systems/processPlayerDamageSystem';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import {
@@ -30,8 +32,11 @@ import {
 export default function NetworkEventDrainer({ active = true }: { active?: boolean }) {
     useFrame(() => {
         if (!active) return;
+        processPlayerDamageSystem();
+        const replace = consumeWorldReplacement();
+
         if (
-            pendingRemoteTransforms.size === 0 &&
+            !replace && pendingRemoteTransforms.size === 0 &&
             pendingRemoteSnowballs.size === 0 &&
             pendingNameTags.size === 0 &&
             pendingPeerRemovals.size === 0
@@ -40,6 +45,15 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
         const { updateRemotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
         const { updateSnowballs, removeSnowball } = useRemoteSnowballStore.getState();
         const { applySync, removeNameTag } = useNameTagStore.getState();
+
+        if (replace) {
+            remoteNetworkTransforms.clear();
+            remoteNetworkSnowballs.clear();
+            const players = useRemotePlayerStore.getState().remotePlayers;
+            Object.keys(players).filter(id => !pendingRemoteTransforms.has(id)).forEach(removeRemotePlayer);
+            Object.keys(useRemoteSnowballStore.getState().snowballs).forEach(removeSnowball);
+            Object.keys(useNameTagStore.getState().nameTags).forEach(removeNameTag);
+        }
 
         pendingRemoteTransforms.forEach((transform, peerId) => {
             remoteNetworkTransforms.set(peerId, transform);

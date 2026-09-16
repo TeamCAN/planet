@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 export interface PlayerStatsState {
+  serverHealthRevision: number;
   health: number;
   maxHealth: number;
   mana: number;
@@ -20,6 +21,7 @@ export interface PlayerStatsState {
 }
 
 export const usePlayerStatsStore = create<PlayerStatsState>((set) => ({
+  serverHealthRevision: -1,
   health: 100,
   maxHealth: 100,
   mana: 100,

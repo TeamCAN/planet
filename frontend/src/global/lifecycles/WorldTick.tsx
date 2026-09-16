@@ -1,3 +1,4 @@
+import { FRAME_PRIORITY } from "@/global/framePriorities";
 import { useWorld } from "koota/react";
 import { updateBasicCameraPosition } from "@/core/systems/updateBasicCameraPosition";
 import { updateDebugCameraPosition } from "@/core/systems/updateDebugCameraPosition";
@@ -44,7 +45,7 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
       updateBasicCameraPosition(world, delta);
     }
     updateTpsAimSystem(world);
-  }, -3);
+  }, FRAME_PRIORITY.camera);
 
 
   return null;

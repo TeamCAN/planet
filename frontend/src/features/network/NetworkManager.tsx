@@ -12,7 +12,7 @@ interface NetworkManagerProps {
 export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     const networkState = useServerNetwork();
     const planetUiMode = usePlanetUiModeStore((state) => state.mode);
-    const { autoJoinRoom, disconnectAll, playerId, role, roomId, connectionState } = networkState;
+    const { autoJoinRoom, disconnectAll, playerId, roomId, connectionState } = networkState;
     const [container] = useState(() => {
         const uiContainer = document.createElement('div');
         uiContainer.id = 'network-ui-container';
@@ -42,7 +42,7 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     }, [disconnectAll, sceneName]);
 
     useEffect(() => {
-        if (!playerId || roomId || role !== 'solo') return;
+        if (!playerId || roomId) return;
         if (connectionState !== 'connected') return;
         if (sceneName === 'ENTRY' || sceneName === 'PLANET_SELECT' || sceneName === 'SESSION_SELECT') return;
         // 세션 선택 모달이 열려 있는 동안(예: 나가기 → 새 세션 생성/참가 흐름)은 사용자가
@@ -54,7 +54,7 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
         void autoJoinRoom().catch((error) => {
             console.error('[Room] 자동 세션 배정 실패:', error);
         });
-    }, [autoJoinRoom, playerId, role, roomId, sceneName, connectionState, showSessionSelect]);
+    }, [autoJoinRoom, playerId, roomId, sceneName, connectionState, showSessionSelect]);
 
     return createPortal(
         <>
