@@ -11,6 +11,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
+import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 type PlanetOption = {
   scene: string;
@@ -67,6 +68,16 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const flightStarted = isLaunching && phase === "launching";
 
   useEffect(() => {
+    if (!active || !previewReady || useSpawnStore.getState().landingPosition) return;
+    // The selection UI is already usable. Start the only available planet's
+    // landing preparation now so waiting here actually warms gameplay.
+    return scheduleLoadingTask(() => {
+      if (!active || useSpawnStore.getState().landingPosition) return;
+      useSpawnStore.getState().setLandingPlan(planPlayerSpawn(remotePlayers, role === "client"));
+    });
+  }, [active, previewReady, remotePlayers, role]);
+
+  useEffect(() => {
     if (!active) return;
     const resetTimer = window.setTimeout(() => {
       setIsLaunching(false);
@@ -87,7 +98,8 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     launchAbortRef.current = controller;
     try {
       // Select 대기 상태가 그려진 뒤 물리·근거리 눈·착륙 준비 시작
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
       if (controller.signal.aborted) return;
       if (!useSpawnStore.getState().landingPosition) {
         const planned = planPlayerSpawn(remotePlayers, role === "client");

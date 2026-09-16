@@ -3,6 +3,7 @@ import { type World } from 'koota';
 import { World as RapierWorld } from "@dimforge/rapier3d-compat";
 import * as THREE from 'three';
 import { getPlanetSourcePosition, setPlanetSourcePosition } from '@/global/utils/planetSourcePositions';
+import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
 // 다른 컴포넌트가 렌더링될 수 있도록 지연 실행
 export function usePlanetInitialSnap(
@@ -10,10 +11,9 @@ export function usePlanetInitialSnap(
   _world: World,
   rapierWorld: RapierWorld
 ) {
-    // Wait one frame (so other components can render/position themselves) before
-    // capturing the initial sourcePosition if it hasn't been set yet
+    // 다른 컴포넌트 배치 후 최초 원본 위치 기록
     useLayoutEffect(() => {
-      const handle = requestAnimationFrame(() => {
+      return scheduleLoadingTask(() => {
         if (!rapierWorld || !groupRef.current?.children[0]) return;
 
         const target = groupRef.current.children[0];
@@ -21,7 +21,5 @@ export function usePlanetInitialSnap(
           setPlanetSourcePosition(target, target.position.clone());
         }
       });
-  
-      return () => cancelAnimationFrame(handle);
     }, [groupRef, rapierWorld]);
 }

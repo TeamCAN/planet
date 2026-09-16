@@ -8,6 +8,13 @@ const SUN_SIZE = 190;
 const MOON_SIZE = 142;
 const STAR_COUNT = 960;
 const STAR_EMISSION = new THREE.Color().setRGB(1.82, 1.88, 2.08);
+const STAR_PALETTE = [0.65, 0.79, 0.93].flatMap((brightness) => (
+  [0.25, 0.75].map((temperature) => new THREE.Color().setRGB(
+    STAR_EMISSION.r * brightness * THREE.MathUtils.lerp(0.78, 1, temperature),
+    STAR_EMISSION.g * brightness * THREE.MathUtils.lerp(0.86, 0.98, temperature),
+    STAR_EMISSION.b * brightness,
+  ))
+));
 const SUN_CORE_EMISSION = new THREE.Color().setRGB(2.8, 2.15, 1.1);
 const SUN_GLOW_EMISSION = new THREE.Color().setRGB(2.2, 1.2, 0.38);
 const MOON_CORE_EMISSION = new THREE.Color().setRGB(1.28, 1.38, 1.72);
@@ -188,6 +195,77 @@ function createStarGeometry(layer: number) {
   return geometry;
 }
 
+function StarLayer({
+  source,
+  layer,
+  setMaterialRef,
+}: {
+  source: THREE.BufferGeometry;
+  layer: number;
+  setMaterialRef: (bucket: number, material: THREE.MeshBasicMaterial | null) => void;
+}) {
+  const geometries = useMemo(() => {
+    const sourcePositions = source.getAttribute('position');
+    const sourceColors = source.getAttribute('color');
+    const markerSource = new THREE.OctahedronGeometry([3.2, 5, 7.5][layer], 0);
+    const marker = markerSource.index ? markerSource.toNonIndexed() : markerSource;
+    const markerPositions = marker.getAttribute('position');
+    const markerNormals = marker.getAttribute('normal');
+    const markerUvs = marker.getAttribute('uv');
+    const buckets = STAR_PALETTE.map(() => ({
+      positions: [] as number[],
+      normals: [] as number[],
+      uvs: [] as number[],
+    }));
+
+    for (let star = 0; star < sourcePositions.count; star++) {
+      const brightnessBucket = sourceColors.getZ(star) < 0.72 ? 0 : sourceColors.getZ(star) < 0.86 ? 1 : 2;
+      const temperatureBucket = sourceColors.getX(star) / sourceColors.getZ(star) < 0.89 ? 0 : 1;
+      const bucket = buckets[brightnessBucket * 2 + temperatureBucket];
+      for (let vertex = 0; vertex < markerPositions.count; vertex++) {
+        bucket.positions.push(
+          sourcePositions.getX(star) + markerPositions.getX(vertex),
+          sourcePositions.getY(star) + markerPositions.getY(vertex),
+          sourcePositions.getZ(star) + markerPositions.getZ(vertex),
+        );
+        bucket.normals.push(markerNormals.getX(vertex), markerNormals.getY(vertex), markerNormals.getZ(vertex));
+        bucket.uvs.push(markerUvs.getX(vertex), markerUvs.getY(vertex));
+      }
+    }
+
+    marker.dispose();
+    if (marker !== markerSource) markerSource.dispose();
+    return buckets.map((bucket) => {
+      const result = new THREE.BufferGeometry();
+      result.setAttribute('position', new THREE.Float32BufferAttribute(bucket.positions, 3));
+      result.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.normals, 3));
+      result.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uvs, 2));
+      return result;
+    });
+  }, [layer, source]);
+
+  useEffect(() => () => geometries.forEach((geometry) => geometry.dispose()), [geometries]);
+
+  return (
+    <group>
+      {geometries.map((geometry, bucket) => (
+        <mesh key={bucket} geometry={geometry} renderOrder={-30 + layer} frustumCulled={false}>
+          <meshBasicMaterial
+            ref={(material) => setMaterialRef(bucket, material)}
+            color={STAR_PALETTE[bucket]}
+            transparent
+            opacity={0}
+            depthTest={false}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            toneMapped={false}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 export function CelestialVisuals({ active = true }: { active?: boolean }) {
   const sunRef = useRef<THREE.Group>(null);
   const moonRef = useRef<THREE.Group>(null);
@@ -196,7 +274,7 @@ export function CelestialVisuals({ active = true }: { active?: boolean }) {
   const sunGlowMaterialRef = useRef<THREE.SpriteMaterial>(null);
   const moonCoreMaterialRef = useRef<THREE.SpriteMaterial>(null);
   const moonGlowMaterialRef = useRef<THREE.SpriteMaterial>(null);
-  const starMaterialRefs = useRef<Array<THREE.PointsMaterial | null>>([]);
+  const starMaterialRefs = useRef<Array<THREE.MeshBasicMaterial | null>>([]);
   const textures = useMemo(() => ({
     sunCore: createSunCoreTexture(),
     sunGlow: createSunGlowTexture(),
@@ -245,9 +323,10 @@ export function CelestialVisuals({ active = true }: { active?: boolean }) {
     if (moonCoreMaterialRef.current) moonCoreMaterialRef.current.opacity = moonVisibility;
     if (moonGlowMaterialRef.current) moonGlowMaterialRef.current.opacity = moonVisibility * 0.52;
     const twinkleTime = clock.elapsedTime;
-    for (let layer = 0; layer < starMaterialRefs.current.length; layer += 1) {
-      const material = starMaterialRefs.current[layer];
+    for (let index = 0; index < starMaterialRefs.current.length; index += 1) {
+      const material = starMaterialRefs.current[index];
       if (!material) continue;
+      const layer = Math.floor(index / STAR_PALETTE.length);
       const twinkle = 0.82 + Math.sin(twinkleTime * (0.7 + layer * 0.31) + layer * 2.1) * 0.18;
       material.opacity = starVisibility * twinkle * (0.74 + layer * 0.12);
     }
@@ -257,21 +336,14 @@ export function CelestialVisuals({ active = true }: { active?: boolean }) {
     <group name="gameplay-celestials" visible={active}>
       <group ref={starsRef} rotation={[0.18, -0.42, 0.08]}>
         {starGeometries.map((geometry, layer) => (
-          <points key={layer} geometry={geometry} renderOrder={-30 + layer}>
-            <pointsMaterial
-              ref={(material) => { starMaterialRefs.current[layer] = material; }}
-              color={STAR_EMISSION}
-              size={[1.35, 2.1, 3.2][layer]}
-              sizeAttenuation={false}
-              transparent
-              opacity={0}
-              vertexColors
-              depthTest={false}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-              toneMapped={false}
-            />
-          </points>
+          <StarLayer
+            key={layer}
+            source={geometry}
+            layer={layer}
+            setMaterialRef={(bucket, material) => {
+              starMaterialRefs.current[layer * STAR_PALETTE.length + bucket] = material;
+            }}
+          />
         ))}
       </group>
       <group ref={sunRef}>

@@ -5,6 +5,7 @@ import {
   useGpuPreparationTasks,
   type GpuPreparationTask,
 } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
+import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 export default function ShaderCompileTracker({ waitForGameplay = true }: { waitForGameplay?: boolean }) {
   const preparedTaskIdsRef = useRef(new Set<number>());
@@ -30,11 +31,10 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
     lastRequestKeyRef.current = requestKey;
 
     let disposed = false;
-    const firstFrame = requestAnimationFrame(() => {
+    const cancelStart = scheduleLoadingTask(() => {
       compileQueueRef.current = compileQueueRef.current.then(async () => {
         if (disposed) return;
         const loadingStore = useLoadingStore.getState();
-        const nextFrame = createNextFrame();
         const customTasks = preparationTasks.filter((task) => (
           task.prepare && !preparedTaskIdsRef.current.has(task.id)
         ));
@@ -45,7 +45,6 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
             preparationTasks,
             customTasks,
             preparedTaskIdsRef.current,
-            nextFrame,
             (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
             () => disposed,
           );
@@ -62,7 +61,7 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(firstFrame);
+      cancelStart();
       if (lastRequestKeyRef.current === requestKey) lastRequestKeyRef.current = '';
     };
   }, [preparationTasks, readyForFinalPass, resourcesReady, total]);
@@ -70,15 +69,10 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
   return null;
 }
 
-function createNextFrame(): () => Promise<void> {
-  return () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}
-
 async function prepareRegisteredGpuTasks(
   registeredTasks: readonly GpuPreparationTask[],
   customTasks: readonly GpuPreparationTask[],
   preparedTaskIds: Set<number>,
-  nextFrame: () => Promise<void>,
   onProgress: (completed: number, label: string) => void,
   isCancelled: () => boolean,
 ): Promise<void> {
@@ -94,16 +88,16 @@ async function prepareRegisteredGpuTasks(
     for (const task of customTasks) {
       if (isCancelled()) return;
       onProgress(completed, task.label);
-      await nextFrame();
+      await yieldToLoadingTask();
       // 동기 후처리 준비 전에 갱신된 단계가 실제 화면에 그려질 시간 확보
-      await nextFrame();
+      await yieldToLoadingTask();
       if (isCancelled()) return;
       await task.prepare?.();
       completed += 1;
       onProgress(completed, task.label);
       preparedTaskIds.add(task.id);
       task.reveal();
-      await nextFrame();
+      await yieldToLoadingTask();
     }
   } catch (error) {
     for (const task of registeredTasks) task.reveal();

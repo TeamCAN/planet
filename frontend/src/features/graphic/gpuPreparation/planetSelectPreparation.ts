@@ -1,5 +1,6 @@
 import type { Camera, Scene } from 'three';
 import { prepareSceneInBatches } from './sceneBatchPreparation';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 interface PreviewRenderer {
   compileAsync: (scene: Scene, camera: Camera) => Promise<unknown>;
@@ -27,7 +28,8 @@ export async function preparePlanetSelectVisuals(
       if (isCancelled()) return;
       await prepareView(scene, camera);
       variants.forEach((object, index) => { object.visible = visibility[index]; });
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
       if (isCancelled()) return;
     }
   } finally {

@@ -35,6 +35,7 @@ import {
   type SnowTrailEvent,
 } from './snowDepthBackend';
 import { mergePixelBounds, projectSnowTrail, type PixelBounds } from './snowDepthMath';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const EVENT_VEC4_COUNT = MAX_SNOW_TRAIL_EVENTS * 2;
 const WORKGROUP_SIZE = 8;
@@ -336,7 +337,8 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
     this.dirtySizeNode.value.set(1, 1);
     // 생성자에서 한꺼번에 수행하던 8개 compute 준비를 프레임별 분산
     for (const node of [...this.fillNodes, ...this.brushNodes, ...this.recenterNodes, ...this.refreshNodes]) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
       if (this.disposed) return;
       if (this.fillNodes.includes(node)) {
         const groups = Math.ceil(this.config.rtSize / WORKGROUP_SIZE);

@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { BiomeId } from '@/features/biome';
 import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { getTerrainSettingsCacheKey } from '@/features/planet/terrainElevation';
 
 export interface PlanetObjectPlacement {
   readonly id: string;
   readonly position: [number, number, number];
   readonly normal: [number, number, number];
   readonly random: number;
+  readonly objectRandom?: number;
   readonly variantRandom: number;
   readonly nearIceOrWater?: boolean;
 }
@@ -17,16 +19,22 @@ export interface PlanetPlacementOptions {
   readonly rayStartRadius: number;
   readonly allowedBiomes: readonly BiomeId[];
   readonly placementChance?: number;
+  readonly biomePlacementChances?: Partial<Record<BiomeId, number>>;
 }
 
 const placementCache = new Map<string, PlanetObjectPlacement[]>();
 
 export function getPlanetPlacementCacheKey(options: PlanetPlacementOptions): string {
   return [
-    'v2-water-clearance',
+    'v4-biome-placement',
+    getTerrainSettingsCacheKey(),
     options.sampleCount,
     options.seed,
     options.placementChance ?? 1,
+    Object.entries(options.biomePlacementChances ?? {})
+      .sort(([left], [right]) => Number(left) - Number(right))
+      .map(([biome, chance]) => `${biome}=${chance}`)
+      .join(','),
     options.rayStartRadius,
     [...options.allowedBiomes].sort((a, b) => a - b).join(','),
   ].join(':');
@@ -62,6 +70,7 @@ export function createPlanetObjectPlacements(
     rayStartRadius,
     allowedBiomes,
     placementChance = 1,
+    biomePlacementChances,
   } = options;
   const cacheKey = getPlanetPlacementCacheKey(options);
   const cached = placementCache.get(cacheKey);
@@ -82,9 +91,11 @@ export function createPlanetObjectPlacements(
     direction.set(Math.cos(angle) * radial, y, Math.sin(angle) * radial);
 
     const random = random01(index, seed);
-    if (random >= placementChance) continue;
     const sample = surfaceIndex.sample(direction.x, direction.y, direction.z, rayStartRadius);
     if (!sample || !allowed.has(sample.biomeId)) continue;
+    const effectivePlacementChance = biomePlacementChances?.[sample.biomeId]
+      ?? placementChance;
+    if (random >= effectivePlacementChance) continue;
 
     const hasFrozenWaterWeight = (weights: readonly number[]) =>
       weights[2] > 0.12 || weights[3] > 0.12;
@@ -123,6 +134,7 @@ export function createPlanetObjectPlacements(
       position: sample.position,
       normal: sample.normal,
       random,
+      objectRandom: random01(index, seed ^ 0x85ebca6b),
       variantRandom: random01(index, seed ^ 0x9e3779b9),
       nearIceOrWater,
     });
