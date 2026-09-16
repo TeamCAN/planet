@@ -10,10 +10,10 @@ const fallbackDepth = new DepthTexture(1, 1);
 export class WaterNodeMaterial extends MeshLambertNodeMaterial {
   readonly uniforms;
 
-  constructor(depthTexture: DepthTexture = fallbackDepth) {
+  constructor(depthTexture: DepthTexture = fallbackDepth, depthEnabled = true) {
     super({ transparent: true, depthWrite: false });
 
-    const shader = createWaterShader(depthTexture);
+    const shader = createWaterShader(depthTexture, depthEnabled);
     this.uniforms = shader.uniforms;
     this.positionNode = shader.positionNode;
     this.colorNode = shader.colorNode;

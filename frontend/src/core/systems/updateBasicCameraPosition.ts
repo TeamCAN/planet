@@ -1,8 +1,9 @@
-﻿import { IsCamera } from "@/core/traits/IsCamera";
+import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import { CharacterRef, type Character } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { SnowballRef } from "@/core/traits/SnowballRef";
+import { WeaponRef } from "@/core/traits/WeaponRef";
 import * as Three from "three";
 import { cameraSettings, debugCameraSettings } from "@/features/camera/constants";
 import type { World } from "koota";
@@ -12,11 +13,16 @@ import { COLLISION_GROUPS } from "@/global/constants";
 import { dashSpeedLinesUniforms } from "@/features/graphic/postprocessing/DashSpeedLinesEffect";
 import {
   consumeCameraMouseDelta,
+  consumeCameraRecoil,
   getCameraAbsolutePitch,
   resetCameraInput,
   setCameraAbsolutePitch,
+  updateAimBlend,
 } from "@/features/camera/cameraInputBuffer";
 import { planetSettings } from "@/features/planet/constants";
+import { readLandingHeading } from "@/features/camera/landingView";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
+type BasicCameraMode = "default" | "snow" | "tps";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations
 const _localUp = new Three.Vector3(0, 1, 0);
@@ -35,12 +41,20 @@ const _rayOrigin = new Three.Vector3();
 const _playerPos = new Three.Vector3();
 const _negCamForward = new Three.Vector3();
 const _cameraYOffset = new Three.Vector3();
+const _shoulderOffset = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _waterCollisionFallback = new Three.Vector3();
 const _shakeOffset = new Three.Vector3();
+const _handoffStartPosition = new Three.Vector3();
+const _handoffStartQuaternion = new Three.Quaternion();
+const _handoffTargetQuaternion = new Three.Quaternion();
+const _handoffLookAtMatrix = new Three.Matrix4();
 let _dashDistanceOffset = 0;
 let _hitShakeIntensity = 0;
 let _wasCollidingForShake = false;
+let _cameraHandoffStartedAt = -1;
+let _cameraHandoffDuration = 0;
+let _cameraHandoffCaptured = false;
 
 const MIN_CAMERA_WATER_RADIUS =
   planetSettings.radius +
@@ -74,19 +88,67 @@ export const resetBasicCameraState = () => {
   _dashDistanceOffset = 0;
   _hitShakeIntensity = 0;
   _wasCollidingForShake = false;
+  _cameraHandoffStartedAt = -1;
+  _cameraHandoffCaptured = false;
   resetCameraInput();
+};
+
+/** Smoothly hands the authored landing camera to the live follow-camera solution. */
+export const beginBasicCameraHandoff = (durationMs = 1200, camera?: Three.Camera | null) => {
+  if (camera) {
+    // Continue the landing view's heading/pitch instead of returning to the
+    // follow camera's cached default orientation on the first gameplay tick.
+    _localUp.copy(camera.up).normalize();
+    _oldUp.copy(_localUp);
+    const pitch = readLandingHeading(camera, _localUp, _planarForward);
+    resetCameraInput();
+    setCameraAbsolutePitch(pitch);
+  }
+  _cameraHandoffStartedAt = performance.now();
+  _cameraHandoffDuration = Math.max(1, durationMs);
+  _cameraHandoffCaptured = false;
 };
 
 // Third-person follow camera: orbits around the player based on mouse input,
 // while keeping the camera "up" aligned to the player's local up (planet surface normal).
 export const updateBasicCameraPosition = (world: World, delta: number) => {
-  // Snowball radius affects the desired camera distance, so grow the offset as the ball grows
+  const { currentScene } = useSceneStore.getState();
+
+  if (currentScene === "SNOW" || currentScene === "PLANET") {
+    updateSnowBasicCameraPosition(world, delta);
+  } else if (currentScene === "EMBER_PLANET") {
+    updateTpsBasicCameraPosition(world, delta);
+  } else {
+    updateDefaultBasicCameraPosition(world, delta);
+  }
+};
+
+export const updateDefaultBasicCameraPosition = (world: World, delta: number) => {
+  updateSceneBasicCameraPosition(world, delta, "default");
+};
+
+export const updateSnowBasicCameraPosition = (world: World, delta: number) => {
+  updateSceneBasicCameraPosition(world, delta, "snow");
+};
+
+export const updateTpsBasicCameraPosition = (world: World, delta: number) => {
+  updateSceneBasicCameraPosition(world, delta, "tps");
+};
+
+const updateSceneBasicCameraPosition = (
+  world: World,
+  delta: number,
+  mode: BasicCameraMode,
+) => {
   let snowballRadius = snowballSettings.initialRadius;
   let isColliding = false;
-  world.query(SnowballRef).updateEach(([snowball]) => {
-    snowballRadius = snowball.radius;
-    isColliding = snowball.isColliding;
-  });
+  if (mode === "snow") {
+    // Snowball radius affects the desired camera distance, so grow the offset as the ball grows.
+    world.query(SnowballRef).updateEach(([snowball]) => {
+      snowballRadius = snowball.radius;
+      isColliding = snowball.isColliding;
+    });
+  }
 
   // 장애물/원격 플레이어(눈덩이 포함) 충돌 시작 순간에 카메라를 살짝 흔들어 충돌 임팩트를 체감시킨다.
   // (isColliding은 obstacle과 remote-player 충돌을 모두 아우르는 값이라 양쪽에 동일하게 적용된다)
@@ -97,9 +159,15 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _hitShakeIntensity = Three.MathUtils.damp(_hitShakeIntensity, 0, cameraSettings.hitShakeDecay, delta);
 
   let playerCtrl: Character | undefined;
+  let isAiming = false;
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     playerCtrl = ctrl as Character;
   });
+  if (mode === "tps") {
+    world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
+      isAiming = weapon.isAiming;
+    });
+  }
 
   const activePlayer = playerCtrl;
   if (!activePlayer) {
@@ -121,9 +189,10 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
   const absolutePitch = getCameraAbsolutePitch();
   const { dx, dy } = consumeCameraMouseDelta();
+  const recoil = consumeCameraRecoil(delta);
 
-  const yawDelta = -dx * debugCameraSettings.mouseSensitivity;
-  const pitchDelta = -dy * debugCameraSettings.mouseSensitivity;
+  const yawDelta = (-dx * debugCameraSettings.mouseSensitivity) + recoil.yaw;
+  const pitchDelta = (-dy * debugCameraSettings.mouseSensitivity) + recoil.pitch;
 
   if (yawDelta !== 0) {
     _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
@@ -152,10 +221,19 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
   _negCamForward.copy(_camForward).negate();
   _rotationMat.makeBasis(_right, _camUp, _negCamForward);
   _combinedQuat.setFromRotationMatrix(_rotationMat);
+  const aimBlend = mode === "tps"
+    ? updateAimBlend(isAiming, delta, cameraSettings.aimBlendLerpFactor)
+    : updateAimBlend(false, delta, cameraSettings.aimBlendLerpFactor);
 
-  // Compute the ideal camera position: an offset behind/above the player scaled by snowball size
-  _cameraYOffset.copy(_localUp).multiplyScalar(cameraSettings.yOffset);
-  _rayOrigin.copy(_playerPos).add(_cameraYOffset);
+  // Compute the ideal camera position: scene-specific offsets layered onto the shared follow camera.
+  const relaxedYOffset = activePlayer.isProne ? cameraSettings.proneYOffset : cameraSettings.yOffset;
+  const aimedYOffset = activePlayer.isProne ? cameraSettings.proneAimYOffset : cameraSettings.aimYOffset;
+  const targetYOffset = mode === "tps"
+    ? Three.MathUtils.lerp(relaxedYOffset, aimedYOffset, aimBlend)
+    : relaxedYOffset;
+  _cameraYOffset.copy(_localUp).multiplyScalar(targetYOffset);
+  _shoulderOffset.copy(_right).multiplyScalar(mode === "tps" ? cameraSettings.aimShoulderOffset * aimBlend : 0);
+  _rayOrigin.copy(_playerPos).add(_cameraYOffset).add(_shoulderOffset);
   const dashDistanceStrength = Three.MathUtils.smoothstep(
     dashSpeedLinesUniforms.playerSpeed.value,
     cameraSettings.dashDistanceSpeedThreshold,
@@ -167,10 +245,13 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
     cameraSettings.dashDistanceLerpFactor,
     delta,
   );
-  const dynamicDistance =
-    cameraSettings.initialDistance +
-    (snowballRadius * cameraSettings.radiusDistanceMultiplier) +
-    _dashDistanceOffset;
+  const relaxedDistance = mode === "snow"
+    ? cameraSettings.initialDistance + (snowballRadius * cameraSettings.radiusDistanceMultiplier)
+    : cameraSettings.initialDistance;
+  const baseDistance = mode === "tps"
+    ? Three.MathUtils.lerp(relaxedDistance, cameraSettings.aimDistance, aimBlend)
+    : relaxedDistance;
+  const dynamicDistance = baseDistance + _dashDistanceOffset;
 
   _camOffset.set(0, 0, dynamicDistance).applyQuaternion(_combinedQuat);
   _idealTarget.copy(_rayOrigin).add(_camOffset);
@@ -190,6 +271,31 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
       const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);
 
+      if (_cameraHandoffStartedAt >= 0) {
+        if (!_cameraHandoffCaptured) {
+          _handoffStartPosition.copy(cam.position);
+          _handoffStartQuaternion.copy(cam.quaternion);
+          _cameraHandoffCaptured = true;
+        }
+        const rawHandoffProgress = Three.MathUtils.clamp(
+          (performance.now() - _cameraHandoffStartedAt) / _cameraHandoffDuration,
+          0,
+          1,
+        );
+        const handoffProgress = rawHandoffProgress * rawHandoffProgress
+          * (3 - 2 * rawHandoffProgress);
+        _handoffLookAtMatrix.lookAt(finalTarget, _rayOrigin, _localUp);
+        _handoffTargetQuaternion.setFromRotationMatrix(_handoffLookAtMatrix);
+        cam.position.lerpVectors(_handoffStartPosition, finalTarget, handoffProgress);
+        cam.quaternion.copy(_handoffStartQuaternion).slerp(
+          _handoffTargetQuaternion,
+          handoffProgress,
+        );
+        cam.up.lerp(_localUp, handoffProgress).normalize();
+        if (rawHandoffProgress >= 1) _cameraHandoffStartedAt = -1;
+        return;
+      }
+
       // Snap the up vector instead of lerping when it's near-invalid or flipped, otherwise smooth it
       if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {
         cam.up.copy(_localUp);
@@ -208,5 +314,12 @@ export const updateBasicCameraPosition = (world: World, delta: number) => {
 
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
+      const targetFov = mode === "tps"
+        ? Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend)
+        : cameraSettings.defaultFov;
+      if (Math.abs(cam.fov - targetFov) > 0.001) {
+        cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);
+        cam.updateProjectionMatrix();
+      }
   });
 };

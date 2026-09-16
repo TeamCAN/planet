@@ -14,6 +14,9 @@ dist-ssr
 
 # Environment variables
 .env
+.env.*
+!.env.example
+!.env.*.example
 
 # Firebase Admin service account credentials
 firebase-service-account*.json

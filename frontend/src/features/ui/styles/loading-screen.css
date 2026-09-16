@@ -46,6 +46,58 @@
   animation: ls-rise 0.7s cubic-bezier(.16,1,.3,1) both;
 }
 
+.loading-screen__planet {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  margin-bottom: 6px;
+  animation: ls-float 3.4s ease-in-out infinite;
+}
+
+.loading-screen__planet-body {
+  position: absolute;
+  inset: 14px;
+  overflow: hidden;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255,255,255,.88) 0 5%, transparent 6%),
+    linear-gradient(145deg, #dff7fb 0 28%, #6eb5c5 29% 42%, #244f72 43% 61%, #b9e7eb 62% 73%, #17334f 74%);
+  box-shadow: inset -13px -10px 18px rgba(1,8,20,.62), 0 12px 32px rgba(0,0,0,.38);
+}
+
+.loading-screen__orbit {
+  position: absolute;
+  left: 1px;
+  top: 36px;
+  width: 90px;
+  height: 25px;
+  border: 1px solid rgba(210,236,242,.55);
+  border-radius: 50%;
+  transform: rotate(-15deg);
+}
+
+.loading-screen__moon {
+  position: absolute;
+  left: 73px;
+  top: 31px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #eaf8fa;
+  box-shadow: 0 2px 8px rgba(0,0,0,.45);
+  animation: ls-orbit 2.8s linear infinite;
+  transform-origin: -27px 14px;
+}
+
+@keyframes ls-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes ls-orbit {
+  to { transform: rotate(360deg); }
+}
+
 @keyframes ls-rise {
   from { opacity: 0; transform: translateY(14px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -65,7 +117,7 @@
   border-radius: 50%;
   background: #05C3DD;
   opacity: 0.85;
-  box-shadow: 0 0 8px #05C3DD;
+  box-shadow: none;
   animation: ls-pulse 1.6s ease-in-out infinite;
 }
 .loading-screen__dot:last-child { animation-delay: 0.8s; }
@@ -84,10 +136,7 @@
   color: #fff;
   margin: 0;
   line-height: 1;
-  text-shadow:
-    0 0 60px rgba(5,195,221,0.32),
-    0 0 20px rgba(255,255,255,0.12),
-    0 2px 4px rgba(0,0,0,0.6);
+  text-shadow: 0 2px 12px rgba(0,0,0,0.65);
 }
 
 .loading-screen__subtitle {
@@ -113,7 +162,7 @@
 .loading-screen__bar-fill {
   height: 100%;
   background: linear-gradient(90deg, #05C3DD 0%, #7C4DFF 60%, #FF4FA3 100%);
-  box-shadow: 0 0 14px rgba(5,195,221,0.55);
+  box-shadow: none;
   border-radius: 4px;
   position: relative;
 }
@@ -152,7 +201,16 @@
   font-size: 1.05em;
   color: #05C3DD;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 12px rgba(5,195,221,0.4);
+  text-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-screen__planet,
+  .loading-screen__moon,
+  .loading-screen__dot,
+  .loading-screen__bar-fill::after {
+    animation: none;
+  }
 }
 
 .loading-screen__count {
@@ -180,3 +238,342 @@
   letter-spacing: 0.2em;
   text-transform: uppercase;
 }
+
+/* The ready world is already mounted below the loader. Reveal both layers together. */
+.game-world-reveal {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.5;
+  filter: blur(8px) brightness(0.68) saturate(0.82);
+  transform: scale(1.018);
+  transform-origin: center;
+  transition:
+    opacity 2600ms cubic-bezier(0.4, 0, 0.2, 1),
+    filter 2800ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 3000ms cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity, filter, transform;
+}
+
+.game-world-reveal--active {
+  opacity: 1;
+  filter: blur(0) brightness(1) saturate(1);
+  transform: scale(1);
+}
+
+/* Keep the completed lobby frame underneath until the new WebGPU canvas has
+   produced a real frame, then blend the two canvases without a blank frame. */
+.game-canvas-handoff {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease-out;
+}
+
+.game-canvas-handoff--ready {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.world-dissolve-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 3900;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.world-dissolve-reveal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.world-dissolve-reveal__veil {
+  fill: #79b9dc;
+}
+
+.world-dissolve-reveal__cutout,
+.world-dissolve-reveal__edge {
+  transform: scale(0.015);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.world-dissolve-reveal__edge {
+  fill: none;
+  opacity: 0;
+}
+
+.world-dissolve-reveal__edge--soft {
+  stroke: rgba(198, 243, 255, 0.5);
+  stroke-width: 3.2;
+}
+
+.world-dissolve-reveal__edge--core {
+  stroke: #f4fdff;
+  stroke-width: 0.72;
+}
+
+.world-dissolve-reveal--active {
+  animation: world-dissolve-layer-out 3000ms linear forwards;
+}
+
+.world-dissolve-reveal--active .world-dissolve-reveal__cutout {
+  animation: world-dissolve-expand 3000ms cubic-bezier(0.45, 0, 0.2, 1) forwards;
+}
+
+.world-dissolve-reveal--active .world-dissolve-reveal__edge {
+  animation:
+    world-dissolve-expand 3000ms cubic-bezier(0.45, 0, 0.2, 1) forwards,
+    world-dissolve-edge-pulse 3000ms ease-in-out forwards;
+}
+
+@keyframes world-dissolve-expand {
+  from { transform: scale(0.015); }
+  to { transform: scale(4.8); }
+}
+
+@keyframes world-dissolve-edge-pulse {
+  0%, 5% { opacity: 0; }
+  16% { opacity: 0.88; }
+  68% { opacity: 0.68; }
+  100% { opacity: 0; }
+}
+
+@keyframes world-dissolve-layer-out {
+  0%, 92% { visibility: visible; }
+  100% { visibility: hidden; }
+}
+
+.game-hud-reveal {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 500ms ease 180ms;
+}
+
+.game-hud-reveal--active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Isolated Entry loader. Unique selectors prevent legacy lobby art from cascading in. */
+.planet-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #eef8fb;
+  background: #050d16;
+  opacity: 1;
+  transition: opacity 1400ms cubic-bezier(0.4, 0, 0.2, 1), visibility 1400ms;
+  pointer-events: auto;
+}
+
+.planet-loader--fade { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.planet-loader__backdrop,
+.planet-loader__aurora,
+.planet-loader__stars { position: absolute; inset: 0; pointer-events: none; }
+
+.planet-loader__backdrop {
+  background:
+    radial-gradient(ellipse 56% 48% at 50% 47%, rgba(45, 91, 120, 0.24), transparent 72%),
+    radial-gradient(ellipse 80% 35% at 50% 108%, rgba(126, 177, 190, 0.11), transparent 70%),
+    linear-gradient(145deg, #0a1b2a 0%, #06111c 48%, #030910 100%);
+}
+
+.planet-loader__aurora {
+  inset: -18% -12%;
+  opacity: 0.18;
+  filter: blur(50px);
+  background: conic-gradient(from 205deg at 50% 50%, transparent, rgba(99, 180, 179, 0.34), transparent 26%);
+  animation: planet-loader-aurora 13s ease-in-out infinite alternate;
+}
+
+.planet-loader__stars {
+  opacity: 0.38;
+  background-image:
+    radial-gradient(circle at 12% 17%, #fff 0 1px, transparent 1.3px),
+    radial-gradient(circle at 83% 22%, #d8f2f5 0 1px, transparent 1.3px),
+    radial-gradient(circle at 72% 76%, #fff 0 1px, transparent 1.3px),
+    radial-gradient(circle at 24% 69%, #bedee6 0 1px, transparent 1.3px);
+}
+
+.planet-loader__stars--far { transform: rotate(31deg) scale(1.18); opacity: 0.17; }
+
+.planet-loader__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(380px, calc(100vw - 48px));
+  font-family: 'Manrope', system-ui, sans-serif;
+  animation: planet-loader-arrive 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.planet-loader__kicker,
+.planet-loader__subtitle,
+.planet-loader__coordinate {
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.planet-loader__kicker { margin-bottom: 30px; color: rgba(212, 235, 242, 0.42); font-size: 7px; letter-spacing: 0.48em; }
+
+.planet-loader__seal { position: relative; width: 174px; height: 174px; margin-bottom: 27px; }
+
+.planet-loader__ring { position: absolute; border-radius: 50%; border: 1px solid rgba(201, 231, 238, 0.18); }
+.planet-loader__ring--outer { inset: 0; border-style: solid dashed; animation: planet-loader-spin 18s linear infinite; }
+.planet-loader__ring--inner { inset: 17px; opacity: 0.65; animation: planet-loader-spin 12s linear infinite reverse; }
+
+.planet-loader__ring--outer::before,
+.planet-loader__ring--inner::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(210, 237, 242, 0.055);
+  border-radius: inherit;
+}
+
+.planet-loader__core {
+  position: absolute;
+  inset: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(225, 242, 247, 0.28);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 28%, rgba(202, 236, 239, 0.18), transparent 32%),
+    linear-gradient(145deg, rgba(33, 77, 99, 0.94), rgba(8, 27, 42, 0.98));
+  box-shadow: 0 0 45px rgba(86, 161, 171, 0.16), inset -12px -13px 23px rgba(0, 5, 12, 0.38);
+}
+
+.planet-loader__core img { width: 31px; height: 31px; opacity: 0.88; filter: brightness(0) invert(1); }
+
+.planet-loader__satellite {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: #eefbfc;
+  box-shadow: 0 0 11px rgba(202, 244, 244, 0.72);
+  transform-origin: 2.5px 69px;
+  animation: planet-loader-spin 5.5s linear infinite;
+}
+
+.planet-loader__tick { position: absolute; left: 50%; width: 1px; height: 9px; background: rgba(216, 238, 243, 0.36); }
+.planet-loader__tick--north { top: -4px; }
+.planet-loader__tick--south { bottom: -4px; }
+
+.planet-loader__title { margin: 0; font-size: 25px; line-height: 1; font-weight: 600; letter-spacing: 0.48em; text-indent: 0.48em; color: rgba(245, 251, 252, 0.96); }
+.planet-loader__subtitle { margin-top: 13px; color: rgba(197, 225, 233, 0.36); font-size: 7px; letter-spacing: 0.39em; text-indent: 0.39em; }
+
+.planet-loader__rule { display: flex; justify-content: center; width: 210px; height: 1px; margin: 28px 0 16px; background: linear-gradient(90deg, transparent, rgba(205, 233, 239, 0.2), transparent); }
+.planet-loader__rule i { width: 13px; height: 1px; background: rgba(233, 248, 250, 0.72); box-shadow: 0 0 9px rgba(187, 231, 235, 0.34); }
+
+.planet-loader__loading-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  color: rgba(239, 249, 251, 0.9);
+  font-size: 11px;
+  letter-spacing: 0.34em;
+}
+
+.planet-loader__loading-label strong { font-weight: 700; }
+
+.planet-loader__spinner {
+  width: 15px;
+  height: 15px;
+  margin-right: 12px;
+  border: 1px solid rgba(214, 239, 243, 0.18);
+  border-top-color: rgba(237, 250, 251, 0.92);
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(165, 222, 228, 0.12);
+  animation: planet-loader-spin 900ms linear infinite;
+}
+
+.planet-loader__phase {
+  display: block;
+  min-height: 10px;
+  margin-top: 10px;
+  color: rgba(193, 224, 232, 0.38);
+  font-size: 6px;
+  font-weight: 600;
+  letter-spacing: 0.25em;
+}
+.planet-loader__dots { display: inline-flex; gap: 4px; margin-left: 9px; }
+.planet-loader__dots i { width: 2px; height: 2px; border-radius: 50%; background: currentColor; animation: planet-loader-dot 1.35s ease-in-out infinite; }
+.planet-loader__dots i:nth-child(2) { animation-delay: 150ms; }
+.planet-loader__dots i:nth-child(3) { animation-delay: 300ms; }
+
+.planet-loader__coordinate { margin-top: 15px; color: rgba(181, 214, 224, 0.22); font-size: 6px; letter-spacing: 0.34em; }
+
+@keyframes planet-loader-spin { to { transform: rotate(360deg); } }
+@keyframes planet-loader-dot { 0%, 70%, 100% { opacity: 0.2; } 35% { opacity: 1; } }
+@keyframes planet-loader-arrive { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes planet-loader-aurora { from { transform: translate3d(-2%, -1%, 0) rotate(-4deg); } to { transform: translate3d(2%, 1%, 0) rotate(4deg); } }
+
+@media (max-width: 560px) {
+  .planet-loader__seal { width: 154px; height: 154px; }
+  .planet-loader__core { inset: 35px; }
+  .planet-loader__satellite { top: 15px; transform-origin: 2.5px 62px; }
+  .planet-loader__title { font-size: 21px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-world-reveal,
+  .game-hud-reveal,
+  .planet-loader { transition-duration: 1ms; }
+
+  .world-dissolve-reveal--active,
+  .world-dissolve-reveal--active .world-dissolve-reveal__cutout,
+  .world-dissolve-reveal--active .world-dissolve-reveal__edge { animation-duration: 1ms; }
+
+  .planet-loader__aurora,
+  .planet-loader__ring,
+  .planet-loader__satellite,
+  .planet-loader__spinner,
+  .planet-loader__dots i { animation: none; }
+}
+
+/* Deliberately minimal loading state. */
+.planet-loader { background: #79b9dc; }
+
+.planet-loader__backdrop {
+  background:
+    radial-gradient(circle at 50% 43%, rgba(214, 241, 252, 0.48) 0%, transparent 36%),
+    linear-gradient(145deg, #a9d7ee 0%, #82c1e2 48%, #68a9d0 100%);
+}
+
+.planet-loader__content { width: min(280px, calc(100vw - 48px)); }
+
+.planet-loader__logo {
+  width: 42px;
+  height: 42px;
+  margin-bottom: 22px;
+  opacity: 0.86;
+  filter: brightness(0) invert(1);
+}
+
+.planet-loader__title {
+  font-family: 'Fredoka', 'Sora', 'Manrope', system-ui, sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  text-indent: 0;
+}
+
+.planet-loader__loading-label {
+  margin-top: 34px;
+  font-size: 10px;
+  letter-spacing: 0.28em;
+}
+
+.planet-loader__phase { margin-top: 12px; }

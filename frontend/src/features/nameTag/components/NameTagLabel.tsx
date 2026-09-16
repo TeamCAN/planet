@@ -18,17 +18,16 @@ export function NameTagLabel({displayName, isLocal = false }: NameTagLabelProps)
     return (
         <Html center distanceFactor={12} style={{ pointerEvents: 'none' }} zIndexRange={[10, 0]}>
             <div style={{
-                background: isLocal
-                    ? 'rgba(255, 140, 0, 0.85)'
-                    : 'rgba(0, 188, 212, 0.85)',
+                 WebkitTextStroke: isLocal
+                ? '.5px rgba(255, 140, 0, 0.85)'
+                : '.5px rgba(0, 188, 212, 0.85)',
                 color: 'white',
                 padding: '2px 8px',
                 borderRadius: '4px',
-                fontSize: '13px',
+                fontSize: '32px',
                 fontWeight: 'bold',
                 whiteSpace: 'nowrap',
                 userSelect: 'none',
-                textShadow: '0 1px 2px rgba(0,0,0,0.6)',
                 fontFamily: 'sans-serif',
             }}>
                 {displayName}

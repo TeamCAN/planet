@@ -8,13 +8,64 @@ import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { createIcePlateShader } from '@/features/graphic/shader/tsl/icePlateShader';
 import { buildIcePlateGeometry } from './icePlateGeometry';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
+import { prepareIcePlates } from './icePlatePreparation';
+import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
 
 const PLATE_SHOW_DISTANCE = 170;
 const PLATE_RELEASE_DISTANCE = 205;
 const GENERATION_DELAY_MS = 250;
+const MINIATURE_PLATE_SURFACE_OFFSET = 0.24;
+const MINIATURE_CRACK_COLOR = new THREE.Color('#438eae');
+const MINIATURE_ICE_SIDE_COLOR = new THREE.Color('#4f9fbe');
+const miniaturePlateGeometryCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry | null>();
+
+function liftMiniaturePlate(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const color = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+  const radial = new THREE.Vector3();
+  for (let index = 0; index < position.count; index++) {
+    radial.fromBufferAttribute(position, index).normalize().multiplyScalar(MINIATURE_PLATE_SURFACE_OFFSET);
+    position.setXYZ(
+      index,
+      position.getX(index) + radial.x,
+      position.getY(index) + radial.y,
+      position.getZ(index) + radial.z,
+    );
+    if (color) {
+      const red = color.getX(index);
+      const green = color.getY(index);
+      const blue = color.getZ(index);
+      if (red > 0.98 && green > 0.98 && blue > 0.98) {
+        color.setXYZ(
+          index,
+          MINIATURE_CRACK_COLOR.r,
+          MINIATURE_CRACK_COLOR.g,
+          MINIATURE_CRACK_COLOR.b,
+        );
+      // Colors stored in BufferAttributes are linear. The original #d8edf3 side
+      // becomes roughly (0.69, 0.85, 0.90), so an sRGB-style > 0.8 test misses it.
+      } else if (red > 0.62 && green > 0.78 && blue > 0.84) {
+        color.setXYZ(
+          index,
+          MINIATURE_ICE_SIDE_COLOR.r,
+          MINIATURE_ICE_SIDE_COLOR.g,
+          MINIATURE_ICE_SIDE_COLOR.b,
+        );
+      }
+    }
+  }
+  position.needsUpdate = true;
+  if (color) color.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
 
 interface IcePlateRendererProps {
   chunks: readonly THREE.BufferGeometry[];
+  physics?: boolean;
+  subtle?: boolean;
 }
 
 interface PlateChunk {
@@ -58,7 +109,10 @@ function IcePlateChunkMesh({ chunk, material }: IcePlateChunkMeshProps) {
 
   return (
     <mesh
-      ref={meshRef}
+      ref={(mesh) => {
+        meshRef.current = mesh;
+        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+      }}
       geometry={chunk.geometry}
       material={material}
       visible={false}
@@ -67,7 +121,29 @@ function IcePlateChunkMesh({ chunk, material }: IcePlateChunkMeshProps) {
   );
 }
 
-export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
+interface PreviewIcePlateChunkMeshProps {
+  geometry: THREE.BufferGeometry;
+  material: THREE.Material;
+}
+
+function PreviewIcePlateChunkMesh({ geometry, material }: PreviewIcePlateChunkMeshProps) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
+
+  return (
+    <mesh
+      ref={(mesh) => {
+        meshRef.current = mesh;
+        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+      }}
+      geometry={geometry}
+      material={material}
+      receiveShadow
+    />
+  );
+}
+
+export function IcePlateRenderer({ chunks, physics = true, subtle = false }: IcePlateRendererProps) {
   const sourceChunks = useMemo<SourceChunk[]>(() => chunks.map((geometry) => {
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     return {
@@ -76,30 +152,57 @@ export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
     };
   }), [chunks]);
   const [plateChunks, setPlateChunks] = useState<PlateChunk[]>([]);
+  const [preview, setPreview] = useState<{ geometries: THREE.BufferGeometry[]; ready: boolean }>({ geometries: [], ready: false });
+  const previewGeometries = preview.geometries;
+  const previewMeshCount = useProgressiveMeshCount(previewGeometries.length);
+  useEffect(() => {
+    if (physics) return;
+    const controller = new AbortController();
+    void prepareIcePlates(sourceChunks.map(({ geometry }) => geometry), controller.signal).then((results) => {
+      if (controller.signal.aborted) return;
+      const geometries = results.flatMap((geometry) => {
+        if (!geometry) return [];
+        if (!subtle) return [geometry];
+        let lifted = miniaturePlateGeometryCache.get(geometry);
+        if (!lifted) {
+          lifted = liftMiniaturePlate(geometry.clone());
+          miniaturePlateGeometryCache.set(geometry, lifted);
+        }
+        return [lifted];
+      });
+      setPreview({ geometries, ready: true });
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) console.error('얼음판 준비 실패', error);
+    });
+    return () => controller.abort();
+  }, [physics, sourceChunks, subtle]);
   const material = useMemo(() => {
     const created = new MeshPhysicalNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.4,
+      roughness: subtle ? 0.9 : 0.4,
       metalness: 0,
       ior: 1.31,
-      transmission: 0.07,
+      transmission: subtle ? 0 : 0.07,
       thickness: 0.3,
       attenuationColor: new THREE.Color('#bcecf4'),
       attenuationDistance: 7,
-      specularIntensity: 0.46,
+      specularIntensity: subtle ? 0.04 : 0.46,
       specularColor: new THREE.Color('#d9f6ff'),
-      clearcoat: 0.1,
-      clearcoatRoughness: 0.38,
-      envMapIntensity: 0.62,
-      flatShading: true,
-      side: THREE.DoubleSide,
+      clearcoat: subtle ? 0 : 0.1,
+      clearcoatRoughness: subtle ? 0.7 : 0.38,
+      envMapIntensity: subtle ? 0.06 : 0.62,
+      flatShading: !subtle,
+      side: subtle ? THREE.FrontSide : THREE.DoubleSide,
+      polygonOffset: subtle,
+      polygonOffsetFactor: subtle ? -1 : 0,
+      polygonOffsetUnits: subtle ? -4 : 0,
     });
-    const shader = createIcePlateShader();
+    const shader = createIcePlateShader(subtle);
     created.roughnessNode = shader.roughnessNode;
     created.transmissionNode = shader.transmissionNode;
     return created;
-  }, []);
+  }, [subtle]);
   const plateChunksRef = useRef<PlateChunk[]>([]);
   const generatedIndicesRef = useRef(new Set<number>());
   const generationPendingRef = useRef(false);
@@ -115,6 +218,7 @@ export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
   }, []);
 
   useFrame(() => {
+    if (!physics) return;
     const basicCamera = useCameraStore.getState().basicCameraRef;
     if (!basicCamera) return;
 
@@ -165,6 +269,20 @@ export function IcePlateRenderer({ chunks }: IcePlateRendererProps) {
     for (const chunk of plateChunksRef.current) chunk.geometry.dispose();
     material.dispose();
   }, [material]);
+
+  if (!physics) {
+    return (
+      <group name="preview-ice-plates" userData={{ prepared: preview.ready && previewMeshCount === previewGeometries.length }}>
+        {previewGeometries.slice(0, previewMeshCount).map((geometry) => (
+          <PreviewIcePlateChunkMesh
+            key={geometry.uuid}
+            geometry={geometry}
+            material={material}
+          />
+        ))}
+      </group>
+    );
+  }
 
   return (
     <group>

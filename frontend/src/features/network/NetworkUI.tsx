@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
@@ -8,6 +8,7 @@ import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import type { NetworkRole } from "@/features/network/types";
+import '@/features/ui/styles/network-dev-panel.css';
 
 // useServerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
 interface NetworkUIProps {
@@ -33,7 +34,7 @@ export function NetworkUI({
   leaveRoom,
   onOpenSessionSelect,
 }: NetworkUIProps) {
-  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
+  const remotePlayerCount = useRemotePlayerStore(state => Object.keys(state.remotePlayers).length);
   const [targetInput, setTargetInput] = useState("");
   const [connectError, setConnectError] = useState("");
   const [isMinimized, setIsMinimized] = useState(true);
@@ -55,7 +56,9 @@ export function NetworkUI({
     setCurrentScene("ENTRY");
   };
 
-  const [nameInput, setNameInput]     = useState(localName);
+  const [nameDraft, setNameDraft] = useState(() => ({ base: localName, value: localName }));
+  const nameInput = nameDraft.base === localName ? nameDraft.value : localName;
+  const setNameInput = (value: string) => setNameDraft({ base: localName, value });
   const [nameError, setNameError]     = useState("");
   const [nameLoading, setNameLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -74,10 +77,6 @@ export function NetworkUI({
   const [roomError, setRoomError]         = useState("");
   const [roomLoading, setRoomLoading]     = useState(false);
   const [copiedRoomId, setCopiedRoomId]   = useState(false);
-
-  useEffect(() => {
-    setNameInput(localName);
-  }, [localName]);
 
   // ── 닉네임 변경 ──────────────────────────────────────────────
   const handleSetName = async () => {
@@ -183,7 +182,7 @@ export function NetworkUI({
   const roleColor = role === 'client' ? '#2196F3' : '#888';
 
   return (
-    <div style={{
+    <div className="network-dev-panel" style={{
       position: 'absolute', top: 20, left: 20,
       background: 'rgba(0,0,0,0.85)', color: 'white',
       padding: '15px', borderRadius: '8px',
@@ -413,9 +412,9 @@ export function NetworkUI({
         </div>
       )}
 
-      {Object.keys(remotePlayers).length > 0 && (
+      {remotePlayerCount > 0 && (
         <p style={{ margin: '6px 0 0', fontSize: '11px', color: '#888' }}>
-          렌더링된 원격 플레이어: {Object.keys(remotePlayers).length}명
+          렌더링된 원격 플레이어: {remotePlayerCount}명
         </p>
       )}
 

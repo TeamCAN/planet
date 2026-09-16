@@ -15,6 +15,10 @@ import {
   bakePlanetBounceMap,
   type PlanetBounceMapData,
 } from './planetBounceMapData';
+import {
+  buildPlanetColliderTiles,
+  type PlanetColliderTile,
+} from './planetColliderGeometry';
 
 export type PlanetGeometryProgress = (
   kind: 'terrain' | 'water',
@@ -25,6 +29,7 @@ export default class Geometry {
   private static _planetChunks: THREE.BufferGeometry[] = [];
   private static _waterChunks: THREE.BufferGeometry[] = [];
   private static _bounceMapData: PlanetBounceMapData | null = null;
+  private static _planetColliderTiles: PlanetColliderTile[] = [];
   private _subchunkDivisions = 2;
   private readonly onProgress?: PlanetGeometryProgress;
 
@@ -36,10 +41,24 @@ export default class Geometry {
     planetChunks: THREE.BufferGeometry[],
     waterChunks: THREE.BufferGeometry[],
     bounceMapData: PlanetBounceMapData,
+    planetColliderTiles: PlanetColliderTile[],
   ): void {
     Geometry._planetChunks = planetChunks;
     Geometry._waterChunks = waterChunks;
     Geometry._bounceMapData = bounceMapData;
+    Geometry._planetColliderTiles = planetColliderTiles;
+  }
+
+  get planetColliderTiles(): PlanetColliderTile[] {
+    if (Geometry._planetColliderTiles.length === 0) {
+      let nextTileId = 0;
+      Geometry._planetColliderTiles = this.snowyPlanetGeometry.flatMap((geometry) => {
+        const tiles = buildPlanetColliderTiles(geometry, nextTileId);
+        nextTileId += tiles.length;
+        return tiles;
+      });
+    }
+    return Geometry._planetColliderTiles;
   }
 
   get planetBounceMapData(): PlanetBounceMapData {

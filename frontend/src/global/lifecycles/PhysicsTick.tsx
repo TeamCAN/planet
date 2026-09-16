@@ -1,6 +1,5 @@
 import { useWorld } from "koota/react";
 import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
-import { updateSnowballSystem } from "@/core/systems/updateSnowballSystem";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useSkipUnfocusedFrame } from "../hooks/useSkipUnfocusedFrame";
@@ -8,12 +7,13 @@ import { usePlayerDeathStore } from "@/features/player/death";
 import { MAX_FRAME_DELTA } from "@/global/constants";
 
 // Lifecycle component driving player movement and snowball physics updates each frame
-export default function WorldTick() {
+export default function WorldTick({ active = true }: { active?: boolean }) {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
   const skipNextFrameRef = useSkipUnfocusedFrame();
 
   useFrame((_, rawDelta) => {
+    if (!active) return;
     // Skip the first frame after regaining tab focus to avoid a large delta spike
     if (skipNextFrameRef.current) {
       skipNextFrameRef.current = false;
@@ -25,8 +25,7 @@ export default function WorldTick() {
     // one update (e.g. instantly growing the snowball via rollingTime)
     const delta = Math.min(rawDelta, MAX_FRAME_DELTA);
 
-    updatePlayerMovement(world, delta);
-    updateSnowballSystem(world, rapierWorld, delta);
+    updatePlayerMovement(world, rapierWorld, delta);
   }, -100);
 
 

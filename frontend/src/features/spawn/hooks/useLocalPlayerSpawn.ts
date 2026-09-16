@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import {
-  getFallbackSpawnPosition,
   getRandomPlanetDirection,
   pickSpawnDirection,
   resolveSpawnPosition,
+  resolveSpawnPositionFromTerrain,
   type PlayerSpawnPosition,
 } from "@/features/spawn/playerSpawn";
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import * as THREE from 'three';
 
-const RESOLVE_TIMEOUT_MS = 8000;
+const RESOLVE_RETRY_MS = 8000;
 
 export function useLocalPlayerSpawn(): {
   position: PlayerSpawnPosition | null;
@@ -22,16 +24,28 @@ export function useLocalPlayerSpawn(): {
   const role = useNetworkStore(state => state.role);
   const spawnRequestId = useNetworkStore(state => state.spawnRequestId);
   const respawnRequestId = useSpawnStore(state => state.respawnRequestId);
-  const remotePlayers = useRemotePlayerStore(state => state.remotePlayers);
 
-  const [position, setPosition] = useState<PlayerSpawnPosition | null>(null);
+  const [initialLandingPlan] = useState(() => {
+    const state = useSpawnStore.getState();
+    return { position: state.landingPosition, direction: state.landingDirection };
+  });
+  const plannedLandingPositionRef = useRef(initialLandingPlan.position);
+  const plannedLandingDirectionRef = useRef(initialLandingPlan.position ? null : initialLandingPlan.direction);
+  const [position, setPosition] = useState<PlayerSpawnPosition | null>(
+    initialLandingPlan.position,
+  );
   const [spawnSequence, setSpawnSequence] = useState(0);
-  const spawnStartedAtRef = useRef(performance.now());
-  const spawnDirectionRef = useRef(getRandomPlanetDirection());
+  const spawnStartedAtRef = useRef(0);
+  const spawnDirectionRef = useRef(
+    initialLandingPlan.direction
+      ? new THREE.Vector3(...initialLandingPlan.direction).normalize()
+      : getRandomPlanetDirection(),
+  );
   const previousRoleRef = useRef(role);
   const previousSpawnRequestIdRef = useRef(spawnRequestId);
   const previousRespawnRequestIdRef = useRef(respawnRequestId);
   const networkSpawnPendingRef = useRef(role === "client");
+  const preparedSpawnSequenceRef = useRef(-1);
 
   useEffect(() => {
     const previousRole = previousRoleRef.current;
@@ -40,8 +54,10 @@ export function useLocalPlayerSpawn(): {
     previousRoleRef.current = role;
     if (role === "client" && previousRole !== "client" && !position) {
       networkSpawnPendingRef.current = true;
-      setPosition(null);
-      setSpawnSequence(sequence => sequence + 1);
+      queueMicrotask(() => {
+        setPosition(null);
+        setSpawnSequence(sequence => sequence + 1);
+      });
     }
   }, [position, role]);
 
@@ -49,29 +65,47 @@ export function useLocalPlayerSpawn(): {
     if (previousSpawnRequestIdRef.current === spawnRequestId) return;
 
     previousSpawnRequestIdRef.current = spawnRequestId;
+    // Joining the session after descent must not relocate the pre-created player.
+    if (plannedLandingPositionRef.current && position) {
+      plannedLandingPositionRef.current = null;
+      networkSpawnPendingRef.current = false;
+      return;
+    }
     networkSpawnPendingRef.current = true;
-    setPosition(null);
-    setSpawnSequence(sequence => sequence + 1);
-  }, [spawnRequestId]);
+    queueMicrotask(() => {
+      setPosition(null);
+      setSpawnSequence(sequence => sequence + 1);
+    });
+  }, [position, spawnRequestId]);
 
   useEffect(() => {
     if (previousRespawnRequestIdRef.current === respawnRequestId) return;
 
     previousRespawnRequestIdRef.current = respawnRequestId;
+    plannedLandingPositionRef.current = null;
+    plannedLandingDirectionRef.current = null;
     networkSpawnPendingRef.current = role === "client";
-    setPosition(null);
-    setSpawnSequence(sequence => sequence + 1);
+    queueMicrotask(() => {
+      setPosition(null);
+      setSpawnSequence(sequence => sequence + 1);
+    });
   }, [respawnRequestId, role]);
 
-  useEffect(() => {
-    if (position) return;
+  useLayoutEffect(() => {
+    if (position || preparedSpawnSequenceRef.current === spawnSequence) return;
 
+    preparedSpawnSequenceRef.current = spawnSequence;
     const shouldUseNetworkSpawn = role === "client" || networkSpawnPendingRef.current;
     spawnStartedAtRef.current = performance.now();
-    spawnDirectionRef.current = shouldUseNetworkSpawn
-      ? pickSpawnDirection(remotePlayers)
-      : getRandomPlanetDirection();
-  }, [position, remotePlayers, role, spawnSequence]);
+    spawnDirectionRef.current = plannedLandingDirectionRef.current
+      ? new THREE.Vector3(...plannedLandingDirectionRef.current).normalize()
+      : shouldUseNetworkSpawn
+        ? pickSpawnDirection(useRemotePlayerStore.getState().remotePlayers)
+        : getRandomPlanetDirection();
+    plannedLandingDirectionRef.current = null;
+    useSpawnStore.getState().setPhysicsAnchor(spawnDirectionRef.current.toArray());
+    useLoadingStore.getState().beginPlayerSpawn();
+  }, [position, role, spawnSequence]);
 
   useFrame(() => {
     if (position) return;
@@ -84,9 +118,24 @@ export function useLocalPlayerSpawn(): {
       return;
     }
 
-    if (performance.now() - spawnStartedAtRef.current >= RESOLVE_TIMEOUT_MS) {
-      networkSpawnPendingRef.current = false;
-      setPosition(getFallbackSpawnPosition(direction));
+    if (useLoadingStore.getState().sceneProgress >= 100) {
+      const terrainPosition = resolveSpawnPositionFromTerrain(direction);
+      if (terrainPosition) {
+        networkSpawnPendingRef.current = false;
+        setPosition(terrainPosition);
+        return;
+      }
+    }
+
+    if (performance.now() - spawnStartedAtRef.current >= RESOLVE_RETRY_MS) {
+      const recoveryPosition = resolveSpawnPosition(direction, rapierWorld, false);
+      if (recoveryPosition) {
+        networkSpawnPendingRef.current = false;
+        setPosition(recoveryPosition);
+        return;
+      }
+      useSpawnStore.getState().setPhysicsAnchor(direction.toArray());
+      spawnStartedAtRef.current = performance.now();
     }
   }, 2);
 

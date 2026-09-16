@@ -5,7 +5,7 @@ import WorldTick from "@/global/lifecycles/WorldTick";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import { planetSettings } from "@/global/constants";
 import { Environment, useHelper } from "@react-three/drei";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
 import * as THREE from "three"
@@ -20,6 +20,8 @@ import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
+import { remoteNetworkSnowballs, remoteNetworkTransforms } from "@/features/player/remotePlayerRegistry";
 
 // 실제 P2P 연결 없이 리모트 플레이어/눈덩이 충돌을 실험하기 위한 더미
 const DUMMY_PEER_ID = "dummy-remote-player";
@@ -41,25 +43,30 @@ function DummyRemotePlayer() {
     const kootaWorld = useWorld();
     const dummyRadiusRef = useRef(DUMMY_SNOWBALL_RADIUS);
     const wasOverlappingRef = useRef(false);
-    // 실제 판정에 쓰는 권위 있는 위치(useFrame 안에서 매 프레임 참조) — React state는
-    // RemotePlayerRenderer가 보간 애니메이션을 타도록 화면 갱신용으로만 별도로 둔다.
+    // 실제 판정에 쓰는 권위 있는 위치. 렌더러는 dev의 공유 네트워크 레지스트리 값을 보간한다.
     const dummyPosRef = useRef(new THREE.Vector3(DUMMY_SPAWN_POSITION.x, DUMMY_SPAWN_POSITION.y, DUMMY_SPAWN_POSITION.z));
-    const [dummyPos, setDummyPos] = useState(DUMMY_SPAWN_POSITION);
 
     useEffect(() => {
         dummyRadiusRef.current = DUMMY_SNOWBALL_RADIUS;
         dummyPosRef.current.set(DUMMY_SPAWN_POSITION.x, DUMMY_SPAWN_POSITION.y, DUMMY_SPAWN_POSITION.z);
         _dummySnowballPos.copy(dummyPosRef.current).add(DUMMY_SNOWBALL_OFFSET);
-        useRemoteSnowballStore.getState().updateSnowball({
+        const snowball = {
             snowballId: "dummy-snowball",
             ownerPeerId: DUMMY_PEER_ID,
             radius: dummyRadiusRef.current,
             position: { x: _dummySnowballPos.x, y: _dummySnowballPos.y, z: _dummySnowballPos.z },
+        };
+        remoteNetworkTransforms.set(DUMMY_PEER_ID, {
+            position: DUMMY_SPAWN_POSITION,
             rotation: DUMMY_ROTATION,
         });
+        remoteNetworkSnowballs.set(DUMMY_PEER_ID, snowball);
+        useRemoteSnowballStore.getState().updateSnowball(snowball);
 
         return () => {
             useRemoteSnowballStore.getState().removeSnowball(DUMMY_PEER_ID);
+            remoteNetworkTransforms.delete(DUMMY_PEER_ID);
+            remoteNetworkSnowballs.delete(DUMMY_PEER_ID);
         };
     }, []);
 
@@ -122,23 +129,27 @@ function DummyRemotePlayer() {
             y: dummyPosRef.current.y,
             z: dummyPosRef.current.z,
         };
-        setDummyPos(newDummyPos);
+        remoteNetworkTransforms.set(DUMMY_PEER_ID, {
+            position: newDummyPos,
+            rotation: DUMMY_ROTATION,
+        });
 
         _dummySnowballPos.copy(dummyPosRef.current).add(DUMMY_SNOWBALL_OFFSET);
-        useRemoteSnowballStore.getState().updateSnowball({
+        const snowball = {
             snowballId: "dummy-snowball",
             ownerPeerId: DUMMY_PEER_ID,
             radius: newRadius,
             position: { x: _dummySnowballPos.x, y: _dummySnowballPos.y, z: _dummySnowballPos.z },
             rotation: DUMMY_ROTATION,
-        });
+        };
+        remoteNetworkSnowballs.set(DUMMY_PEER_ID, snowball);
+        useRemoteSnowballStore.getState().updateSnowball(snowball);
     });
 
     return (
         <RemotePlayerRenderer
             peerId={DUMMY_PEER_ID}
-            position={dummyPos}
-            rotation={DUMMY_ROTATION}
+            initialTransform={{ position: DUMMY_SPAWN_POSITION, rotation: DUMMY_ROTATION }}
         />
     );
 }
@@ -152,6 +163,7 @@ export default function SnowTestScene() {
             <SphericalGravitySystem gravityStrength={9.81} />
             <WorldTick />
             <PhysicsTick />
+            <SnowGameplayTick />
             <PlayerRenderer position={[0, planetSettings.radius + 1.1, 0]}>
                 <SnowballRenderer />
             </PlayerRenderer>

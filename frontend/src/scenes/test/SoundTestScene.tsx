@@ -12,6 +12,7 @@ function SoundCameraControls() {
   const keys = useRef(new Set<string>());
 
   useEffect(() => {
+    const pressedKeys = keys.current;
     camera.position.set(0, 3, 12);
     camera.rotation.set(0, 0, 0);
     camera.lookAt(0, 1, 0);
@@ -35,7 +36,7 @@ function SoundCameraControls() {
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("mousemove", mouseMove);
-      keys.current.clear();
+      pressedKeys.clear();
     };
   }, [camera, gl]);
 
