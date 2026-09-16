@@ -4,8 +4,8 @@ import { getDominantBiomeId } from './biomeWeights';
 import {
   BIOME_ATTRIBUTE,
   BIOME_WEIGHTS_ATTRIBUTE,
+  BiomeId,
   type BiomeDefinition,
-  type BiomeId,
 } from './types';
 
 const triangleA = new THREE.Vector3();
@@ -65,6 +65,7 @@ export function getBiomeAtIntersection(
 
   const geometry = object.geometry;
   const weights = geometry.getAttribute(BIOME_WEIGHTS_ATTRIBUTE);
+  const biomeIds = geometry.getAttribute(BIOME_ATTRIBUTE);
   const position = geometry.getAttribute('position');
   if (!weights || !position) return getBiomeAtFace(geometry, intersection.faceIndex);
 
@@ -87,6 +88,13 @@ export function getBiomeAtIntersection(
     barycentric,
   )) {
     return getBiomeAtFace(geometry, intersection.faceIndex);
+  }
+
+  if (biomeIds) {
+    const islandWeight = Number(biomeIds.getX(a) === BiomeId.Island) * barycentric.x
+      + Number(biomeIds.getX(b) === BiomeId.Island) * barycentric.y
+      + Number(biomeIds.getX(c) === BiomeId.Island) * barycentric.z;
+    if (islandWeight >= 0.5) return biomeCatalog.get(BiomeId.Island);
   }
 
   const snow = interpolateWeight(weights, a, b, c, barycentric, 0);

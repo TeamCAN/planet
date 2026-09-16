@@ -3,6 +3,7 @@ import { useProgress } from '@react-three/drei';
 import '@/features/ui/styles/loading-screen.css';
 import { useLoadingStore } from '../stores/useLoadingStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
+import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
 type LoadingPhase = 'resources' | 'terrain' | 'physics' | 'shaders' | 'finalizing';
 
@@ -12,14 +13,6 @@ const PHASE_ORDER: Record<LoadingPhase, number> = {
   physics: 2,
   shaders: 3,
   finalizing: 4,
-};
-
-const PHASE_BASE_PROGRESS: Record<LoadingPhase, number> = {
-  resources: 0,
-  terrain: 20,
-  physics: 60,
-  shaders: 90,
-  finalizing: 100,
 };
 
 const SETTLE_MS = 250;
@@ -53,17 +46,12 @@ export default function LoadingScreen({
   const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
   const geometryProgress = useLoadingStore((state) => state.geometryProgress);
   const sceneProgress = useLoadingStore((state) => state.sceneProgress);
-  const gpuPreparationCompleted = useLoadingStore((state) => state.gpuPreparationCompleted);
-  const gpuPreparationTotal = useLoadingStore((state) => state.gpuPreparationTotal);
   const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
   const setWorldRevealActive = useLoadingStore((state) => state.setWorldRevealActive);
   const lobbyResourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const [visible, setVisible] = useState(() => !(lobby && lobbyResourcesReady));
   const [fading, setFading] = useState(false);
-  const [, setDisplayedProgress] = useState(0);
   const [displayedPhase, setDisplayedPhase] = useState<LoadingPhase>('resources');
-  const displayedProgressRef = useRef(0);
-  const targetProgressRef = useRef(0);
   const mountedAt = useRef(0);
 
   const resourceProgress = total === 0
@@ -73,22 +61,12 @@ export default function LoadingScreen({
   const geometryComplete = geometryProgress >= 100;
   const sceneComplete = sceneProgress >= 100;
   const shadersComplete = shaderStatus === 'complete';
-  const gpuPreparationProgress = gpuPreparationTotal > 0
-    ? gpuPreparationCompleted / gpuPreparationTotal * 100
-    : 0;
-
   const isLoading = lobby
     ? !lobbyResourcesReady
     : !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete
       || playerSpawnStatus === 'resolving'
       || !worldReady || (waitForPlayer && playerSpawnStatus !== 'ready');
 
-  const actualProgress =
-    resourceProgress * 0.2 +
-    geometryProgress * 0.4 +
-    sceneProgress * 0.3 +
-    (shadersComplete ? 10 : gpuPreparationProgress * 0.1);
-  const nextProgress = Math.min(100, Math.max(0, Math.round(actualProgress)));
   const nextPhase: LoadingPhase = shadersComplete
     ? 'finalizing'
     : shaderStatus === 'compiling'
@@ -108,14 +86,12 @@ export default function LoadingScreen({
       if (!visible) return;
       if (!lobby) setWorldRevealActive(false);
       setTransitionComplete(false);
-      const resetFrame = requestAnimationFrame(() => setFading(false));
-      return () => cancelAnimationFrame(resetFrame);
+      return scheduleLoadingTask(() => setFading(false));
     }
 
     if (headless) {
       setTransitionComplete(true);
-      const closeFrame = requestAnimationFrame(() => setVisible(false));
-      return () => cancelAnimationFrame(closeFrame);
+      return scheduleLoadingTask(() => setVisible(false));
     }
 
     if (!visible) return;
@@ -139,43 +115,12 @@ export default function LoadingScreen({
   }, [headless, isLoading, lobby, presentationOnly, setTransitionComplete, setWorldRevealActive, visible]);
 
   useEffect(() => {
-    targetProgressRef.current = Math.max(targetProgressRef.current, nextProgress);
-  }, [nextProgress]);
-
-  useEffect(() => {
-    if (!visible) return;
-
-    let frame = 0;
-    let previousTime = performance.now();
-
-    const update = (time: number) => {
-      const elapsedSeconds = Math.min(0.1, (time - previousTime) / 1000);
-      previousTime = time;
-      const current = displayedProgressRef.current;
-      const target = targetProgressRef.current;
-      const next = Math.min(target, current + elapsedSeconds * 120);
-
-      displayedProgressRef.current = Math.max(displayedProgressRef.current, next);
-      setDisplayedProgress((displayed) => Math.max(displayed, next));
-      frame = requestAnimationFrame(update);
-    };
-
-    frame = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frame);
-  }, [visible]);
-
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
+    return scheduleLoadingTask(() => {
       setDisplayedPhase((current) => {
         if (PHASE_ORDER[nextPhase] <= PHASE_ORDER[current]) return current;
-        const phaseBase = PHASE_BASE_PROGRESS[nextPhase];
-        displayedProgressRef.current = Math.max(displayedProgressRef.current, phaseBase);
-        targetProgressRef.current = Math.max(targetProgressRef.current, phaseBase);
-        setDisplayedProgress((displayed) => Math.max(displayed, phaseBase));
         return nextPhase;
       });
     });
-    return () => cancelAnimationFrame(frame);
   }, [nextPhase]);
 
   if (headless || (!presentationOnly && !visible)) return null;

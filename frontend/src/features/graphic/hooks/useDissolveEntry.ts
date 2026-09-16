@@ -7,6 +7,7 @@ import {
   injectDissolveShader,
   type DissolveUniforms,
 } from '@/features/graphic/modifiers/injectDissolveShader';
+import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 
 type Options = {
   /** 표시 전체 재생 시간 (초) */
@@ -93,7 +94,7 @@ export const useDissolveEntry = (
     if (root) root.visible = false;
   }, [groupRef]);
 
-  // Creates the dissolve uniforms and repeatedly polls (via rAF) until the
+  // Creates the dissolve uniforms and repeatedly polls until the
   // group's meshes exist, then injects the dissolve shader into each of them.
   useEffect(() => {
     const uniforms = createDissolveUniforms({
@@ -110,13 +111,9 @@ export const useDissolveEntry = (
     hasAppliedRef.current = false;
     isStartedRef.current = false;
 
-    let rafId = 0;
     const applyToMeshes = () => {
       const root = groupRef.current;
-      if (!root) {
-        rafId = requestAnimationFrame(applyToMeshes);
-        return;
-      }
+      if (!root) return false;
 
       let foundAny = false;
       root.traverse((child) => {
@@ -136,13 +133,12 @@ export const useDissolveEntry = (
         if (showWhenReady) root.visible = true;
         onReadyRef.current?.();
         if (enabledRef.current) isStartedRef.current = true;
-      } else {
-        rafId = requestAnimationFrame(applyToMeshes);
+        return true;
       }
+      return false;
     };
 
-    rafId = requestAnimationFrame(applyToMeshes);
-    return () => cancelAnimationFrame(rafId);
+    return scheduleLoadingRetry(applyToMeshes);
   }, [startProgress, freq, edge, edgeColor, edgeIntensity, groupRef, showWhenReady]);
   // Once the shader has been applied, allow `enabled` to (re)start the animation.
   useLayoutEffect(() => {

@@ -7,8 +7,7 @@ import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { COLLISION_GROUPS } from '@/global/constants';
 import type { ReactNode } from "react";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-import { NameTagLabel } from '@/features/nameTag/components/NameTagLabel';
-import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import { scheduleLoadingRetry, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { WeaponRef } from '@/core/traits/WeaponRef';
@@ -27,10 +26,7 @@ import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStor
 import { useTimeStore } from '@/features/time';
 import { PlayerNightLight } from '@/features/player/components/PlayerNightLight';
 import type { MeshStandardNodeMaterial } from 'three/webgpu';
-import {
-  PLAYER_NAME_TAG_HEIGHT,
-  ProceduralPlayerModel,
-} from '@/features/player/components/ProceduralPlayerModel';
+import { ProceduralPlayerModel } from '@/features/player/components/ProceduralPlayerModel';
 import { DEFAULT_PLAYER_COLOR, getPlayerColor } from '@/features/player/playerColor';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { playerSettings } from '@/features/player/constants';
@@ -64,9 +60,6 @@ const Player = ({
   const previousFramePositionRef = useRef<THREE.Vector3 | null>(null);
   const smoothedPlayerSpeedRef = useRef(0);
   const [spawnRevealReady, setSpawnRevealReady] = useState(false);
-  const [spawnAnimationComplete, setSpawnAnimationComplete] = useState(false);
-
-  const localName = useNameTagStore(state => state.localName);
   const playerId = useNetworkStore(state => state.playerId);
   const roomId = useNetworkStore(state => state.roomId);
   const playerColor = roomId && playerId ? getPlayerColor(playerId) : DEFAULT_PLAYER_COLOR;
@@ -100,9 +93,9 @@ const Player = ({
 
     playerRoot.visible = true;
     dissolveRoot.visible = true;
-    let secondFrame = 0;
-    const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => {
+    let cancelSecond: () => void = () => undefined;
+    const cancelFirst = scheduleLoadingTask(() => {
+      cancelSecond = scheduleLoadingTask(() => {
         dissolveRoot.visible = false;
         playerRoot.visible = originalRootVisibility;
         originalScales.forEach((scale, object) => object.scale.copy(scale));
@@ -116,8 +109,8 @@ const Player = ({
     });
 
     return () => {
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
+      cancelFirst();
+      cancelSecond();
     };
   }, []);
 
@@ -145,7 +138,6 @@ const Player = ({
     enabled: active && spawnRevealReady,
     delay: 0,
     onReady: prepareInvisibleReveal,
-    onComplete: () => setSpawnAnimationComplete(true),
     showWhenReady: false,
     disappearing: isDead,
     disappearDuration: 1.2,
@@ -217,7 +209,6 @@ const Player = ({
 
     let playerEntity: ReturnType<typeof kootaWorld.spawn> | null = null;
     let disposed = false;
-    let setupFrameId = 0;
     let setupAttempts = 0;
 
     // Attempts to create the controller + ECS entity once; returns true on success or when already done.
@@ -275,24 +266,24 @@ const Player = ({
       }
     };
 
-    // Keeps retrying setupPlayer on successive animation frames until it succeeds or the attempt cap is hit.
+    // 콜라이더 준비 완료 또는 재시도 상한까지 플레이어 설정 반복
     const retrySetupPlayer = () => {
-      if (setupPlayer()) return;
+      if (setupPlayer()) return true;
 
       setupAttempts += 1;
       if (setupAttempts >= PLAYER_SETUP_MAX_ATTEMPTS) {
         console.error('[PlayerRenderer] Player collider was not ready; camera/player ECS setup was skipped.');
-        return;
+        return true;
       }
 
-      setupFrameId = requestAnimationFrame(retrySetupPlayer);
+      return false;
     };
 
-    setupFrameId = requestAnimationFrame(retrySetupPlayer);
+    const cancelSetupRetry = scheduleLoadingRetry(retrySetupPlayer);
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(setupFrameId);
+      cancelSetupRetry();
       if (respawnHandlerRef.current) {
         usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
         respawnHandlerRef.current = null;
@@ -321,14 +312,10 @@ const Player = ({
             {/* 원격 눈덩이 충돌 핸들러의 로컬 플레이어 식별용 */}
             <CapsuleCollider
               args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
+              friction={playerSettings.colliderFriction}
               collisionGroups={COLLISION_GROUPS.PLAYER}
             />
             <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
-            {spawnAnimationComplete && !isDead && (
-              <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
-                <NameTagLabel displayName={localName} isLocal />
-              </group>
-            )}
             <ProceduralPlayerModel
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}

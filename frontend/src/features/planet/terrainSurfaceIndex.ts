@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import {
+  BIOME_ATTRIBUTE,
   BIOME_WEIGHTS_ATTRIBUTE,
+  BiomeId,
   getDominantBiomeId,
-  type BiomeId,
 } from '@/features/biome';
 import { findChunkForSphereUp } from './snow/geometry/IndexedIcosahedron';
 
@@ -13,6 +14,7 @@ const INTERSECTION_EPSILON = 1e-6;
 
 interface TerrainChunkData {
   position: THREE.BufferAttribute;
+  biomeIds?: THREE.BufferAttribute;
   biomeWeights?: THREE.BufferAttribute;
 }
 
@@ -45,6 +47,7 @@ export class TerrainSurfaceIndex {
     this.resolution = Math.max(8, Math.floor(resolution));
     this.chunks = geometries.map((geometry) => ({
       position: geometry.getAttribute('position') as THREE.BufferAttribute,
+      biomeIds: geometry.getAttribute(BIOME_ATTRIBUTE) as THREE.BufferAttribute | undefined,
       biomeWeights: geometry.getAttribute(BIOME_WEIGHTS_ATTRIBUTE) as THREE.BufferAttribute | undefined,
     }));
     this.buildIndex();
@@ -250,6 +253,14 @@ export class TerrainSurfaceIndex {
     base: number,
     barycentric: [number, number, number],
   ): BiomeId {
+    const biomeIds = chunk.biomeIds;
+    if (biomeIds) {
+      const [wa, wb, wc] = barycentric;
+      const islandWeight = Number(biomeIds.getX(base) === BiomeId.Island) * wa
+        + Number(biomeIds.getX(base + 1) === BiomeId.Island) * wb
+        + Number(biomeIds.getX(base + 2) === BiomeId.Island) * wc;
+      if (islandWeight >= 0.5) return BiomeId.Island;
+    }
     const [snow, rock, ice, underwater] = this.getBiomeWeights(chunk, base, barycentric);
     return getDominantBiomeId(snow, rock, ice, underwater);
   }
