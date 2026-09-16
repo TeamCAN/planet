@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- 컴포넌트 레지스트리 함께 내보내기 */
 import type { ComponentType } from "react";
 import type { WeaponId } from "@/features/weapon/weaponDefs";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";

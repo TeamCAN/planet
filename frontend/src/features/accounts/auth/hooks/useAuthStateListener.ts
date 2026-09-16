@@ -9,15 +9,19 @@ import { onAuthStateChanged } from "firebase/auth";
 // Skip forcing the entry scene in dev builds so hot-reload doesn't kick devs back to the entry flow.
 const shouldUseEntryFlow = !import.meta.env.DEV;
 
-// On mount, restores an existing session (if any) into the auth store, or resets to the entry flow if none exists.
+// Restore authentication without overwriting the scene restored from localStorage.
 export const useAuthStateListener = () => {
   const setUser = useAuthStore((state) => state.setUser);
   const clearUser = useAuthStore((state) => state.clearUser);
 
   useEffect(() => {
     let active = true;
+    let isInitialAuthCheck = true;
 
-    const unsubscribe = onAuthStateChanged(auth, () => getSession()
+    const unsubscribe = onAuthStateChanged(auth, () => {
+      const shouldResetScene = shouldUseEntryFlow && !isInitialAuthCheck;
+      isInitialAuthCheck = false;
+      return getSession()
       .then((user) => {
         if (!active) return;
         if (user) {
@@ -26,7 +30,7 @@ export const useAuthStateListener = () => {
         }
         clearUser();
         useGamePhaseStore.getState().backToEntry();
-        if (shouldUseEntryFlow) {
+        if (shouldResetScene) {
           useSceneStore.getState().setCurrentScene("ENTRY");
         }
       })
@@ -34,10 +38,11 @@ export const useAuthStateListener = () => {
         if (!active) return;
         clearUser();
         useGamePhaseStore.getState().backToEntry();
-        if (shouldUseEntryFlow) {
+        if (shouldResetScene) {
           useSceneStore.getState().setCurrentScene("ENTRY");
         }
-      }));
+      });
+    });
 
     return () => {
       active = false;

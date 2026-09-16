@@ -20,6 +20,7 @@ import {
     PLAYER_NAME_TAG_HEIGHT,
     ProceduralPlayerModel,
 } from '@/features/player/components/ProceduralPlayerModel';
+import { getPlayerColor } from '@/features/player/playerColor';
 import type { NetworkTransform } from '@/features/network/types';
 
 const _remoteUp = new THREE.Vector3();
@@ -36,7 +37,6 @@ const _proneScale = new THREE.Vector3(
 const _visualOffset = new THREE.Vector3();
 const MIN_FORWARD_LENGTH_SQ = 0.000001;
 const MAX_REMOTE_ANIMATION_SPEED = 22;
-const REMOTE_BODY_COLOR = '#5db5d3';
 
 // Props for rendering a single remote player, using the latest network transform received.
 interface RemotePlayerProps {
@@ -207,7 +207,11 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
             userData={{ peerId }}
         >
-            <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER} />
+            <CapsuleCollider
+                args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
+                friction={playerSettings.colliderFriction}
+                collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
+            />
 
             <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
                 <NameTagLabel displayName={displayName} />
@@ -216,7 +220,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             <ProceduralPlayerModel
                 rootRef={meshRef}
                 motionSpeedRef={motionSpeedRef}
-                bodyColor={REMOTE_BODY_COLOR}
+                bodyColor={getPlayerColor(peerId)}
                 sampleGround={false}
             />
             <RemoteSnowballSlot peerId={peerId} />

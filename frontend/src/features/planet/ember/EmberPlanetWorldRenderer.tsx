@@ -15,6 +15,7 @@ import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
 import { TerrainBiomeMaterial } from "@/features/graphic/materials/TerrainBiomeMaterial";
 import { MeshStandardNodeMaterial } from "three/webgpu";
+import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
 interface SurfaceBoxProps {
   x: number;
@@ -114,7 +115,7 @@ function EmberTerrainRenderer() {
   const [visibleChunkCount, setVisibleChunkCount] = useState(1);
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const confirmedChunkCount = useRef(0);
-  const nextChunkFrame = useRef(0);
+  const cancelNextChunk = useRef<() => void>(() => undefined);
   const setChunkRef = useCallback((index: number, element: THREE.Mesh | null) => {
     chunkRefs.current[index] = element;
   }, []);
@@ -128,7 +129,7 @@ function EmberTerrainRenderer() {
       useLoadingStore.getState().completeScenePreparation();
       return;
     }
-    return () => cancelAnimationFrame(nextChunkFrame.current);
+    return () => cancelNextChunk.current();
   }, [chunks]);
 
   const handleChunkReady = useCallback((index: number) => {
@@ -143,7 +144,7 @@ function EmberTerrainRenderer() {
       return;
     }
 
-    nextChunkFrame.current = requestAnimationFrame(() => {
+    cancelNextChunk.current = scheduleLoadingTask(() => {
       setVisibleChunkCount(completedCount + 1);
     });
   }, [chunks.length]);

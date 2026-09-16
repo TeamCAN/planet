@@ -7,6 +7,7 @@ import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/
 import { GraphicsCSMShadowNode } from './GraphicsCSMShadowNode';
 
 type Props = {
+  shadowsActive?: boolean;
   lightDirection?: [number, number, number];
   lightIntensity?: number;
   lightColor?: THREE.ColorRepresentation;
@@ -15,6 +16,7 @@ type Props = {
     target: THREE.Vector3Like;
     color?: THREE.ColorRepresentation;
     intensity?: number;
+    shadowIntensity?: number;
   };
 };
 
@@ -24,6 +26,7 @@ const fallbackLightDirection = new THREE.Vector3();
 const fallbackShadowCenter = new THREE.Vector3();
 
 export function CSMProvider({
+  shadowsActive = true,
   lightDirection = DEFAULT_LIGHT_DIRECTION,
   lightIntensity = 1.2,
   lightColor = '#ffffff',
@@ -36,6 +39,7 @@ export function CSMProvider({
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const csmRef = useRef<GraphicsCSMShadowNode | null>(null);
   const cameraProjectionKeyRef = useRef('');
+  const shadowElapsedRef = useRef(0);
 
   useLayoutEffect(() => {
     const light = new THREE.DirectionalLight(lightColor, lightIntensity);
@@ -77,10 +81,32 @@ export function CSMProvider({
     };
   }, [settings, supportsCsm, runtime, scene, lightDirection, lightColor, lightIntensity]);
 
-  useFrame(({ camera }) => {
+  useLayoutEffect(() => {
+    const light = lightRef.current;
+    if (!light) return;
+    // 그림자 shader 변형은 유지하고 로비에서는 shadow map 갱신만 중지
+    light.castShadow = settings.enabled;
+    light.shadow.autoUpdate = false;
+    light.shadow.needsUpdate = shadowsActive;
+    shadowElapsedRef.current = 0;
+    csmRef.current?.setShadowUpdatesActive(shadowsActive);
+  }, [settings, shadowsActive, runtime]);
+
+  useFrame(({ camera }, delta) => {
     runtime.run(() => {
       const light = lightRef.current;
       if (!light) return;
+      // WebGPU는 renderer 대신 개별 shadow의 갱신 플래그 참조
+      shadowElapsedRef.current = shadowsActive ? shadowElapsedRef.current + Math.min(delta, 0.1) : 0;
+      const updateShadows = shadowsActive && shadowElapsedRef.current >= 1 / 60;
+      if (updateShadows) shadowElapsedRef.current %= 1 / 60;
+      light.shadow.autoUpdate = false;
+      light.shadow.needsUpdate = updateShadows;
+      csmRef.current?.lights.forEach((cascadeLight) => {
+        if (!cascadeLight.shadow) return;
+        cascadeLight.shadow.autoUpdate = false;
+        cascadeLight.shadow.needsUpdate = updateShadows;
+      });
       const state = getLightState?.();
       if (state) {
         light.position.copy(state.position);
@@ -88,6 +114,11 @@ export function CSMProvider({
         light.target.updateMatrixWorld();
         if (state.color !== undefined) light.color.set(state.color);
         if (state.intensity !== undefined) light.intensity = state.intensity;
+        const shadowIntensity = state.shadowIntensity ?? 1;
+        light.shadow.intensity = shadowIntensity;
+        csmRef.current?.lights.forEach((cascadeLight) => {
+          if (cascadeLight.shadow) cascadeLight.shadow.intensity = shadowIntensity;
+        });
       }
       const csm = csmRef.current;
       if (!csm) {

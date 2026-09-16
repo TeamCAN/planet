@@ -15,6 +15,7 @@ type ProceduralPlayerAnimationOptions = {
   jumpMotionRef?: RefObject<{ readonly isGrounded: boolean; verticalVelocity: number } | null>;
   bodyHalfHeight: number;
   colliderBottom: number;
+  isDead?: boolean;
   sampleGround?: boolean;
 };
 
@@ -61,6 +62,8 @@ const _inverseWorldQuaternion = new THREE.Quaternion();
 const _slopeClampQuaternion = new THREE.Quaternion();
 const _targetSlopeQuaternion = new THREE.Quaternion();
 const _localUp = new THREE.Vector3(0, 1, 0);
+const _deathTilt = new THREE.Quaternion();
+const _deathTiltAxis = new THREE.Vector3(0, 0, 1);
 
 function sampleCurve(keys: readonly CurveKey[], phase: number) {
   for (let index = 1; index < keys.length; index += 1) {
@@ -84,6 +87,7 @@ export function useProceduralPlayerAnimation({
   jumpMotionRef,
   bodyHalfHeight,
   colliderBottom,
+  isDead = false,
   sampleGround = true,
 }: ProceduralPlayerAnimationOptions) {
   const { world: rapierWorld } = useRapier();
@@ -98,12 +102,60 @@ export function useProceduralPlayerAnimation({
   const hasGroundSampleRef = useRef(false);
   const groundPointRef = useRef(new THREE.Vector3());
   const groundNormalRef = useRef(new THREE.Vector3(0, 1, 0));
+  const deathPoseRef = useRef<{
+    elapsed: number;
+    position: THREE.Vector3;
+    rotation: THREE.Quaternion;
+    scale: THREE.Vector3;
+  } | null>(null);
 
   useFrame((state, delta) => {
     const root = rootRef.current;
     const slime = slimeRef.current;
     if (!root || !slime || delta <= 0) return;
 
+    if (isDead) {
+      // 사망 시 현재 점프·경사 자세 유지
+      const pose = deathPoseRef.current ?? {
+        elapsed: 0,
+        position: slime.position.clone(),
+        rotation: slime.quaternion.clone(),
+        scale: slime.scale.clone(),
+      };
+      deathPoseRef.current = pose;
+      pose.elapsed += delta;
+      // 조명 부모를 남기고 모델만 숨김
+      root.visible = pose.elapsed < 1.2;
+      const collapse = THREE.MathUtils.smoothstep(pose.elapsed, 0, 0.45);
+      const settle = THREE.MathUtils.smoothstep(pose.elapsed, 0.15, 0.8);
+      slime.scale.set(
+        pose.scale.x * (1 + 0.2 * collapse),
+        pose.scale.y * (1 - 0.48 * collapse),
+        pose.scale.z * (1 + 0.12 * collapse),
+      );
+      _deathTilt.setFromAxisAngle(_deathTiltAxis, -0.32 * settle);
+      slime.quaternion.copy(pose.rotation).multiply(_deathTilt);
+      // 행성 어느 면에서나 캐릭터의 국소 표면 법선 기준으로 눕힘
+      _targetPosition.set(0, -bodyHalfHeight * pose.scale.y * 0.35 * collapse, 0)
+        .applyQuaternion(pose.rotation);
+      slime.position.copy(pose.position).add(_targetPosition);
+      if (faceRef.current) faceRef.current.scale.y = 1 - 0.85 * collapse;
+      return;
+    }
+
+    if (deathPoseRef.current) {
+      root.visible = true;
+      deathPoseRef.current = null;
+      slime.position.set(0, colliderBottom + bodyHalfHeight, 0);
+      slime.quaternion.identity();
+      slime.scale.setScalar(1);
+      if (faceRef.current) faceRef.current.scale.y = 1;
+      phaseRef.current = 0;
+      motionBlendRef.current = 0;
+      wasMovingRef.current = false;
+      previousHopRef.current = 0;
+      hasGroundSampleRef.current = false;
+    }
     const jumpMotion = jumpMotionRef?.current;
     const airborne = jumpMotion ? !jumpMotion.isGrounded : false;
     const verticalVelocity = jumpMotion?.verticalVelocity ?? 0;

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useServerNetwork } from './hooks/useServerNetwork';
 import { NetworkUI } from './NetworkUI';
 import { SessionSelectScreen } from './SessionSelectScreen';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 
 interface NetworkManagerProps {
     sceneName?: string;
@@ -10,6 +11,7 @@ interface NetworkManagerProps {
 
 export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     const networkState = useServerNetwork();
+    const planetUiMode = usePlanetUiModeStore((state) => state.mode);
     const { autoJoinRoom, disconnectAll, playerId, roomId, connectionState } = networkState;
     const [container] = useState(() => {
         const uiContainer = document.createElement('div');
@@ -18,6 +20,7 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     });
     const [showSessionSelect, setShowSessionSelect] = useState(false);
     const prevSceneNameRef = useRef(sceneName);
+    const showDevelopmentUi = sceneName !== 'PLANET' || planetUiMode === 'development';
 
     useEffect(() => {
         document.body.appendChild(container);
@@ -57,13 +60,13 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
         <>
             {sceneName === 'SESSION_SELECT' ? (
                 <SessionSelectScreen {...networkState} />
-            ) : (
+            ) : showDevelopmentUi ? (
                 <NetworkUI
                     {...networkState}
                     onOpenSessionSelect={() => setShowSessionSelect(true)}
                 />
-            )}
-            {sceneName !== 'SESSION_SELECT' && showSessionSelect && (
+            ) : null}
+            {sceneName !== 'SESSION_SELECT' && showDevelopmentUi && showSessionSelect && (
                 <SessionSelectScreen
                     {...networkState}
                     onClose={() => setShowSessionSelect(false)}

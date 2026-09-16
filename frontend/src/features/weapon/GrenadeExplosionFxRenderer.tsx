@@ -3,6 +3,7 @@ import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
 
 export function GrenadeExplosionFxRenderer() {
   const explosions = useGrenadeFxStore((state) => state.explosions);
+  const renderedAt = useGrenadeFxStore((state) => state.renderedAt);
 
   useFrame(() => {
     useGrenadeFxStore.getState().drainExpired(performance.now());
@@ -11,7 +12,7 @@ export function GrenadeExplosionFxRenderer() {
   return (
     <>
       {explosions.map((explosion) => {
-        const age = performance.now() - explosion.receivedAt;
+        const age = Math.max(0, renderedAt - explosion.receivedAt);
         const t = Math.min(age / 650, 1);
         const scale = 0.6 + t * 6.5;
         return (

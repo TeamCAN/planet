@@ -22,6 +22,11 @@ export interface SnowballSyncPayload {
     rotation?: { x: number; y: number; z: number; w: number };
     bonusScore?: number;
     totalScore?: number;
+    // 소유자가 보고하는 자신의 실제 이동 속력(world unit/s)과 대쉬 여부 — 피격자가 이 눈덩이에
+    // 맞았을 때 위치 변화로 속도를 역산/추정하지 않고 정확한 값을 쓸 수 있도록 한다. optional로
+    // 두는 이유는 구버전/테스트 더미처럼 이 필드를 안 보내는 페이로드와의 하위 호환을 위함.
+    velocity?: number;
+    isDashing?: boolean;
 }
 
 export type SnowImpactHillSyncPayload = SnowImpactHillData;

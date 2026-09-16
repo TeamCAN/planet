@@ -10,24 +10,31 @@ const HIT_MARKER_MS = 150;
 
 export function Crosshair() {
   const enemyId = useScreenAimStore(state => state.enemyId);
-  const [, setHitMarkerTick] = useState(0);
+  const [now, setNow] = useState(0);
   const isAiming = useWeaponHudStore(state => state.isAiming);
   const isReloading = useWeaponHudStore(state => state.isReloading);
   const emptyClickUntil = useWeaponHudStore(state => state.emptyClickUntil);
   const deathStatus = usePlayerDeathStore(state => state.status);
   const lastHitMarkerAt = useWeaponFxStore(state => state.lastHitMarkerAt);
   const lastHitKilled = useWeaponFxStore(state => state.lastHitKilled);
-  const now = performance.now();
   const hitMarkerRemainingMs = HIT_MARKER_MS - (now - lastHitMarkerAt);
   const hitMarkerActive = lastHitMarkerAt > 0 && hitMarkerRemainingMs > 0;
   const shouldHide = deathStatus === "dead"
     || (!hitMarkerActive && (!isAiming || isReloading || now < emptyClickUntil));
 
   useEffect(() => {
-    if (!hitMarkerActive) return;
-    const timeoutId = window.setTimeout(() => setHitMarkerTick((value) => value + 1), hitMarkerRemainingMs);
-    return () => window.clearTimeout(timeoutId);
-  }, [hitMarkerActive, hitMarkerRemainingMs, lastHitMarkerAt]);
+    if (lastHitMarkerAt <= 0 && emptyClickUntil <= 0) return;
+
+    let frameId = 0;
+    const update = (time: number) => {
+      setNow(time);
+      if (time < Math.max(lastHitMarkerAt + HIT_MARKER_MS, emptyClickUntil)) {
+        frameId = window.requestAnimationFrame(update);
+      }
+    };
+    frameId = window.requestAnimationFrame(update);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [emptyClickUntil, lastHitMarkerAt]);
 
   if (shouldHide) return null;
 

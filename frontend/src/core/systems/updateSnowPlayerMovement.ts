@@ -85,8 +85,10 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   );
   // ────────────────────────────────────────────────────────────────────────
 
-  // 기존 조작감을 유지하기 위해 눈덩이 장애물 접촉 중 전진 가속 차단
-  const isBlocked = isCollidingObstacle || (isCollidingRemotePlayer && !isDashing);
+  // 장애물이든 원격 플레이어든 대쉬 여부와 무관하게 항상 물리적으로 막힌다(넉백 적용).
+  // 대쉬 중 자기 눈덩이가 대미지를 받지 않는 무적 처리는 updateSnowballSystem.ts의
+  // isInvincible 체크에서 별도로 이뤄진다 — 여기서는 충돌 자체를 무시하지 않는다.
+  const isBlocked = isCollidingObstacle || isCollidingRemotePlayer;
 
   const { speedBonus, freeTurnActive } = useItemEffectStore.getState();
   const { speedMultiplier, frictionMultiplier } = useBiomeStore.getState();
@@ -208,7 +210,7 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
     ctrl.tryJump(inputs.up, playerSettings.jumpVelocity);
-    ctrl.move(targetVelocity, delta, _targetQuat, isDashing);
+    ctrl.move(targetVelocity, delta, _targetQuat);
   });
 
   world.query(SnowballRef).updateEach(([snowball]) => {

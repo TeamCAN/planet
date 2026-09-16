@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import * as THREE from 'three';
 import Geometry from './Geometry';
 import type {
@@ -9,6 +9,9 @@ import type {
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTexture';
 import { hydratePlanetObjectPlacements } from './objects/proceduralPlacement';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+
+const HYDRATION_BUDGET_MS = 4;
 
 type ResourceState =
   | { status: 'idle' }
@@ -16,23 +19,21 @@ type ResourceState =
   | { status: 'complete' }
   | { status: 'error'; error: Error };
 
+// 첫 Canvas 진입 시 로딩하고 이후 진입에서는 완료 상태·지형 캐시 재사용
 let resourceState: ResourceState = { status: 'idle' };
-
-function preloadPlanetGeometry(): void {
-  if (resourceState.status !== 'idle') return;
-  const promise = loadPlanetGeometry();
-  resourceState = { status: 'pending', promise };
-}
 
 export default function PlanetGeometryBoundary({ children }: { children: ReactNode }) {
   readPlanetGeometry();
+  useLayoutEffect(() => {
+    const loading = useLoadingStore.getState();
+    loading.setGeometryStage('loading-cache');
+    loading.setGeometryProgress(100);
+  }, []);
   return children;
 }
 
 function readPlanetGeometry(): void {
   if (resourceState.status === 'complete') {
-    useLoadingStore.getState().setGeometryStage('loading-cache');
-    useLoadingStore.getState().setGeometryProgress(100);
     return;
   }
   if (resourceState.status === 'error') throw resourceState.error;
@@ -91,14 +92,17 @@ async function hydratePlanetGeometry(response: PlanetGeometryCompleteResponse): 
   const payloads = [...response.terrain, ...response.water];
   const geometries: THREE.BufferGeometry[] = [];
   const startProgress = response.source === 'cache' ? 0 : 90;
-  const batchSize = 4;
+  let batchStartedAt = performance.now();
 
   for (let index = 0; index < payloads.length; index += 1) {
     geometries.push(deserializeGeometry(payloads[index]));
     loadingStore.setGeometryProgress(
       startProgress + (index + 1) / payloads.length * (100 - startProgress),
     );
-    if ((index + 1) % batchSize === 0) await nextFrame();
+    if (performance.now() - batchStartedAt >= HYDRATION_BUDGET_MS) {
+      await yieldToLoadingTask();
+      batchStartedAt = performance.now();
+    }
   }
 
   const terrain = geometries.slice(0, response.terrain.length);
@@ -107,10 +111,6 @@ async function hydratePlanetGeometry(response: PlanetGeometryCompleteResponse): 
   hydratePlanetObjectPlacements(response.placementCacheKey, response.placements);
   updatePlanetBounceTexture(response.bounceMap);
   useLoadingStore.getState().setGeometryProgress(100);
-}
-
-function nextFrame(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 function deserializeGeometry(payload: GeometryChunkPayload): THREE.BufferGeometry {
@@ -124,7 +124,3 @@ function deserializeGeometry(payload: GeometryChunkPayload): THREE.BufferGeometr
   geometry.computeBoundingSphere();
   return geometry;
 }
-
-// Start the expensive worker as soon as this module enters the initial bundle,
-// before React reaches the Entry scene's Suspense boundary.
-preloadPlanetGeometry();
