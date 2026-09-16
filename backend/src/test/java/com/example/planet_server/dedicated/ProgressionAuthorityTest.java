@@ -54,7 +54,7 @@ class ProgressionAuthorityTest {
         assertThat(runtime.applyItemPickupRequest("a", "p", request)).isEmpty();
         player("p"); assertThat(runtime.applyItemPickupRequest("a", "p", request)).isPresent();
     }
-    @Test void regenerationDoesNotReviveAndRespawnRestoresUpgradedMax() throws Exception {
+    @Test void regenerationDoesNotReviveAndRespawnRestoresBaseStats() throws Exception {
         PlayerProgressionTest.acquire(progress("p"), VITALITY, 5);
         PlayerProgressionTest.acquire(progress("p"), REGENERATION, 5);
         health().put("p", 190.0);
@@ -65,8 +65,8 @@ class ProgressionAuthorityTest {
         now.addAndGet(1000); player("p"); runtime.tickProgression("a");
         assertThat(health().get("p")).isZero();
         var respawn = runtime.requestPlayerRespawn("a", "p").orElseThrow();
-        assertThat(respawn.hp()).isEqualTo(200); assertThat(respawn.maxHealth()).isEqualTo(200);
-        assertThat(progress("p").snapshot(0).level()).isEqualTo(100);
+        assertThat(respawn.hp()).isEqualTo(100); assertThat(respawn.maxHealth()).isEqualTo(100);
+        assertThat(progress("p").snapshot(0).level()).isEqualTo(1);
     }
     @Test void selectionRequiresLifeSceneAndCurrentOfferAndVitalityHealsOnlyOnce() throws Exception {
         progress("p").addExperience(Integer.MAX_VALUE);

@@ -3,6 +3,9 @@ import type { WeaponFirePayload } from "@/features/network/types";
 import { getHitFeelSettings, HIT_FEEL_DECAL_LIMIT } from "@/features/weapon/hitFeelSettings";
 import type { WeaponId } from "@/features/weapon/weaponDefs";
 
+export const FIRE_FX_LIMIT = 128;
+export const IMPACT_FX_LIMIT = 64;
+
 export type WeaponImpactKind = "surface" | "target";
 
 export interface VectorPayload {
@@ -35,7 +38,6 @@ export interface WeaponDecalFx {
 }
 
 interface WeaponFxState {
-  frameTime: number;
   fires: WeaponFireFx[];
   impacts: WeaponImpactFx[];
   decals: WeaponDecalFx[];
@@ -58,21 +60,20 @@ interface WeaponFxState {
 }
 
 export const useWeaponFxStore = create<WeaponFxState>((set) => ({
-  frameTime: 0,
   fires: [],
   impacts: [],
   decals: [],
   lastHitMarkerAt: 0,
   lastHitKilled: false,
   addFire: (payload, remote) => set((state) => ({
-    fires: [...state.fires, { ...payload, remote, receivedAt: performance.now() }],
+    fires: [...state.fires.slice(-(FIRE_FX_LIMIT - 1)), { ...payload, remote, receivedAt: performance.now() }],
   })),
   addImpact: (position, options = {}) => set((state) => {
     const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}:${Math.random()}`;
     const weaponId = options.weaponId ?? "RIFLE";
     return {
       impacts: [
-        ...state.impacts,
+        ...state.impacts.slice(-(IMPACT_FX_LIMIT - 1)),
         {
           id,
           position,
@@ -102,11 +103,15 @@ export const useWeaponFxStore = create<WeaponFxState>((set) => ({
     };
   }),
   markHit: (killed = false) => set({ lastHitMarkerAt: performance.now(), lastHitKilled: killed }),
-  drainExpired: (now) => set((state) => ({
-    frameTime: now,
-    fires: state.fires.filter((fire) => now - fire.receivedAt < 140),
-    impacts: state.impacts.filter((impact) => now - impact.receivedAt < getHitFeelSettings(impact.weaponId).impactMs),
-    decals: state.decals.filter((decal) => now - decal.receivedAt < getHitFeelSettings(decal.weaponId).decalMs),
-  })),
+  drainExpired: (now) => set((state) => {
+    const fires = state.fires.some(fire => now - fire.receivedAt >= 140)
+      ? state.fires.filter(fire => now - fire.receivedAt < 140) : state.fires;
+    const impacts = state.impacts.some(impact => now - impact.receivedAt >= getHitFeelSettings(impact.weaponId).impactMs)
+      ? state.impacts.filter(impact => now - impact.receivedAt < getHitFeelSettings(impact.weaponId).impactMs) : state.impacts;
+    const decals = state.decals.some(decal => now - decal.receivedAt >= getHitFeelSettings(decal.weaponId).decalMs)
+      ? state.decals.filter(decal => now - decal.receivedAt < getHitFeelSettings(decal.weaponId).decalMs) : state.decals;
+    return fires === state.fires && impacts === state.impacts && decals === state.decals
+      ? state : { fires, impacts, decals };
+  }),
   clear: () => set({ fires: [], impacts: [], decals: [], lastHitMarkerAt: 0, lastHitKilled: false }),
 }));

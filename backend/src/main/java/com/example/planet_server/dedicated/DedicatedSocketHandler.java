@@ -323,7 +323,11 @@ public class DedicatedSocketHandler {
 			clients.socketIdOf(damage.playerId())
 					.map(server::getClient)
 					.filter(client -> clients.get(client).map(state -> sessionId.equals(state.sessionId())).orElse(false))
-					.ifPresent(client -> client.sendEvent(DedicatedSocketEvents.PLAYER_DAMAGE, wire(sessionId, damage)));
+					.ifPresent(client -> {
+                        client.sendEvent(DedicatedSocketEvents.PLAYER_DAMAGE, wire(sessionId, damage));
+                        if (damage.hp() == 0) runtime.progressionState(sessionId, damage.playerId()).ifPresent(progress ->
+                            client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(sessionId, progress)));
+                    });
 		} catch (RuntimeException error) {
 			log.warn("Failed to deliver player:damage to {}", damage.playerId(), error);
 		}

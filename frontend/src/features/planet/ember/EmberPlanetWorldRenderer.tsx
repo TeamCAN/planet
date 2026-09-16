@@ -1,3 +1,4 @@
+import structureJson from "../../../../../backend/src/main/resources/combat-structures.json?raw";
 import { CuboidCollider, RigidBody, TrimeshCollider, type RapierCollider } from "@react-three/rapier";
 import { Environment } from "@react-three/drei";
 import * as THREE from "three";
@@ -275,9 +276,7 @@ export default function EmberPlanetWorldRenderer() {
         <EmberTerrainRenderer />
       </PlanetCullingRoot>
 
-      <SurfaceBox x={0} z={-10} size={[8, 1.6, 2.4]} color="#7a2f20" />
-      <SurfaceBox x={8} z={-18} size={[3.5, 2.5, 3.5]} color="#8f3923" />
-      <SurfaceBox x={-9} z={-21} size={[7, 1.1, 3]} color="#67301f" />
+      {(JSON.parse(structureJson) as SurfaceBoxProps[]).map((box, index) => <SurfaceBox key={index} {...box} />)}
       <TargetDummy id="ember-dummy-center" x={0} z={-24} />
       <TargetDummy id="ember-dummy-right" x={10} z={-31} />
       <TargetDummy id="ember-dummy-left" x={-12} z={-34} />
