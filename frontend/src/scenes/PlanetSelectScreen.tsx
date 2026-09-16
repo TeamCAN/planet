@@ -1,9 +1,16 @@
-import { useEffect, useState } from "react";
+import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
+import { useEffect, useRef, useState } from "react";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
+import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import "@/features/ui/styles/planet-select-screen.css";
-import { setEntryPlanetMotionTarget } from "@/scenes/entry/entryPlanetTransitionState";
+import { setEntryPlanetMotionTarget, waitForEntryPlanetMotion } from "@/scenes/entry/entryPlanetTransitionState";
+import { planPlayerSpawn } from "@/features/spawn/playerSpawn";
+import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import LoadingScreen from "@/features/ui/components/LoadingScreen";
+import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
 
 type PlanetOption = {
   scene: string;
@@ -45,60 +52,76 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const selectedIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
   const setSelectedIndex = useEntryUiStore((state) => state.setSelectedPlanetIndex);
-  const beginTransition = useEntryUiStore((state) => state.beginTransition);
+  const setPhase = useEntryUiStore((state) => state.setPhase);
+  const phase = useEntryUiStore((state) => state.phase);
+  const previewReady = useEntryUiStore((state) => state.previewReady);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
-  const setLobbyPhase = useEntryUiStore((state) => state.setPhase);
   const [isLaunching, setIsLaunching] = useState(false);
-  const [isLeaving, setIsLeaving] = useState(false);
+  const launchAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => launchAbortRef.current?.abort(), []);
+  const role = useNetworkStore((state) => state.role);
+  const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
-  const busy = isLaunching || isLeaving;
+  const returning = usePlanetReturnStore(state => state.phase !== 'idle');
+  const busy = isLaunching || returning;
+  const flightStarted = isLaunching && phase === "launching";
 
   useEffect(() => {
     if (!active) return;
     const resetTimer = window.setTimeout(() => {
-      setIsLeaving(false);
       setIsLaunching(false);
-      setLobbyPhase("idle");
+      setPhase("idle");
     }, 0);
     return () => window.clearTimeout(resetTimer);
-  }, [active, setLobbyPhase]);
+  }, [active, setPhase]);
 
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
     setSelectedIndex((selectedIndex + direction + PLANETS.length) % PLANETS.length);
   };
 
-  const handleSelect = () => {
+  const handleSelect = async () => {
     if (selectedPlanet.locked || busy) return;
     setIsLaunching(true);
-    setLobbyPhase("launching");
-    setEntryPlanetMotionTarget("launch");
-    window.setTimeout(
-      () => setCurrentScene(selectedPlanet.scene),
-      TRANSITION_MS.planetLaunch,
-    );
+    const controller = new AbortController();
+    launchAbortRef.current = controller;
+    try {
+      // Select 대기 상태가 그려진 뒤 물리·근거리 눈·착륙 준비 시작
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (controller.signal.aborted) return;
+      if (!useSpawnStore.getState().landingPosition) {
+        const planned = planPlayerSpawn(remotePlayers, role === "client");
+        useSpawnStore.getState().setLandingPlan(planned);
+      }
+      await waitForLandingResources(controller.signal);
+      if (controller.signal.aborted) return;
+      setPhase("launching");
+      const motionVersion = setEntryPlanetMotionTarget("launch");
+      await waitForEntryPlanetMotion(motionVersion, controller.signal);
+      if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
+    } catch {
+      if (!controller.signal.aborted) { setIsLaunching(false); setPhase("idle"); }
+    }
   };
 
   const handleBackToEntry = () => {
     if (busy) return;
-    setIsLeaving(true);
     setEntryPlanetMotionTarget("entry");
-    beginTransition("selectToEnter");
-    window.setTimeout(() => {
-      resetTransition();
-      setCurrentScene("ENTRY");
-    }, TRANSITION_MS.selectLeave);
+    resetTransition();
+    setPhase("idle");
+    setCurrentScene("ENTRY");
   };
+
+  if (!previewReady) return <LoadingScreen presentationOnly />;
 
   return (
     <div
-      className={`ps ps--${selectedPlanet.theme}${isLaunching ? " ps--launching" : ""} ${active ? "ps--active" : "ps--inactive"}`}
+      className={`ps ps--${selectedPlanet.theme}${flightStarted ? " ps--launching" : ""} ${active ? "ps--active" : "ps--inactive"}`}
       aria-hidden={!active}
-      inert={!active ? true : undefined}
+      inert={!active || returning ? true : undefined}
     >
       <div className="ps__vignette" />
-      <div className="ps__warp" />
-      <main className={`ps__overlay${isLeaving ? " ps__overlay--leaving" : ""}`}>
+      <main className="ps__overlay">
         <header className="ps__header">
           <h1 className="ps__title">Choose Your Planet</h1>
         </header>
@@ -151,8 +174,9 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             type="button"
             onClick={handleSelect}
             disabled={selectedPlanet.locked || busy}
+            aria-busy={isLaunching}
           >
-            {selectedPlanet.locked ? "Coming Soon" : isLaunching ? "Launching" : "Select Planet"}
+            {selectedPlanet.locked ? "Coming Soon" : flightStarted ? "Launching" : isLaunching ? "Please Wait" : "Select Planet"}
           </HtmlButton>
 
           <HtmlButton

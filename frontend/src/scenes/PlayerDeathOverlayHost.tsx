@@ -3,6 +3,12 @@ import { usePlayerDeathStore } from '@/features/player/death';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import type { SceneType } from './types';
+import { setEntryPlanetMotionTarget } from '@/scenes/entry/entryPlanetTransitionState';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
+
+import { coverPlanetReturn, usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 
 const PLAYER_DEATH_OVERLAY_SCENES = new Set<SceneType>([
   'GAME',
@@ -25,9 +31,22 @@ export function PlayerDeathOverlayHost({ currentScene, lobbyScene = 'PLANET_SELE
   if (!PLAYER_DEATH_OVERLAY_SCENES.has(currentScene)) return null;
 
   const handleMoveToLobby = async () => {
-    await disconnectAll?.();
-    markAlive();
-    setCurrentScene(lobbyScene);
+    try {
+      await coverPlanetReturn();
+      await disconnectAll?.();
+      // Reset gameplay only after it is fully covered. The resident Canvas can
+      // prepare its selection camera, snow LOD and next spawn without flashing.
+      useSpawnStore.getState().clearLandingPlan();
+      useLoadingStore.getState().setTransitionComplete(false);
+      useEntryUiStore.getState().setResourcesReady(false);
+      useEntryUiStore.getState().setPhase('idle');
+      setEntryPlanetMotionTarget('select');
+      setCurrentScene(lobbyScene);
+      markAlive();
+    } catch (error) {
+      usePlanetReturnStore.setState({ phase: 'idle' });
+      throw error;
+    }
   };
 
   return (

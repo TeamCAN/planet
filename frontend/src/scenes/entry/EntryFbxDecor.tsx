@@ -9,7 +9,6 @@ const MODEL_PATHS = [
   '/assets/models/tree/Tree_Winter_006.fbx',
   '/assets/models/tree/Tree_Winter_014.fbx',
   '/assets/models/winter/Bush_winter_003.fbx',
-  '/assets/models/winter/Mountain_winter_004.fbx',
   '/assets/models/winter/Snowman.fbx',
 ] as const;
 

@@ -2,6 +2,7 @@ import { trait } from "koota";
 import type { RapierRigidBody } from "@react-three/rapier";
 import { snowballSettings } from "@/features/snowball/constants";
 import * as THREE from "three";
+import { v4 as createUuid } from "uuid";
 
 // Koota trait wrapping a Snowball instance so it can be attached to an ECS entity
 export const SnowballRef = trait(() => ({}) as unknown as Snowball);
@@ -9,7 +10,7 @@ export const SnowballRef = trait(() => ({}) as unknown as Snowball);
 // Runtime state for a rollable/growable snowball: physics body, size, velocity/energy,
 // collision state, and the position/rotation the render/physics systems should apply.
 export class Snowball {
-    id = crypto.randomUUID();
+    id = createUuid();
     rigidBody: RapierRigidBody;
     radius = snowballSettings.initialRadius;
     currentVelocity = 0;
