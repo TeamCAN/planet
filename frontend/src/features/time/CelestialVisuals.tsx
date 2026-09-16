@@ -212,7 +212,12 @@ function StarLayer({
     const markerPositions = marker.getAttribute('position');
     const markerNormals = marker.getAttribute('normal');
     const markerUvs = marker.getAttribute('uv');
-    const buckets = STAR_PALETTE.map(() => ({ positions: [] as number[], normals: [] as number[], uvs: [] as number[] }));
+    const buckets = STAR_PALETTE.map(() => ({
+      positions: [] as number[],
+      normals: [] as number[],
+      uvs: [] as number[],
+    }));
+
     for (let star = 0; star < sourcePositions.count; star++) {
       const brightnessBucket = sourceColors.getZ(star) < 0.72 ? 0 : sourceColors.getZ(star) < 0.86 ? 1 : 2;
       const temperatureBucket = sourceColors.getX(star) / sourceColors.getZ(star) < 0.89 ? 0 : 1;
@@ -227,6 +232,7 @@ function StarLayer({
         bucket.uvs.push(markerUvs.getX(vertex), markerUvs.getY(vertex));
       }
     }
+
     marker.dispose();
     if (marker !== markerSource) markerSource.dispose();
     return buckets.map((bucket) => {
@@ -243,12 +249,7 @@ function StarLayer({
   return (
     <group>
       {geometries.map((geometry, bucket) => (
-        <mesh
-          key={bucket}
-          geometry={geometry}
-          renderOrder={-30 + layer}
-          frustumCulled={false}
-        >
+        <mesh key={bucket} geometry={geometry} renderOrder={-30 + layer} frustumCulled={false}>
           <meshBasicMaterial
             ref={(material) => setMaterialRef(bucket, material)}
             color={STAR_PALETTE[bucket]}
@@ -265,7 +266,7 @@ function StarLayer({
   );
 }
 
-export function CelestialVisuals() {
+export function CelestialVisuals({ active = true }: { active?: boolean }) {
   const sunRef = useRef<THREE.Group>(null);
   const moonRef = useRef<THREE.Group>(null);
   const starsRef = useRef<THREE.Group>(null);
@@ -332,7 +333,7 @@ export function CelestialVisuals() {
   });
 
   return createPortal(
-    <>
+    <group name="gameplay-celestials" visible={active}>
       <group ref={starsRef} rotation={[0.18, -0.42, 0.08]}>
         {starGeometries.map((geometry, layer) => (
           <StarLayer
@@ -395,7 +396,7 @@ export function CelestialVisuals() {
           />
         </sprite>
       </group>
-    </>,
+    </group>,
     celestialVisualScene,
   );
 }

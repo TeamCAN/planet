@@ -23,6 +23,8 @@ export interface SnowDepthBackendConfig {
 }
 
 export interface SnowDepthBackend {
+  readonly preparation?: Promise<void>;
+  readonly prepared?: boolean;
   readonly kind: 'webgl' | 'webgpu';
   readonly texture: THREE.Texture;
   activate(projection: SnowDepthProjection): void;

@@ -118,9 +118,14 @@ class SnowDepthFieldImpl {
     this.initialized = true;
   }
 
+  waitUntilPrepared(): Promise<void> {
+    return this.backend?.preparation ?? Promise.resolve();
+  }
+
   update(snowballPosition: THREE.Vector3): void {
     const backend = this.backend;
     if (!this.initialized || !backend || !this.snowCamera) return;
+    if (backend.prepared === false) return;
     if (snowballPosition.lengthSq() < 1e-8) return;
 
     backend.flush();

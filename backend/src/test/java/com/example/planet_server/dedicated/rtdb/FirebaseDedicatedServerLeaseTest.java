@@ -9,7 +9,7 @@ class FirebaseDedicatedServerLeaseTest {
 	@Test
 	void heartbeatFailureKeepsServerActiveForTransientError() {
 		CloseCountingContext context = new CloseCountingContext();
-		FirebaseDedicatedServerLease lease = new FirebaseDedicatedServerLease(null, context, paths(), 30000L, 10000L, 10L);
+		FirebaseDedicatedServerLease lease = new FirebaseDedicatedServerLease(null, context, paths(), 30000L, 10000L, false, 10L);
 
 		lease.handleHeartbeatFailure(new IllegalStateException("transient RTDB failure"));
 
@@ -19,7 +19,7 @@ class FirebaseDedicatedServerLeaseTest {
 	@Test
 	void heartbeatFailureClosesContextWhenLockIsLost() throws InterruptedException {
 		CloseCountingContext context = new CloseCountingContext();
-		FirebaseDedicatedServerLease lease = new FirebaseDedicatedServerLease(null, context, paths(), 30000L, 10000L, 10L);
+		FirebaseDedicatedServerLease lease = new FirebaseDedicatedServerLease(null, context, paths(), 30000L, 10000L, false, 10L);
 
 		lease.handleHeartbeatFailure(new ServerLockLostException("Dedicated server lock was lost"));
 

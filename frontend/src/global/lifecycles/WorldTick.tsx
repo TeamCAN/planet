@@ -12,8 +12,8 @@ import { useAfterPhysicsStep } from "@react-three/rapier";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { updatePlanetLightBounceSystem } from "@/core/systems/updatePlanetLightBounceSystem";
 
-// Lifecycle component driving shared movement input, camera, planet snap, and light bounce.
-export default function WorldTick() {
+// Lifecycle component driving camera updates, input, and snowball hit processing each frame
+export default function WorldTick({ active = true }: { active?: boolean }) {
   const world = useWorld();
   const triplexContext = React.useContext(TriplexContext);
   const skipNextFrameRef = useSkipUnfocusedFrame();
@@ -21,14 +21,14 @@ export default function WorldTick() {
 
   // Snap entities onto the planet surface right after each physics step
   useAfterPhysicsStep((steppedWorld) => {
+    if (!active) return;
     updatePlanetSnapSystem(world, steppedWorld);
   });
 
-  useInputListener(!triplexContext.isTriplex);
+  useInputListener(active && !triplexContext.isTriplex);
 
   useFrame((_, delta) => {
-    if (triplexContext.isTriplex) return;
-
+    if (!active || triplexContext.isTriplex) return;
     updatePlanetLightBounceSystem(world);
 
     // Skip the first frame after regaining tab focus to avoid a large delta spike

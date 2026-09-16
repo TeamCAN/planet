@@ -15,6 +15,7 @@ export interface WeaponImpactFx {
 interface WeaponFxState {
   fires: WeaponFireFx[];
   impacts: WeaponImpactFx[];
+  renderedAt: number;
   lastHitMarkerAt: number;
   addFire: (payload: WeaponFirePayload, remote: boolean) => void;
   addImpact: (position: WeaponImpactFx["position"]) => void;
@@ -26,6 +27,7 @@ interface WeaponFxState {
 export const useWeaponFxStore = create<WeaponFxState>((set) => ({
   fires: [],
   impacts: [],
+  renderedAt: 0,
   lastHitMarkerAt: 0,
   addFire: (payload, remote) => set((state) => ({
     fires: [...state.fires, { ...payload, remote, receivedAt: performance.now() }],
@@ -40,6 +42,7 @@ export const useWeaponFxStore = create<WeaponFxState>((set) => ({
   drainExpired: (now) => set((state) => ({
     fires: state.fires.filter((fire) => now - fire.receivedAt < 140),
     impacts: state.impacts.filter((impact) => now - impact.receivedAt < 120),
+    renderedAt: now,
   })),
-  clear: () => set({ fires: [], impacts: [], lastHitMarkerAt: 0 }),
+  clear: () => set({ fires: [], impacts: [], lastHitMarkerAt: 0, renderedAt: 0 }),
 }));
