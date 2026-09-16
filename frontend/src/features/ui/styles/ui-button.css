@@ -1,0 +1,135 @@
+/* ===== HtmlButton ===== */
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 10px;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    background-position 0.4s,
+    border-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s,
+    transform 0.15s,
+    opacity 0.2s;
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.ui-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* ── Sizes ── */
+
+.ui-btn--sm {
+  padding: 7px 14px;
+  font-size: 0.8em;
+}
+
+.ui-btn--md {
+  padding: 11px 18px;
+  font-size: 0.9em;
+}
+
+.ui-btn--full {
+  width: 100%;
+}
+
+/* ── primary ── */
+
+.ui-btn--primary {
+  background: linear-gradient(135deg, #6366f1 0%, #818cf8 50%, #6366f1 100%);
+  background-size: 200% auto;
+  color: #fff;
+  box-shadow: 0 4px 24px rgba(99, 102, 241, 0.4), 0 1px 0 rgba(255,255,255,0.12) inset;
+}
+
+.ui-btn--primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.1) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.ui-btn--primary:not(:disabled):hover {
+  background-position: right center;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(99, 102, 241, 0.55), 0 1px 0 rgba(255,255,255,0.12) inset;
+}
+
+.ui-btn--primary:not(:disabled):active {
+  transform: translateY(0);
+}
+
+/* ── ghost ── */
+
+.ui-btn--ghost {
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(148, 163, 184, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ui-btn--ghost:not(:disabled):hover {
+  background: rgba(129, 140, 248, 0.08);
+  border-color: rgba(129, 140, 248, 0.28);
+  color: rgba(165, 180, 252, 0.9);
+}
+
+/* ── danger ── */
+
+.ui-btn--danger {
+  background: linear-gradient(135deg, #dc2626 0%, #ef4444 50%, #dc2626 100%);
+  background-size: 200% auto;
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(220, 38, 38, 0.35);
+}
+
+.ui-btn--danger:not(:disabled):hover {
+  background-position: right center;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 24px rgba(220, 38, 38, 0.5);
+}
+
+/* ── text ── */
+
+.ui-btn--text {
+  background: none;
+  color: rgba(148, 163, 184, 0.6);
+  padding-left: 0;
+  padding-right: 0;
+  border-radius: 4px;
+}
+
+.ui-btn--text:not(:disabled):hover {
+  color: rgba(165, 180, 252, 0.9);
+}
+
+/* ── overlay (game HUD용) ── */
+
+.ui-btn--overlay {
+  background: rgba(7, 6, 15, 0.75);
+  color: rgba(165, 180, 252, 0.85);
+  border: 1px solid rgba(129, 140, 248, 0.25);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.ui-btn--overlay:not(:disabled):hover {
+  background: rgba(99, 102, 241, 0.15);
+  border-color: rgba(129, 140, 248, 0.5);
+  color: #c7d2fe;
+}

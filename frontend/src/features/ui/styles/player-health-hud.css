@@ -1,0 +1,14 @@
+.player-health-hud {
+  position: fixed;
+  left: 20px;
+  bottom: 22px;
+  z-index: 1001;
+  pointer-events: none;
+}
+
+.player-health-hud .status-bar-container {
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 177, 112, 0.32);
+  background: rgba(18, 8, 5, 0.74);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}

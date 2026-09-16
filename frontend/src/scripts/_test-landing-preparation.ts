@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import { BoxGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
+import { LANDING_FRAME_NAMES, prepareLandingScene, withCameraView, withLandingSceneView } from '../features/graphic/gpuPreparation/landingScenePreparation';
+import { prepareSceneDepthView, prepareSceneView, registerSceneDepthPreparation, registerSceneViewPreparation } from '../features/graphic/gpuPreparation/sceneViewPreparation';
+
+const residentCamera = new PerspectiveCamera();
+residentCamera.position.set(9, 8, 7);
+const cameraId = residentCamera.id;
+const targetCamera = residentCamera.clone();
+targetCamera.position.set(-8, 2, 15);
+let finishCameraView!: () => void;
+const cameraFence = withCameraView(residentCamera, targetCamera, () => {
+  assert.equal(residentCamera.id, cameraId);
+  assert.deepEqual(residentCamera.position.toArray(), targetCamera.position.toArray());
+  return new Promise<void>((resolve) => { finishCameraView = resolve; });
+});
+assert.equal(residentCamera.id, cameraId);
+assert.deepEqual(residentCamera.position.toArray(), [9, 8, 7]);
+finishCameraView();
+await cameraFence;
+assert.throws(() => withCameraView(residentCamera, targetCamera, () => { throw new Error('view failed'); }), /view failed/);
+assert.deepEqual(residentCamera.position.toArray(), [9, 8, 7]);
+
+const depthScene = new Scene();
+let depthCameraId = -1;
+const unregisterDepth = registerSceneDepthPreparation(depthScene, async (camera) => { depthCameraId = camera.id; });
+await prepareSceneDepthView(depthScene, residentCamera);
+assert.equal(depthCameraId, cameraId);
+unregisterDepth();
+depthCameraId = -1;
+await prepareSceneDepthView(depthScene, residentCamera);
+assert.equal(depthCameraId, -1);
+
+const scene = new Scene();
+const frames = LANDING_FRAME_NAMES.map((name) => {
+  const group = new Group();
+  group.name = name;
+  group.position.set(4, 7, -12);
+  group.rotation.set(0.2, 1.3, 0.8);
+  group.scale.setScalar(0.84);
+  return group;
+});
+scene.add(frames[0]);
+frames[0].add(frames[1]);
+frames[1].add(frames[2]);
+const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+frames[2].add(mesh);
+mesh.userData.snowShellSubchunk = 'test-snow-shell';
+mesh.visible = false;
+const player = new Group();
+player.name = 'local-player-visual';
+player.visible = false;
+scene.add(player);
+const light = new DirectionalLight();
+light.castShadow = true;
+light.shadow.intensity = 0.25;
+scene.add(light);
+const cascade = Object.assign(new Object3D(), { shadow: light.shadow.clone() });
+cascade.castShadow = true;
+cascade.shadow.intensity = .13;
+scene.add(cascade);
+const originalCamera = new PerspectiveCamera();
+const landingCamera = new PerspectiveCamera();
+const csm = { camera: originalCamera, updateFrustums: () => undefined };
+Object.assign(light.shadow, { shadowNode: csm });
+const previous = frames.map((frame) => ({ position: frame.position.clone(), quaternion: frame.quaternion.clone(), scale: frame.scale.clone() }));
+const assertRestored = () => {
+  frames.forEach((frame, index) => {
+    assert.ok(frame.position.equals(previous[index].position));
+    assert.ok(frame.quaternion.equals(previous[index].quaternion));
+    assert.ok(frame.scale.equals(previous[index].scale));
+  });
+  assert.equal(player.visible, false);
+  assert.equal(mesh.visible, false);
+  assert.equal(mesh.frustumCulled, true);
+  assert.equal(light.shadow.intensity, 0.25);
+  assert.equal(cascade.shadow.intensity, .13);
+  assert.equal(csm.camera, originalCamera);
+};
+assert.throws(() => withLandingSceneView(scene, () => { throw new Error('render failed'); }));
+assertRestored();
+let finishGpu: () => void = () => undefined;
+const gpuFence = new Promise<void>((resolve) => { finishGpu = resolve; });
+const unregister = registerSceneViewPreparation(scene, () => {
+  assert.ok(frames.every((frame) => frame.position.lengthSq() === 0 && frame.scale.x === 1));
+  assert.equal(player.visible, true);
+  assert.equal(mesh.visible, true, 'Hidden snow LOD must be rendered during landing preparation');
+  assert.equal(mesh.frustumCulled, true, 'Landing preparation must retain camera frustum culling');
+  assert.equal(light.shadow.intensity, 1);
+  assert.equal(cascade.shadow.intensity, 1, 'CSM lightweight cascade shadows must be prepared too');
+  assert.equal(csm.camera, landingCamera, 'CSM must prepare the landing camera rather than the preview camera');
+  return gpuFence;
+});
+const renderer = { shadowMap: { needsUpdate: false } };
+let complete = false;
+const pending = prepareLandingScene(scene, landingCamera, renderer, prepareSceneView).then(() => { complete = true; });
+assertRestored();
+await Promise.resolve();
+assert.equal(complete, false, 'Loading must wait for the GPU fence');
+finishGpu();
+await pending;
+assert.equal(complete, true);
+assert.equal(renderer.shadowMap.needsUpdate, true);
+unregister();
+assert.throws(() => prepareSceneView(scene, new PerspectiveCamera()));
+// 90도를 넘긴 자전에서 quaternion 복원 후 Euler 축 재표현 재현
+const spin = frames[1];
+spin.rotation.set(0, Math.PI * 0.75, 0);
+withLandingSceneView(scene, () => undefined, false);
+assert.ok(Math.abs(spin.rotation.x) > 3 && Math.abs(spin.rotation.z) > 3);
+spin.rotation.y = Math.PI * 0.75;
+const expectedSpin = new Group();
+expectedSpin.rotation.set(0, Math.PI * 0.75, 0);
+assert.ok(spin.quaternion.angleTo(expectedSpin.quaternion) > 1, 'Y-only updates must reproduce the flipped preview');
+for (let frame = 0; frame < 120; frame++) {
+  const angle = Math.PI * 0.75 + frame * 0.01;
+  withLandingSceneView(scene, () => undefined, false);
+  spin.rotation.set(0, angle, 0);
+  expectedSpin.rotation.set(0, angle, 0);
+  assert.ok(spin.quaternion.angleTo(expectedSpin.quaternion) < 1e-7, 'Preview spin must remain stable across preparation passes');
+}
+mesh.geometry.dispose();
+(mesh.material as MeshBasicMaterial).dispose();
+console.log('Landing preparation: synchronous scene restoration, failed rendering, GPU completion and registry cleanup passed.');
