@@ -1,0 +1,46 @@
+import { create } from 'zustand';
+import type { ProgressionSelectRequest } from '@/features/progression/types';
+import type { ChatMessage } from '@/features/social/chat/types';
+import type {
+  GrenadeExplodePayload,
+  GrenadeThrowPayload,
+  ItemPickupRequestPayload,
+  NetworkTransform,
+  SnowballSyncPayload,
+  SnowImpactHillCarveRequest,
+  SnowImpactHillCreateRequest,
+  SnowImpactHillSyncPayload,
+  SnowTrailSyncPayload,
+  WeaponFirePayload,
+  WeaponHitscanCandidatePayload,
+} from '../types';
+
+export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
+export const useNetworkStore = create<{
+  playerId: string; roomId: string; connectionState: ConnectionState; spawnRequestId: number;
+  syncTransform: ((p: NetworkTransform['position'], q: NetworkTransform['rotation'], isProne?: boolean) => void) | null;
+  syncChat: ((m: ChatMessage) => void) | null; syncNameTag: ((name: string) => void) | null;
+  syncSnowball: ((p: SnowballSyncPayload) => void) | null;
+  syncSnowImpactHill: ((p: SnowImpactHillSyncPayload) => void) | null;
+  syncSnowTrail: ((p: SnowTrailSyncPayload) => void) | null;
+  syncWeaponFire: ((p: WeaponFirePayload) => void) | null;
+  syncHitscanTargetCandidate: ((p: WeaponHitscanCandidatePayload) => void) | null;
+  requestItemPickup: ((p: ItemPickupRequestPayload) => void) | null;
+  selectProgression: ((p: ProgressionSelectRequest) => void) | null;
+  syncProgression: (() => void) | null;
+  activateSkill: (() => void) | null;
+  syncGrenadeThrow: ((p: GrenadeThrowPayload) => void) | null;
+  syncGrenadeExplode: ((p: GrenadeExplodePayload) => void) | null;
+  requestSnowImpactHillCreate: ((p: SnowImpactHillCreateRequest) => void) | null;
+  requestSnowImpactHillCarve: ((p: SnowImpactHillCarveRequest) => void) | null;
+  requestPlayerRespawn: (() => void) | null;
+  broadcastPlayerLeave: (() => void) | null; disconnectAll: (() => Promise<void>) | null;
+}>(() => ({ playerId: '', roomId: '', connectionState: 'disconnected', spawnRequestId: 0,
+  syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null,
+  syncSnowImpactHill: null, syncSnowTrail: null, syncWeaponFire: null,
+  syncHitscanTargetCandidate: null, requestItemPickup: null,
+  selectProgression: null, syncProgression: null, activateSkill: null,
+  syncGrenadeThrow: null, syncGrenadeExplode: null,
+  requestSnowImpactHillCreate: null, requestSnowImpactHillCarve: null,
+  requestPlayerRespawn: null, broadcastPlayerLeave: null, disconnectAll: null,
+}));

@@ -1,0 +1,409 @@
+package com.example.planet_server.dedicated;
+
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import com.corundumstudio.socketio.SocketIOClient;
+import com.corundumstudio.socketio.SocketIOServer;
+import com.example.planet_server.dedicated.DedicatedClientRegistry.ClientState;
+import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
+import com.example.planet_server.dedicated.dto.DedicatedJoinSessionPayload;
+import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
+import com.example.planet_server.dedicated.dto.DedicatedSessionView;
+import com.example.planet_server.dedicated.rtdb.ServerLockLostException;
+import com.example.planet_server.firebase.FirebaseAdminProvider;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.google.firebase.auth.FirebaseAuthException;
+
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+
+@Component
+public class DedicatedSocketHandler {
+	private static final Logger log = LoggerFactory.getLogger(DedicatedSocketHandler.class);
+	private static final long WORLD_STATE_INTERVAL_MS = 50;
+
+	private final ObjectMapper mapper = new ObjectMapper();
+	private final Object sessionOperations = new Object();
+	private final SocketIOServer server;
+	private final FirebaseAdminProvider firebase;
+	private final DedicatedClientRegistry clients;
+	private final DedicatedSessionRegistry sessions;
+	private final DedicatedRoomRuntime runtime;
+	private final ScheduledExecutorService broadcaster = Executors.newSingleThreadScheduledExecutor();
+
+	public DedicatedSocketHandler(SocketIOServer server, FirebaseAdminProvider firebase, DedicatedClientRegistry clients,
+			DedicatedSessionRegistry sessions, DedicatedRoomRuntime runtime) {
+		this.server = server;
+		this.firebase = firebase;
+		this.clients = clients;
+		this.sessions = sessions;
+		this.runtime = runtime;
+	}
+
+	@PostConstruct
+	void register() {
+		server.addConnectListener(this::connect);
+		server.addDisconnectListener(this::disconnect);
+		server.addEventListener(DedicatedSocketEvents.SESSION_LIST, Object.class, (client, ignored, ack) -> sendSessionList(client));
+		server.addEventListener(DedicatedSocketEvents.SESSION_CREATE, DedicatedCreateSessionPayload.class, (client, payload, ack) -> create(client, payload));
+		server.addEventListener(DedicatedSocketEvents.SESSION_JOIN, DedicatedJoinSessionPayload.class, (client, payload, ack) -> join(client, payload));
+		server.addEventListener(DedicatedSocketEvents.SESSION_AUTO_JOIN, Object.class, (client, ignored, ack) -> autoJoin(client));
+		server.addEventListener(DedicatedSocketEvents.SESSION_LEAVE, Object.class, (client, ignored, ack) -> leave(client));
+		server.addEventListener(DedicatedSocketEvents.SYNC_INITIAL_REQUEST, Object.class, (client, ignored, ack) -> sendInitialSync(client));
+		server.addEventListener(DedicatedSocketEvents.NETWORK_MESSAGE, DedicatedNetworkMessage.class, (client, message, ack) -> message(client, message));
+		broadcaster.scheduleAtFixedRate(
+				this::flushWorldStates,
+				WORLD_STATE_INTERVAL_MS,
+				WORLD_STATE_INTERVAL_MS,
+				TimeUnit.MILLISECONDS);
+	}
+
+	private void connect(SocketIOClient client) {
+		synchronized (sessionOperations) {
+			String token = authToken(client);
+			try {
+				if (token == null || token.isBlank()) throw new IllegalArgumentException();
+				String uid = firebase.getAuth().verifyIdToken(token).getUid();
+				clients.socketIdOf(uid).filter(id -> !id.equals(client.getSessionId())).ifPresent(id -> {
+					SocketIOClient old = server.getClient(id);
+					clients.removeSocket(id).ifPresent(previous -> {
+						try { leaveCurrentSession(old, previous); }
+						catch (RuntimeException error) { log.warn("Failed to persist replaced socket departure.", error); }
+					});
+					if (old != null) old.disconnect();
+				});
+				clients.authenticate(client, uid).map(server::getClient).filter(java.util.Objects::nonNull).ifPresent(SocketIOClient::disconnect);
+				sendSessionList(client);
+			} catch (FirebaseAuthException | IllegalArgumentException error) {
+				error(client, "UNAUTHORIZED", "Firebase authentication is required.");
+				client.disconnect();
+			}
+		}
+	}
+
+	private void create(SocketIOClient client, DedicatedCreateSessionPayload payload) {
+		synchronized (sessionOperations) {
+			ClientState state = requireClient(client);
+			if (state == null) return;
+			try {
+				leaveCurrentSession(client, state);
+				enterSession(client, state.playerId(), sessions.create(state.playerId(), payload));
+			} catch (DedicatedSessionException error) {
+				error(client, error.getCode(), error.getMessage());
+			} catch (ServerLockLostException error) {
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			} catch (IllegalStateException error) {
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			}
+		}
+	}
+
+	private void join(SocketIOClient client, DedicatedJoinSessionPayload payload) {
+		synchronized (sessionOperations) {
+			ClientState state = requireClient(client);
+			if (state == null) return;
+			if (payload == null || payload.sessionId() == null || payload.sessionId().isBlank()) {
+				error(client, "INVALID_PAYLOAD", "sessionId is required.");
+				return;
+			}
+			try {
+				leaveCurrentSession(client, state);
+				enterSession(client, state.playerId(), sessions.join(state.playerId(), payload.sessionId(), payload.invitePassword()));
+			} catch (DedicatedSessionException error) {
+				error(client, error.getCode(), error.getMessage());
+			} catch (ServerLockLostException error) {
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			} catch (IllegalStateException error) {
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			}
+		}
+	}
+
+	private void autoJoin(SocketIOClient client) {
+		synchronized (sessionOperations) {
+			ClientState state = requireClient(client);
+			if (state == null) return;
+			try {
+				leaveCurrentSession(client, state);
+				enterSession(client, state.playerId(), sessions.autoJoin(state.playerId()));
+			} catch (DedicatedSessionException error) {
+				error(client, error.getCode(), error.getMessage());
+			} catch (ServerLockLostException error) {
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			} catch (IllegalStateException error) {
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			}
+		}
+	}
+
+	private void enterSession(SocketIOClient client, String playerId, DedicatedSessionView session) {
+		synchronized (this) {
+			runtime.createRoom(session.sessionId());
+			client.joinRoom(session.sessionId());
+			clients.join(client, session.sessionId());
+			client.sendEvent(DedicatedSocketEvents.SESSION_JOINED, Map.of(
+					"sessionId", session.sessionId(),
+					"playerId", playerId,
+					"generation", runtime.generation(session.sessionId()),
+					"session", session));
+			client.sendEvent(DedicatedSocketEvents.SYNC_INITIAL, wire(session.sessionId(), runtime.initialSync(session.sessionId())));
+			server.getRoomOperations(session.sessionId()).sendEvent(DedicatedSocketEvents.SESSION_UPDATED, Map.of("session", session));
+		}
+		broadcastSessionList();
+	}
+
+	private synchronized void message(SocketIOClient client, DedicatedNetworkMessage message) {
+		ClientState state = clients.get(client).orElse(null);
+		if (state == null || state.sessionId() == null) {
+			error(client, "NOT_A_MEMBER", "Join a session first.");
+			return;
+		}
+		if (message == null || message.type() == null || message.data() == null || !message.data().isObject()) {
+			error(client, "INVALID_PAYLOAD", "Message type and data are required.");
+			return;
+		}
+		if (!isSupportedMessage(message.type())) {
+			error(client, "INVALID_PAYLOAD", "Unsupported message type.");
+			return;
+		}
+		if (!runtime.generation(state.sessionId()).equals(message.generation()) || message.generation() == null) {
+			error(client, "PROTOCOL_MISMATCH", "Please update the client and reconnect."); return;
+		}
+		DedicatedNetworkMessage trusted = sanitize(message, state.playerId());
+		if ("playerDeathRequest".equals(message.type())) {
+			runtime.requestPlayerDeath(state.sessionId(), state.playerId()); return;
+		}
+		if ("playerRespawnRequest".equals(message.type())) {
+			runtime.requestPlayerRespawn(state.sessionId(), state.playerId()).ifPresent(result ->
+				client.sendEvent(DedicatedSocketEvents.PLAYER_DAMAGE, wire(state.sessionId(), result)));
+			return;
+		}
+		if ("weaponFire".equals(message.type()) && !runtime.applyWeaponFire(state.sessionId(), state.playerId(), trusted.data())) return;
+		if ("weaponHitscanCandidate".equals(message.type())) {
+			runtime.applyHitscanCandidate(state.sessionId(), state.playerId(), trusted.data())
+					.ifPresent(result -> client.sendEvent(DedicatedSocketEvents.HITSCAN_RESULT, wire(state.sessionId(), result)));
+			return;
+		}
+		if ("itemPickupRequest".equals(message.type())) {
+			runtime.applyItemPickupRequest(state.sessionId(), state.playerId(), trusted.data())
+					.ifPresent(result -> {
+                        client.sendEvent(DedicatedSocketEvents.ITEM_PICKUP_RESULT, wire(state.sessionId(), result));
+                        runtime.progressionState(state.sessionId(), state.playerId()).ifPresent(progress ->
+                                client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(state.sessionId(), progress)));
+                    });
+			return;
+		}
+        if ("progressionSelectRequest".equals(message.type()) || "progressionSyncRequest".equals(message.type())
+                || "activeSkillRequest".equals(message.type())) {
+            runtime.progressionRequest(state.sessionId(), state.playerId(), message.type(), trusted.data()).ifPresent(result ->
+                    client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(state.sessionId(), result)));
+            return;
+        }
+		runtime.apply(state.sessionId(), state.playerId(), trusted);
+		if ("transform".equals(message.type()) || "snowballSync".equals(message.type())
+				|| "weaponHitscanCandidate".equals(message.type())) return;
+		if ("chat".equals(message.type()) && "whisper".equals(message.data().path("channel").asText())) {
+			String target = message.data().path("targetId").asText();
+			server.getRoomOperations(state.sessionId()).getClients().stream()
+					.filter(targetClient -> clients.get(targetClient).map(s -> s.playerId().equals(target) || s.playerId().equals(state.playerId())).orElse(false))
+					.forEach(targetClient -> targetClient.sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(), trusted)));
+			return;
+		}
+		server.getRoomOperations(state.sessionId()).sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(), trusted));
+	}
+
+	private DedicatedNetworkMessage sanitize(DedicatedNetworkMessage message, String playerId) {
+		JsonNode data = message.data();
+		if (!(data instanceof ObjectNode object)) return new DedicatedNetworkMessage(message.type(), data, playerId);
+		ObjectNode trusted = object.deepCopy();
+		switch (message.type()) {
+			case "snowballSync", "grenadeThrow", "grenadeExplode" -> trusted.put("ownerPeerId", playerId);
+			case "snowImpactHill" -> trusted.put("creatorPeerId", playerId);
+			case "snowImpactHillCarveResult" -> trusted.put("awardedPeerId", playerId);
+			case "snowTrail" -> trusted.put("sourcePeerId", playerId);
+			case "nameTagSync" -> trusted.put("peerId", playerId);
+			case "chat" -> trusted.put("senderId", playerId);
+			default -> { }
+		}
+		return new DedicatedNetworkMessage(message.type(), trusted, playerId);
+	}
+
+	private boolean isSupportedMessage(String type) {
+		return switch (type) {
+			case "transform", "snowballSync", "snowImpactHill", "snowImpactHillCarveResult",
+					"snowImpactHillRemove", "snowTrail", "weaponFire", "grenadeThrow", "grenadeExplode",
+					"chat", "nameTagSync", "playerDeathRequest", "playerRespawnRequest", "weaponHitscanCandidate", "itemPickupRequest",
+                    "progressionSelectRequest", "progressionSyncRequest", "activeSkillRequest" -> true;
+			default -> false;
+		};
+	}
+
+	private synchronized void sendInitialSync(SocketIOClient client) {
+		clients.get(client)
+				.filter(state -> state.sessionId() != null)
+                .ifPresent(state -> {
+                    var initial = new java.util.HashMap<>(runtime.initialSync(state.sessionId()));
+                    runtime.progressionState(state.sessionId(), state.playerId()).ifPresent(p -> initial.put("progression", p.state()));
+                    client.sendEvent(DedicatedSocketEvents.SYNC_INITIAL, wire(state.sessionId(), initial));
+                });
+	}
+
+	private void leave(SocketIOClient client) {
+		synchronized (sessionOperations) {
+			clients.get(client).ifPresent(state -> {
+				try {
+					leaveCurrentSession(client, state);
+					clients.leave(client);
+				} catch (DedicatedSessionException error) {
+					error(client, error.getCode(), error.getMessage());
+				} catch (ServerLockLostException error) {
+					error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+				} catch (IllegalStateException error) {
+					error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+				}
+			});
+		}
+	}
+
+	private void disconnect(SocketIOClient client) {
+		synchronized (sessionOperations) {
+			clients.remove(client).ifPresent(state -> {
+				try {
+					leaveCurrentSession(client, state);
+				} catch (RuntimeException error) {
+					log.warn("Failed to leave dedicated session during socket disconnect.", error);
+				}
+			});
+		}
+	}
+
+	private void leaveCurrentSession(SocketIOClient client, ClientState state) {
+		if (state.sessionId() == null) return;
+		String sessionId = state.sessionId();
+		synchronized (this) {
+		// Clear socket membership even if persistence fails; this socket must not keep writing to the old room.
+		if (client != null) {
+			clients.leave(client);
+			client.leaveRoom(sessionId);
+		}
+		runtime.removePlayer(sessionId, state.playerId());
+		server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.PLAYER_LEFT, wire(sessionId, Map.of("playerId", state.playerId())));
+		}
+		try {
+			sessions.leave(state.playerId(), sessionId);
+		} finally {
+			// Persistence failure must not retain an empty combat room indefinitely.
+			synchronized (this) { if (!clients.hasMembers(sessionId)) runtime.removeRoom(sessionId); }
+		}
+		if (client != null) client.sendEvent(DedicatedSocketEvents.SESSION_LEFT, Map.of("sessionId", sessionId));
+		broadcastSessionList();
+	}
+
+	private void sendSessionList(SocketIOClient client) {
+		client.sendEvent(DedicatedSocketEvents.SESSION_LIST, Map.of("sessions", sessions.list()));
+	}
+
+	// Isolated per-event: a lookup/send failure for one player (stale socket id, disconnect race)
+	// must not stop other contact-damage events in the same tick from being delivered. Also checks
+	// the resolved socket is still a member of the session the damage was generated in — the
+	// registry only tracks a player's current socket, not which room that socket last joined, so a
+	// player who left and rejoined a different session could otherwise receive a stale room's damage.
+	private synchronized void sendPlayerDamage(String sessionId, DedicatedRoomRuntime.ContactDamageEvent damage) {
+		try {
+			clients.socketIdOf(damage.playerId())
+					.map(server::getClient)
+					.filter(client -> clients.get(client).map(state -> sessionId.equals(state.sessionId())).orElse(false))
+					.ifPresent(client -> {
+                        client.sendEvent(DedicatedSocketEvents.PLAYER_DAMAGE, wire(sessionId, damage));
+                        if (damage.hp() == 0) runtime.progressionState(sessionId, damage.playerId()).ifPresent(progress ->
+                            client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(sessionId, progress)));
+                    });
+		} catch (RuntimeException error) {
+			log.warn("Failed to deliver player:damage to {}", damage.playerId(), error);
+		}
+	}
+
+	private void broadcastSessionList() {
+		server.getBroadcastOperations().sendEvent(DedicatedSocketEvents.SESSIONS_UPDATED, Map.of("sessions", sessions.list()));
+	}
+
+	// Local membership commits and packet stamping/sending share this monitor.
+	// Firebase/RTDB work is serialized separately so it cannot stall all combat ticks.
+	private synchronized void flushWorldStates() {
+		for (String sessionId : runtime.sessionIds()) {
+			try {
+				Map<String, Object> state = runtime.drainWorldState(sessionId);
+				if (state != null) server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.WORLD_STATE, wire(sessionId, state));
+
+				runtime.tickEnemies(sessionId);
+				runtime.tickEnemyMovement(sessionId);
+                runtime.tickProgression(sessionId);
+                for (var skill : runtime.drainSkills(sessionId)) {
+                    server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.SKILL_CAST, wire(sessionId, skill));
+                }
+				for (var hit : runtime.drainEnemyHits(sessionId)) {
+                    server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_HIT, wire(sessionId, hit));
+                }
+                var enemies = runtime.drainEnemyState(sessionId);
+				if (enemies != null) {
+					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_STATE, wire(sessionId, Map.of("enemies", enemies)));
+				}
+
+				for (var death : runtime.drainEnemyDeaths(sessionId)) {
+					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_DEATH, wire(sessionId, death));
+				}
+
+				var items = runtime.drainItemState(sessionId);
+				if (items != null) {
+					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ITEM_STATE, wire(sessionId, Map.of("items", items)));
+				}
+
+				for (var damage : runtime.drainContactDamage(sessionId)) {
+					sendPlayerDamage(sessionId, damage);
+				}
+			} catch (RuntimeException error) {
+				log.error("Failed to flush world/enemy state for session: {}", sessionId, error);
+			}
+		}
+	}
+
+	private Map<String, Object> wire(String sessionId, Object payload) {
+		return runtime.envelope(sessionId, mapper.convertValue(payload, new TypeReference<Map<String, Object>>() {}));
+	}
+
+	private ClientState requireClient(SocketIOClient client) {
+		ClientState state = clients.get(client).orElse(null);
+		if (state == null) error(client, "UNAUTHORIZED", "Authentication is required.");
+		return state;
+	}
+
+	private String authToken(SocketIOClient client) {
+		String urlToken = client.getHandshakeData().getSingleUrlParam("token");
+		if (urlToken != null && !urlToken.isBlank()) return urlToken;
+		Object auth = client.getHandshakeData().getAuthToken();
+		if (auth instanceof Map<?, ?> values) {
+			Object token = values.get("token");
+			return token == null ? null : token.toString();
+		}
+		return auth instanceof String token ? token : null;
+	}
+
+	private void error(SocketIOClient client, String code, String message) {
+		client.sendEvent(DedicatedSocketEvents.SESSION_ERROR, Map.of("code", code, "message", message));
+	}
+
+	@PreDestroy
+	void shutdown() {
+		broadcaster.shutdownNow();
+	}
+}

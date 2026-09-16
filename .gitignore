@@ -14,6 +14,21 @@ dist-ssr
 
 # Environment variables
 .env
+.env.*
+!.env.example
+!.env.*.example
+
+# Firebase Admin service account credentials
+firebase-service-account*.json
+*-firebase-adminsdk-*.json
+
+# AI
+.claude/
+.agents/
+
+# Gradle build cache
+backend/.gradle/
+backend/build/
 
 # Editor directories and files
 .vscode/*

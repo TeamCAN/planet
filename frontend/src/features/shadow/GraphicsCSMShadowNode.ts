@@ -1,0 +1,63 @@
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+import { BasicShadowFilter } from 'three/tsl';
+import type { DirectionalLight, LightShadow } from 'three/webgpu';
+import type { GraphicsValues } from '@/features/graphic/settings/types';
+import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
+import { NEAR_SHADOW_ONLY_LAYER } from './shadowLayers';
+
+export class GraphicsCSMShadowNode extends CSMShadowNode {
+  private disposed = false;
+  private readonly settings: GraphicsValues['shadows'];
+  private shadowUpdatesActive = true;
+
+  setShadowUpdatesActive(active: boolean): void {
+    this.shadowUpdatesActive = active;
+    this.lights.forEach((light) => {
+      if (!light.shadow) return;
+      light.shadow.autoUpdate = false;
+      light.shadow.needsUpdate = active;
+    });
+  }
+
+  constructor(light: DirectionalLight, settings: GraphicsValues['shadows']) {
+    super(light, { cascades: settings.cascades, maxFar: settings.maxDistance, mode: 'practical' });
+    this.settings = settings;
+  }
+
+  override updateFrustums(): void {
+    if (!this.mainFrustum) return;
+    // r182 지연 초기화 중 첫 shadow target 생성 전에 cascade 설정 반영
+    this.lights.forEach((light, index) => {
+      if (!light.shadow) return;
+      const shadow = light.shadow as LightShadow & { filterNode?: typeof BasicShadowFilter };
+      shadow.autoUpdate = false;
+      shadow.needsUpdate = this.shadowUpdatesActive;
+      const size = this.settings.mapSizes[index];
+      shadow.mapSize.set(size, size);
+      shadow.bias = this.light.shadow!.bias;
+      shadow.normalBias = this.light.shadow!.normalBias;
+      shadow.camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
+      for (const layer of [VEGETATION_RENDER_LAYER, NEAR_SHADOW_ONLY_LAYER]) {
+        if (index < 2) shadow.camera.layers.enable(layer);
+        else shadow.camera.layers.disable(layer);
+      }
+      if (index > 0) shadow.filterNode = BasicShadowFilter;
+    });
+    super.updateFrustums();
+  }
+
+  override dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    // r182 CSM의 개별 shadow node 해제 누락 및 미부착 light 정리 보완
+    const nodes = (this as unknown as { _shadowNodes: { dispose: () => void }[] })._shadowNodes;
+    nodes.forEach((node) => node.dispose());
+    nodes.length = 0;
+    this.lights.forEach((light) => {
+      light.target.removeFromParent();
+      light.removeFromParent();
+    });
+    this.lights.length = 0;
+    super.dispose();
+  }
+}

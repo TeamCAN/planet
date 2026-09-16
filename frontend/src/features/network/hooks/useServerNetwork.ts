@@ -1,0 +1,404 @@
+import { SessionEventGate, type SessionEnvelope, type HitscanResult } from "../combatProtocol";
+import { pendingHitscanResults } from "../networkEventQueue";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import type { Socket } from 'socket.io-client';
+import * as THREE from 'three';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '@/db/firebase/config';
+import { createSocketClient } from '../client/socketClient';
+import { socketEvents } from '../client/socketEvents';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { useNetworkStore } from '../stores/useNetworkStore';
+import { clearRemoteNetworkState } from '../clearRemoteNetworkState';
+import {
+  pendingNameTags,
+  pendingPeerRemovals,
+  pendingRemoteSnowballs,
+  pendingRemoteTransforms,
+  queueEnemyHitEvent,
+  queueEnemyDeathEvent,
+  queueEnemyServerState,
+  queueGrenadeExplode,
+  queueGrenadeThrow,
+  queueItemPickupResultEvent,
+  queueItemServerState,
+  queuePlayerDamage,
+  queueWeaponFire,
+  queueWorldReplacement,
+} from '../networkEventQueue';
+import { useChatStore } from '@/features/social/chat/stores/useChatStore';
+import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import {
+  createSnowImpactHillData,
+  serializeSnowImpactHill,
+  SnowDepthField,
+  useSnowImpactHillStore,
+} from '@/features/planet/snow';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { calculateSnowballScore } from '@/features/snowball/score';
+import type {
+  EnemyDeathServerEvent,
+  InitialSyncPayload,
+  EnemyHitServerEvent,
+  EnemyStatePayload,
+  GrenadeExplodePayload,
+  GrenadeThrowPayload,
+  ItemPickupRequestPayload,
+  ItemPickupResultServerEvent,
+  ItemStatePayload,
+  NetworkMessage,
+  NetworkTransform,
+  PlayerDamagePayload,
+  RoomDocument,
+  RoomOptions,
+  SnowballSyncPayload,
+  SnowImpactHillCarveRequest,
+  SnowImpactHillCarveResult,
+  SnowImpactHillCreateRequest,
+  SnowImpactHillSyncPayload,
+  SnowTrailSyncPayload,
+  WeaponFirePayload,
+  WeaponHitscanCandidatePayload,
+  WorldStateData,
+} from '../types';
+import type { NameTagSyncPayload } from '@/features/nameTag/types';
+import type { ChatMessage } from '@/features/social/chat/types';
+
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
+import type { ProgressionResult, SkillCast } from '@/features/progression/types';
+import { queueSkillEffect } from '@/features/progression/skillEffectQueue';
+
+const queueTransform = (id: string, transform: NetworkTransform) => { pendingPeerRemovals.delete(id); pendingRemoteTransforms.set(id, transform); };
+const queueSnowball = (payload: SnowballSyncPayload) => pendingRemoteSnowballs.set(payload.ownerPeerId, payload);
+const queueNameTag = (payload: NameTagSyncPayload) => pendingNameTags.set(payload.peerId, payload);
+const applyHill = (payload: SnowImpactHillSyncPayload) => useSnowImpactHillStore.getState().applyHill(payload);
+const applyHillCarveResult = (payload: SnowImpactHillCarveResult, playerId?: string | null) => {
+  payload.hills.forEach(hill => useSnowImpactHillStore.getState().applyHill(hill));
+  payload.removedHillIds.forEach(id => useSnowImpactHillStore.getState().removeHill(id));
+  if (payload.awardedPeerId === playerId && payload.awardedScore > 0) {
+    useSnowballStore.getState().addBonusScore(payload.awardedScore);
+  }
+};
+const applyTrail = (payload: SnowTrailSyncPayload) => {
+  const from = new THREE.Vector3(payload.from.x, payload.from.y, payload.from.z);
+  const to = new THREE.Vector3(payload.to.x, payload.to.y, payload.to.z);
+  SnowDepthField.update(to); SnowDepthField.stampTrail(from, to, payload.radius);
+};
+
+const addConnectedPlayer = (setConnectedPlayers: Dispatch<SetStateAction<string[]>>, id: string, mine?: string | null) => {
+  if (!id || id === mine) return;
+  setConnectedPlayers(current => current.includes(id) ? current : [...current, id]);
+};
+
+interface JoinedSessionPayload {
+  sessionId: string;
+  playerId: string;
+  generation: string;
+  session?: RoomDocument;
+}
+
+export const useServerNetwork = () => {
+  const socketRef = useRef<Socket | null>(null);
+  const roomIdRef = useRef('');
+  const invitePasswordRef = useRef<string | undefined>(undefined);
+  const eventGate = useRef(new SessionEventGate());
+  const lastLocalCarveSentAtRef = useRef(0);
+  const [playerId, setPlayerId] = useState(() => auth.currentUser?.uid ?? '');
+
+  useEffect(() => onAuthStateChanged(auth, (user) => setPlayerId(user?.uid ?? '')), []);
+  const [roomId, setRoomId] = useState('');
+  const [connectionState, setConnectionState] = useState<'disconnected'|'connecting'|'connected'>('disconnected');
+  const [connectedPlayers, setConnectedPlayers] = useState<string[]>([]);
+  const [sessions, setSessions] = useState<RoomDocument[]>([]);
+
+  const emitMessage = useCallback((message: NetworkMessage) => {
+    if (!socketRef.current?.connected || !roomIdRef.current || !eventGate.current.generation) return;
+    socketRef.current.emit(socketEvents.networkMessage, { ...message, generation: eventGate.current.generation });
+  }, []);
+  const handleMessage = useCallback((message: NetworkMessage & SessionEnvelope) => {
+    if (!eventGate.current.accept(message)) return;
+    const mine = auth.currentUser?.uid;
+    if (!message?.senderId || message.senderId === mine) return;
+    addConnectedPlayer(setConnectedPlayers, message.senderId, mine);
+    if (message.type === 'transform') queueTransform(message.senderId, message.data);
+    else if (message.type === 'snowballSync') queueSnowball(message.data);
+    else if (message.type === 'snowImpactHill') applyHill(message.data);
+    else if (message.type === 'snowImpactHillCarveResult') applyHillCarveResult(message.data, mine);
+    else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
+    else if (message.type === 'snowTrail') applyTrail(message.data);
+    else if (message.type === 'weaponFire') queueWeaponFire(message.data);
+    else if (message.type === 'grenadeThrow') queueGrenadeThrow(message.data);
+    else if (message.type === 'grenadeExplode') queueGrenadeExplode(message.data);
+    else if (message.type === 'chat') useChatStore.getState().addMessage(message.data);
+    else if (message.type === 'nameTagSync') queueNameTag({ ...message.data, peerId: message.senderId });
+    else if (message.type === 'playerLeave') pendingPeerRemovals.add(message.senderId);
+  }, []);
+  const handleInitial = useCallback((payload: InitialSyncPayload & SessionEnvelope) => {
+    if (!eventGate.current.accept(payload)) return;
+    // Replace world entities without discarding accepted one-shot results or receipt deduplication.
+    queueWorldReplacement();
+    setConnectedPlayers([]);
+    useSnowImpactHillStore.getState().clear();
+    const mine = auth.currentUser?.uid;
+    Object.entries(payload.players ?? {}).forEach(([id, value]) => {
+      if (id === mine) return;
+      addConnectedPlayer(setConnectedPlayers, id, mine);
+      queueTransform(id, value);
+    });
+    Object.values(payload.snowballs ?? {}).forEach(value => {
+      if (value.ownerPeerId === mine) return;
+      addConnectedPlayer(setConnectedPlayers, value.ownerPeerId, mine);
+      queueSnowball(value);
+    });
+    Object.values(payload.nameTags ?? {}).forEach(value => {
+      addConnectedPlayer(setConnectedPlayers, value.peerId, mine);
+      queueNameTag(value);
+    });
+    payload.snowImpactHills?.forEach(applyHill);
+    if (payload.progression) useProgressionStore.getState().apply({ state: payload.progression, result: 'OK' });
+    if (mine) queuePlayerDamage({ damage: 0, hp: payload.playerHealth?.[mine] ?? 100,
+      maxHealth: payload.progression?.stats.maxHealth ?? 100, healthRevision: payload.healthRevisions?.[mine] ?? 0, initialSync: true });
+    if (payload.enemies) queueEnemyServerState(payload.enemies);
+    if (payload.items) queueItemServerState(payload.items);
+  }, []);
+  const handleWorld = useCallback((payload: WorldStateData & SessionEnvelope) => {
+    if (!eventGate.current.accept(payload)) return;
+    const mine = auth.currentUser?.uid;
+    Object.entries(payload.transforms ?? {}).forEach(([id, value]) => {
+      if (id === mine) return;
+      addConnectedPlayer(setConnectedPlayers, id, mine);
+      queueTransform(id, value);
+    });
+    Object.values(payload.snowballs ?? {}).forEach(value => {
+      if (value.ownerPeerId === mine) return;
+      addConnectedPlayer(setConnectedPlayers, value.ownerPeerId, mine);
+      queueSnowball(value);
+    });
+  }, []);
+
+  const handleSessionList = useCallback((payload: { sessions?: RoomDocument[] }) => {
+    setSessions(payload.sessions ?? []);
+  }, []);
+
+  const handleSessionUpdated = useCallback((payload: { session?: RoomDocument }) => {
+    if (!payload.session) return;
+    const next = payload.session;
+    setSessions(current => {
+      const without = current.filter(session => session.sessionId !== next.sessionId);
+      return [next, ...without].sort((a, b) => b.updatedAt - a.updatedAt);
+    });
+    if (next.sessionId === roomIdRef.current) {
+      const uid = auth.currentUser?.uid;
+      setConnectedPlayers(next.members.filter(id => id !== uid));
+    }
+  }, []);
+
+  useEffect(() => {
+    // Firebase auth restores asynchronously; wait until it resolves (playerId set via the
+    // onAuthStateChanged listener above) instead of racing it, since this effect never retries.
+    if (!playerId) return;
+    let disposed = false;
+    const gate = eventGate.current;
+    void createSocketClient().then(socket => {
+      if (disposed) { socket.close(); return; }
+      socketRef.current = socket; setConnectionState('connecting');
+      socket.on('connect', () => {
+        setConnectionState('connected');
+        const current = roomIdRef.current;
+        if (current) socket.emit(socketEvents.joinSession, { sessionId: current, invitePassword: invitePasswordRef.current });
+      });
+      socket.on('disconnect', () => { eventGate.current.clear(); clearRemoteNetworkState(); setConnectionState('disconnected'); });
+      socket.on(socketEvents.joinedSession, (joined: JoinedSessionPayload) => {
+        if (!joined.generation) {
+          socket.disconnect();
+          window.alert('서버와 클라이언트를 함께 업데이트한 후 다시 접속해 주세요.');
+          return;
+        }
+        clearRemoteNetworkState();
+        roomIdRef.current = joined.sessionId;
+        eventGate.current.join(joined.sessionId, joined.generation);
+        setRoomId(joined.sessionId);
+        const members = joined.session?.members ?? [];
+        setConnectedPlayers(members.filter(id => id !== playerId));
+        useNetworkStore.setState(state => ({
+          roomId: joined.sessionId,
+          spawnRequestId: state.spawnRequestId + (state.roomId === joined.sessionId ? 0 : 1),
+        }));
+      });
+      socket.on(socketEvents.hitscanResult, (payload: HitscanResult & SessionEnvelope) => {
+        if (!eventGate.current.accept(payload)) return;
+        pendingHitscanResults.push(payload);
+        if (pendingHitscanResults.length > 128) pendingHitscanResults.shift();
+      });
+      socket.on(socketEvents.sessionError, (payload: { code: string; message: string }) => {
+        if (payload.code === 'PROTOCOL_MISMATCH') {
+          console.error(payload.message); socket.disconnect();
+          window.alert('클라이언트를 업데이트한 후 다시 접속해 주세요.');
+        }
+      });
+      socket.on(socketEvents.initialSync, handleInitial);
+      socket.on(socketEvents.worldState, handleWorld);
+      socket.on(socketEvents.enemyState, (payload: EnemyStatePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyServerState(payload.enemies); });
+      socket.on(socketEvents.enemyHit, (payload: EnemyHitServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyHitEvent(payload); });
+      socket.on(socketEvents.enemyDeath, (payload: EnemyDeathServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyDeathEvent(payload); });
+      socket.on(socketEvents.itemState, (payload: ItemStatePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemServerState(payload.items); });
+      socket.on(socketEvents.itemPickupResult, (payload: ItemPickupResultServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemPickupResultEvent(payload); });
+      socket.on(socketEvents.playerDamage, (payload: PlayerDamagePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queuePlayerDamage(payload); });
+      socket.on(socketEvents.progressionState, (payload: ProgressionResult & SessionEnvelope) => {
+        if (eventGate.current.accept(payload)) useProgressionStore.getState().apply(payload);
+      });
+      socket.on(socketEvents.skillCast, (payload: SkillCast & SessionEnvelope) => {
+        if (eventGate.current.accept(payload) && useSceneStore.getState().currentScene === 'EMBER_PLANET') queueSkillEffect(payload);
+      });
+      socket.on(socketEvents.networkMessage, handleMessage);
+      socket.on(socketEvents.listSessions, handleSessionList);
+      socket.on(socketEvents.sessionsUpdated, handleSessionList);
+      socket.on(socketEvents.sessionUpdated, handleSessionUpdated);
+      socket.on(socketEvents.playerLeave, (payload: { playerId: string } & SessionEnvelope) => {
+        if (!eventGate.current.accept(payload)) return;
+        const leftId = payload.playerId;
+        pendingPeerRemovals.add(leftId);
+        setConnectedPlayers(current => current.filter(id => id !== leftId));
+      });
+      socket.connect();
+    }).catch(error => { console.error('[Socket.IO] 연결 실패', error); setConnectionState('disconnected'); });
+    return () => { disposed = true; socketRef.current?.removeAllListeners(); socketRef.current?.close(); socketRef.current = null; invitePasswordRef.current = undefined; gate.clear(); clearRemoteNetworkState(); };
+  }, [handleInitial, handleMessage, handleSessionList, handleSessionUpdated, handleWorld, playerId]);
+
+  const refreshSessions = useCallback(() => new Promise<RoomDocument[]>((resolve, reject) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) { reject(new Error('실시간 서버에 연결되지 않았습니다.')); return; }
+    const timer = window.setTimeout(() => { cleanup(); reject(new Error('세션 목록 요청 시간이 초과되었습니다.')); }, 8000);
+    const listed = (payload: { sessions?: RoomDocument[] }) => {
+      cleanup();
+      const next = payload.sessions ?? [];
+      setSessions(next);
+      resolve(next);
+    };
+    const failed = (failedPayload: {message:string}) => { cleanup(); reject(new Error(failedPayload.message)); };
+    const cleanup = () => { window.clearTimeout(timer); socket.off(socketEvents.listSessions, listed); socket.off(socketEvents.sessionError, failed); };
+    socket.on(socketEvents.listSessions, listed); socket.on(socketEvents.sessionError, failed);
+    socket.emit(socketEvents.listSessions, {});
+  }), []);
+
+  const requestSocketSession = useCallback((eventName: string, payload: unknown) => new Promise<JoinedSessionPayload>((resolve, reject) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) { reject(new Error('실시간 서버에 연결되지 않았습니다.')); return; }
+    const timer = window.setTimeout(() => { cleanup(); reject(new Error('실시간 세션 참가 시간이 초과되었습니다.')); }, 8000);
+    const joined = (joinedPayload: JoinedSessionPayload) => { cleanup(); resolve(joinedPayload); };
+    const failed = (failedPayload: {message:string}) => { cleanup(); reject(new Error(failedPayload.message)); };
+    const cleanup = () => { window.clearTimeout(timer); socket.off(socketEvents.joinedSession, joined); socket.off(socketEvents.sessionError, failed); };
+    socket.on(socketEvents.joinedSession, joined); socket.on(socketEvents.sessionError, failed);
+    clearRemoteNetworkState(); eventGate.current.clear(); roomIdRef.current = ''; setRoomId('');
+    useNetworkStore.setState({ roomId: '' });
+    socket.emit(eventName, payload);
+  }), []);
+
+  const activateRoom = useCallback((joined: JoinedSessionPayload) => {
+    const targetRoomId = joined.sessionId;
+    roomIdRef.current = targetRoomId; setRoomId(targetRoomId);
+    const localName = useNameTagStore.getState().localName;
+    const uid = joined.playerId || auth.currentUser?.uid;
+    const members = joined.session?.members ?? [];
+    if (uid && localName) emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName: localName, updatedAt: Date.now() } });
+    setConnectedPlayers(members.filter(id => id !== uid));
+    useSnowballStore.getState().resetLocalSnowball();
+    useNetworkStore.setState({ roomId: targetRoomId });
+  }, [emitMessage]);
+
+  const createRoom = useCallback(async (name: string, options: RoomOptions = {}) => {
+    const joined = await requestSocketSession(socketEvents.createSession, {
+      sessionName: name || '새 세션',
+      maxPlayers: 8,
+      autoMatch: Boolean(options.autoMatch),
+      inviteOnly: Boolean(options.inviteOnly),
+      invitePassword: options.invitePassword,
+    });
+    invitePasswordRef.current = options.invitePassword;
+    activateRoom(joined);
+    return joined.sessionId;
+  }, [activateRoom, requestSocketSession]);
+
+  const joinRoom = useCallback(async (id: string, password?: string) => {
+    const joined = await requestSocketSession(socketEvents.joinSession, { sessionId: id, invitePassword: password });
+    invitePasswordRef.current = password;
+    activateRoom(joined);
+  }, [activateRoom, requestSocketSession]);
+  const leaveRoom = useCallback(async () => {
+    const id = roomIdRef.current; if (!id) return;
+    invitePasswordRef.current = undefined;
+    socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; eventGate.current.clear(); setRoomId(''); setConnectedPlayers([]);
+    useSnowballStore.getState().resetLocalSnowball();
+    useNetworkStore.setState({ roomId: '' }); clearRemoteNetworkState();
+  }, []);
+  const disconnectAll = leaveRoom;
+
+  const autoJoinRoom = useCallback(async () => {
+    const joined = await requestSocketSession(socketEvents.autoJoinSession, {});
+    invitePasswordRef.current = undefined;
+    activateRoom(joined);
+    return joined.sessionId;
+  }, [activateRoom, requestSocketSession]);
+
+  useEffect(() => {
+    const uid = playerId;
+    const syncTransform = (position: NetworkTransform['position'], rotation: NetworkTransform['rotation'], isProne?: boolean) => emitMessage({
+      type: 'transform',
+      data: { position: {...position}, rotation: {...rotation}, isProne: Boolean(isProne), scene: useSceneStore.getState().currentScene },
+    });
+    const syncNameTag = (displayName: string) => uid && emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName, updatedAt: Date.now() } });
+    const syncWeaponFire = (data: WeaponFirePayload) => emitMessage({ type: 'weaponFire', data });
+    const syncHitscanTargetCandidate = (data: WeaponHitscanCandidatePayload) => emitMessage({ type: 'weaponHitscanCandidate', data });
+    const requestItemPickup = (data: ItemPickupRequestPayload) => emitMessage({ type: 'itemPickupRequest', data });
+    const syncGrenadeThrow = (data: GrenadeThrowPayload) => emitMessage({ type: 'grenadeThrow', data });
+    const syncGrenadeExplode = (data: GrenadeExplodePayload) => emitMessage({ type: 'grenadeExplode', data });
+    const requestSnowImpactHillCreate = (request: SnowImpactHillCreateRequest) => {
+      const values = [request.position?.x, request.position?.y, request.position?.z];
+      if (!request.id || !values.every(Number.isFinite)) return;
+      const { radius, bonusScore } = useSnowballStore.getState();
+      const data = createSnowImpactHillData(
+        request.id,
+        uid || 'local',
+        request.position,
+        calculateSnowballScore(radius, bonusScore),
+        request.createdAt ?? Date.now(),
+      );
+      if (!useSnowImpactHillStore.getState().addHill(data)) return;
+      emitMessage({ type: 'snowImpactHill', data });
+    };
+    const requestSnowImpactHillCarve = (request: SnowImpactHillCarveRequest) => {
+      const now = performance.now();
+      if (now - lastLocalCarveSentAtRef.current < 12) return;
+      const values = [request.from?.x, request.from?.y, request.from?.z,
+        request.to?.x, request.to?.y, request.to?.z, request.snowballRadius];
+      if (!values.every(Number.isFinite) || request.snowballRadius <= 0 || request.snowballRadius > 3.5) return;
+      const from = new THREE.Vector3(request.from.x, request.from.y, request.from.z);
+      const to = new THREE.Vector3(request.to.x, request.to.y, request.to.z);
+      if (from.distanceTo(to) > 20) return;
+      lastLocalCarveSentAtRef.current = now;
+      const results = useSnowImpactHillStore.getState().carveHills(from, to, request.snowballRadius);
+      if (results.length === 0) return;
+      const payload: SnowImpactHillCarveResult = {
+        hills: results.filter(result => !result.removed).map(result => serializeSnowImpactHill(result.hill)),
+        removedHillIds: results.filter(result => result.removed).map(result => result.hill.id),
+        awardedPeerId: uid || 'local',
+        awardedScore: results.reduce((sum, result) => sum + result.awardedScore, 0),
+      };
+      if (payload.awardedScore > 0) useSnowballStore.getState().addBonusScore(payload.awardedScore);
+      emitMessage({ type: 'snowImpactHillCarveResult', data: payload });
+    };
+    useNetworkStore.setState({ playerId: uid, connectionState, syncTransform,
+      syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
+      syncSnowball: data => emitMessage({type:'snowballSync', data}), syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
+      syncSnowTrail: data => emitMessage({type:'snowTrail', data}), syncWeaponFire, syncHitscanTargetCandidate, requestItemPickup, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
+      requestSnowImpactHillCarve, requestPlayerRespawn: () => emitMessage({type:'playerRespawnRequest', data:{}}),
+      selectProgression: data => emitMessage({ type: 'progressionSelectRequest', data }),
+      syncProgression: () => emitMessage({ type: 'progressionSyncRequest', data: {} }),
+      activateSkill: () => emitMessage({ type: 'activeSkillRequest', data: {} }),
+      broadcastPlayerLeave: () => emitMessage({type:'playerDeathRequest', data:{}}), disconnectAll });
+  }, [connectionState, disconnectAll, emitMessage, playerId]);
+
+  return { playerId, roomId, connectionState,
+    connectedPlayers, sessions, refreshSessions,
+    createRoom, joinRoom, leaveRoom, disconnectAll, autoJoinRoom };
+};

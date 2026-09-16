@@ -1,0 +1,203 @@
+import { resolveAimRay, type ScreenAim } from "@/features/weapon/screenAim";
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
+import { pendingHits } from "@/features/weapon/pendingHits";
+import type { World } from "koota";
+import * as THREE from "three";
+import { type World as RapierWorld } from "@dimforge/rapier3d-compat";
+import { CharacterRef } from "@/core/traits/CharacterRef";
+import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
+import {
+  HitscanHit,
+  toHitscanTargetCandidatePayload,
+  type HitscanTargetCandidate,
+} from "@/core/events/HitscanHit";
+import { IsPlayer } from "@/core/traits/IsPlayer";
+import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
+import { WeaponRef } from "@/core/traits/WeaponRef";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
+import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
+import { getWeaponRecoilSettings, isFirearmWeaponDefinition, isFirearmWeaponId, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { canReloadAmmo } from "@/features/weapon/weaponAmmo";
+import { addCameraRecoil } from "@/features/camera/cameraInputBuffer";
+import { sound } from "@/features/audio/sound";
+
+const EMPTY_CLICK_MS = 260;
+const SURFACE_HIT_MEMBERSHIP = 0x0001 | 0x0008;
+
+const _modelRay = new THREE.Raycaster();
+_modelRay.layers.enableAll();
+const _screenCenter = new THREE.Vector2(0, 0);
+const _origin = new THREE.Vector3();
+const _direction = new THREE.Vector3();
+let shotSequence = Date.now();
+const _hitPosition = new THREE.Vector3();
+const _muzzleOrigin = new THREE.Vector3();
+const _intendedHitPosition = new THREE.Vector3();
+const _spreadAxisA = new THREE.Vector3();
+const _spreadAxisB = new THREE.Vector3();
+const _spreadReference = new THREE.Vector3(0, 1, 0);
+
+function isSurfaceCollider(collider: { collisionGroups: () => number }) {
+  const membership = (collider.collisionGroups() >>> 16) & 0xffff;
+  return (membership & SURFACE_HIT_MEMBERSHIP) !== 0;
+}
+
+function applyDirectionSpread(direction: THREE.Vector3, spreadDeg: number) {
+  if (spreadDeg <= 0) return;
+
+  _spreadAxisA.crossVectors(direction, _spreadReference);
+  if (_spreadAxisA.lengthSq() < 0.000001) _spreadAxisA.set(1, 0, 0).cross(direction);
+  _spreadAxisA.normalize();
+  _spreadAxisB.crossVectors(direction, _spreadAxisA).normalize();
+
+  const maxAngle = THREE.MathUtils.degToRad(spreadDeg);
+  const angle = Math.sqrt(Math.random()) * maxAngle;
+  const theta = Math.random() * Math.PI * 2;
+
+  direction
+    .multiplyScalar(Math.cos(angle))
+    .addScaledVector(_spreadAxisA, Math.cos(theta) * Math.sin(angle))
+    .addScaledVector(_spreadAxisB, Math.sin(theta) * Math.sin(angle))
+    .normalize();
+}
+
+interface ReloadState {
+  isReloading: boolean;
+  isAiming: boolean;
+  reloadStartedAt: number;
+}
+
+function startReload(weapon: ReloadState, now: number) {
+  weapon.isReloading = true;
+  weapon.isAiming = false;
+  weapon.reloadStartedAt = now;
+}
+
+export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, camera: THREE.Camera, screenAim?: ScreenAim) {
+  const now = performance.now();
+
+  world.query(IsPlayer, WeaponRef, CharacterRef).updateEach(([, weapon, character]) => {
+    const weaponId = weapon.currentWeaponId;
+    if (!isFirearmWeaponId(weaponId)) return;
+
+    const def = WEAPON_DEFS[weaponId];
+    if (!isFirearmWeaponDefinition(def)) return;
+
+    const ammo = weapon.ammoByWeaponId[weaponId];
+    const shouldFire = def.fireMode === "auto" ? weapon.triggerHeld : weapon.triggerPressedThisFrame;
+
+    if (weapon.switchedWeaponThisFrame) return;
+    if (!shouldFire || weapon.isReloading || now < weapon.fireCooldownUntil) return;
+
+    if (ammo.magazineAmmo <= 0) {
+      if (canReloadAmmo(ammo, def)) {
+        startReload(weapon, now);
+        return;
+      }
+      weapon.emptyClickUntil = now + EMPTY_CLICK_MS;
+      weapon.fireCooldownUntil = now + 120;
+      return;
+    }
+
+    const isAiming = weapon.isAiming;
+    ammo.magazineAmmo -= 1;
+    weapon.shotSequence += 1;
+    weapon.fireCooldownUntil = now + 1000 / (def.fireRate * useProgressionStore.getState().snapshot.stats.fireRateMultiplier);
+    if (ammo.magazineAmmo <= 0 && canReloadAmmo(ammo, def)) {
+      startReload(weapon, now);
+    }
+
+    const useScreenPick = isAiming && def.adsSpreadDeg === 0 && screenAim;
+    if (useScreenPick) {
+      _origin.copy(useScreenPick.origin);
+      _direction.copy(useScreenPick.direction);
+    } else {
+      camera.updateWorldMatrix(true, false);
+      _modelRay.setFromCamera(_screenCenter, camera);
+      _origin.copy(_modelRay.ray.origin);
+      _direction.copy(_modelRay.ray.direction);
+      applyDirectionSpread(_direction, isAiming ? def.adsSpreadDeg : def.hipSpreadDeg);
+    }
+    getHeldWeaponMuzzleWorldPosition(character, isAiming, _muzzleOrigin);
+
+    const payload = {
+      shotId: String(++shotSequence),
+      weaponId,
+      origin: { x: _origin.x, y: _origin.y, z: _origin.z },
+      muzzleOrigin: { x: _muzzleOrigin.x, y: _muzzleOrigin.y, z: _muzzleOrigin.z },
+      direction: { x: _direction.x, y: _direction.y, z: _direction.z },
+      firedAt: Date.now(),
+    };
+
+    const recoil = getWeaponRecoilSettings(weaponId);
+    const recoilMultiplier = isAiming ? def.adsRecoilMultiplier : 1;
+    addCameraRecoil(
+      recoil.recoilPitch * recoilMultiplier,
+      recoil.recoilYaw * recoilMultiplier,
+      recoil.recoilRecovery,
+    );
+
+    // ADS consumes exactly the screen pick used to highlight the crosshair.
+    const aim = useScreenPick || resolveAimRay(world, rapierWorld, _origin, _direction, def.range, character.rigidBody);
+    const cameraHit = aim.cameraHit;
+    const visibleEnemyId = aim.enemyId;
+    _intendedHitPosition.copy(aim.point);
+
+    // The crosshair camera ray is the single gameplay ray, as with remote fire.
+    // The muzzle is presentation-only: a second ray here can point backwards at
+    // close range and replace a visible enemy hit with a surface beside the player.
+    const visualPayload = { ...payload, tracerTarget: {
+      x: _intendedHitPosition.x, y: _intendedHitPosition.y, z: _intendedHitPosition.z,
+    } };
+    useWeaponFxStore.getState().addFire(visualPayload, false);
+    useNetworkStore.getState().syncWeaponFire?.(visualPayload);
+    if (!cameraHit && !visibleEnemyId) return;
+
+    _hitPosition.copy(_intendedHitPosition);
+    const colliderHandle = visibleEnemyId ? null : cameraHit?.collider.handle;
+    let targetId: string | null = null;
+    const enemyId: string | null = visibleEnemyId;
+
+    world.query(TargetDummyRef).updateEach(([target]) => {
+      if (target.colliderHandle === colliderHandle) targetId = target.id;
+    });
+
+
+    if (!targetId && !enemyId) {
+      if (!cameraHit || !isSurfaceCollider(cameraHit.collider)) return;
+      const normal = { x: cameraHit.normal.x, y: cameraHit.normal.y, z: cameraHit.normal.z };
+      const position = { x: _hitPosition.x, y: _hitPosition.y, z: _hitPosition.z };
+      useWeaponFxStore.getState().addImpact(position, { normal, weaponId, kind: "surface" });
+      useWeaponFxStore.getState().addDecal(position, { normal, weaponId });
+      void sound.play("weaponImpactSurface", { volume: 0.35 });
+      return;
+    }
+
+    const targetKind = enemyId ? "enemy" : "targetDummy";
+    const targetCandidate: HitscanTargetCandidate = {
+      shotId: payload.shotId,
+      targetKind,
+      targetId: enemyId ?? targetId,
+      hitPosition: _hitPosition.clone(),
+      hitDirection: _direction.clone(),
+      weaponId,
+    };
+    if (targetKind === "enemy") pendingHits.add(payload.shotId, targetCandidate, performance.now());
+    useNetworkStore.getState().syncHitscanTargetCandidate?.(
+      { ...toHitscanTargetCandidatePayload(targetCandidate),
+        knockbackMultiplier: getHitFeelSettings(weaponId).knockbackMultiplier },
+    );
+    world.spawn(HitscanHit({
+      shotId: payload.shotId,
+      ownerEntity: null,
+      targetKind: targetCandidate.targetKind,
+      targetId: targetCandidate.targetId,
+      hitPosition: targetCandidate.hitPosition,
+      hitDirection: targetCandidate.hitDirection,
+      weaponId: targetCandidate.weaponId,
+      ownerProcessed: false,
+      targetProcessed: false,
+    }));
+  });
+}

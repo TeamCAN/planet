@@ -1,0 +1,254 @@
+import type { World } from "koota";
+import * as THREE from "three";
+import { Ball, World as RapierWorld, type RigidBody } from "@dimforge/rapier3d-compat";
+import { IsPlayer } from "@/core/traits/IsPlayer";
+import { CharacterRef } from "@/core/traits/CharacterRef";
+import { SnowballRef } from "@/core/traits/SnowballRef";
+import { snowballSettings } from "@/features/snowball/constants";
+import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
+import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
+import { PhysicsService } from "@/global/utils/PhysicsService";
+import { COLLISION_GROUPS } from "@/global/constants";
+
+const _playerPos = new THREE.Vector3();
+const _playerUp = new THREE.Vector3();
+const _playerForward = new THREE.Vector3();
+const _worldUp = new THREE.Vector3(0, 1, 0);
+const _upAlignRotation = new THREE.Quaternion();
+const _horizontalAnchor = new THREE.Vector3();
+const _anchorUp = new THREE.Vector3();
+const _targetPos = new THREE.Vector3();
+const _searchOrigin = new THREE.Vector3();
+const _downDirection = new THREE.Vector3();
+const _surfacePosition = new THREE.Vector3();
+const _growthDisplacement = new THREE.Vector3();
+const _horizontalDisplacement = new THREE.Vector3();
+
+const MIN_GROWTH_SPEED = 0.01;
+const MIN_GROWTH_DISTANCE = 0.001;
+
+let collisionCooldown = 0;
+let _cachedRadius = -1;
+let _intersectBall = new Ball(0.475);
+
+function calcKineticEnergy(velocity: number, currentRadius: number): number {
+    const mass = currentRadius ** 3;
+    return 0.5 * mass * velocity * velocity;
+}
+
+function membershipOf(collisionGroups: number): number {
+    return (collisionGroups >> 16) & 0xffff;
+}
+
+const OBSTACLE_MEMBERSHIP = membershipOf(COLLISION_GROUPS.OBSTACLE);
+const GROUND_MEMBERSHIP = membershipOf(COLLISION_GROUPS.GROUND);
+const REMOTE_PLAYER_MEMBERSHIP = membershipOf(COLLISION_GROUPS.REMOTE_PLAYER);
+const REMOTE_SNOWBALL_MEMBERSHIP = membershipOf(COLLISION_GROUPS.REMOTE_SNOWBALL);
+
+function probeGround(
+    rapierWorld: RapierWorld,
+    candidate: THREE.Vector3,
+    fallbackUp: THREE.Vector3,
+    radius: number,
+    rigidBody: RigidBody,
+): boolean {
+    _anchorUp.copy(candidate).normalize();
+    if (_anchorUp.lengthSq() < 0.000001) _anchorUp.copy(fallbackUp);
+
+    _searchOrigin
+        .copy(candidate)
+        .addScaledVector(_anchorUp, snowballSettings.groundProbeUp);
+    _downDirection.copy(_anchorUp).negate();
+
+    const surface = PhysicsService.getSurfaceInfo(
+        rapierWorld,
+        _searchOrigin,
+        _downDirection,
+        snowballSettings.groundProbeUp + snowballSettings.groundProbeDepth,
+        rigidBody,
+        COLLISION_GROUPS.GROUND_RAY_FILTER,
+    );
+    if (!surface || surface.timeOfImpact <= 0.05) return false;
+
+    _surfacePosition.copy(surface.hitPoint).addScaledVector(_anchorUp, radius);
+    return true;
+}
+
+export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, delta: number) => {
+    let hasPlayer = false;
+    world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+        const playerPosition = ctrl.targetTranslation ?? ctrl.position;
+        _playerPos.set(playerPosition.x, playerPosition.y, playerPosition.z);
+        _playerUp.copy(ctrl.up);
+        _playerForward.copy(ctrl.planarForward).projectOnPlane(_playerUp).normalize();
+        hasPlayer = true;
+    });
+    if (!hasPlayer) return;
+
+    world.query(SnowballRef).updateEach(([snowball]) => {
+        const rigidBody = snowball.rigidBody;
+        if (!rigidBody) return;
+
+        const currentRadius = snowball.radius;
+        if (Math.abs(currentRadius - _cachedRadius) > 0.001) {
+            _intersectBall = new Ball(currentRadius * 0.95);
+            _cachedRadius = currentRadius;
+        }
+
+        const followDistance = snowballSettings.pushOffset + currentRadius;
+        _horizontalAnchor
+            .copy(_playerPos)
+            .addScaledVector(_playerForward, followDistance);
+        _anchorUp.copy(_horizontalAnchor).normalize();
+        if (_anchorUp.lengthSq() < 0.000001) _anchorUp.copy(_playerUp);
+
+        const hasGround = probeGround(
+            rapierWorld,
+            _horizontalAnchor,
+            _playerUp,
+            currentRadius,
+            rigidBody,
+        );
+        const previousRadialDistance = snowball.lastPosition
+            ? snowball.lastPosition.length()
+            : _horizontalAnchor.length();
+        let isGrounded = false;
+
+        if (!snowball.lastPosition) {
+            if (hasGround) {
+                _targetPos.copy(_surfacePosition);
+                isGrounded = true;
+            } else {
+                _targetPos.copy(_horizontalAnchor).setLength(previousRadialDistance);
+                snowball.airVerticalVelocity = 0;
+            }
+        } else if (snowball.isAirborne) {
+            snowball.airVerticalVelocity -= snowballSettings.airGravity * delta;
+            const nextRadialDistance = previousRadialDistance
+                + snowball.airVerticalVelocity * delta;
+
+            if (hasGround && nextRadialDistance <= _surfacePosition.length()) {
+                _targetPos.copy(_surfacePosition);
+                snowball.airVerticalVelocity = 0;
+                isGrounded = true;
+            } else {
+                _targetPos.copy(_horizontalAnchor).setLength(nextRadialDistance);
+            }
+        } else if (hasGround) {
+            const heightDelta = _surfacePosition.length() - previousRadialDistance;
+            const horizontalDistance = _horizontalDisplacement
+                .copy(_horizontalAnchor)
+                .sub(snowball.lastPosition)
+                .projectOnPlane(_anchorUp)
+                .length();
+            const maxGroundSnap = snowballSettings.groundSnapBase + horizontalDistance;
+
+            if (heightDelta >= -maxGroundSnap) {
+                _targetPos.copy(_surfacePosition);
+                snowball.airVerticalVelocity = 0;
+                isGrounded = true;
+            } else {
+                // 큰 내리막에서는 수평 리그를 유지한 채 높이 축만 낙하 상태로 전환
+                _targetPos.copy(_horizontalAnchor).setLength(previousRadialDistance);
+                snowball.airVerticalVelocity = 0;
+            }
+        } else {
+            _targetPos.copy(_horizontalAnchor).setLength(previousRadialDistance);
+            snowball.airVerticalVelocity = 0;
+        }
+
+        let isCollidingObstacle = snowball.rigCollisionThisFrame;
+        let isCollidingRemotePlayer = false;
+        _upAlignRotation.setFromUnitVectors(_worldUp, _anchorUp);
+        rapierWorld.intersectionsWithShape(_targetPos, _upAlignRotation, _intersectBall, (collider) => {
+            if (collider.parent()?.handle === rigidBody.handle) return true;
+
+            const membership = membershipOf(collider.collisionGroups());
+            if (membership & GROUND_MEMBERSHIP) return true;
+            if (membership & OBSTACLE_MEMBERSHIP) isCollidingObstacle = true;
+            if (membership & (REMOTE_PLAYER_MEMBERSHIP | REMOTE_SNOWBALL_MEMBERSHIP)) {
+                isCollidingRemotePlayer = true;
+            }
+            return true;
+        });
+
+        snowball.isAirborne = !isGrounded;
+
+        const anyCollision = isCollidingObstacle || isCollidingRemotePlayer;
+        const impactSpeed = Math.max(
+            Math.abs(snowball.currentVelocity),
+            snowball.rigImpactSpeed,
+        );
+        const hasDamageSpeed = Math.abs(snowball.currentVelocity)
+            >= snowballSettings.minCollisionDamageSpeed;
+        let kineticEnergy = calcKineticEnergy(impactSpeed, currentRadius);
+        let lastDamage = snowball.lastDamage;
+        let updatedRadius = currentRadius;
+
+        if (collisionCooldown > 0) collisionCooldown -= delta;
+
+        if (anyCollision) {
+            const { isInvincible } = usePlayerStatsStore.getState();
+            const shouldDamage = isCollidingObstacle || !isInvincible;
+            if (shouldDamage && hasDamageSpeed && collisionCooldown <= 0) {
+                const damage = kineticEnergy < snowballSettings.energyThreshold
+                    ? 0
+                    : Math.min(
+                        snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale,
+                        snowballSettings.maxDamage,
+                    );
+
+                if (damage > 0) {
+                    updatedRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
+                    if (updatedRadius !== currentRadius) {
+                        snowball.rollingTime = Math.max(
+                            0,
+                            (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor,
+                        );
+                    }
+                    lastDamage = damage;
+                    collisionCooldown = snowballSettings.collisionCooldown;
+                }
+            }
+        } else if (snowball.isAirborne) {
+            kineticEnergy = 0;
+        }
+
+        rigidBody.setNextKinematicTranslation(_targetPos);
+        rigidBody.setNextKinematicRotation(_upAlignRotation);
+        snowball.targetPosition.copy(_targetPos);
+        snowball.targetRotation.copy(_upAlignRotation);
+
+        if (!anyCollision && snowball.lastPosition && isGrounded) {
+            const rollingDistance = _growthDisplacement
+                .copy(_targetPos)
+                .sub(snowball.lastPosition)
+                .projectOnPlane(_anchorUp)
+                .length();
+            const isActuallyRolling = Math.abs(snowball.currentVelocity) > MIN_GROWTH_SPEED
+                && rollingDistance > MIN_GROWTH_DISTANCE;
+
+            if (isActuallyRolling && useBiomeStore.getState().growthEnabled) {
+                snowball.rollingTime += delta;
+                updatedRadius = snowballSettings.initialRadius
+                    + snowball.rollingTime * snowballSettings.growthFactor;
+            }
+        }
+
+        snowball.isCollidingObstacle = isCollidingObstacle;
+        snowball.isCollidingRemotePlayer = isCollidingRemotePlayer;
+        snowball.kineticEnergy = kineticEnergy;
+        snowball.lastDamage = lastDamage;
+        snowball.rigCollisionThisFrame = false;
+        snowball.rigImpactSpeed = 0;
+
+        if (updatedRadius !== currentRadius) {
+            snowball.radius = updatedRadius;
+            useSnowballStore.getState().setRadius(updatedRadius);
+        }
+
+        if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();
+        snowball.lastPosition.copy(_targetPos);
+    });
+};

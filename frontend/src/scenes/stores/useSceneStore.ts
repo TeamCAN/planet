@@ -1,0 +1,31 @@
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
+import type { SceneState } from '../types';
+
+const NON_GAME_SCENES = new Set(["ENTRY", "PLANET_SELECT", "SESSION_SELECT"]);
+const DEFAULT_SCENE = "ENTRY";
+
+export const useSceneStore = create<SceneState>()(
+  persist(
+    (set) => ({
+      currentScene: DEFAULT_SCENE,
+      lastGameScene: "PLANET",
+      setCurrentScene: (scene) => set((state) => ({
+        currentScene: scene,
+        lastGameScene: NON_GAME_SCENES.has(scene) ? state.lastGameScene : scene,
+      })),
+    }),
+    {
+      name: 'scene-storage',
+      storage: createJSONStorage(() => localStorage),
+      merge: (persistedState, currentState) => {
+        const merged = {
+          ...currentState,
+          ...(persistedState as Partial<SceneState>),
+        };
+
+        return merged as SceneState;
+      },
+    }
+  )
+);
