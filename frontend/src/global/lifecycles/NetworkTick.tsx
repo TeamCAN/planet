@@ -66,7 +66,7 @@ function snowballChanged(previous: SnowballSyncPayload | null, next: SnowballSyn
  * - 잉여 delta(%)를 이월해 누적 오차를 제거
  * - flushWorldState: 호스트가 버퍼에 쌓인 클라이언트 transform을 worldState로 일괄 브로드캐스트
  */
-export default function NetworkTick() {
+export default function NetworkTick({ active = true }: { active?: boolean }) {
     const world = useWorld();
     const syncTransform    = useNetworkStore(state => state.syncTransform);
     const syncSnowball     = useNetworkStore(state => state.syncSnowball);
@@ -79,6 +79,7 @@ export default function NetworkTick() {
     const lastSnowballSentAtRef = useRef(-Infinity);
 
     useFrame((state, delta) => {
+        if (!active) return;
         tickAccRef.current += delta * 1000;
         if (tickAccRef.current < NETWORK_UPDATE_INTERVAL) return;
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지

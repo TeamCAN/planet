@@ -8,6 +8,16 @@ import { NEAR_SHADOW_ONLY_LAYER } from './shadowLayers';
 export class GraphicsCSMShadowNode extends CSMShadowNode {
   private disposed = false;
   private readonly settings: GraphicsValues['shadows'];
+  private shadowUpdatesActive = true;
+
+  setShadowUpdatesActive(active: boolean): void {
+    this.shadowUpdatesActive = active;
+    this.lights.forEach((light) => {
+      if (!light.shadow) return;
+      light.shadow.autoUpdate = false;
+      light.shadow.needsUpdate = active;
+    });
+  }
 
   constructor(light: DirectionalLight, settings: GraphicsValues['shadows']) {
     super(light, { cascades: settings.cascades, maxFar: settings.maxDistance, mode: 'practical' });
@@ -20,6 +30,8 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
     this.lights.forEach((light, index) => {
       if (!light.shadow) return;
       const shadow = light.shadow as LightShadow & { filterNode?: typeof BasicShadowFilter };
+      shadow.autoUpdate = false;
+      shadow.needsUpdate = this.shadowUpdatesActive;
       const size = this.settings.mapSizes[index];
       shadow.mapSize.set(size, size);
       shadow.bias = this.light.shadow!.bias;

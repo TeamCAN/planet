@@ -15,6 +15,7 @@ interface SnowyPlanetObjectsProps {
   rockScaleMultiplier?: number;
   rockDensity?: number;
   objectZoneStrength?: number;
+  colliders?: boolean;
 }
 
 export default function SnowyPlanetObjects({
@@ -27,6 +28,7 @@ export default function SnowyPlanetObjects({
   rockScaleMultiplier = 1,
   rockDensity = 1,
   objectZoneStrength = 0,
+  colliders = true,
 }: SnowyPlanetObjectsProps) {
   return (
     <ProceduralPlanetObjects
@@ -42,6 +44,7 @@ export default function SnowyPlanetObjects({
       rockScaleMultiplier={rockScaleMultiplier}
       rockDensity={rockDensity}
       objectZoneStrength={objectZoneStrength}
+      colliders={colliders}
     />
   );
 }

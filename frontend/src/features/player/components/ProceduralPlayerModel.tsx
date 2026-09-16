@@ -5,16 +5,17 @@ import type { MeshStandardNodeMaterial } from 'three/webgpu';
 import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useProceduralPlayerAnimation } from '@/features/player/hooks/useProceduralPlayerAnimation';
+import { DEFAULT_PLAYER_COLOR } from '@/features/player/playerColor';
 
 type ProceduralPlayerModelProps = {
   rootRef: RefObject<THREE.Group | null>;
   primaryMaterialRef?: RefObject<MeshStandardNodeMaterial | null>;
   motionSpeedRef: RefObject<number>;
   bodyColor?: THREE.ColorRepresentation;
+  isDead?: boolean;
   sampleGround?: boolean;
 };
 
-const LOCAL_BODY_COLOR = '#ff684d';
 const EYE_COLOR = '#202a44';
 const EYE_HIGHLIGHT_COLOR = '#f8fbfc';
 const BODY_SIZE = 1.4;
@@ -27,7 +28,8 @@ export function ProceduralPlayerModel({
   rootRef,
   primaryMaterialRef,
   motionSpeedRef,
-  bodyColor = LOCAL_BODY_COLOR,
+  bodyColor = DEFAULT_PLAYER_COLOR,
+  isDead = false,
   sampleGround = true,
 }: ProceduralPlayerModelProps) {
   const slimeRef = useRef<THREE.Group>(null);
@@ -38,6 +40,7 @@ export function ProceduralPlayerModel({
     slimeRef,
     faceRef,
     motionSpeedRef,
+    isDead,
     bodyHalfHeight: BODY_HALF_HEIGHT,
     colliderBottom: COLLIDER_BOTTOM,
     sampleGround,

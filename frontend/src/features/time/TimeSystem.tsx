@@ -1,5 +1,5 @@
-import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "./constants";
 import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "./timeMath";
@@ -18,6 +18,7 @@ import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStor
 interface TimeSystemProps {
   config?: Partial<TimeSystemConfig>;
   paused?: boolean;
+  sharedLights?: boolean;
 }
 
 const _playerNormal = new THREE.Vector3();
@@ -50,9 +51,16 @@ const _fogDay = new THREE.Color(TIME_FOG_COLORS.day);
 const _fogDusk = new THREE.Color(TIME_FOG_COLORS.dusk);
 const VISUAL_ELEVATION_SPEED = 0.12;
 
-export function TimeSystem({ config: configOverrides, paused = false }: TimeSystemProps) {
+export function TimeSystem({ config: configOverrides, paused = false, sharedLights = false }: TimeSystemProps) {
+  const scene = useThree((state) => state.scene);
   const ambientRef = useRef<THREE.AmbientLight>(null);
   const hemisphereRef = useRef<THREE.HemisphereLight>(null);
+  useLayoutEffect(() => {
+    if (!sharedLights) return;
+    // 로비에서 컴파일된 조명 객체를 유지하고 게임 시간에 맞춰 값만 갱신
+    ambientRef.current = scene.getObjectByName('shared-time-ambient') as THREE.AmbientLight;
+    hemisphereRef.current = scene.getObjectByName('shared-time-hemisphere') as THREE.HemisphereLight;
+  }, [scene, sharedLights]);
   const pausedTimeRef = useRef<number | null>(null);
   const previousElevationRef = useRef<number | null>(null);
   const visualElevationRef = useRef<number | null>(null);
@@ -122,7 +130,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
     _sunLight.copy(_nightLight).lerp(_dayLight, daylight).lerp(_horizonLight, horizon * 0.72);
     const sunlightIntensity = daylight * 2.2 + horizon * 0.9;
-    const moonlightIntensity = moonlight * 1.35;
+    const moonlightIntensity = moonlight * 1.55;
 
     light.sunVisibility = THREE.MathUtils.smoothstep(visualElevation, -0.14, 0.04);
     light.moonVisibility = moonAboveHorizon * THREE.MathUtils.lerp(0.34, 1, darkness);
@@ -141,12 +149,12 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
     if (ambientRef.current) {
       ambientRef.current.color.copy(_ambientNight).lerp(_horizonLight, horizon * 0.85);
-      ambientRef.current.intensity = THREE.MathUtils.lerp(0.26, 0, daylight)
+      ambientRef.current.intensity = THREE.MathUtils.lerp(0.4, 0, daylight)
         + horizon * 0.45;
     }
     _skyColor.copy(_skyNight).lerp(_skyDay, daylight).lerp(_skyDawn, horizon * 0.7);
     _groundColor.copy(_groundNight).lerp(_groundDay, daylight).lerp(_groundHorizon, horizon * 0.75);
-    const skyIntensity = THREE.MathUtils.lerp(0.38, 1, daylight) + horizon * 0.45;
+    const skyIntensity = THREE.MathUtils.lerp(0.54, 1, daylight) + horizon * 0.45;
     if (hemisphereRef.current) {
       hemisphereRef.current.color.copy(_skyColor);
       hemisphereRef.current.groundColor.copy(_groundColor);
@@ -159,7 +167,7 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
       _skyColor,
       skyIntensity,
     );
-    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.32, 1.15, daylight);
+    state.scene.environmentIntensity = THREE.MathUtils.lerp(0.48, 1.15, daylight);
     if (state.scene.background instanceof THREE.Color) {
       _backgroundColor
         .copy(_backgroundNight)
@@ -188,9 +196,10 @@ export function TimeSystem({ config: configOverrides, paused = false }: TimeSyst
 
   });
 
+  if (sharedLights) return null;
   return (
     <>
-      <ambientLight ref={ambientRef} color={_ambientNight} intensity={0.26} />
+      <ambientLight ref={ambientRef} color={_ambientNight} intensity={0.4} />
       <hemisphereLight ref={hemisphereRef} />
     </>
   );

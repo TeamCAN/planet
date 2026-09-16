@@ -8,6 +8,7 @@ import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import type { NetworkRole } from "@/features/network/types";
+import '@/features/ui/styles/network-dev-panel.css';
 
 // useServerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
 interface NetworkUIProps {
@@ -181,7 +182,7 @@ export function NetworkUI({
   const roleColor = role === 'client' ? '#2196F3' : '#888';
 
   return (
-    <div style={{
+    <div className="network-dev-panel" style={{
       position: 'absolute', top: 20, left: 20,
       background: 'rgba(0,0,0,0.85)', color: 'white',
       padding: '15px', borderRadius: '8px',
