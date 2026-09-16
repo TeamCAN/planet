@@ -4,6 +4,8 @@ import { useWeaponInputStore } from "@/features/weapon/stores/useWeaponInputStor
 import { useThrowableInputStore } from "@/features/weapon/stores/useThrowableInputStore";
 import { WEAPON_ORDER } from "@/features/weapon/weaponDefs";
 
+import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
+
 const WHEEL_SWITCH_THROTTLE_MS = 120;
 
 function canCaptureWeaponInput() {
@@ -14,7 +16,7 @@ function canCaptureWeaponInput() {
     active instanceof HTMLSelectElement ||
     active?.getAttribute("contenteditable") === "true";
 
-  return Boolean(document.pointerLockElement) && !isEditable;
+  return useLoadingStore.getState().isTransitionComplete && Boolean(document.pointerLockElement) && !isEditable;
 }
 
 export function useWeaponInputListener() {

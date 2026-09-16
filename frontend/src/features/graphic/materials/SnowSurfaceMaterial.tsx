@@ -5,7 +5,10 @@ import {
   type MeshStandardMaterialParameters,
   type Texture,
 } from 'three';
-import { createSnowSurfaceShader } from '@/features/graphic/shader/tsl/snowSurfaceShader';
+import {
+  createSnowSurfaceShader,
+  MAX_IMPACT_HILLS,
+} from '@/features/graphic/shader/tsl/snowSurfaceShader';
 
 export interface SnowSurfaceMaterialParams extends MeshStandardMaterialParameters {
   snowColor?: ColorRepresentation;
@@ -53,23 +56,20 @@ export class SnowSurfaceMaterial extends MeshStandardNodeMaterial {
     thickness: number;
     color: string;
   }>): void {
-    const count = Math.min(hills.length, this.impactHillCenterRadiusValues.length);
+    const count = Math.min(hills.length, MAX_IMPACT_HILLS);
     this.impactHillCountNode.value = count;
     for (let index = 0; index < count; index += 1) {
       const hill = hills[index];
-      this.impactHillCenterRadiusValues[index].set(
-        hill.position.x,
-        hill.position.y,
-        hill.position.z,
-        hill.radius,
-      );
+      const offset = index * 4;
+      this.impactHillCenterRadiusValues[offset] = hill.position.x;
+      this.impactHillCenterRadiusValues[offset + 1] = hill.position.y;
+      this.impactHillCenterRadiusValues[offset + 2] = hill.position.z;
+      this.impactHillCenterRadiusValues[offset + 3] = hill.radius;
       const colorIntensity = MathUtils.clamp(hill.height / 4.6 - 0.5, 0, 1);
-      this.impactHillParamsValues[index].set(
-        hill.height,
-        colorIntensity,
-        hill.thickness,
-        0,
-      );
+      this.impactHillParamsValues[offset] = hill.height;
+      this.impactHillParamsValues[offset + 1] = colorIntensity;
+      this.impactHillParamsValues[offset + 2] = hill.thickness;
+      this.impactHillParamsValues[offset + 3] = 0;
     }
   }
 }

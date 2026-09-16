@@ -1,5 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { CapsuleCollider, ConvexHullCollider, RigidBody } from '@react-three/rapier';
 import {
@@ -7,14 +6,9 @@ import {
   type PlanetInstanceTransform,
 } from '@/global/components/canvas/helpers/planetInstanceTransforms';
 import { COLLISION_GROUPS } from '@/global/constants';
-import { planetSettings } from '@/features/planet/constants';
-import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
-import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
-
-const INITIAL_COLLIDER_DISTANCE = 140;
-const ACTIVE_COLLIDER_DISTANCE = 170;
-const RELEASE_COLLIDER_DISTANCE = 230;
-const STREAM_UPDATE_INTERVAL = 0.25;
+import { ColliderDesc } from '@dimforge/rapier3d-compat';
+import { useObjectColliderRegistration } from './ObjectColliderStreamingContext';
+import { getRockColliderHull } from './rockColliderHull';
 
 interface ColliderBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -35,84 +29,6 @@ interface ColliderTransform {
   readonly position: [number, number, number];
   readonly quaternion: [number, number, number, number];
   readonly scale: [number, number, number];
-}
-
-interface ActiveColliderTransform {
-  readonly sourceIndex: number;
-  readonly transform: ColliderTransform;
-}
-
-function getAnchorDirection(): [number, number, number] {
-  const playerPosition = usePlayerStatsStore.getState().position;
-  const source = Math.hypot(...playerPosition) > planetSettings.radius * 0.5
-    ? playerPosition
-    : useSpawnStore.getState().physicsAnchor;
-  const inverseLength = 1 / Math.max(0.0001, Math.hypot(...source));
-  return [
-    source[0] * inverseLength,
-    source[1] * inverseLength,
-    source[2] * inverseLength,
-  ];
-}
-
-function isWithinSurfaceDistance(
-  transform: ColliderTransform,
-  anchor: readonly [number, number, number],
-  distance: number,
-): boolean {
-  const [x, y, z] = transform.position;
-  const inverseLength = 1 / Math.max(0.0001, Math.hypot(x, y, z));
-  const dot = (x * anchor[0] + y * anchor[1] + z * anchor[2]) * inverseLength;
-  return dot >= Math.cos(distance / planetSettings.radius);
-}
-
-function selectInitialColliderIndices(transforms: readonly ColliderTransform[]): number[] {
-  const anchor = getAnchorDirection();
-  const selected: number[] = [];
-  for (let index = 0; index < transforms.length; index++) {
-    if (isWithinSurfaceDistance(transforms[index], anchor, INITIAL_COLLIDER_DISTANCE)) {
-      selected.push(index);
-    }
-  }
-  return selected;
-}
-
-function useStreamedColliderTransforms(
-  transforms: readonly ColliderTransform[],
-): readonly ActiveColliderTransform[] {
-  const [activeIndices, setActiveIndices] = useState(() => selectInitialColliderIndices(transforms));
-  const activeSetRef = useRef(new Set(activeIndices));
-  const elapsedRef = useRef(0);
-
-  useFrame((_, delta) => {
-    elapsedRef.current += delta;
-    if (elapsedRef.current < STREAM_UPDATE_INTERVAL) return;
-    elapsedRef.current = 0;
-
-    const anchor = getAnchorDirection();
-    const next: number[] = [];
-    for (let index = 0; index < transforms.length; index++) {
-      const distance = activeSetRef.current.has(index)
-        ? RELEASE_COLLIDER_DISTANCE
-        : ACTIVE_COLLIDER_DISTANCE;
-      if (isWithinSurfaceDistance(transforms[index], anchor, distance)) next.push(index);
-    }
-    if (
-      next.length === activeSetRef.current.size
-      && next.every((index) => activeSetRef.current.has(index))
-    ) return;
-
-    activeSetRef.current = new Set(next);
-    setActiveIndices(next);
-  });
-
-  return useMemo(
-    () => activeIndices.flatMap((index) => {
-      const transform = transforms[index];
-      return transform ? [{ sourceIndex: index, transform }] : [];
-    }),
-    [activeIndices, transforms],
-  );
 }
 
 function createColliderTransforms(props: ColliderBatchProps): ColliderTransform[] {
@@ -137,20 +53,42 @@ export function RockColliderBatch({
   altitude,
   alignToSurfaceNormal,
 }: RockColliderBatchProps) {
+  const register = useObjectColliderRegistration();
   const vertices = geometry.getAttribute('position').array;
   const transforms = useMemo(
     () => createColliderTransforms({ instances, scale, altitude, alignToSurfaceNormal }),
     [alignToSurfaceNormal, altitude, instances, scale],
   );
-  const activeTransforms = useStreamedColliderTransforms(transforms);
 
-  if (activeTransforms.length === 0) return null;
+  useLayoutEffect(() => {
+    if (!register) return;
+    // Hull construction is lazy: distant rock variants need no physics work.
+    return register(transforms.map((transform) => ({
+      position: transform.position,
+      radius: (() => {
+        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+        return ((geometry.boundingSphere?.radius ?? 0)
+          + (geometry.boundingSphere?.center.length() ?? 0)) * Math.max(...transform.scale);
+      })(),
+      descriptor: () => {
+        const hull = getRockColliderHull(geometry);
+        const scaled = Float32Array.from(hull.vertices, (value, index) =>
+          value * transform.scale[index % 3]);
+        const descriptor = ColliderDesc.convexMesh(scaled, hull.indices);
+        if (!descriptor) throw new Error('Failed to create rock collider hull');
+        const [x, y, z, w] = transform.quaternion;
+        return descriptor.setTranslation(...transform.position).setRotation({ x, y, z, w });
+      },
+    })));
+  }, [geometry, register, transforms]);
+
+  if (register) return null;
 
   return (
     <RigidBody type="fixed" colliders={false} name="procedural-rock-colliders">
-      {activeTransforms.map(({ sourceIndex, transform }) => (
+      {transforms.map((transform, index) => (
         <ConvexHullCollider
-          key={sourceIndex}
+          key={index}
           args={[vertices]}
           position={transform.position}
           quaternion={transform.quaternion}
@@ -192,6 +130,7 @@ export function TreeColliderBatch({
   altitude,
   alignToSurfaceNormal,
 }: TreeColliderBatchProps) {
+  const register = useObjectColliderRegistration();
   const capsule = useMemo(() => measureTrunkCapsule(trunkGeometry), [trunkGeometry]);
   const transforms = useMemo(() => {
     const localCenter = new THREE.Vector3(0, capsule.centerY, 0);
@@ -207,15 +146,30 @@ export function TreeColliderBatch({
       } satisfies ColliderTransform;
     });
   }, [alignToSurfaceNormal, altitude, capsule.centerY, instances, scale]);
-  const activeTransforms = useStreamedColliderTransforms(transforms);
 
-  if (activeTransforms.length === 0) return null;
+  useLayoutEffect(() => {
+    if (!register) return;
+    return register(transforms.map((transform) => ({
+      position: transform.position,
+      radius: (capsule.halfHeight + capsule.radius) * Math.max(...transform.scale),
+      descriptor: () => {
+        const [x, y, z, w] = transform.quaternion;
+        // Match the existing CapsuleCollider argument scaling.
+        return ColliderDesc.capsule(
+          capsule.halfHeight * transform.scale[0],
+          capsule.radius * transform.scale[1],
+        ).setTranslation(...transform.position).setRotation({ x, y, z, w });
+      },
+    })));
+  }, [capsule, register, transforms]);
+
+  if (register) return null;
 
   return (
     <RigidBody type="fixed" colliders={false} name="procedural-tree-colliders">
-      {activeTransforms.map(({ sourceIndex, transform }) => (
+      {transforms.map((transform, index) => (
         <CapsuleCollider
-          key={sourceIndex}
+          key={index}
           args={[capsule.halfHeight, capsule.radius]}
           position={transform.position}
           quaternion={transform.quaternion}

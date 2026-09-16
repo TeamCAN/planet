@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import type { WebGPURenderer } from 'three/webgpu';
+import { WebGpuSnowDepthBackend } from '../features/planet/snow/depth/WebGpuSnowDepthBackend';
+
+let frame = 0;
+const dispatchFrames: number[] = [];
+globalThis.requestAnimationFrame = ((callback: FrameRequestCallback) => setTimeout(() => { frame++; callback(performance.now()); }, 0)) as unknown as typeof requestAnimationFrame;
+const renderer = { computeAsync: async () => { dispatchFrames.push(frame); } } as unknown as WebGPURenderer;
+const config = { rtSize: 32, orthoHalfSize: 10, recenterRowsPerFrame: 8 };
+const backend = new WebGpuSnowDepthBackend(renderer, config);
+assert.equal(dispatchFrames.length, 0, 'Constructor must not synchronously compile compute pipelines');
+assert.equal(backend.prepared, false);
+await backend.preparation;
+assert.equal(backend.prepared, true);
+assert.equal(dispatchFrames.length, 8);
+assert.equal(new Set(dispatchFrames).size, 8, 'Compute preparation must be spread across separate frames');
+backend.dispose();
+const disposed = new WebGpuSnowDepthBackend(renderer, config);
+disposed.dispose();
+await disposed.preparation;
+assert.equal(dispatchFrames.length, 8, 'Disposed backend must not submit delayed GPU work');
+const failed = new WebGpuSnowDepthBackend({ computeAsync: async () => { throw new Error('Compute failure'); } } as unknown as WebGPURenderer, config);
+await assert.rejects(failed.preparation, /Compute failure/);
+assert.equal(failed.prepared, false);
+failed.dispose();
+console.log('PASS: deferred compute initialization, frame separation, disposal and preparation failure');

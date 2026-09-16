@@ -8,6 +8,7 @@ import {
   type RendererCapabilities,
 } from '@/features/graphic/renderer/rendererCapabilities';
 import { graphicsPerformanceCounters } from '@/features/graphic/renderer/graphicsPerformanceCounters';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 
 const UPDATE_INTERVAL_MS = 500;
 const GPU_RESOLVE_INTERVAL_MS = 100;
@@ -60,6 +61,10 @@ const INITIAL_STATS: Stats = {
 };
 
 export default function SceneMonitor() {
+  const shaderStatus = useLoadingStore((state) => state.shaderStatus);
+  const preparationLabel = useLoadingStore((state) => state.gpuPreparationLabel);
+  const sceneProgress = useLoadingStore((state) => state.sceneProgress);
+  const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
   const { gl, size } = useThree();
   const renderer = gl as unknown as WebGPURenderer;
   const [capabilities] = useState<RendererCapabilities>(
@@ -186,6 +191,8 @@ export default function SceneMonitor() {
         </div>
 
         <Section title="Frame">
+          <Row label="Preparation" value={`${shaderStatus}: ${preparationLabel}`} />
+          <Row label="Scene / spawn" value={`${sceneProgress}% / ${playerSpawnStatus}`} />
           <Row label="FPS" value={stats.fps.toFixed(0)} valueColor={fpsColor} />
           <Row label="R3F delta" value={`${stats.frameDeltaMs.toFixed(2)} ms`} />
           <Row label="Delta / real time" value={`${stats.frameTimeRatio.toFixed(2)}x`} />

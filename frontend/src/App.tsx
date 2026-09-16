@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber"
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from "react"
+import { Suspense, useLayoutEffect, useState, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
@@ -12,8 +12,10 @@ import GraphicsApplyOverlay from '@/features/graphic/settings/GraphicsApplyOverl
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
+import EntryScreen from "@/scenes/EntryScreen";
+import PlanetSelectScreen from "@/scenes/PlanetSelectScreen";
+import PlanetBackground from "@/scenes/PlanetBackground";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
@@ -36,78 +38,27 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import BrowserTab from '@/features/ui/components/BrowserTab';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
+import { SnowHud } from '@/features/ui/components/SnowHud';
+import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
+import PlayerCompass from '@/features/ui/components/PlayerCompass';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
+import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 
-const EntryScreen = lazy(() => import('@/scenes/EntryScreen'));
-const PlanetSelectScreen = lazy(() => import('@/scenes/PlanetSelectScreen'));
-const PlanetBackground = lazy(() => import('@/scenes/PlanetBackground'));
-
-/**
- * A fullscreen veil that hides the gap (loading stutter) caused by the Canvas
- * being replaced during the Entry <-> PlanetSelect scene transition,
- * so the two planets appear to connect naturally.
- * It lives in App, so it persists even when the scene changes.
- */
-function TransitionVeil() {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let raf = 0;
-    const ramp = (x: number) => Math.max(0, Math.min(1, x));
-
-    const tick = () => {
-      const el = ref.current;
-      if (el) {
-        const { transition, transitionStart } = useEntryUiStore.getState();
-        const elapsed = performance.now() - transitionStart;
-        let opacity = 0;
-        let color = "#e9f9ff";
-
-        if (transition === "enterToSelect") {
-          // Enter: right after the planet fills the screen, brighten and cover it, then lift the cover in the select scene.
-          const E = TRANSITION_MS.enterToSelect;
-          const S = TRANSITION_MS.selectArrive;
-          color = "#e9f9ff";
-          if (elapsed < 0.72 * E) opacity = 0;
-          else if (elapsed < E) opacity = ramp((elapsed - 0.72 * E) / (0.28 * E));
-          else opacity = ramp(1 - (elapsed - E) / (0.5 * S));
-        }
-        // selectToEnter (Back) does not cover the whole screen, since the main planet continues on and settles into place as-is.
-        // (Removed because the veil flash caused a flicker by hiding and then restoring the UI/background planet.)
-
-        el.style.opacity = String(opacity);
-        el.style.background = color;
-      }
-      raf = requestAnimationFrame(tick);
-    };
-
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      aria-hidden="true"
-      style={{
-        position: "fixed",
-        inset: 0,
-        opacity: 0,
-        pointerEvents: "none",
-        zIndex: 60,
-      }}
-    />
-  );
-}
+import PlanetReturnOverlay from '@/scenes/PlanetReturnOverlay';
+import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 
 function GameCanvas() {
   useLayoutEffect(() => {
     useLoadingStore.getState().beginLoadingSession();
   }, []);
   const currentScene = useSceneStore((state) => state.currentScene);
+  const isTransitionComplete = useLoadingStore((state) => state.isTransitionComplete);
 
   return (
     <>
-      <KeyboardControls map={keyboardControlMap}>
+      <div className="game-world-reveal game-world-reveal--active">
+        <KeyboardControls map={keyboardControlMap}>
         <Canvas
           gl={createWebGPURenderer}
           shadows={renderSettings.shadowMapType}
@@ -143,9 +94,15 @@ function GameCanvas() {
             </PlanetGeometryBoundary>
           </Suspense>
         </Canvas>
-      </KeyboardControls>
-      {currentScene === "PLANET" && <SnowballScoreboard />}
-      {currentScene === "PLANET" && <WeatherScreenOverlay />}
+        </KeyboardControls>
+      </div>
+      <div className={`game-hud-reveal${isTransitionComplete ? ' game-hud-reveal--active' : ''}`}>
+        {currentScene === "PLANET" && <SnowballScoreboard />}
+        {currentScene === "PLANET" && <PlayerCompass />}
+        {currentScene === "PLANET" && <SnowHud />}
+        {currentScene === "PLANET" && <PlanetUiModeSwitch />}
+        {currentScene === "PLANET" && <WeatherScreenOverlay />}
+      </div>
       <LoadingScreen />
       <AuthManager />
       <DebugHudManager />
@@ -156,20 +113,31 @@ function GameCanvas() {
 
 function RuntimeSceneMonitor() {
   const active = useLevaRuntimeStore((state) => state.sceneMonitor);
-  return active ? <SceneMonitor /> : null;
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const visible = active && (currentScene !== 'PLANET' || planetUiMode === 'development');
+  return visible ? <SceneMonitor /> : null;
 }
 
 function RuntimeCameraRig() {
-  const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
   const currentScene = useSceneStore((state) => state.currentScene);
+  const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
   const basicCamera = useCameraStore((state) => state.basicCameraRef);
+  const landingCamera = useSpawnStore((state) => state.landingCamera);
   const debugInitialPosition = basicCamera
     ? basicCamera.position.toArray() as [number, number, number]
     : undefined;
 
   return (
     <>
-      <BasicCameraRenderer makeDefault={!debugCamera} inputEnabled={!debugCamera} far={currentScene === 'PLANET' ? 4000 : 1000} />
+      <BasicCameraRenderer
+        makeDefault={!debugCamera}
+        inputEnabled={!debugCamera}
+        far={currentScene === 'PLANET' ? 4000 : 1000}
+        initialPosition={landingCamera?.position}
+        initialLookAt={landingCamera?.lookAt}
+        initialUp={landingCamera?.up}
+      />
       {debugInitialPosition && (
         <DebugCameraRenderer
           active={debugCamera}
@@ -187,41 +155,80 @@ function App() {
   const storedScene = useSceneStore((state) => state.currentScene);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
 
-  // 개발 중 게임 씬 직행 시 인증 복구 때문에 Entry가 임시 마운트되지 않도록 분리
-  const currentScene = isAuthLoading && !import.meta.env.DEV ? "ENTRY" : storedScene;
+  // Canvas children read the scene store directly. Rendering Entry over a
+  // restored PLANET would still start gameplay underneath the auth screen.
+  if (isAuthLoading && storedScene !== "ENTRY") {
+    return <><BrowserTab /><LoadingScreen presentationOnly /></>;
+  }
+  const currentScene = storedScene;
 
   let scene: ReactNode;
   if (currentScene === "ENTRY") {
     scene = <EntryScreen />;
   } else if (currentScene === "PLANET_SELECT") {
-    // PlanetSelect is kept mounted below while the lobby is resident so its
-    // first layout/style pass never lands on the transition frame.
     scene = null;
   } else if (currentScene === "SESSION_SELECT") {
     scene = null;
+  } else if (currentScene === "PLANET") {
+    // Planet gameplay is activated inside the resident lobby Canvas.
+    scene = null;
   } else {
-    scene = <GameCanvas />;
+    scene = <GameCanvas key={currentScene} />;
   }
 
   const showNetwork =
     currentScene !== "ENTRY" && currentScene !== "PLANET_SELECT";
-  const showPlanetBackground =
-    currentScene === "ENTRY" || currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
+  const showLobbyScene =
+    currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
+  // Entry는 이미지 UI만 사용하고 행성 선택·게임 사이에서 Canvas 공유
+  const showPlanetBackground = showLobbyScene;
+  const showSharedPlanet = currentScene === "PLANET";
 
   return (
     <>
       <BrowserTab />
       <EscapeMenu />
-      <Suspense fallback={null}>
-        {showPlanetBackground && <PlanetBackground />}
-        {scene}
-        {showPlanetBackground && (
-          <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
-        )}
-      </Suspense>
+      {(showPlanetBackground || showSharedPlanet) && <PlanetBackground />}
+      {scene}
+      {currentScene === "PLANET_SELECT" && (
+        <PlanetSelectScreen active={currentScene === "PLANET_SELECT"} />
+      )}
+      {currentScene === "SESSION_SELECT" && <LoadingScreen lobby />}
       {showNetwork && <NetworkManager sceneName={currentScene} />}
-      <TransitionVeil />
+      {showSharedPlanet && (
+        <>
+          <PlanetGameplayOverlay />
+          <AuthManager />
+          <DebugHudManager />
+          <PlayerDeathOverlayHost currentScene="PLANET" />
+        </>
+      )}
       <GraphicsApplyOverlay />
+      <PlanetReturnOverlay />
+    </>
+  );
+}
+
+function PlanetGameplayOverlay() {
+  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const isTransitionComplete = useLoadingStore((state) => state.isTransitionComplete);
+  // Capture the entry path once: becoming ready must not unmount the loader
+  // before its fade and physics handoff finish.
+  const [needsLoading] = useState(() =>
+    !useEntryUiStore.getState().resourcesReady || !useSpawnStore.getState().landingCamera,
+  );
+  const returning = usePlanetReturnStore(state => state.phase !== 'idle');
+  const showHud = !returning && (!needsLoading || isTransitionComplete);
+  return (
+    <>
+      {needsLoading && <LoadingScreen worldReady={resourcesReady} waitForPlayer />}
+      <div className={`game-hud-reveal${showHud ? ' game-hud-reveal--active' : ''}`} inert={!showHud} aria-hidden={!showHud}>
+        <SnowballScoreboard />
+        <PlayerCompass />
+        <SnowHud />
+        <PlanetUiModeSwitch />
+        <WeatherScreenOverlay />
+      </div>
     </>
   );
 }

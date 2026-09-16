@@ -14,6 +14,7 @@ import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
+import { usePlayerDeathStore } from "@/features/player/death";
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -43,6 +44,7 @@ export default function SnowballRenderer() {
     const peerId = useNetworkStore((state) => state.playerId);
     const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
     const requestSnowImpactHillCarve = useNetworkStore((state) => state.requestSnowImpactHillCarve);
+    const isDead = usePlayerDeathStore((state) => state.status === 'dead');
 
     // snow carving용 직전 프레임 위치
     const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
@@ -50,6 +52,7 @@ export default function SnowballRenderer() {
 
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball || !meshRef.current) return;
 
@@ -83,6 +86,7 @@ export default function SnowballRenderer() {
 
     // snow trail (RT 갱신 + carve)
     useFrame(({ clock }) => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball) return;
         const currentPos = snowball.targetPosition;
@@ -139,13 +143,24 @@ export default function SnowballRenderer() {
     // Applies the snowball's simulated position/rotation/scale to the visual group,
     // running at low priority (-100) so it executes after physics/systems have updated
     useFrame(() => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball || !visualRef.current || !meshRef.current) return;
 
         visualRef.current.position.copy(snowball.targetPosition);
         visualRef.current.quaternion.copy(snowball.targetRotation);
-        meshRef.current.scale.setScalar(snowball.radius);
+        if (meshRef.current.userData.spawnWarmup !== true) {
+            meshRef.current.scale.setScalar(snowball.radius);
+        }
     }, -100);
+
+    useEffect(() => {
+        rbRef.current?.collider(0)?.setEnabled(!isDead);
+        if (isDead) {
+            lastPosRef.current = null;
+            snowLastPosRef.current = null;
+        }
+    }, [isDead]);
 
     const noisyGeometry = getSharedNoisySnowballGeometry();
 
@@ -178,7 +193,7 @@ export default function SnowballRenderer() {
             </RigidBody>
 
             {/* 비주얼 그룹 — priority 1 useFrame에서 직접 위치 세팅 (kinematic interpolation 버그 우회) */}
-            <group ref={visualRef}>
+            <group ref={visualRef} visible={!isDead}>
                 <mesh
                     ref={(mesh) => {
                         meshRef.current = mesh;

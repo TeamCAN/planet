@@ -10,7 +10,7 @@ import { SnowFlurryEmitter } from "@/features/effects/SnowFlurryEmitter";
 const _targetPos = new THREE.Vector3();
 const _worldQuat = new THREE.Quaternion();
 
-export default function PlayerMovementVFX() {
+export default function PlayerMovementVFX({ enabled = true }: { enabled?: boolean }) {
   const kootaWorld = useWorld();
   const anchorRef = useRef<THREE.Group>(null!);
 
@@ -34,7 +34,7 @@ export default function PlayerMovementVFX() {
     });
 
     anchorRef.current.getWorldQuaternion(_worldQuat);
-    snowEmitter.update(delta, isDecelerating, anchorRef.current.position, _worldQuat);
+    snowEmitter.update(delta, enabled && isDecelerating, anchorRef.current.position, _worldQuat);
   });
 
   return (

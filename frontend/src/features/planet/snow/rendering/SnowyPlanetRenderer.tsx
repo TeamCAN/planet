@@ -9,16 +9,36 @@ import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { TerrainBiomeMaterial } from '@/features/graphic/materials/TerrainBiomeMaterial';
 import { IcePlateRenderer } from '@/features/planet/ice/IcePlateRenderer';
 import TerrainColliderStreamer from './TerrainColliderStreamer';
+import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
 
 interface SnowyPlanetRendererProps {
   /** trimesh collider로 RigidBody에 청크를 감쌀지. 배경용으로 쓸 땐 false */
   physics?: boolean;
   /** WaterRenderer 동반 렌더 여부 */
   water?: boolean;
+  /** Render the textured snow independently of terrain physics. */
+  snowShell?: boolean;
+  /** 물리 활성화 여부와 별개로 물 수심 색상 및 해안 포말을 렌더링할지 여부 */
+  waterDepthEffects?: boolean;
   /** 물리가 없는 프리뷰에서도 얼음판을 렌더링할지 여부 */
   icePlates?: boolean;
   /** 초기 물리 충돌 타일을 준비할 지점 */
   physicsAnchor?: readonly [number, number, number];
+}
+
+export function SnowyPlanetTerrainPhysics({
+  physicsAnchor,
+}: Pick<SnowyPlanetRendererProps, 'physicsAnchor'>) {
+  const geo = useMemo(() => new Geometry(), []);
+  return (
+    <>
+      <SnowSurfaceProvider />
+      <TerrainColliderStreamer
+        tiles={geo.planetColliderTiles}
+        initialAnchor={physicsAnchor}
+      />
+    </>
+  );
 }
 
 interface TerrainChunkProps {
@@ -51,11 +71,14 @@ function TerrainChunkMesh({ geometry, index, material, setChunkRef }: TerrainChu
 const SnowyPlanet = ({
   physics = true,
   water = true,
+  snowShell = physics,
+  waterDepthEffects = physics,
   icePlates = physics,
   physicsAnchor,
 }: SnowyPlanetRendererProps) => {
   const geo = useMemo(() => new Geometry(), []);
   const chunks = geo.snowyPlanetGeometry;
+  const meshCount = useProgressiveMeshCount(chunks.length);
   const colliderTiles = geo.planetColliderTiles;
   const terrainMaterial = useMemo(
     () => new TerrainBiomeMaterial({
@@ -77,8 +100,8 @@ const SnowyPlanet = ({
   return (
     <>
       {physics && <SnowSurfaceProvider />}
-      <group>
-        {chunks.map((chunkGeo, index) => (
+      <group name="preview-terrain-meshes" userData={{ prepared: meshCount === chunks.length }}>
+        {chunks.slice(0, meshCount).map((chunkGeo, index) => (
           <TerrainChunkMesh
             key={index}
             geometry={chunkGeo}
@@ -92,8 +115,8 @@ const SnowyPlanet = ({
         <TerrainColliderStreamer tiles={colliderTiles} initialAnchor={physicsAnchor} />
       )}
       {icePlates && <IcePlateRenderer chunks={chunks} physics={physics} />}
-      {physics && <SnowShellRenderer />}
-      {water && <WaterRenderer physics={physics} />}
+      {snowShell && <SnowShellRenderer />}
+      {water && <WaterRenderer physics={physics} depthEffects={waterDepthEffects} />}
     </>
   );
 };

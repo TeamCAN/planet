@@ -6,12 +6,23 @@ export function scheduleLoadingTask(callback: () => void): CancelScheduledLoadin
   let fallbackTimer = 0;
   let channel: MessageChannel | null = null;
 
+  const cancelFrame = typeof cancelAnimationFrame === 'function'
+    ? cancelAnimationFrame
+    : (id: number) => clearTimeout(id);
+  const requestFrame = typeof requestAnimationFrame === 'function'
+    ? requestAnimationFrame
+    : (frameCallback: FrameRequestCallback) => setTimeout(
+      () => frameCallback(performance.now()),
+      0,
+    ) as unknown as number;
+  const pageDocument = typeof document === 'undefined' ? null : document;
+
   const cleanup = () => {
-    if (animationFrame) cancelAnimationFrame(animationFrame);
-    if (fallbackTimer) window.clearTimeout(fallbackTimer);
+    if (animationFrame) cancelFrame(animationFrame);
+    if (fallbackTimer) clearTimeout(fallbackTimer);
     channel?.port1.close();
     channel?.port2.close();
-    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    pageDocument?.removeEventListener('visibilitychange', handleVisibilityChange);
     animationFrame = 0;
     fallbackTimer = 0;
     channel = null;
@@ -28,22 +39,22 @@ export function scheduleLoadingTask(callback: () => void): CancelScheduledLoadin
     channel = new MessageChannel();
     channel.port1.onmessage = run;
     channel.port2.postMessage(undefined);
-    fallbackTimer = window.setTimeout(run, 1000);
+    fallbackTimer = setTimeout(run, 1000) as unknown as number;
   };
 
   const scheduleVisible = () => {
-    animationFrame = requestAnimationFrame(run);
+    animationFrame = requestFrame(run);
   };
 
   function handleVisibilityChange() {
-    if (completed || !document.hidden || !animationFrame) return;
-    cancelAnimationFrame(animationFrame);
+    if (completed || !pageDocument?.hidden || !animationFrame) return;
+    cancelFrame(animationFrame);
     animationFrame = 0;
     scheduleHidden();
   }
 
-  document.addEventListener('visibilitychange', handleVisibilityChange);
-  if (document.hidden) scheduleHidden();
+  pageDocument?.addEventListener('visibilitychange', handleVisibilityChange);
+  if (pageDocument?.hidden) scheduleHidden();
   else scheduleVisible();
 
   return () => {
@@ -69,10 +80,10 @@ export function scheduleLoadingRetry(
 
   const run = () => {
     if (cancelled || callback()) return;
-    retryTimer = window.setTimeout(() => {
+    retryTimer = setTimeout(() => {
       retryTimer = 0;
       cancelScheduledTask = scheduleLoadingTask(run);
-    }, retryDelayMs);
+    }, retryDelayMs) as unknown as number;
   };
 
   cancelScheduledTask = scheduleLoadingTask(run);
@@ -80,6 +91,6 @@ export function scheduleLoadingRetry(
     if (cancelled) return;
     cancelled = true;
     cancelScheduledTask();
-    window.clearTimeout(retryTimer);
+    clearTimeout(retryTimer);
   };
 }

@@ -13,9 +13,10 @@ import { TreeColliderBatch } from '../../rendering/PlanetObjectColliders';
 interface DeadTreeBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
   readonly preset: DeadTreePreset;
+  readonly colliders?: boolean;
 }
 
-export function DeadTreeBatch({ instances, preset }: DeadTreeBatchProps) {
+export function DeadTreeBatch({ instances, preset, colliders = true }: DeadTreeBatchProps) {
   const geometry = useMemo(() => createDeadTreeGeometry(preset.seed), [preset.seed]);
   const material = useMemo(() => new MeshStandardNodeMaterial({
     color: TREE_WOOD_COLORS.deadTree,
@@ -45,7 +46,9 @@ export function DeadTreeBatch({ instances, preset }: DeadTreeBatchProps) {
         altitude={-1}
         cullable
       />
-      <TreeColliderBatch trunkGeometry={geometry} instances={instances} scale={preset.scale} altitude={-1} />
+      {colliders && (
+        <TreeColliderBatch trunkGeometry={geometry} instances={instances} scale={preset.scale} altitude={-1} />
+      )}
     </>
   );
 }

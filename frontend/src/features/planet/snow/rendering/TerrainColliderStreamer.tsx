@@ -212,9 +212,15 @@ export default function TerrainColliderStreamer({
 
     const desiredIds = selectTileIds(tiles, anchors, RUNTIME_ACTIVE_DISTANCE);
     const retainedIds = new Set(selectTileIds(tiles, anchors, RUNTIME_RELEASE_DISTANCE));
+
+    // A moving anchor can make queued tiles obsolete before they are mounted. Drop those
+    // entries so the one-tile-per-frame queue cannot grow without bounds during fast travel.
+    queueRef.current = queueRef.current.filter((id) => retainedIds.has(id));
+    queuedIdsRef.current = new Set(queueRef.current);
+
     const removableIds = mountedIds.filter((id) => (
       readyIdsRef.current.has(id) && !retainedIds.has(id)
-    )).slice(0, 4);
+    ));
     if (removableIds.length > 0) {
       const removable = new Set(removableIds);
       for (const id of removable) {

@@ -29,11 +29,18 @@ export class WaterBiomeEffect extends BiomeEffect {
   }
 
   onStay(ctx: BiomeEffectContext): void {
+    const deathStore = usePlayerDeathStore.getState();
+    if (deathStore.status === 'dead') return;
+
     const elapsed = useBiomeStore.getState().underwaterElapsed + ctx.delta;
     useBiomeStore.getState().setUnderwaterElapsed(elapsed);
 
     if (elapsed >= WATER_DROWN_TIME_SECONDS) {
-      usePlayerDeathStore.getState().triggerDeath('environment', { autoRespawn: true });
+      // Consume the accumulated timer before changing the death state. This
+      // prevents repeated per-frame death attempts and an immediate second
+      // death if the player respawns before the biome tracker exits water.
+      useBiomeStore.getState().setUnderwaterElapsed(0);
+      deathStore.triggerDeath('environment', { autoRespawn: true });
     }
   }
 
