@@ -5,7 +5,9 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { WeaponRef } from "@/core/traits/WeaponRef";
 import * as Three from "three";
-import { cameraSettings, debugCameraSettings } from "@/features/camera/constants";
+import { cameraSettings } from "@/features/camera/constants";
+import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
+import { mouseLook } from '@/features/camera/mouseLook';
 import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { snowballSettings } from "@/features/snowball/constants";
@@ -194,8 +196,9 @@ const updateSceneBasicCameraPosition = (
   const recoil = consumeCameraRecoil(delta);
   const shake = mode === "tps" ? consumeCameraShake() : { x: 0, y: 0 };
 
-  const yawDelta = (-dx * debugCameraSettings.mouseSensitivity) + recoil.yaw + shake.x;
-  const pitchDelta = (-dy * debugCameraSettings.mouseSensitivity) + recoil.pitch + shake.y;
+  const mouse = mouseLook(dx, dy, useSettingsStore.getState().settings.controls);
+  const yawDelta = mouse.yaw + recoil.yaw + shake.x;
+  const pitchDelta = mouse.pitch + recoil.pitch + shake.y;
 
   if (yawDelta !== 0) {
     _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
