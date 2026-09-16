@@ -9,6 +9,8 @@ import { createIcePlateShader } from '@/features/graphic/shader/tsl/icePlateShad
 import { buildIcePlateGeometry } from './icePlateGeometry';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
+import { prepareIcePlates } from './icePlatePreparation';
+import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
 
 const PLATE_SHOW_DISTANCE = 170;
 const PLATE_RELEASE_DISTANCE = 205;
@@ -58,16 +60,6 @@ function liftMiniaturePlate(geometry: THREE.BufferGeometry): THREE.BufferGeometr
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
-}
-
-function getCachedMiniaturePlateGeometry(source: THREE.BufferGeometry) {
-  if (miniaturePlateGeometryCache.has(source)) {
-    return miniaturePlateGeometryCache.get(source) ?? null;
-  }
-  const geometry = buildIcePlateGeometry(source);
-  const lifted = geometry ? liftMiniaturePlate(geometry) : null;
-  miniaturePlateGeometryCache.set(source, lifted);
-  return lifted;
 }
 
 interface IcePlateRendererProps {
@@ -160,15 +152,29 @@ export function IcePlateRenderer({ chunks, physics = true, subtle = false }: Ice
     };
   }), [chunks]);
   const [plateChunks, setPlateChunks] = useState<PlateChunk[]>([]);
-  const previewGeometries = useMemo(() => {
-    if (physics) return [];
-    return sourceChunks.flatMap(({ geometry }) => {
-      const previewGeometry = subtle
-        ? getCachedMiniaturePlateGeometry(geometry)
-        : buildIcePlateGeometry(geometry);
-      if (!previewGeometry) return [];
-      return [previewGeometry];
+  const [preview, setPreview] = useState<{ geometries: THREE.BufferGeometry[]; ready: boolean }>({ geometries: [], ready: false });
+  const previewGeometries = preview.geometries;
+  const previewMeshCount = useProgressiveMeshCount(previewGeometries.length);
+  useEffect(() => {
+    if (physics) return;
+    const controller = new AbortController();
+    void prepareIcePlates(sourceChunks.map(({ geometry }) => geometry), controller.signal).then((results) => {
+      if (controller.signal.aborted) return;
+      const geometries = results.flatMap((geometry) => {
+        if (!geometry) return [];
+        if (!subtle) return [geometry];
+        let lifted = miniaturePlateGeometryCache.get(geometry);
+        if (!lifted) {
+          lifted = liftMiniaturePlate(geometry.clone());
+          miniaturePlateGeometryCache.set(geometry, lifted);
+        }
+        return [lifted];
+      });
+      setPreview({ geometries, ready: true });
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) console.error('얼음판 준비 실패', error);
     });
+    return () => controller.abort();
   }, [physics, sourceChunks, subtle]);
   const material = useMemo(() => {
     const created = new MeshPhysicalNodeMaterial({
@@ -261,16 +267,13 @@ export function IcePlateRenderer({ chunks, physics = true, subtle = false }: Ice
   useEffect(() => () => {
     generationEpochRef.current += 1;
     for (const chunk of plateChunksRef.current) chunk.geometry.dispose();
-    if (!subtle) {
-      for (const geometry of previewGeometries) geometry.dispose();
-    }
     material.dispose();
-  }, [material, previewGeometries, subtle]);
+  }, [material]);
 
   if (!physics) {
     return (
-      <group name="preview-ice-plates">
-        {previewGeometries.map((geometry) => (
+      <group name="preview-ice-plates" userData={{ prepared: preview.ready && previewMeshCount === previewGeometries.length }}>
+        {previewGeometries.slice(0, previewMeshCount).map((geometry) => (
           <PreviewIcePlateChunkMesh
             key={geometry.uuid}
             geometry={geometry}

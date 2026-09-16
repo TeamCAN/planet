@@ -29,8 +29,9 @@ import {
  * React commit(MessageChannel task)은 다음 rAF 이전에 완료되므로
  * 다음 프레임의 physics step은 깨끗한 Rapier world에서 실행된다.
  */
-export default function NetworkEventDrainer() {
+export default function NetworkEventDrainer({ active = true }: { active?: boolean }) {
     useFrame(() => {
+        if (!active) return;
         processPlayerDamageSystem();
         const replace = consumeWorldReplacement();
 

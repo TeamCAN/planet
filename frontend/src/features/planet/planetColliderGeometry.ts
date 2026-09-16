@@ -13,7 +13,7 @@ export interface PlanetColliderTile extends PlanetColliderGeometry {
 
 export type PlanetSurfacePosition = [number, number, number];
 
-const DEFAULT_MAX_TRIANGLES_PER_TILE = 1536;
+const DEFAULT_MAX_TRIANGLES_PER_TILE = 768;
 const SURFACE_QUERY_ANGULAR_MARGIN = 0.02;
 const SURFACE_QUERY_EPSILON = 1e-6;
 

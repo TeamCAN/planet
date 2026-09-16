@@ -14,11 +14,15 @@ import { useWeatherLeva } from '@/global/hooks/leva/useWeatherLeva';
 import { useHitFeelLeva } from '@/global/hooks/leva/useHitFeelLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 
 const HIDDEN_LEVA_SCENES = new Set(['ENTRY', 'PLANET_SELECT']);
 
 export default function LevaProvider() {
   const currentScene = useSceneStore((state) => state.currentScene);
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const hidden = HIDDEN_LEVA_SCENES.has(currentScene)
+    || (currentScene === 'PLANET' && planetUiMode === 'game');
 
   return (
     <>
@@ -28,13 +32,13 @@ export default function LevaProvider() {
       <SnowballControls />
       <PlayerDeathControls />
       <TimeControls />
-        <AudioControls />
-        <ToonRenderingControls />
-        <SnowImpactHillControls />
-        <WeaponRecoilControls />
-        <HitFeelControls />
-        <WeatherControls />
-        <Leva hidden={HIDDEN_LEVA_SCENES.has(currentScene)} />
+      <AudioControls />
+      <ToonRenderingControls />
+      <SnowImpactHillControls />
+      <WeatherControls />
+      <WeaponRecoilControls />
+      <HitFeelControls />
+      <Leva hidden={hidden} />
     </>
   );
 }
@@ -62,11 +66,12 @@ function SceneMonitorControls() {
 
 function RuntimeControls() {
   const currentScene = useSceneStore((state) => state.currentScene);
-  const [{ collider }] = useControls(() => ({
+  const [{ collider }, setRuntimeControls] = useControls(() => ({
     Runtime: folder({
       scene: {
         options: Object.keys(SCENES),
         value: currentScene,
+        transient: false,
         onChange: (scene: string) => {
           if (useSceneStore.getState().currentScene !== scene) useSceneStore.getState().setCurrentScene(scene);
         },
@@ -74,6 +79,10 @@ function RuntimeControls() {
       collider: false,
     }, { collapsed: true }),
   }));
+
+  useEffect(() => {
+    setRuntimeControls({ scene: currentScene });
+  }, [currentScene, setRuntimeControls]);
 
   useEffect(() => {
     useLevaRuntimeStore.setState({ collider });

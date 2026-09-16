@@ -1,6 +1,7 @@
 import { memo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier, RigidBody, RapierRigidBody, BallCollider } from '@react-three/rapier';
+import { Ball } from '@dimforge/rapier3d-compat';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
@@ -15,7 +16,6 @@ import {
     remoteInterpolatedRotations,
     remoteNetworkSnowballs,
 } from '@/features/player/remotePlayerRegistry';
-import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
@@ -41,6 +41,8 @@ const _invRot = new THREE.Quaternion();
 const _rollPos = new THREE.Vector3();
 const _rollBasisRot = new THREE.Quaternion();
 
+const _playerGroup = (COLLISION_GROUPS.PLAYER >>> 16) & 0xffff;
+const _snowballGroup = (COLLISION_GROUPS.SNOWBALL >>> 16) & 0xffff;
 interface RemoteSnowballRendererProps {
     ownerPeerId: string;
     snowballId: string;
@@ -62,6 +64,15 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
     const isOverlappingLocalPlayerRef = useRef(false);
     const localPlayerEntityRef = useRef<Entity | null>(null);
     const noisyGeometry = getSharedNoisySnowballGeometry();
+    // 피격 판정용 캐스트 셰이프 — radius가 바뀔 때만 다시 만든다 (인스턴스별 캐시,
+    // 원격 플레이어가 여러 명이어도 서로의 반지름이 섞이지 않도록 모듈 스코프에 두지 않는다)
+    const hitBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
+    // 공격자 접근 속도 추정 — snowball.position은 네트워크 틱 간격으로만 갱신되므로(렌더 프레임마다
+    // 값이 바뀌지 않음), 렌더 프레임 델타로 나누면 튀는 값이 나온다. 대신 "실제로 값이 바뀐 두
+    // 시점"의 실제 경과 시간(wall clock)으로 나눠 네트워크 틱 레이트와 무관하게 안정적으로 구한다.
+    const lastNetPosRef = useRef<THREE.Vector3 | null>(null);
+    const lastNetChangeTimeRef = useRef(0);
+    const estimatedSpeedRef = useRef(0);
 
     // Play a dissolve-in shader effect when this remote snowball first appears
     useDissolveEntry(visualRef, {
@@ -116,6 +127,26 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
             _snowballRot.set(snowball.rotation.x, snowball.rotation.y, snowball.rotation.z, snowball.rotation.w);
         } else {
             _snowballRot.copy(playerRot);
+        }
+
+        // 공격자 접근 속도 추정 — snowball.velocity가 이제 네트워크로 직접 전송되므로 정상적으로는
+        // 이 추정치를 쓸 일이 없다. 그 필드가 없는 구버전/테스트 더미 페이로드에 대한 폴백으로만
+        // 유지한다. 실제로 위치가 바뀐 순간에만 "이전 위치"와 "그때부터 지금까지 경과한 실제
+        // 시간"으로 계산해서, 네트워크 틱 사이 프레임(위치가 그대로인 프레임)에서 델타가 0이 되어
+        // 값이 튀는 걸 막는다.
+        if (snowball.velocity === undefined) {
+            if (!lastNetPosRef.current) {
+                lastNetPosRef.current = _worldSnowballPos.clone();
+                lastNetChangeTimeRef.current = performance.now();
+            } else if (lastNetPosRef.current.distanceToSquared(_worldSnowballPos) > 0.0004) {
+                const now = performance.now();
+                const elapsed = (now - lastNetChangeTimeRef.current) / 1000;
+                if (elapsed > 0.001) {
+                    estimatedSpeedRef.current = lastNetPosRef.current.distanceTo(_worldSnowballPos) / elapsed;
+                }
+                lastNetPosRef.current.copy(_worldSnowballPos);
+                lastNetChangeTimeRef.current = now;
+            }
         }
 
         // 실제 충돌 판정용 물리 콜라이더 — 시각적 위치와 별개로 항상 월드 좌표로 갱신
@@ -178,15 +209,28 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
         const localPlayerEntity = localPlayerEntityRef.current;
         if (!localPlayerEntity) return;
 
-        // Distance-based overlap test against the local player, gated by a "was already
-        // overlapping" flag so a single collision only spawns one SnowballHit event
-        const localPlayerPosition = usePlayerStatsStore.getState().position;
-        const deltaX = localPlayerPosition[0] - _worldSnowballPos.x;
-        const deltaY = localPlayerPosition[1] - _worldSnowballPos.y;
-        const deltaZ = localPlayerPosition[2] - _worldSnowballPos.z;
-        const hitDistance = liveRadius + 0.75;
-        const isOverlapping = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ
-            <= hitDistance * hitDistance;
+        // 피격 판정용 캐스트 셰이프를 radius가 바뀔 때만 재생성
+        if (!hitBallRef.current || Math.abs(hitBallRef.current.radius - liveRadius) > 0.001) {
+            hitBallRef.current = { radius: liveRadius, ball: new Ball(liveRadius) };
+        }
+
+        // 실제 Rapier 콜라이더끼리의 겹침을 직접 쿼리한다 — 로컬 플레이어의 몸(PLAYER)이나
+        // 눈덩이(SNOWBALL) 콜라이더 중 하나라도 겹치면 피격으로 인정한다.
+        // (updateSnowballSystem.ts가 반대 방향에서 쓰는 것과 동일한 intersectionsWithShape 패턴)
+        let isOverlapping = false;
+        rapierWorld.intersectionsWithShape(_worldSnowballPos, _snowballRot, hitBallRef.current.ball, (collider) => {
+            if (collider.parent()?.handle === rbRef.current?.handle) return true;
+
+            const membership = (collider.collisionGroups() >>> 16) & 0xffff;
+            if ((membership & _playerGroup) || (membership & _snowballGroup)) {
+                isOverlapping = true;
+                return false;
+            }
+
+            return true;
+        });
+
+        // gated by a "was already overlapping" flag so a single collision only spawns one SnowballHit event
         if (!isOverlapping) {
             isOverlappingLocalPlayerRef.current = false;
             return;
@@ -202,6 +246,8 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
                 targetEntity: localPlayerEntity,
                 hitPosition: { x: _worldSnowballPos.x, y: _worldSnowballPos.y, z: _worldSnowballPos.z },
                 impactRadius: liveRadius,
+                impactSpeed: snowball.velocity ?? estimatedSpeedRef.current,
+                wasDashing: snowball.isDashing ?? false,
                 timestamp: Date.now(),
                 ownerProcessed: true,
                 targetProcessed: false,
@@ -211,9 +257,11 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
 
     return (
         <>
-            {/* 물리 바디 — 충돌 감지 전용, 시각적 그룹과 별개로 항상 월드 좌표로 위치시킴 */}
+            {/* 물리 바디 — 시각적 그룹과 별개로 항상 월드 좌표로 위치시킴.
+                sensor가 아닌 solid 콜라이더 — 로컬 플레이어 캐릭터 컨트롤러가 REMOTE_PLAYER 몸통과
+                마찬가지로 이 콜라이더에도 물리적으로 막혀서 밀려나는(넉백) 느낌을 받도록 한다. */}
             <RigidBody ref={rbRef} type="kinematicPosition" colliders={false}>
-                <BallCollider args={[radius]} sensor collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
+                <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
             </RigidBody>
 
             <group ref={visualRef}>

@@ -13,9 +13,14 @@ const CULLING_FRAME_PRIORITY = -1;
 interface PlanetCullingRootProps {
   readonly children: ReactNode;
   readonly occluderRadius: number;
+  readonly enabled?: boolean;
 }
 
-export function PlanetCullingRoot({ children, occluderRadius }: PlanetCullingRootProps) {
+export function PlanetCullingRoot({
+  children,
+  occluderRadius,
+  enabled = true,
+}: PlanetCullingRootProps) {
   const [coordinateRoot, setCoordinateRoot] = useState<THREE.Group | null>(null);
   const handleCoordinateRoot = useCallback((root: THREE.Group | null) => {
     setCoordinateRoot(root);
@@ -29,13 +34,13 @@ export function PlanetCullingRoot({ children, occluderRadius }: PlanetCullingRoo
     <PlanetCullingContext.Provider value={contextValue}>
       <group ref={handleCoordinateRoot} name="planet-culling-root">
         {children}
-        <PlanetCullingTick />
+        <PlanetCullingTick enabled={enabled} />
       </group>
     </PlanetCullingContext.Provider>
   );
 }
 
-function PlanetCullingTick() {
+function PlanetCullingTick({ enabled }: { readonly enabled: boolean }) {
   const world = useWorld();
   const context = useContext(PlanetCullingContext);
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
@@ -47,7 +52,7 @@ function PlanetCullingTick() {
 
     const basicCamera = useCameraStore.getState().basicCameraRef;
     const referenceCamera = showCulling && debugCamera && basicCamera ? basicCamera : camera;
-    updateCullingSystem(world, referenceCamera, coordinateRoot);
+    updateCullingSystem(world, referenceCamera, coordinateRoot, enabled);
   }, CULLING_FRAME_PRIORITY);
 
   return null;

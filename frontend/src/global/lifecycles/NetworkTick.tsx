@@ -8,6 +8,7 @@ import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { usePlayerDeathStore } from "@/features/player/death";
+import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { calculateSnowballScore } from "@/features/snowball/score";
 import { NETWORK_UPDATE_INTERVAL } from "@/features/network/constants";
@@ -18,8 +19,10 @@ const _quat = new THREE.Quaternion();
 const POSITION_EPSILON_SQ = 0.0004;
 const ROTATION_DOT_THRESHOLD = 0.99999;
 const RADIUS_EPSILON = 0.001;
-// Refresh before the server expires a stationary player transform (1000 ms).
+// 서버 좌표 만료(1초) 전 정지 플레이어 위치 갱신
 const NETWORK_HEARTBEAT_MS = 250;
+const SNOWBALL_HEARTBEAT_MS = 1000;
+const VELOCITY_EPSILON = 0.01;
 
 function transformChanged(
     previous: NetworkTransform | null,
@@ -45,6 +48,8 @@ function snowballChanged(previous: SnowballSyncPayload | null, next: SnowballSyn
     if (!previous || previous.snowballId !== next.snowballId) return true;
     if (Math.abs(previous.radius - next.radius) > RADIUS_EPSILON) return true;
     if (previous.bonusScore !== next.bonusScore || previous.totalScore !== next.totalScore) return true;
+    if (previous.isDashing !== next.isDashing) return true;
+    if (Math.abs((previous.velocity ?? 0) - (next.velocity ?? 0)) > VELOCITY_EPSILON) return true;
     if (!previous.position || !next.position || !previous.rotation || !next.rotation) return true;
     const dx = previous.position.x - next.position.x;
     const dy = previous.position.y - next.position.y;
@@ -59,7 +64,15 @@ function snowballChanged(previous: SnowballSyncPayload | null, next: SnowballSyn
     return dot < ROTATION_DOT_THRESHOLD;
 }
 
-export default function NetworkTick() {
+/**
+ * 네트워크 동기화를 담당하는 Lifecycle 컴포넌트
+ *
+ * delta를 누적해 NETWORK_UPDATE_INTERVAL마다 정확히 한 번 전송한다.
+ * - 프레임율에 관계없이 게임 루프 기준으로 일정한 간격을 보장
+ * - 잉여 delta(%)를 이월해 누적 오차를 제거
+ * - flushWorldState: 호스트가 버퍼에 쌓인 클라이언트 transform을 worldState로 일괄 브로드캐스트
+ */
+export default function NetworkTick({ active = true }: { active?: boolean }) {
     const world = useWorld();
     const syncTransform    = useNetworkStore(state => state.syncTransform);
     const syncSnowball     = useNetworkStore(state => state.syncSnowball);
@@ -72,6 +85,7 @@ export default function NetworkTick() {
     const lastSnowballSentAtRef = useRef(-Infinity);
 
     useFrame((state, delta) => {
+        if (!active) return;
         tickAccRef.current += delta * 1000;
         if (tickAccRef.current < NETWORK_UPDATE_INTERVAL) return;
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지
@@ -102,12 +116,16 @@ export default function NetworkTick() {
         if (syncSnowball && playerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
                 const bonusScore = useSnowballStore.getState().bonusScore;
+                // 피격 대미지 계산에 쓰이는 정확한 값 — 상대 클라이언트가 위치 변화로 속도를
+                // 역산하거나 속도 임계치로 대쉬 여부를 추정하지 않아도 되도록 직접 실어 보낸다.
                 const payload: SnowballSyncPayload = {
                     snowballId:  snowball.id,
                     ownerPeerId: playerId,
                     radius:      snowball.radius,
                     bonusScore,
                     totalScore: calculateSnowballScore(snowball.radius, bonusScore),
+                    velocity: Math.abs(snowball.currentVelocity),
+                    isDashing: usePlayerStatsStore.getState().isDashing,
                     position: {
                         x: snowball.targetPosition.x,
                         y: snowball.targetPosition.y,
@@ -122,7 +140,7 @@ export default function NetworkTick() {
                 };
                 const now = state.clock.elapsedTime * 1000;
                 if (
-                    now - lastSnowballSentAtRef.current >= NETWORK_HEARTBEAT_MS
+                    now - lastSnowballSentAtRef.current >= SNOWBALL_HEARTBEAT_MS
                     || snowballChanged(lastSnowballRef.current, payload)
                 ) {
                     syncSnowball(payload);

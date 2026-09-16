@@ -7,6 +7,7 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
+import '@/features/ui/styles/network-dev-panel.css';
 
 // useServerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
 interface NetworkUIProps {
@@ -175,10 +176,10 @@ export function NetworkUI({
   };
 
   const sessionLabel = roomId ? '세션 접속 중' : '세션 미선택';
-  const sessionColor = Boolean(roomId) ? '#2196F3' : '#888';
+  const sessionColor = roomId ? '#2196F3' : '#888';
 
   return (
-    <div style={{
+    <div className="network-dev-panel" style={{
       position: 'absolute', top: 20, left: 20,
       background: 'rgba(0,0,0,0.85)', color: 'white',
       padding: '15px', borderRadius: '8px',

@@ -1,6 +1,7 @@
 import ProceduralPlanetObjects from '@/features/planet/objects/ProceduralPlanetObjects';
 import {
   SNOWY_PLANET_OBJECT_PLACEMENT_CHANCE,
+  SNOWY_PLANET_BIOME_PLACEMENT_CHANCES,
   SNOWY_PLANET_OBJECT_SAMPLE_COUNT,
   SNOWY_PLANET_OBJECT_SEED,
 } from '@/features/planet/objects/snowyPlanetObjectConfig';
@@ -15,6 +16,7 @@ interface SnowyPlanetObjectsProps {
   rockScaleMultiplier?: number;
   rockDensity?: number;
   objectZoneStrength?: number;
+  colliders?: boolean;
 }
 
 export default function SnowyPlanetObjects({
@@ -27,12 +29,14 @@ export default function SnowyPlanetObjects({
   rockScaleMultiplier = 1,
   rockDensity = 1,
   objectZoneStrength = 0,
+  colliders = true,
 }: SnowyPlanetObjectsProps) {
   return (
     <ProceduralPlanetObjects
       sampleCount={SNOWY_PLANET_OBJECT_SAMPLE_COUNT}
       seed={SNOWY_PLANET_OBJECT_SEED}
       placementChance={SNOWY_PLANET_OBJECT_PLACEMENT_CHANCE}
+      biomePlacementChances={SNOWY_PLANET_BIOME_PLACEMENT_CHANCES}
       treeScaleMultiplier={treeScaleMultiplier}
       treeDensity={treeDensity}
       treeClusterStrength={treeClusterStrength}
@@ -42,6 +46,7 @@ export default function SnowyPlanetObjects({
       rockScaleMultiplier={rockScaleMultiplier}
       rockDensity={rockDensity}
       objectZoneStrength={objectZoneStrength}
+      colliders={colliders}
     />
   );
 }

@@ -12,7 +12,8 @@ export function writeBiomeWeights(
   target[offset + BiomeId.Rock] = 0;
   target[offset + BiomeId.Ice] = 0;
   target[offset + BiomeId.Underwater] = 0;
-  target[offset + classifyBiome(sample)] = 1;
+  const biomeId = classifyBiome(sample);
+  target[offset + (biomeId === BiomeId.Island ? BiomeId.Snow : biomeId)] = 1;
 }
 
 export function getDominantBiomeId(
