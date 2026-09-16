@@ -4,12 +4,12 @@ import { useBiomeStore } from '../stores/useBiomeStore';
 import { BiomeEffect, type BiomeEffectContext } from './BiomeEffect';
 import { usePlayerDeathStore } from '@/features/player/death';
 import { sound } from '@/features/audio/sound';
+import { WATER_DROWN_TIME_SECONDS } from '../waterTiming';
 
 const WATER_SPEED_MULTIPLIER = 0.5;
-const DROWN_TIME_SECONDS = 8;
 
 // Underwater: slows the player, plays entry/ambient sound, and drowns them
-// (via the existing death system) after DROWN_TIME_SECONDS of continuous submersion.
+// (via the existing death system) when the screen mask finishes filling.
 export class WaterBiomeEffect extends BiomeEffect {
   readonly id = BiomeId.Underwater;
   private ambientAudio: THREE.Audio | null = null;
@@ -35,7 +35,7 @@ export class WaterBiomeEffect extends BiomeEffect {
     const elapsed = useBiomeStore.getState().underwaterElapsed + ctx.delta;
     useBiomeStore.getState().setUnderwaterElapsed(elapsed);
 
-    if (elapsed >= DROWN_TIME_SECONDS) {
+    if (elapsed >= WATER_DROWN_TIME_SECONDS) {
       // Consume the accumulated timer before changing the death state. This
       // prevents repeated per-frame death attempts and an immediate second
       // death if the player respawns before the biome tracker exits water.

@@ -24,6 +24,7 @@ import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { readPreparedSnowLods } from '../geometry/snowLodPreparation';
 import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
 import { useTexture } from '@react-three/drei';
+import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -115,8 +116,7 @@ export default function SnowShellRenderer() {
     const [ready, setReady] = useState(false);
     useEffect(() => {
         useTexture.preload('/assets/textures/snow/snow-surface.png');
-        const id = requestAnimationFrame(() => setReady(true));
-        return () => cancelAnimationFrame(id);
+        return scheduleLoadingTask(() => setReady(true));
     }, []);
 
     if (!ready) return null;

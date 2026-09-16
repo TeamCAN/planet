@@ -63,6 +63,7 @@ import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { celestialVisualScene } from '@/features/time/celestialScene';
 import { isGameplayBackgroundObject, withGameplayBackground } from '@/features/graphic/gpuPreparation/gameplayBackgroundPreparation';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
@@ -934,9 +935,10 @@ function PreviewReadySignal() {
     let cancelled = false;
     const prepare = async () => {
       // 프레임 지연으로 생성되는 눈 메시와 텍스처 요청 반영
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
       while (!cancelled && (!scene.getObjectByName('snow-shell-meshes') || scene.getObjectByName('preview-ice-plates')?.userData.prepared !== true)) {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        await yieldToLoadingTask();
       }
       if (cancelled || useProgress.getState().active) return;
       await preparePlanetSelectVisuals(scene, camera, { compileAsync: compileSceneView }, prepareSceneView, () => cancelled);
@@ -968,13 +970,10 @@ function LobbyReadySignal({
     if (gameplayPrepared && (!objectCollidersReady || shaderStatus !== "complete" || sceneProgress < 100 || playerSpawnStatus !== 'ready')) return;
 
     let cancelled = false;
-    let secondFrame = 0;
-    let firstFrame = 0;
-
     const prepare = async () => {
       if (cancelled || !gameplayPrepared) return;
       while (!cancelled && (!isLandingPlayerPrepared(scene) || scene.getObjectByName('snow-shell-meshes')?.userData.closeLodsPrepared !== true)) {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        await yieldToLoadingTask();
       }
       if (cancelled) return;
       await SnowDepthField.waitUntilPrepared();
@@ -1011,23 +1010,20 @@ function LobbyReadySignal({
       if (cancelled) return;
       await targetView(() => prepareSceneDepthView(scene, gameplayCamera));
       if (cancelled) return;
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
       if (cancelled) return;
       await targetView(() => prepareLandingScene(scene, gameplayCamera, gl, prepareSceneView));
     };
-    void prepare().then(() => {
+    void prepare().then(async () => {
       if (cancelled) return;
-      firstFrame = window.requestAnimationFrame(() => {
-        secondFrame = window.requestAnimationFrame(() => {
-          if (gameplayPrepared) setResourcesReady(true);
-        });
-      });
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
+      if (!cancelled && gameplayPrepared) setResourcesReady(true);
     }).catch((error: unknown) => console.error('착륙 화면 사전 준비 실패', error));
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(firstFrame);
-      window.cancelAnimationFrame(secondFrame);
     };
   }, [camera, gameplayActive, gameplayPrepared, gl, objectCollidersReady, playerSpawnStatus, scene, sceneProgress, setResourcesReady, shaderStatus]);
   return null;

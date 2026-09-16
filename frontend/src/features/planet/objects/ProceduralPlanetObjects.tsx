@@ -67,6 +67,7 @@ export interface ProceduralPlanetObjectsProps {
   sampleCount?: number;
   seed?: number;
   placementChance?: number;
+  biomePlacementChances?: Partial<Record<BiomeId, number>>;
   objects?: readonly ProceduralObjectDefinition[];
   treeScaleMultiplier?: number;
   treeDensity?: number;
@@ -280,6 +281,7 @@ function ProceduralPlanetObjects({
   sampleCount = 800,
   seed = 20260704,
   placementChance = 0.75,
+  biomePlacementChances,
   objects = DEFAULT_OBJECTS,
   treeScaleMultiplier = 1,
   treeDensity = 1,
@@ -299,14 +301,15 @@ function ProceduralPlanetObjects({
         sampleCount,
         seed,
         placementChance,
-        allowedBiomes: [BiomeId.Snow],
+        biomePlacementChances,
+        allowedBiomes: [BiomeId.Snow, BiomeId.Island],
         rayStartRadius: planetSettings.radius + planetSettings.mountainHeight + 100,
       };
       const cached = getCachedPlanetObjectPlacements(options);
       if (cached) return cached;
       return createPlanetObjectPlacements(terrain, options);
     },
-    [terrain, sampleCount, seed, placementChance],
+    [terrain, sampleCount, seed, placementChance, biomePlacementChances],
   );
   const batches = useMemo(() => {
     const grouped = new Map<string, {
@@ -314,10 +317,7 @@ function ProceduralPlanetObjects({
       placements: ProceduralObjectInstance[];
     }>();
     for (const placement of placements) {
-      const objectRandom = placementChance > 0
-        ? Math.min(placement.random / placementChance, 1 - Number.EPSILON)
-        : 0;
-      const definition = selectDefinition(objects, objectRandom);
+      const definition = selectDefinition(objects, placement.objectRandom ?? placement.random);
       if (!definition) continue;
       const variants = definition.key === 'winter-tree' && treeVariantMix === 'miniature'
         ? MINIATURE_TREE_VARIANTS
@@ -334,7 +334,7 @@ function ProceduralPlanetObjects({
       }
     }
     return [...grouped.values()];
-  }, [objects, placementChance, placements, treeVariantMix]);
+  }, [objects, placements, treeVariantMix]);
   return (
     <group name="procedural-planet-objects">
       {batches.map(({ definition, placements: batchPlacements }) => {

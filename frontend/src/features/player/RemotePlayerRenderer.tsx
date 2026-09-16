@@ -207,7 +207,11 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
             userData={{ peerId }}
         >
-            <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER} />
+            <CapsuleCollider
+                args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
+                friction={playerSettings.colliderFriction}
+                collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
+            />
 
             <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
                 <NameTagLabel displayName={displayName} />

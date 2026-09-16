@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import { BIOME_WEIGHTS_ATTRIBUTE } from '@/features/biome';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const cache = new WeakMap<BufferGeometry, BufferGeometry | null>();
 
@@ -37,7 +38,7 @@ export async function prepareIcePlates(sources: readonly BufferGeometry[], signa
       });
       cache.set(source, geometry);
       results.push(geometry);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await yieldToLoadingTask();
     }
     return results;
   } finally {

@@ -497,6 +497,7 @@
   border-radius: 50%;
   box-shadow: 0 0 10px rgba(165, 222, 228, 0.12);
   animation: planet-loader-spin 900ms linear infinite;
+  will-change: transform;
 }
 
 .planet-loader__phase {

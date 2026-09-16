@@ -1,4 +1,5 @@
 import { Camera, Object3D, Scene } from 'three';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 export async function prepareSceneInBatches(
   scene: Scene,
@@ -43,7 +44,7 @@ export async function prepareSceneInBatches(
       const compileMs = performance.now() - startedAt;
       if (compileMs > 15) batchSize = 1;
       else if (compileMs < 8) batchSize = Math.min(16, batchSize + 1);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await yieldToLoadingTask();
     }
     await Promise.all(pending);
     if (failure) throw failure;
@@ -63,7 +64,8 @@ export async function prepareSceneInBatches(
       start = end;
       if (renderMs > 20) batchSize = 1;
       else if (renderMs < 8) batchSize = Math.min(16, batchSize + 1);
-      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
     }
     await Promise.all(renderFences);
     if (failure) throw failure;
