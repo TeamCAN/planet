@@ -17,6 +17,8 @@ export const cameraSettings = {
   dashMaxDistanceOffset: 4,
   dashDistanceLerpFactor: 10,
   waterSurfaceClearance: 0.5,
+  hitShakeIntensity: 0.18, // 충돌(장애물/원격 플레이어) 시 카메라 흔들림 최대 크기
+  hitShakeDecay: 10, // 흔들림이 가라앉는 속도 — 클수록 빨리 잦아듦
 }
 
 // Tuning parameters for the free-fly debug camera.

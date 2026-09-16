@@ -44,11 +44,14 @@ const _cameraYOffset = new Three.Vector3();
 const _shoulderOffset = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _waterCollisionFallback = new Three.Vector3();
+const _shakeOffset = new Three.Vector3();
 const _handoffStartPosition = new Three.Vector3();
 const _handoffStartQuaternion = new Three.Quaternion();
 const _handoffTargetQuaternion = new Three.Quaternion();
 const _handoffLookAtMatrix = new Three.Matrix4();
 let _dashDistanceOffset = 0;
+let _hitShakeIntensity = 0;
+let _wasCollidingForShake = false;
 let _cameraHandoffStartedAt = -1;
 let _cameraHandoffDuration = 0;
 let _cameraHandoffCaptured = false;
@@ -83,6 +86,8 @@ export const resetBasicCameraState = () => {
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
   _dashDistanceOffset = 0;
+  _hitShakeIntensity = 0;
+  _wasCollidingForShake = false;
   _cameraHandoffStartedAt = -1;
   _cameraHandoffCaptured = false;
   resetCameraInput();
@@ -136,12 +141,22 @@ const updateSceneBasicCameraPosition = (
   mode: BasicCameraMode,
 ) => {
   let snowballRadius = snowballSettings.initialRadius;
+  let isColliding = false;
   if (mode === "snow") {
     // Snowball radius affects the desired camera distance, so grow the offset as the ball grows.
     world.query(SnowballRef).updateEach(([snowball]) => {
       snowballRadius = snowball.radius;
+      isColliding = snowball.isColliding;
     });
   }
+
+  // 장애물/원격 플레이어(눈덩이 포함) 충돌 시작 순간에 카메라를 살짝 흔들어 충돌 임팩트를 체감시킨다.
+  // (isColliding은 obstacle과 remote-player 충돌을 모두 아우르는 값이라 양쪽에 동일하게 적용된다)
+  if (isColliding && !_wasCollidingForShake) {
+    _hitShakeIntensity = cameraSettings.hitShakeIntensity;
+  }
+  _wasCollidingForShake = isColliding;
+  _hitShakeIntensity = Three.MathUtils.damp(_hitShakeIntensity, 0, cameraSettings.hitShakeDecay, delta);
 
   let playerCtrl: Character | undefined;
   let isAiming = false;
@@ -289,6 +304,14 @@ const updateSceneBasicCameraPosition = (
       }
 
       cam.position.copy(finalTarget);
+
+      // 카메라 위치에만 지터를 더해 살짝 흔들리게 하고, lookAt 대상(플레이어)은 그대로 둔다
+      if (_hitShakeIntensity > 0.0005) {
+        _shakeOffset.copy(_right).multiplyScalar((Math.random() * 2 - 1) * _hitShakeIntensity);
+        _shakeOffset.addScaledVector(_camUp, (Math.random() * 2 - 1) * _hitShakeIntensity);
+        cam.position.add(_shakeOffset);
+      }
+
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
       const targetFov = mode === "tps"

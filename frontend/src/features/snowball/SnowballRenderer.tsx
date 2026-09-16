@@ -1,6 +1,7 @@
 import { useRef, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
+import type { Collider } from "@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
@@ -35,6 +36,8 @@ export default function SnowballRenderer() {
     const kootaWorld = useWorld();
     const rbRef = useRef<RapierRigidBody>(null!);
     const snowballRef = useRef<Snowball | null>(null);
+    const colliderRef = useRef<Collider | null>(null);
+    const colliderRadiusRef = useRef(snowballSettings.initialRadius);
 
     const visualRef = useRef<THREE.Group>(null);
     const meshRef = useRef<THREE.Mesh>(null);
@@ -151,6 +154,17 @@ export default function SnowballRenderer() {
         visualRef.current.quaternion.copy(snowball.targetRotation);
         if (meshRef.current.userData.spawnWarmup !== true) {
             meshRef.current.scale.setScalar(snowball.radius);
+        }
+
+        // 실제 콜라이더도 반지름 성장에 맞춰 갱신 — 안 하면 콜라이더가 initialRadius로 고정돼서
+        // 다른 시스템이 이 콜라이더를 직접 쿼리할 때(예: 상대가 나를 쳤는지 판정) 실제 크기보다
+        // 작게 인식된다.
+        if (!colliderRef.current && rbRef.current) {
+            colliderRef.current = rbRef.current.collider(0) ?? null;
+        }
+        if (colliderRef.current && Math.abs(colliderRadiusRef.current - snowball.radius) > 0.001) {
+            colliderRadiusRef.current = snowball.radius;
+            colliderRef.current.setRadius(snowball.radius);
         }
     }, -100);
 

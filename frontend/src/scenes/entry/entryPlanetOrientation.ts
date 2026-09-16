@@ -13,4 +13,3 @@ export const ENTRY_PLANET_CONTENT_ORIENTATION = new THREE.Quaternion().setFromUn
   forestIslandDirection,
   new THREE.Vector3(0, 1, 0),
 );
-
