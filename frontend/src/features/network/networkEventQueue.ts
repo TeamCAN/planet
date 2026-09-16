@@ -1,5 +1,12 @@
-import type { NetworkTransform, SnowballSyncPayload } from '@/features/network/types';
+import type {
+  GrenadeExplodePayload,
+  GrenadeThrowPayload,
+  NetworkTransform,
+  SnowballSyncPayload,
+  WeaponFirePayload,
+} from '@/features/network/types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 /**
  * 원격 네트워크 이벤트 큐
@@ -15,5 +22,38 @@ import type { NameTagSyncPayload } from '@/features/nameTag/types';
  */
 export const pendingRemoteTransforms = new Map<string, NetworkTransform>();
 export const pendingRemoteSnowballs = new Map<string, SnowballSyncPayload>();
+export const pendingWeaponFires: WeaponFirePayload[] = [];
+export const pendingGrenadeThrows: GrenadeThrowPayload[] = [];
+export const pendingGrenadeExplosions: GrenadeExplodePayload[] = [];
 export const pendingNameTags = new Map<string, NameTagSyncPayload>();
 export const pendingPeerRemovals = new Set<string>();
+
+const MAX_PENDING_WEAPON_FIRES = 200;
+const MAX_PENDING_GRENADES = 100;
+
+export const queueWeaponFire = (payload: WeaponFirePayload) => {
+  if (useSceneStore.getState().currentScene !== 'EMBER_PLANET') return;
+
+  pendingWeaponFires.push(payload);
+  if (pendingWeaponFires.length > MAX_PENDING_WEAPON_FIRES) {
+    pendingWeaponFires.splice(0, pendingWeaponFires.length - MAX_PENDING_WEAPON_FIRES);
+  }
+};
+
+export const queueGrenadeThrow = (payload: GrenadeThrowPayload) => {
+  if (useSceneStore.getState().currentScene !== 'EMBER_PLANET') return;
+
+  pendingGrenadeThrows.push(payload);
+  if (pendingGrenadeThrows.length > MAX_PENDING_GRENADES) {
+    pendingGrenadeThrows.splice(0, pendingGrenadeThrows.length - MAX_PENDING_GRENADES);
+  }
+};
+
+export const queueGrenadeExplode = (payload: GrenadeExplodePayload) => {
+  if (useSceneStore.getState().currentScene !== 'EMBER_PLANET') return;
+
+  pendingGrenadeExplosions.push(payload);
+  if (pendingGrenadeExplosions.length > MAX_PENDING_GRENADES) {
+    pendingGrenadeExplosions.splice(0, pendingGrenadeExplosions.length - MAX_PENDING_GRENADES);
+  }
+};

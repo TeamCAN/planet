@@ -3,12 +3,17 @@ export const snowballSettings = {
     initialRadius: 0.5,
     growthFactor: 0.1, // Growth per second (radius/s)
     maxRadius: 3.0, // Used as reference for max UI/penalty progress
-    pushOffset: 1.5, // Distance from player center
+    pushOffset: 1.85, // Distance from player center
     energyThreshold: 2.0,
     baseDamage: 0.09,
     energyScale: 0.05,
     maxDamage: 10,
     collisionCooldown: 0.5,
+    minCollisionDamageSpeed: 5,
+    groundProbeUp: 4,
+    groundProbeDepth: 50,
+    groundSnapBase: 0.75,
+    airGravity: 30,
     // impactRadius(공격자 반지름)에 따른 대미지 가중치. log1p(radius)에 곱해지므로 반지름이
     // 커질수록 대미지 증가폭이 점점 완만해진다(선형이 아님) — 튜닝 가능
     remoteHitSizeScale: 1.5,

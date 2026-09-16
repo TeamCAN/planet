@@ -237,15 +237,8 @@ const btnStyle = (bg: string): React.CSSProperties => ({
 
 // ─── 포털로 DOM에 마운트 ────────────────────────────────────────
 export function NameTagDebugOverlay() {
-    const [container, setContainer] = useState<HTMLElement | null>(null);
-
-    useEffect(() => {
-        const el = document.createElement("div");
-        el.id = "nametag-debug-overlay";
-        document.body.appendChild(el);
-        setContainer(el);
-        return () => { document.body.removeChild(el); };
-    }, []);
-
-    return container ? createPortal(<DebugPanel />, container) : null;
+    return createPortal(
+        <div id="nametag-debug-overlay"><DebugPanel /></div>,
+        document.body,
+    );
 }

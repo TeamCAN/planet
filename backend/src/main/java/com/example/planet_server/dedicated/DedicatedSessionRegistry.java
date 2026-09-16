@@ -1,116 +1,219 @@
 package com.example.planet_server.dedicated;
 
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.springframework.http.HttpStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-import com.example.planet_server.auth.AuthApiException;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedSessionView;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLease;
+import com.example.planet_server.dedicated.rtdb.DedicatedServerLeaseState;
+import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
+import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 
 @Component
-public class DedicatedSessionRegistry {
+public class DedicatedSessionRegistry implements InitializingBean {
+	private static final Logger log = LoggerFactory.getLogger(DedicatedSessionRegistry.class);
 	private static final int DEFAULT_MAX_PLAYERS = 8;
-	private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
+	private static final String DEFAULT_AUTO_SESSION_NAME = "자동 세션";
 
-	private static final class SessionState {
-		final String sessionId;
-		final String password;
-		final long createdAt;
-		final LinkedHashSet<String> members = new LinkedHashSet<>();
-		String sessionName;
-		int maxPlayers;
-		boolean autoMatch;
-		boolean inviteOnly;
-		long updatedAt;
+	private final DedicatedSessionStore store;
+	private final DedicatedServerLease serverLease;
+	private final PasswordEncoder passwordEncoder;
+	private final Map<String, DedicatedSessionRecord> sessions = new ConcurrentHashMap<>();
+	private DedicatedServerLeaseState leaseState;
+	private volatile boolean ready;
 
-		SessionState(String sessionId, String ownerId, DedicatedCreateSessionPayload payload, long now) {
-			this.sessionId = sessionId;
-			this.sessionName = value(payload == null ? null : payload.sessionName(), "New Session");
-			this.maxPlayers = payload == null || payload.maxPlayers() == null ? DEFAULT_MAX_PLAYERS : Math.max(1, payload.maxPlayers());
-			this.autoMatch = payload != null && Boolean.TRUE.equals(payload.autoMatch());
-			this.inviteOnly = payload != null && Boolean.TRUE.equals(payload.inviteOnly());
-			this.password = payload == null || payload.invitePassword() == null ? "" : payload.invitePassword().trim();
-			this.createdAt = now;
-			this.updatedAt = now;
-			this.members.add(ownerId);
-			if (autoMatch && inviteOnly) throw api(HttpStatus.BAD_REQUEST, "Automatic sessions cannot be invite-only.");
-			if (inviteOnly && password.isBlank()) throw api(HttpStatus.BAD_REQUEST, "Invite-only sessions require a password.");
-		}
+	public DedicatedSessionRegistry(DedicatedSessionStore store, DedicatedServerLease serverLease, PasswordEncoder passwordEncoder) {
+		this.store = store;
+		this.serverLease = serverLease;
+		this.passwordEncoder = passwordEncoder;
+	}
 
-		private static String value(String value, String fallback) {
-			return value == null || value.isBlank() ? fallback : value.trim();
-		}
+	@Override
+	public synchronized void afterPropertiesSet() {
+		ready = false;
+		leaseState = serverLease.acquire();
+		Map<String, DedicatedSessionRecord> loadedSessions = store.loadAll();
+		cleanupPreviousOwnerSessions(leaseState.previousServerId(), loadedSessions);
+		sessions.clear();
+		loadedSessions.entrySet().stream()
+				.filter(entry -> shouldHydrate(entry.getValue(), leaseState.previousServerId()))
+				.forEach(entry -> sessions.put(entry.getKey(), entry.getValue()));
+		serverLease.startHeartbeat();
+		ready = true;
 	}
 
 	public synchronized DedicatedSessionView create(String playerId, DedicatedCreateSessionPayload payload) {
+		requireReady();
 		requirePlayer(playerId);
-		long now = System.currentTimeMillis();
-		SessionState state = new SessionState(UUID.randomUUID().toString(), playerId, payload, now);
-		sessions.put(state.sessionId, state);
-		return view(state);
+		verifyLease();
+		String sessionId = UUID.randomUUID().toString();
+		DedicatedSessionRecord record = createRecord(playerId, payload);
+		DedicatedSessionRecord cachedRecord = store.create(sessionId, record);
+		sessions.put(sessionId, cachedRecord);
+		return cachedRecord.toView(sessionId);
 	}
 
 	public synchronized DedicatedSessionView join(String playerId, String sessionId, String invitePassword) {
+		requireReady();
 		requirePlayer(playerId);
-		if (sessionId == null || sessionId.isBlank()) throw api(HttpStatus.BAD_REQUEST, "sessionId is required.");
-		SessionState state = sessions.get(sessionId);
-		if (state == null) throw api(HttpStatus.NOT_FOUND, "Session not found.");
-		if (!state.members.contains(playerId)) {
-			if (state.inviteOnly && !state.password.equals(invitePassword == null ? "" : invitePassword.trim())) {
-				throw api(HttpStatus.FORBIDDEN, "Invalid session password.");
-			}
-			if (state.members.size() >= state.maxPlayers) throw api(HttpStatus.CONFLICT, "Session is full.");
-			state.members.add(playerId);
-		}
-		state.updatedAt = System.currentTimeMillis();
-		return view(state);
+		verifyLease();
+		if (sessionId == null || sessionId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "sessionId is required.");
+		DedicatedSessionRecord cachedRecord = store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword));
+		sessions.put(sessionId, cachedRecord);
+		return cachedRecord.toView(sessionId);
 	}
 
 	public synchronized DedicatedSessionView autoJoin(String playerId) {
+		requireReady();
 		requirePlayer(playerId);
-		Optional<SessionState> joinable = sessions.values().stream()
-				.filter(session -> session.autoMatch && !session.inviteOnly && session.members.size() < session.maxPlayers)
-				.sorted(Comparator.comparingInt((SessionState session) -> session.maxPlayers - session.members.size()).reversed())
-				.findFirst();
-		return joinable.map(session -> join(playerId, session.sessionId, null))
-				.orElseGet(() -> create(playerId, new DedicatedCreateSessionPayload("자동 세션", DEFAULT_MAX_PLAYERS, true, false, null)));
+		verifyLease();
+		List<Map.Entry<String, DedicatedSessionRecord>> candidates = sessions.entrySet().stream()
+				.filter(entry -> entry.getValue().isAutoMatch()
+						&& !entry.getValue().isInviteOnly()
+						&& entry.getValue().memberIds().size() < entry.getValue().getMaxPlayers())
+				.sorted(Comparator.comparingInt((Map.Entry<String, DedicatedSessionRecord> entry) ->
+						entry.getValue().getMaxPlayers() - entry.getValue().memberIds().size()).reversed()
+						.thenComparingLong(entry -> entry.getValue().getCreatedAt()))
+				.toList();
+		for (Map.Entry<String, DedicatedSessionRecord> candidate : candidates) {
+			try {
+				return join(playerId, candidate.getKey(), null);
+			} catch (DedicatedSessionException error) {
+				if (!DedicatedSessionErrorCodes.SESSION_CONFLICT.equals(error.getCode())
+						&& !DedicatedSessionErrorCodes.SESSION_NOT_FOUND.equals(error.getCode())) {
+					throw error;
+				}
+			}
+		}
+		return create(playerId, new DedicatedCreateSessionPayload(DEFAULT_AUTO_SESSION_NAME, DEFAULT_MAX_PLAYERS, true, false, null));
 	}
 
 	public synchronized void leave(String playerId, String sessionId) {
+		requireReady();
 		if (playerId == null || sessionId == null) return;
-		SessionState state = sessions.get(sessionId);
-		if (state == null) return;
-		state.members.remove(playerId);
-		if (state.members.isEmpty()) sessions.remove(sessionId);
-		else state.updatedAt = System.currentTimeMillis();
+		verifyLease();
+		DedicatedSessionRecord transactionRecord = store.transaction(sessionId, record -> leaveRecord(record, playerId));
+		if (transactionRecord == null) {
+			sessions.remove(sessionId);
+			return;
+		}
+		sessions.put(sessionId, transactionRecord);
 	}
 
 	public synchronized List<DedicatedSessionView> list() {
-		return sessions.values().stream()
-				.map(this::view)
+		requireReady();
+		return sessions.entrySet().stream()
+				.map(entry -> entry.getValue().toView(entry.getKey()))
 				.sorted(Comparator.comparingLong(DedicatedSessionView::updatedAt).reversed())
 				.toList();
 	}
 
-	private DedicatedSessionView view(SessionState state) {
-		return new DedicatedSessionView(state.sessionId, state.sessionName, List.copyOf(new ArrayList<>(state.members)),
-				state.maxPlayers, state.autoMatch, state.inviteOnly, state.createdAt, state.updatedAt);
+	public synchronized boolean exists(String sessionId) {
+		requireReady();
+		return sessionId != null && sessions.containsKey(sessionId);
+	}
+
+	public boolean isReady() {
+		return ready;
+	}
+
+	private DedicatedSessionRecord createRecord(String playerId, DedicatedCreateSessionPayload payload) {
+		String sessionName = value(payload == null ? null : payload.sessionName(), "New Session");
+		int maxPlayers = payload == null || payload.maxPlayers() == null ? DEFAULT_MAX_PLAYERS : Math.max(1, payload.maxPlayers());
+		boolean autoMatch = payload != null && Boolean.TRUE.equals(payload.autoMatch());
+		boolean inviteOnly = payload != null && Boolean.TRUE.equals(payload.inviteOnly());
+		String rawPassword = normalizePassword(payload == null ? null : payload.invitePassword());
+		if (autoMatch && inviteOnly) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "Automatic sessions cannot be invite-only.");
+		if (inviteOnly && rawPassword.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "Invite-only sessions require a password.");
+		String passwordHash = rawPassword.isBlank() ? null : passwordEncoder.encode(rawPassword);
+		Map<String, Boolean> members = new LinkedHashMap<>();
+		members.put(playerId, true);
+		return new DedicatedSessionRecord(sessionName, passwordHash, maxPlayers, autoMatch, inviteOnly, 0L, 0L, leaseState.serverId(), members);
+	}
+
+	private static DedicatedSessionRecord copy(DedicatedSessionRecord record, long createdAt, long updatedAt, Map<String, Boolean> members) {
+		return new DedicatedSessionRecord(
+				record.getSessionName(),
+				record.getPasswordHash(),
+				record.getMaxPlayers(),
+				record.isAutoMatch(),
+				record.isInviteOnly(),
+				createdAt,
+				updatedAt,
+				record.getOwnerServerId(),
+				members);
+	}
+
+	private DedicatedSessionRecord joinRecord(DedicatedSessionRecord record, String playerId, String invitePassword) {
+		if (record == null) throw sessionError(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
+		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
+		if (!record.memberIds().contains(playerId)) {
+			if (record.isInviteOnly() && !passwordEncoder.matches(normalizePassword(invitePassword), record.getPasswordHash())) {
+				throw sessionError(DedicatedSessionErrorCodes.SESSION_FORBIDDEN, "Invalid session password.");
+			}
+			if (record.memberIds().size() >= record.getMaxPlayers()) throw sessionError(DedicatedSessionErrorCodes.SESSION_CONFLICT, "Session is full.");
+			members.put(playerId, true);
+		}
+		return copy(record, record.getCreatedAt(), 0L, members);
+	}
+
+	private static DedicatedSessionRecord leaveRecord(DedicatedSessionRecord record, String playerId) {
+		if (record == null) return null;
+		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
+		members.remove(playerId);
+		if (members.isEmpty()) return null;
+		return copy(record, record.getCreatedAt(), 0L, members);
+	}
+
+	private void cleanupPreviousOwnerSessions(String previousServerId, Map<String, DedicatedSessionRecord> loadedSessions) {
+		if (previousServerId == null || previousServerId.isBlank()) return;
+		try {
+			store.deleteByOwnerServerId(previousServerId, loadedSessions);
+		} catch (RuntimeException error) {
+			log.warn("Failed to clean up stale sessions for previous dedicated server owner: {}", previousServerId, error);
+		}
+	}
+
+	private boolean shouldHydrate(DedicatedSessionRecord record, String previousServerId) {
+		return previousServerId == null
+				|| previousServerId.isBlank()
+				|| !previousServerId.equals(record.getOwnerServerId());
+	}
+
+	private void verifyLease() {
+		serverLease.verifyActive();
+	}
+
+	private void requireReady() {
+		if (!ready) {
+			throw new IllegalStateException("Dedicated session registry is not ready");
+		}
+	}
+
+	private static String value(String value, String fallback) {
+		return value == null || value.isBlank() ? fallback : value.trim();
+	}
+
+	private static String normalizePassword(String password) {
+		return password == null ? "" : password.trim();
 	}
 
 	private static void requirePlayer(String playerId) {
-		if (playerId == null || playerId.isBlank()) throw api(HttpStatus.UNAUTHORIZED, "Authentication required.");
+		if (playerId == null || playerId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.UNAUTHORIZED, "Authentication required.");
 	}
 
-	private static AuthApiException api(HttpStatus status, String message) {
-		return new AuthApiException(status, message);
+	private static DedicatedSessionException sessionError(String code, String message) {
+		return new DedicatedSessionException(code, message);
 	}
 }

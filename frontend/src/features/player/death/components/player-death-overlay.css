@@ -1,58 +1,77 @@
 .player-death-overlay {
   position: fixed;
   inset: 0;
-  z-index: 2000;
+  z-index: 2400;
   display: grid;
   place-items: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.58);
-  color: #f8fafc;
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  box-sizing: border-box;
+  padding: 48px 24px;
+  overflow: auto;
+  isolation: isolate;
+  color: #e3eded;
+  font-family: 'Manrope', 'Noto Sans KR', system-ui, sans-serif;
+  outline: none;
   pointer-events: auto;
 }
-
+.player-death-overlay::before {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  content: '';
+  background: rgba(5, 9, 12, .68);
+  /* Let the 1.2s character dissolve finish before dimming the world. */
+  animation: player-death-darken 1800ms 1200ms ease-in-out both;
+}
+.player-death-overlay__atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 38%, rgba(87, 127, 139, .15), transparent 58%);
+  opacity: 0;
+  transition: opacity 1600ms ease;
+}
+.player-death-overlay--ready .player-death-overlay__atmosphere { opacity: 1; }
 .player-death-overlay__content {
-  display: flex;
-  width: min(420px, 100%);
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
+  width: min(460px, 100%);
+  margin: auto;
   text-align: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 1400ms ease, visibility 1400ms;
 }
-
-.player-death-overlay__title {
-  margin: 0;
-  font-size: 36px;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0;
+.player-death-overlay--ready .player-death-overlay__content { opacity: 1; visibility: visible; }
+.player-death-overlay__title { margin: 0; font-size: clamp(30px, 4.5vw, 46px); font-weight: 400; line-height: 1.5; letter-spacing: -.055em; word-break: keep-all; }
+.player-death-overlay__title span { color: #b3c4c9; }
+.player-death-overlay__message { margin: 22px 0 0; color: #91a4ac; font-size: 14px; line-height: 1.8; word-break: keep-all; }
+.player-death-overlay__divider { width: 40px; height: 1px; margin: 30px auto; background: #43565f; }
+.player-death-overlay__reassurance { margin: 0; color: #8398a0; font-size: 12px; line-height: 1.8; word-break: keep-all; }
+.player-death-overlay__actions { display: flex; flex-direction: column; gap: 12px; width: min(280px, 100%); margin: 28px auto 0; }
+.player-death-overlay__actions button {
+  min-height: 48px;
+  padding: 13px 20px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 180ms ease, border-color 180ms ease, opacity 180ms ease;
 }
-
-.player-death-overlay__message {
-  min-height: 24px;
-  margin: 0;
-  color: rgba(248, 250, 252, 0.82);
-  font-size: 16px;
-  line-height: 1.5;
+.player-death-overlay__respawn { position: relative; background: #c4d7da; color: #1d343e; }
+.player-death-overlay__respawn span { position: absolute; right: 20px; font-size: 17px; }
+.player-death-overlay__respawn:hover:not(:disabled) { background: #e1edef; }
+.player-death-overlay__leave { background: transparent; color: #99adb5; }
+.player-death-overlay__leave:hover:not(:disabled) { background: rgba(144, 178, 190, .07); border-color: #354851; }
+.player-death-overlay__actions button:focus-visible { outline: 2px solid #bdd9df; outline-offset: 4px; }
+.player-death-overlay__actions button:disabled { cursor: default; opacity: .4; }
+.player-death-overlay--leaving .player-death-overlay__content { opacity: .45; transition-duration: 450ms; }
+.player-death-overlay__error { color: #dfbcb4; font-size: 12px; line-height: 1.7; }
+@keyframes player-death-darken { from { opacity: 0; } to { opacity: 1; } }
+@media (max-height: 700px) {
+  .player-death-overlay { padding-top: 28px; }
+  .player-death-overlay__divider { margin: 20px auto; }
 }
-
-.player-death-overlay__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-@media (max-width: 480px) {
-  .player-death-overlay__title {
-    font-size: 30px;
-  }
-
-  .player-death-overlay__actions {
-    width: min(260px, 100%);
-  }
-
-  .player-death-overlay__actions .ui-btn {
-    width: 100%;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .player-death-overlay::before { animation-duration: 150ms; animation-delay: 0ms; }
+  .player-death-overlay *, .player-death-overlay--ready .player-death-overlay__content { transform: none; transition-duration: 150ms; }
 }

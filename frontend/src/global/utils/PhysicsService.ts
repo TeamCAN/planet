@@ -1,4 +1,4 @@
-import { World, Ray } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import { World, Ray, type RigidBody } from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 
 export const PhysicsService = {
@@ -8,7 +8,7 @@ export const PhysicsService = {
     world: World,
     origin: THREE.Vector3,
     idealTarget: THREE.Vector3,
-    excludeBody?: any,
+    excludeBody?: RigidBody,
     filterGroups?: number
   ) => {
     const direction = new THREE.Vector3().subVectors(idealTarget, origin).normalize();
@@ -31,7 +31,7 @@ export const PhysicsService = {
     origin: THREE.Vector3,
     direction: THREE.Vector3,
     maxDistance: number,
-    excludeBody?: any,
+    excludeBody?: RigidBody,
     filterGroups?: number
   ) => {
     const ray = new Ray(origin, direction);
@@ -46,7 +46,7 @@ export const PhysicsService = {
     searchPos: THREE.Vector3,
     downDirection: THREE.Vector3,
     searchDistance: number,
-    excludeBody?: any,
+    excludeBody?: RigidBody,
     filterGroups?: number
   ) => {
     const ray = new Ray(searchPos, downDirection);

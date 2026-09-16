@@ -11,6 +11,7 @@ export function updatePlanetLightBounceSystem(world: World): void {
   world
     .query(Added(ThreeRef, ReceivesPlanetLightBounce))
     .updateEach(([root]) => {
+      if (!root) return;
       root.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
 

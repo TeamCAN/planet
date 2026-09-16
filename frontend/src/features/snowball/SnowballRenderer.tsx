@@ -1,20 +1,22 @@
 import { useRef, useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
-import type { Collider } from "@react-three/rapier/node_modules/@dimforge/rapier3d-compat";
+import type { Collider } from "@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
-import { createNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
+import { getSharedNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
 import { planetSettings } from "@/features/planet/constants";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import * as THREE from "three";
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
+import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { CollisionPopEmitter } from "@/features/effects/CollisionPopEmitter";
-import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+import { usePlayerDeathStore } from "@/features/player/death";
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -46,6 +48,7 @@ export default function SnowballRenderer() {
     const peerId = useNetworkStore((state) => state.playerId);
     const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
     const requestSnowImpactHillCarve = useNetworkStore((state) => state.requestSnowImpactHillCarve);
+    const isDead = usePlayerDeathStore((state) => state.status === 'dead');
 
     // snow carving용 직전 프레임 위치
     const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
@@ -58,6 +61,7 @@ export default function SnowballRenderer() {
 
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball || !meshRef.current) return;
 
@@ -91,6 +95,7 @@ export default function SnowballRenderer() {
 
     // snow trail (RT 갱신 + carve)
     useFrame(({ clock }) => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball) return;
         const currentPos = snowball.targetPosition;
@@ -147,6 +152,7 @@ export default function SnowballRenderer() {
     // Fires a one-shot snow burst the instant the snowball starts touching an obstacle/player
     // (isColliding stays true for the whole overlap duration, so we edge-detect false->true here).
     useFrame((_, delta) => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball) return;
 
@@ -162,12 +168,15 @@ export default function SnowballRenderer() {
     // Applies the snowball's simulated position/rotation/scale to the visual group,
     // running at low priority (-100) so it executes after physics/systems have updated
     useFrame(() => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball || !visualRef.current || !meshRef.current) return;
 
         visualRef.current.position.copy(snowball.targetPosition);
         visualRef.current.quaternion.copy(snowball.targetRotation);
-        meshRef.current.scale.setScalar(snowball.radius);
+        if (meshRef.current.userData.spawnWarmup !== true) {
+            meshRef.current.scale.setScalar(snowball.radius);
+        }
 
         // 실제 콜라이더도 반지름 성장에 맞춰 갱신 — 안 하면 콜라이더가 initialRadius로 고정돼서
         // 다른 시스템이 이 콜라이더를 직접 쿼리할 때(예: 상대가 나를 쳤는지 판정) 실제 크기보다
@@ -181,8 +190,16 @@ export default function SnowballRenderer() {
         }
     }, -100);
 
-    // Build the noisy sphere geometry once and reuse it across re-renders
-    const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
+    useEffect(() => {
+        rbRef.current?.collider(0)?.setEnabled(!isDead);
+        if (isDead) {
+            lastPosRef.current = null;
+            snowLastPosRef.current = null;
+            wasCollidingRef.current = false;
+        }
+    }, [isDead]);
+
+    const noisyGeometry = getSharedNoisySnowballGeometry();
 
     // Creates the Snowball wrapper around the rigid body and registers it as a koota
     // entity so other ECS systems (growth, collision, hit processing) can query it;
@@ -213,9 +230,18 @@ export default function SnowballRenderer() {
             </RigidBody>
 
             {/* 비주얼 그룹 — priority 1 useFrame에서 직접 위치 세팅 (kinematic interpolation 버그 우회) */}
-            <group ref={visualRef}>
-                <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
-                    <StandardNodeMaterial color="#ffffff" roughness={0.8} />
+            <group ref={visualRef} visible={!isDead}>
+                <mesh
+                    ref={(mesh) => {
+                        meshRef.current = mesh;
+                        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+                    }}
+                    castShadow
+                    receiveShadow
+                    geometry={noisyGeometry}
+                    dispose={null}
+                >
+                    <SnowballMaterial />
                 </mesh>
             </group>
 

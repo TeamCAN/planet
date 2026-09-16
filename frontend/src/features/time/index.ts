@@ -1,10 +1,13 @@
 export { TimeSystem } from "./TimeSystem";
+export { CelestialVisuals } from "./CelestialVisuals";
 export { SunPositionGizmo } from "./SunPositionGizmo";
 export {
   getSharedTimeMilliseconds,
   getSharedTimeSeconds,
   getTimeScale,
   getTimeLightState,
+  getVisualTimeSnapRevision,
+  requestVisualTimeSnap,
   setOrbitProgress,
   setTimeScale,
   synchronizeSharedTime,

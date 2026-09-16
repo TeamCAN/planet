@@ -8,6 +8,10 @@ import { IsDebugCamera } from "@/core/traits/IsDebugCamera";
 import { useCameraStore } from "./stores/useCameraStore";
 import { planetSettings } from "@/features/planet/constants";
 import { setDebugCameraForPrewarm } from '@/features/camera/debugCameraPrewarmRegistry';
+import {
+  VEGETATION_RENDER_LAYER,
+  WATER_DEPTH_EXCLUDED_LAYER,
+} from '@/features/planet/renderLayers';
 
 export interface DebugCameraProps {
   active?: boolean;
@@ -43,6 +47,8 @@ const DebugCamera = ({
 
   // 사전 준비용 카메라 참조 등록
   useLayoutEffect(() => {
+    cameraRef.current.layers.enable(VEGETATION_RENDER_LAYER);
+    cameraRef.current.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
     cameraRef.current.position.set(initialX, initialY, initialZ);
     cameraRef.current.updateMatrixWorld(true);
     setDebugCameraForPrewarm(cameraRef.current);

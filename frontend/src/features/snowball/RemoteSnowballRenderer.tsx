@@ -1,7 +1,7 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier, RigidBody, RapierRigidBody, BallCollider } from '@react-three/rapier';
-import { Ball } from '@react-three/rapier/node_modules/@dimforge/rapier3d-compat';
+import { Ball } from '@dimforge/rapier3d-compat';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
@@ -9,14 +9,18 @@ import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballHit } from '@/core/events/SnowballHit';
 import { snowballSettings } from './constants';
-import type { SnowballSyncPayload } from '@/features/network/types';
 import type { Entity } from 'koota';
-import { createNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
-import { remoteInterpolatedPositions, remoteInterpolatedRotations } from '@/features/player/remotePlayerRegistry';
+import { getSharedNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
+import {
+    remoteInterpolatedPositions,
+    remoteInterpolatedRotations,
+    remoteNetworkSnowballs,
+} from '@/features/player/remotePlayerRegistry';
 import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
-import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
+import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
@@ -37,39 +41,18 @@ const _invRot = new THREE.Quaternion();
 const _rollPos = new THREE.Vector3();
 const _rollBasisRot = new THREE.Quaternion();
 
-const _playerGroup = (COLLISION_GROUPS.PLAYER >> 16) & 0xffff;
-const _snowballGroup = (COLLISION_GROUPS.SNOWBALL >> 16) & 0xffff;
-
-// Shallow equality check used by memo() to skip re-renders when position is unchanged
-const sameVec3 = (
-    a?: { x: number; y: number; z: number },
-    b?: { x: number; y: number; z: number },
-) => (
-    a?.x === b?.x &&
-    a?.y === b?.y &&
-    a?.z === b?.z
-);
-
-// Shallow equality check used by memo() to skip re-renders when rotation is unchanged
-const sameQuat = (
-    a?: { x: number; y: number; z: number; w: number },
-    b?: { x: number; y: number; z: number; w: number },
-) => (
-    a?.x === b?.x &&
-    a?.y === b?.y &&
-    a?.z === b?.z &&
-    a?.w === b?.w
-);
-
+const _playerGroup = (COLLISION_GROUPS.PLAYER >>> 16) & 0xffff;
+const _snowballGroup = (COLLISION_GROUPS.SNOWBALL >>> 16) & 0xffff;
 interface RemoteSnowballRendererProps {
-    snowball: SnowballSyncPayload;
+    ownerPeerId: string;
+    snowballId: string;
+    radius: number;
     parented?: boolean;
 }
 
 // Renders another peer's snowball from synced network data and locally detects
 // overlap with the local player to raise a SnowballHit event.
-function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRendererProps) {
-    const { ownerPeerId, radius } = snowball;
+function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: RemoteSnowballRendererProps) {
     const kootaWorld = useWorld();
     const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null);
@@ -79,7 +62,8 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     const rollQuat = useRef(new THREE.Quaternion());
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
     const isOverlappingLocalPlayerRef = useRef(false);
-    const noisyGeometry = useMemo(() => createNoisySnowballGeometry(), []);
+    const localPlayerEntityRef = useRef<Entity | null>(null);
+    const noisyGeometry = getSharedNoisySnowballGeometry();
     // 피격 판정용 캐스트 셰이프 — radius가 바뀔 때만 다시 만든다 (인스턴스별 캐시,
     // 원격 플레이어가 여러 명이어도 서로의 반지름이 섞이지 않도록 모듈 스코프에 두지 않는다)
     const hitBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
@@ -94,11 +78,13 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
     useDissolveEntry(visualRef, {
       duration: 3.0,
       freq: 4.0,
-      edgeColor: '#7cf3ff',
       edgeIntensity: 2.0,
     });
 
     useFrame(() => {
+        const snowball = remoteNetworkSnowballs.get(ownerPeerId);
+        if (!snowball) return;
+        const liveRadius = snowball.radius;
         const playerPos = remoteInterpolatedPositions.get(ownerPeerId);
         const playerRot = remoteInterpolatedRotations.get(ownerPeerId);
         if (!playerPos || !playerRot) return;
@@ -109,12 +95,12 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             _worldSnowballPos.set(snowball.position.x, snowball.position.y, snowball.position.z);
         } else {
             // Fallback for legacy payloads that only sync radius.
-            const zOffset = snowballSettings.pushOffset + radius;
+            const zOffset = snowballSettings.pushOffset + liveRadius;
             _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
             _intendedPos.copy(playerPos).add(_offset);
 
             _downDir.copy(_playerUp).negate();
-            const searchHeight = radius + 5;
+            const searchHeight = liveRadius + 5;
             _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
 
             const surfaceInfo = PhysicsService.getSurfaceInfo(
@@ -127,12 +113,12 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             );
 
             if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
-                _targetOffset.copy(_playerUp).multiplyScalar(radius);
+                _targetOffset.copy(_playerUp).multiplyScalar(liveRadius);
                 _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
             } else if (lastRollPosRef.current) {
                 _worldSnowballPos.copy(lastRollPosRef.current);
             } else {
-                _targetOffset.copy(_playerUp).multiplyScalar(radius);
+                _targetOffset.copy(_playerUp).multiplyScalar(liveRadius);
                 _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
             }
         }
@@ -185,7 +171,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
 
         // 굴림 회전: 월드 이동량 기반
         if (meshRef.current) {
-            meshRef.current.scale.setScalar(radius);
+            meshRef.current.scale.setScalar(liveRadius);
 
             _rollPos.copy(_worldSnowballPos);
             _rollBasisRot.copy(_snowballRot);
@@ -207,7 +193,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
                     const axisLen = _rAxis.length();
                     if (axisLen >= 0.001) {
                         _rAxis.divideScalar(axisLen);
-                        _rDeltaQ.setFromAxisAngle(_rAxis, dist / radius);
+                        _rDeltaQ.setFromAxisAngle(_rAxis, dist / liveRadius);
                         rollQuat.current.premultiply(_rDeltaQ).normalize();
                         meshRef.current.quaternion.copy(rollQuat.current);
                     }
@@ -215,17 +201,17 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             }
         }
 
-        // Look up the local player's current entity to target the hit event at
-        let localPlayerEntity: Entity | null = null;
-        kootaWorld.query(IsPlayer, CharacterRef).updateEach(([], entity) => {
-            localPlayerEntity = entity;
-        });
-
+        if (!localPlayerEntityRef.current) {
+            kootaWorld.query(IsPlayer, CharacterRef).updateEach((_, entity) => {
+                localPlayerEntityRef.current = entity;
+            });
+        }
+        const localPlayerEntity = localPlayerEntityRef.current;
         if (!localPlayerEntity) return;
 
         // 피격 판정용 캐스트 셰이프를 radius가 바뀔 때만 재생성
-        if (!hitBallRef.current || Math.abs(hitBallRef.current.radius - radius) > 0.001) {
-            hitBallRef.current = { radius, ball: new Ball(radius) };
+        if (!hitBallRef.current || Math.abs(hitBallRef.current.radius - liveRadius) > 0.001) {
+            hitBallRef.current = { radius: liveRadius, ball: new Ball(liveRadius) };
         }
 
         // 실제 Rapier 콜라이더끼리의 겹침을 직접 쿼리한다 — 로컬 플레이어의 몸(PLAYER)이나
@@ -235,7 +221,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
         rapierWorld.intersectionsWithShape(_worldSnowballPos, _snowballRot, hitBallRef.current.ball, (collider) => {
             if (collider.parent()?.handle === rbRef.current?.handle) return true;
 
-            const membership = (collider.collisionGroups() >> 16) & 0xffff;
+            const membership = (collider.collisionGroups() >>> 16) & 0xffff;
             if ((membership & _playerGroup) || (membership & _snowballGroup)) {
                 isOverlapping = true;
                 return false;
@@ -259,7 +245,7 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
                 ownerEntity: null,
                 targetEntity: localPlayerEntity,
                 hitPosition: { x: _worldSnowballPos.x, y: _worldSnowballPos.y, z: _worldSnowballPos.z },
-                impactRadius: radius,
+                impactRadius: liveRadius,
                 impactSpeed: snowball.velocity ?? estimatedSpeedRef.current,
                 wasDashing: snowball.isDashing ?? false,
                 timestamp: Date.now(),
@@ -279,22 +265,27 @@ function RemoteSnowballRenderer({ snowball, parented = false }: RemoteSnowballRe
             </RigidBody>
 
             <group ref={visualRef}>
-                <mesh ref={meshRef} castShadow receiveShadow geometry={noisyGeometry}>
-                    <StandardNodeMaterial color="#b0e0ff" roughness={0.8} />
+                <mesh
+                    ref={(mesh) => {
+                        meshRef.current = mesh;
+                        mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+                    }}
+                    castShadow
+                    receiveShadow
+                    geometry={noisyGeometry}
+                    dispose={null}
+                >
+                    <SnowballMaterial color="#b0e0ff" />
                 </mesh>
             </group>
         </>
     );
 }
 
-// Custom equality: only re-render when the synced payload's identity/transform actually changed
+// 눈덩이 형상이 바뀔 때만 물리 콜라이더 재생성
 export default memo(RemoteSnowballRenderer, (prev, next) => (
-    prev.snowball.snowballId === next.snowball.snowballId &&
-    prev.snowball.ownerPeerId === next.snowball.ownerPeerId &&
-    prev.snowball.radius === next.snowball.radius &&
-    prev.snowball.velocity === next.snowball.velocity &&
-    prev.snowball.isDashing === next.snowball.isDashing &&
-    prev.parented === next.parented &&
-    sameVec3(prev.snowball.position, next.snowball.position) &&
-    sameQuat(prev.snowball.rotation, next.snowball.rotation)
+    prev.snowballId === next.snowballId &&
+    prev.ownerPeerId === next.ownerPeerId &&
+    prev.radius === next.radius &&
+    prev.parented === next.parented
 ));

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import type { SnowDepthProjection, SnowTrailEvent } from '@/features/planet/snow/snowDepthBackend';
+import type { SnowDepthProjection, SnowTrailEvent } from '@/features/planet/snow/depth/snowDepthBackend';
 import {
   mergePixelBounds,
   packSnowDepthBytes,
   projectSnowTrail,
   stampProjectedTrail,
   unpackSnowDepthByte,
-} from '@/features/planet/snow/snowDepthMath';
+} from '@/features/planet/snow/depth/snowDepthMath';
 
 const textureSize = 32;
 const projection: SnowDepthProjection = {

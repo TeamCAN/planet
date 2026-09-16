@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import HtmlButton from '@/features/ui/components/HtmlButton';
+import { useEffect, useRef, useState } from 'react';
 import { usePlayerDeathStore } from '../stores/usePlayerDeathStore';
 import './player-death-overlay.css';
 
@@ -7,41 +6,83 @@ interface PlayerDeathOverlayProps {
   onMoveToLobby?: () => Promise<void> | void;
 }
 
-export function PlayerDeathOverlay({ onMoveToLobby }: PlayerDeathOverlayProps) {
-  const [isMovingToLobby, setIsMovingToLobby] = useState(false);
+export function PlayerDeathOverlay(props: PlayerDeathOverlayProps) {
   const status = usePlayerDeathStore((state) => state.status);
+  return status === 'dead' ? <DeathScreen {...props} /> : null;
+}
+
+function DeathScreen({ onMoveToLobby }: PlayerDeathOverlayProps) {
+  const [ready, setReady] = useState(false);
+  const [isMovingToLobby, setIsMovingToLobby] = useState(false);
+  const [error, setError] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
   const message = usePlayerDeathStore((state) => state.message);
   const canRespawn = usePlayerDeathStore((state) => state.canRespawn);
   const respawnPlayer = usePlayerDeathStore((state) => state.respawnPlayer);
 
-  if (status !== 'dead') return null;
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    if (document.pointerLockElement) document.exitPointerLock();
+    dialogRef.current?.focus();
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Start the text fade during the dimming, after the character has dissolved.
+    const timer = window.setTimeout(() => setReady(true), reducedMotion ? 150 : 1900);
+    return () => {
+      window.clearTimeout(timer);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, []);
 
   const handleMoveToLobby = async () => {
-    if (!onMoveToLobby || isMovingToLobby) return;
-
+    if (!ready || !onMoveToLobby || isMovingToLobby) return;
     setIsMovingToLobby(true);
+    setError('');
     try {
       await onMoveToLobby();
+    } catch {
+      setError('이동하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       setIsMovingToLobby(false);
     }
   };
 
   return (
-    <div className="player-death-overlay" role="dialog" aria-modal="true" aria-labelledby="player-death-title">
+    <div
+      ref={dialogRef}
+      className={`player-death-overlay${ready ? ' player-death-overlay--ready' : ''}${isMovingToLobby ? ' player-death-overlay--leaving' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="player-death-title"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key !== 'Tab') return;
+        const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (!first || !last) { event.preventDefault(); return; }
+        if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) {
+          event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault(); first.focus();
+        }
+      }}
+    >
+      <div className="player-death-overlay__atmosphere" aria-hidden="true" />
       <div className="player-death-overlay__content">
-        <h2 id="player-death-title" className="player-death-overlay__title">
-          사망했습니다
-        </h2>
+        <h2 id="player-death-title" className="player-death-overlay__title">별빛이 잠시<br /><span>희미해졌습니다.</span></h2>
         <p className="player-death-overlay__message">{message}</p>
+        <div className="player-death-overlay__divider" aria-hidden="true" />
+        <p className="player-death-overlay__reassurance">당신의 여정은 아직 끝나지 않았습니다.</p>
         <div className="player-death-overlay__actions">
-          <HtmlButton variant="primary" onClick={respawnPlayer} disabled={!canRespawn || isMovingToLobby}>
-            리스폰
-          </HtmlButton>
-          <HtmlButton variant="ghost" onClick={handleMoveToLobby} disabled={!onMoveToLobby || isMovingToLobby}>
-            {isMovingToLobby ? '이동 중...' : '로비로 이동'}
-          </HtmlButton>
+          <button type="button" className="player-death-overlay__respawn" onClick={() => { if (ready) respawnPlayer(); }} disabled={!ready || !canRespawn || isMovingToLobby}>
+            다시 깨어나기 <span aria-hidden="true">↗</span>
+          </button>
+          <button type="button" className="player-death-overlay__leave" onClick={() => void handleMoveToLobby()} disabled={!ready || !onMoveToLobby || isMovingToLobby}>
+            {isMovingToLobby ? '행성을 떠나는 중…' : '행성 선택으로 돌아가기'}
+          </button>
         </div>
+        {error && <p className="player-death-overlay__error" role="alert">{error}</p>}
       </div>
     </div>
   );

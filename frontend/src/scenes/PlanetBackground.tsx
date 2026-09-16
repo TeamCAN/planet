@@ -1,534 +1,1290 @@
-import { Canvas, useFrame } from "@react-three/fiber";
-import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
-import { Suspense, useMemo, useRef } from "react";
+/* eslint-disable react-hooks/immutability -- R3F 프레임에서 Three.js 객체 직접 갱신 */
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Environment, KeyboardControls, useProgress } from "@react-three/drei";
+import { useRapier } from "@react-three/rapier";
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { snowGlobePalette } from "@/features/graphic/visualPalette";
-import Geometry from "@/features/planet/Geometry";
+import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
+import GraphicsRuntimeBridge from "@/features/graphic/settings/GraphicsRuntimeBridge";
 import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
+import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
+import { useSceneStore } from "@/scenes/stores/useSceneStore";
+import SnowyPlanetWorldRenderer from "@/features/planet/snow/rendering/SnowyPlanetWorldRenderer";
 import { planetSettings } from "@/features/planet/constants";
-import SnowyPlanetWorldRenderer from "@/features/planet/snow/SnowyPlanetWorldRenderer";
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
+import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
+import { cameraSettings } from "@/features/camera/constants";
+import { snowballSettings } from "@/features/snowball/constants";
+import { resolveSpawnPositionFromTerrain } from "@/features/spawn/playerSpawn";
+import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
+import { COLLISION_GROUPS, keyboardControlMap } from "@/global/constants";
+import { PhysicsService } from "@/global/utils/PhysicsService";
+import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
+import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
+import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
+import { beginBasicCameraHandoff, clampCameraOutsideWater } from "@/core/systems/updateBasicCameraPosition";
+import { remapLandingView } from "@/features/camera/landingView";
+import { PlanetGameplaySystems } from "@/scenes/test/PlanetTestScene";
+import { SnowyPlanetTerrainPhysics } from "@/features/planet/snow/rendering/SnowyPlanetRenderer";
+import { ENTRY_PLANET_CONTENT_ORIENTATION } from "@/scenes/entry/entryPlanetOrientation";
+import {
+  getEntryPlanetMotion,
+  getEntryPlanetSpin,
+  setEntryPlanetSpin,
+  completeEntryPlanetMotion,
+  syncEntryPlanetMotionForScene,
+} from "@/scenes/entry/entryPlanetTransitionState";
+import { CameraSound } from "@/features/audio/CameraSound";
+import { AudioManager } from "@/features/audio/AudioManager";
+import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "@/features/time/constants";
+import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "@/features/time/timeMath";
+import { getSharedTimeSeconds, getTimeScale, setTimeScale } from "@/features/time/timeRuntime";
+import { useTimeStore } from "@/features/time/stores/useTimeStore";
+import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
+import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
+import GpuPreparationProvider from "@/features/graphic/gpuPreparation/GpuPreparationProvider";
+import ShaderCompileTracker from "@/global/components/canvas/helpers/ShaderCompileTracker";
+import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
+import { useLevaRuntimeStore } from "@/global/stores/useLevaRuntimeStore";
+import { CelestialVisuals, SunPositionGizmo, getTimeLightState, TimeSystem } from "@/features/time";
+import CloudField from "@/features/cloud/CloudField";
+import { LowPolyWeather } from "@/features/weather";
+import { ObjectColliderStreaming } from "@/features/planet/objects/rendering/ObjectColliderStreaming";
+import { useObjectCollidersReady } from "@/features/planet/objects/rendering/ObjectColliderStreamingContext";
+import { useCameraStore } from "@/features/camera/stores/useCameraStore";
+import { isLandingPlayerPrepared, prepareLandingScene, withCameraView, withLandingSceneView } from "@/features/graphic/gpuPreparation/landingScenePreparation";
+import { compileSceneView, prepareSceneView, prepareSceneDepthView } from "@/features/graphic/gpuPreparation/sceneViewPreparation";
+import LandingPerformanceTracker from "@/global/components/canvas/helpers/LandingPerformanceTracker";
+import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
+import { CSMProvider } from "@/features/shadow/CSMProvider";
+import { usePlanetUiModeStore } from "@/features/ui/stores/usePlanetUiModeStore";
+import { preparePlanetSelectVisuals } from "@/features/graphic/gpuPreparation/planetSelectPreparation";
+import { prepareSceneInBatches } from '@/features/graphic/gpuPreparation/sceneBatchPreparation';
+import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
+import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
+import { celestialVisualScene } from '@/features/time/celestialScene';
+import { isGameplayBackgroundObject, withGameplayBackground } from '@/features/graphic/gpuPreparation/gameplayBackgroundPreparation';
 
-/**
- * Entry zoom intensity for the main planet.
- * Sized just enough to fill the screen so the planet doesn't disappear
- * as the camera (z=1720) moves toward it. (camera still stays outside the planet after zooming)
- */
-const LAUNCH_GROW = 1.7;
-const LAUNCH_DIST = 300;
-/** Starting zoom (0-1) handed off from the select-scene planet when arriving via Back */
-const ARRIVE_HANDOFF = 0.42;
-const easeIn = (t: number) => t * t * t; // starts slow, then accelerates as if being pulled in
-const easeOut = (t: number) => 1 - Math.pow(1 - t, 3); // enters fast, then settles smoothly
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const PLANET_SCALE = 0.68;
+const PLANET_SELECT_SCALE = 0.84;
+const LOBBY_CAMERA_POSITION: [number, number, number] = [0, 130, 1560];
+const LOBBY_SKYBOX_FILES = [
+  '/assets/textures/skybox/px.png',
+  '/assets/textures/skybox/nx.png',
+  '/assets/textures/skybox/py.png',
+  '/assets/textures/skybox/ny.png',
+  '/assets/textures/skybox/pz.png',
+  '/assets/textures/skybox/nz.png',
+];
+const IDENTITY_QUATERNION = new THREE.Quaternion();
+const UNIT_PLANET_SCALE = new THREE.Vector3(1, 1, 1);
+const LANDING_HANDOFF_MS = 1000;
+const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+const shortestAngleDelta = (from: number, to: number) =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));
+const easeInOut = (value: number) => value * value * (3 - 2 * value);
+const smootherStep = (value: number) => value * value * value
+  * (value * (value * 6 - 15) + 10);
+const ENTRY_OVERVIEW_SWEEP = 270;
+const ENTRY_OVERVIEW_HEIGHT = 310;
+const ENTRY_OVERVIEW_DISTANCE = 720;
+const ENTRY_OVERVIEW_END = 0.61;
+const ENTRY_ROTATION_END = 0.82;
+const ENTRY_TIME_SCALE = 2;
 
-type PlanetBodyConfig = {
-  position: [number, number, number];
-  scale: number;
-  terrainTint: string;
-  waterColor: string;
-  cloudColor: string;
-  atmosphereColor: string;
-  rotationSpeed: number;
-  tilt?: [number, number, number];
-  ring?: boolean;
-  /** Whether to smoothly flip left/right (180° rotation) in sync with the login/signup tab switch */
-  reactToTab?: boolean;
-  /** Whether to swipe left/right to the opposite side on tab switch (for background planets) */
-  swipeOnTab?: boolean;
-  useSnowyRenderer?: boolean;
+const _lobbySunPosition = new THREE.Vector3();
+const _lobbyObserverNormal = new THREE.Vector3();
+const _lobbyTargetBackground = new THREE.Color();
+const _lobbyTargetFog = new THREE.Color();
+const _lobbySunColor = new THREE.Color();
+const _lobbySunNight = new THREE.Color(TIME_LIGHT_COLORS.night);
+const _lobbySunHorizon = new THREE.Color(TIME_LIGHT_COLORS.horizon);
+const _lobbySunDay = new THREE.Color(TIME_LIGHT_COLORS.day);
+const _lobbyMoonColor = new THREE.Color(TIME_LIGHT_COLORS.moon);
+const _lobbyMoonPosition = new THREE.Vector3();
+const _lobbyBackgroundNight = new THREE.Color(TIME_LIGHT_COLORS.backgroundNight);
+const _lobbyBackgroundDawn = new THREE.Color(TIME_LIGHT_COLORS.backgroundDawn);
+const _lobbyBackgroundDay = new THREE.Color(TIME_LIGHT_COLORS.backgroundDay);
+const _lobbyGroundNight = new THREE.Color(TIME_LIGHT_COLORS.groundNight);
+const _lobbyGroundHorizon = new THREE.Color(TIME_LIGHT_COLORS.groundHorizon);
+const _lobbyGroundDay = new THREE.Color(TIME_LIGHT_COLORS.groundDay);
+const _lobbyTargetGround = new THREE.Color();
+const _lobbyFogNight = new THREE.Color(TIME_FOG_COLORS.night);
+const _lobbyFogDawn = new THREE.Color(TIME_FOG_COLORS.dawn);
+const _lobbyFogDay = new THREE.Color(TIME_FOG_COLORS.day);
+const _lobbyFogDusk = new THREE.Color(TIME_FOG_COLORS.dusk);
+const lobbyDaylight = { current: 1 };
+const lobbyPlanetOrientation = new THREE.Quaternion();
+const lobbySunLightState = {
+  position: new THREE.Vector3(900, 1050, 1250),
+  target: new THREE.Vector3(),
+  color: new THREE.Color(TIME_LIGHT_COLORS.day),
+  intensity: 2.1,
+  shadowIntensity: 0,
 };
+const getLobbySunLightState = () => lobbySunLightState;
 
-function Stars() {
-  const geometry = useMemo(() => {
-    const count = 2800;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
+/** Keeps the lobby sky on the same shared solar clock and palette as Planet. */
+function LobbyTimeSky({ active = true }: { active?: boolean }) {
+  const previousElevationRef = useRef<number | null>(null);
+  const moonlightRef = useRef<THREE.DirectionalLight>(null);
+  const ambientRef = useRef<THREE.AmbientLight>(null);
+  const hemisphereRef = useRef<THREE.HemisphereLight>(null);
+  const sunRef = useRef<THREE.Group>(null);
+  const sunCoreMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
+  const sunGlowMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const storeUpdateRef = useRef(0);
 
-    for (let i = 0; i < count; i += 1) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const radius = 6800 + Math.random() * 9200;
-      const color = new THREE.Color().setHSL(0.56 + Math.random() * 0.12, 0.32, 0.72 + Math.random() * 0.2);
+  useEffect(() => {
+    if (currentScene !== "ENTRY") return;
+    const previousTimeScale = getTimeScale();
+    setTimeScale(ENTRY_TIME_SCALE);
+    return () => setTimeScale(previousTimeScale);
+  }, [currentScene]);
 
-      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-      positions[i * 3 + 2] = radius * Math.cos(phi);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
+  useFrame((state, delta) => {
+    if (!active) {
+      if (moonlightRef.current) moonlightRef.current.intensity = 0;
+      return;
     }
+    const progress = getOrbitProgress(getSharedTimeSeconds(), DEFAULT_TIME_CONFIG.dayDuration);
+    calculateOrbitPoint(progress, DEFAULT_TIME_CONFIG, _lobbySunPosition);
 
-    const points = new THREE.BufferGeometry();
-    points.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    points.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    return points;
-  }, []);
+    // Before gameplay starts, light the preview from the same surface point at
+    // which the player will land. This keeps the solar elevation, brightness,
+    // fog and color grading unchanged when PLANET becomes active.
+    const observerPosition = useSpawnStore.getState().landingPosition
+      ?? usePlayerStatsStore.getState().position;
+    _lobbyObserverNormal.fromArray(observerPosition);
+    if (_lobbyObserverNormal.lengthSq() < 0.000001) _lobbyObserverNormal.set(0, 1, 0);
+    _lobbyObserverNormal.normalize();
 
-  return (
-    <points geometry={geometry}>
-      <pointsMaterial size={3.8} sizeAttenuation vertexColors transparent opacity={0.84} />
-    </points>
-  );
-}
+    _lobbySunPosition.normalize();
+    const elevation = _lobbyObserverNormal.dot(_lobbySunPosition);
+    // Local solar elevation stays constant while the miniature is rotated into
+    // the final world frame. Direct and environment light follow that frame.
+    _lobbySunPosition.applyQuaternion(lobbyPlanetOrientation);
+    state.scene.environmentRotation.setFromQuaternion(lobbyPlanetOrientation);
+    const previousElevation = previousElevationRef.current;
+    const isRising = previousElevation === null || elevation >= previousElevation;
+    previousElevationRef.current = elevation;
 
-/* ── Subtle twinkling stars (foreground accent) ── */
-function TwinkleStars() {
-  const materialRef = useRef<THREE.PointsMaterial>(null);
+    const daylight = THREE.MathUtils.smoothstep(elevation, -0.2, 0.32);
+    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(elevation), 0.25, 0.58);
+    const moonlight = 1 - THREE.MathUtils.smoothstep(elevation, -0.42, -0.08);
+    const blend = 1 - Math.exp(-delta * 1.8);
+    lobbyDaylight.current = daylight;
 
-  const geometry = useMemo(() => {
-    const count = 160;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-
-    for (let i = 0; i < count; i += 1) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      const radius = 4200 + Math.random() * 4200;
-      const color = new THREE.Color().setHSL(0.58 + Math.random() * 0.08, 0.18, 0.86 + Math.random() * 0.12);
-
-      positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
-      positions[i * 3 + 2] = radius * Math.cos(phi);
-      colors[i * 3] = color.r;
-      colors[i * 3 + 1] = color.g;
-      colors[i * 3 + 2] = color.b;
-    }
-
-    const points = new THREE.BufferGeometry();
-    points.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    points.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    return points;
-  }, []);
-
-  useFrame((state) => {
-    if (materialRef.current) {
-      // gentle, slow breathing so it never flickers harshly
-      materialRef.current.opacity = 0.6 + Math.sin(state.clock.elapsedTime * 0.6) * 0.18;
-    }
-  });
-
-  return (
-    <points geometry={geometry}>
-      <pointsMaterial
-        ref={materialRef}
-        size={6.5}
-        sizeAttenuation
-        vertexColors
-        transparent
-        opacity={0.7}
-        depthWrite={false}
-        blending={THREE.AdditiveBlending}
-      />
-    </points>
-  );
-}
-
-/* ── Falling meteors / shooting stars ── */
-type Meteor = {
-  head: THREE.Vector3;
-  dir: THREE.Vector3;
-  speed: number;
-  length: number;
-  timer: number; // countdown before next appearance
-  active: boolean;
-};
-
-function Meteors({ count = 7 }: { count?: number }) {
-  const tailRef = useRef<THREE.LineSegments>(null);
-  const headRef = useRef<THREE.Points>(null);
-
-  const spawn = (m: Meteor) => {
-    m.head.set(
-      -3800 + Math.random() * 7600,
-      1800 + Math.random() * 2200,
-      -2800 + Math.random() * 2400,
+    _lobbySunColor
+      .copy(_lobbySunNight)
+      .lerp(_lobbySunDay, daylight)
+      .lerp(_lobbySunHorizon, horizon * 0.8);
+    const entry = useEntryUiStore.getState();
+    const shadowsReady = currentScene === "PLANET" && entry.phase === "idle";
+    lobbySunLightState.shadowIntensity = THREE.MathUtils.damp(
+      lobbySunLightState.shadowIntensity,
+      shadowsReady ? 1 : 0,
+      shadowsReady ? 3 : 8,
+      Math.min(delta, 0.1),
     );
-    m.dir
-      .set((Math.random() - 0.5) * 0.9, -1, (Math.random() - 0.5) * 0.35)
-      .normalize();
-    m.speed = 2200 + Math.random() * 2600;
-    m.length = 240 + Math.random() * 420;
-    m.active = true;
-  };
-
-  const meteors = useMemo<Meteor[]>(() => {
-    return Array.from({ length: count }, () => {
-      const m: Meteor = {
-        head: new THREE.Vector3(),
-        dir: new THREE.Vector3(),
-        speed: 0,
-        length: 0,
-        timer: Math.random() * 6,
-        active: false,
-      };
-      return m;
-    });
-  }, [count]);
-
-  const { tailGeo, headGeo } = useMemo(() => {
-    const tail = new THREE.BufferGeometry();
-    tail.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 2 * 3), 3));
-    tail.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 2 * 3), 3));
-
-    const head = new THREE.BufferGeometry();
-    head.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-    head.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-    return { tailGeo: tail, headGeo: head };
-  }, [count]);
-
-  useFrame((_, rawDelta) => {
-    const delta = Math.min(rawDelta, 0.05);
-    const tailPos = tailGeo.getAttribute("position") as THREE.BufferAttribute;
-    const tailCol = tailGeo.getAttribute("color") as THREE.BufferAttribute;
-    const headPos = headGeo.getAttribute("position") as THREE.BufferAttribute;
-    const headCol = headGeo.getAttribute("color") as THREE.BufferAttribute;
-
-    for (let i = 0; i < meteors.length; i += 1) {
-      const m = meteors[i];
-
-      if (!m.active) {
-        m.timer -= delta;
-        if (m.timer <= 0) {
-          spawn(m);
-        }
-        // keep hidden (additive black = invisible)
-        tailPos.setXYZ(i * 2, 0, 0, 0);
-        tailPos.setXYZ(i * 2 + 1, 0, 0, 0);
-        tailCol.setXYZ(i * 2, 0, 0, 0);
-        tailCol.setXYZ(i * 2 + 1, 0, 0, 0);
-        headPos.setXYZ(i, 0, 0, 0);
-        headCol.setXYZ(i, 0, 0, 0);
-        continue;
-      }
-
-      m.head.addScaledVector(m.dir, m.speed * delta);
-
-      if (m.head.y < -2200) {
-        m.active = false;
-        m.timer = 1.5 + Math.random() * 5.5;
-        continue;
-      }
-
-      const tailEnd = m.head.clone().addScaledVector(m.dir, -m.length);
-
-      // head vertex (bright), tail vertex (fades to black via additive blending)
-      tailPos.setXYZ(i * 2, m.head.x, m.head.y, m.head.z);
-      tailPos.setXYZ(i * 2 + 1, tailEnd.x, tailEnd.y, tailEnd.z);
-      tailCol.setXYZ(i * 2, 0.85, 0.93, 1.0);
-      tailCol.setXYZ(i * 2 + 1, 0, 0, 0);
-
-      headPos.setXYZ(i, m.head.x, m.head.y, m.head.z);
-      headCol.setXYZ(i, 1.0, 1.0, 1.0);
+    lobbySunLightState.position.copy(_lobbySunPosition).multiplyScalar(3600);
+    lobbySunLightState.color.lerp(_lobbySunColor, blend);
+    lobbySunLightState.intensity = THREE.MathUtils.lerp(
+      lobbySunLightState.intensity,
+      daylight * 2.35 + horizon * 1.05,
+      blend,
+    );
+    if (moonlightRef.current) {
+      _lobbyMoonPosition.copy(_lobbySunPosition).negate().multiplyScalar(3200);
+      moonlightRef.current.position.copy(_lobbyMoonPosition);
+      moonlightRef.current.color.copy(_lobbyMoonColor);
+      moonlightRef.current.intensity = THREE.MathUtils.lerp(
+        moonlightRef.current.intensity,
+        moonlight * 1.55,
+        blend,
+      );
+    }
+    if (ambientRef.current) {
+      ambientRef.current.color.lerp(_lobbySunColor, blend * 0.35);
+      ambientRef.current.intensity = THREE.MathUtils.lerp(
+        ambientRef.current.intensity,
+        THREE.MathUtils.lerp(0.36, 0.14, daylight) + horizon * 0.12,
+        blend,
+      );
+    }
+    if (hemisphereRef.current) {
+      hemisphereRef.current.position.set(0, 1, 0).applyQuaternion(lobbyPlanetOrientation);
+      hemisphereRef.current.color.lerp(_lobbyTargetBackground, blend);
+      _lobbyTargetGround.copy(_lobbyGroundNight)
+        .lerp(_lobbyGroundDay, daylight)
+        .lerp(_lobbyGroundHorizon, horizon * 0.7);
+      hemisphereRef.current.groundColor.lerp(_lobbyTargetGround, blend);
+      hemisphereRef.current.intensity =
+        THREE.MathUtils.lerp(0.68, 1.18, daylight) + horizon * 0.24;
+    }
+    if (sunRef.current) {
+      sunRef.current.position.copy(_lobbySunPosition).multiplyScalar(7200);
+      sunRef.current.lookAt(state.camera.position);
+      sunRef.current.visible = currentScene === "ENTRY" && elevation > -0.16;
+    }
+    const sunOpacity = THREE.MathUtils.smoothstep(elevation, -0.16, 0.02);
+    if (sunCoreMaterialRef.current) {
+      sunCoreMaterialRef.current.color.copy(_lobbySunColor);
+      sunCoreMaterialRef.current.opacity = sunOpacity * 0.92;
+    }
+    if (sunGlowMaterialRef.current) {
+      sunGlowMaterialRef.current.color.copy(_lobbySunColor);
+      sunGlowMaterialRef.current.opacity = sunOpacity * (0.1 + horizon * 0.12);
     }
 
-    tailPos.needsUpdate = true;
-    tailCol.needsUpdate = true;
-    headPos.needsUpdate = true;
-    headCol.needsUpdate = true;
+    _lobbyTargetBackground
+      .copy(_lobbyBackgroundNight)
+      .lerp(_lobbyBackgroundDay, daylight)
+      .lerp(_lobbyBackgroundDawn, horizon * 0.68);
+    if (state.scene.background instanceof THREE.Color) {
+      state.scene.background.lerp(_lobbyTargetBackground, blend);
+    }
 
-    if (tailRef.current) tailRef.current.geometry = tailGeo;
-    if (headRef.current) headRef.current.geometry = headGeo;
-  });
+    _lobbyTargetFog
+      .copy(_lobbyFogNight)
+      .lerp(_lobbyFogDay, daylight)
+      .lerp(isRising ? _lobbyFogDawn : _lobbyFogDusk, horizon * 0.68);
+    if (state.scene.fog instanceof THREE.Fog) {
+      state.scene.fog.color.lerp(_lobbyTargetFog, blend);
+    }
+
+    storeUpdateRef.current += delta;
+    if (storeUpdateRef.current >= 0.15) {
+      storeUpdateRef.current = 0;
+      useTimeStore.getState().setTime({
+        phase: classifyTimeOfDay(elevation, isRising, DEFAULT_TIME_CONFIG),
+        solarElevation: elevation,
+        orbitProgress: progress,
+        isRising,
+      });
+    }
+  }, -1.5);
 
   return (
     <>
-      <lineSegments ref={tailRef} geometry={tailGeo}>
-        <lineBasicMaterial
-          vertexColors
-          transparent
-          opacity={0.9}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </lineSegments>
-      <points ref={headRef} geometry={headGeo}>
-        <pointsMaterial
-          size={9}
-          sizeAttenuation
-          vertexColors
-          transparent
-          opacity={0.95}
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </points>
+      <directionalLight name="lobby-moon-light" visible={active} ref={moonlightRef} position={[-900, -1050, -1250]}
+        color={TIME_LIGHT_COLORS.moon} intensity={0} />
+      <ambientLight name="shared-time-ambient" ref={ambientRef} color={TIME_LIGHT_COLORS.ambientNight} intensity={0.36} />
+      <hemisphereLight name="shared-time-hemisphere" ref={hemisphereRef} color={TIME_LIGHT_COLORS.skyDay}
+        groundColor={TIME_LIGHT_COLORS.groundDay} intensity={1.1} />
+      <group ref={sunRef} renderOrder={-2} visible={active}>
+        <mesh>
+          <circleGeometry args={[82, 48]} />
+          <meshBasicMaterial ref={sunCoreMaterialRef} transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <mesh position={[0, 0, -2]}>
+          <circleGeometry args={[190, 48]} />
+          <meshBasicMaterial ref={sunGlowMaterialRef} transparent opacity={0} depthWrite={false}
+            blending={THREE.AdditiveBlending} />
+        </mesh>
+      </group>
     </>
   );
 }
 
-function NebulaDust() {
-  const geometry = useMemo(() => {
-    const count = 360;
-    const positions = new Float32Array(count * 3);
-
-    for (let i = 0; i < count; i += 1) {
-      positions[i * 3] = -3900 + Math.random() * 7800;
-      positions[i * 3 + 1] = -1900 + Math.random() * 3800;
-      positions[i * 3 + 2] = -5000 - Math.random() * 2600;
-    }
-
-    const points = new THREE.BufferGeometry();
-    points.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    return points;
-  }, []);
-
-  return (
-    <points geometry={geometry}>
-      <pointsMaterial color="#5a76ff" size={30} sizeAttenuation transparent opacity={0.035} depthWrite={false} />
-    </points>
-  );
+function seeded(seed: number) {
+  const value = Math.sin(seed * 17.17) * 43758.5453;
+  return value - Math.floor(value);
 }
 
-function PlanetBody({ config }: { config: PlanetBodyConfig }) {
-  const groupRef = useRef<THREE.Group>(null);
-  const cloudRef = useRef<THREE.Mesh>(null);
-  const geometry = useMemo(() => new Geometry(), []);
-  const tilt = config.tilt ?? [-0.1, 0, -0.05];
-
-  const authTab = useEntryUiStore((state) => state.authTab);
-  const transition = useEntryUiStore((state) => state.transition);
-  const transitionStart = useEntryUiStore((state) => state.transitionStart);
-  const spinRef = useRef(0);
-  const flipRef = useRef(0);
-  const baseX = config.position[0];
-  const baseZ = config.position[2];
-  const swipeRef = useRef(baseX);
-
-  // Compute the main planet's transition transform (scale / z / x-mix / spin acceleration).
-  const computeTransform = () => {
-    const idle = { scale: config.scale, z: baseZ, xMix: 1, spin: 0 };
-    if (!config.reactToTab) return idle;
-    const now = performance.now();
-
-    if (transition === "enterToSelect") {
-      // Entering from Entry: accelerate zoom toward the camera to fill the screen (leads into PlanetSelect).
-      const t = clamp01((now - transitionStart) / TRANSITION_MS.enterToSelect);
-      const z = easeIn(t);
-      return {
-        scale: config.scale * (1 + z * LAUNCH_GROW),
-        z: baseZ + z * LAUNCH_DIST,
-        xMix: 1 - z,
-        spin: z,
-      };
+function Stars() {
+  const farRef = useRef<THREE.Points>(null);
+  const nearRef = useRef<THREE.Points>(null);
+  const farMaterialRef = useRef<THREE.PointsMaterial>(null);
+  const nearMaterialRef = useRef<THREE.PointsMaterial>(null);
+  const geometries = useMemo(() => {
+    const createLayer = (count: number, minRadius: number, radiusSpread: number, seedOffset: number) => {
+    const positions = new Float32Array(count * 3);
+    for (let index = 0; index < count; index += 1) {
+        const theta = seeded(seedOffset + index * 3 + 1) * Math.PI * 2;
+        const phi = Math.acos(2 * seeded(seedOffset + index * 3 + 2) - 1);
+        const radius = minRadius + seeded(seedOffset + index * 3 + 3) * radiusSpread;
+      positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta);
+      positions[index * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+      positions[index * 3 + 2] = radius * Math.cos(phi);
     }
-    if (transition === "selectToEnter") {
-      // Arriving via Back: pick up the large planet receding from the select scene and converge it to the background position.
-      // Since the background Canvas stays mounted in App (never unmounts), this runs off the moment
-      // PlanetSelect disappears and Entry is revealed (transition start + selectLeave), not the mount time.
-      const revealStart = transitionStart + TRANSITION_MS.selectLeave;
-      const t = clamp01((now - revealStart) / TRANSITION_MS.entryArrive);
-      const z = ARRIVE_HANDOFF * (1 - easeOut(t)); // handoff size -> 0 (idle)
-      return {
-        scale: config.scale * (1 + z * LAUNCH_GROW),
-        z: baseZ + z * LAUNCH_DIST,
-        xMix: 1 - z,
-        spin: z,
-      };
-    }
-    return idle;
-  };
+    const result = new THREE.BufferGeometry();
+    result.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    return result;
+    };
+    return {
+      far: createLayer(210, 6200, 6800, 0),
+      near: createLayer(54, 2600, 2600, 900),
+    };
+  }, []);
+
+  useEffect(() => () => {
+    geometries.far.dispose();
+    geometries.near.dispose();
+  }, [geometries]);
 
   useFrame((_, delta) => {
-    if (groupRef.current) {
-      const tf = computeTransform();
-
-      // Slightly accelerate rotation during the transition animation.
-      spinRef.current += delta * config.rotationSpeed * (1 + tf.spin * 5);
-
-      // When the tab changes, smoothly move toward the target angle (0 <-> π) for a left/right flip feel.
-      if (config.reactToTab) {
-        const target = authTab === "signup" ? Math.PI : 0;
-        flipRef.current = THREE.MathUtils.lerp(flipRef.current, target, 1 - Math.pow(0.0001, delta));
-      }
-
-      // Background planets slide to the opposite X position on tab switch.
-      if (config.swipeOnTab) {
-        const targetX = authTab === "signup" ? -baseX : baseX;
-        swipeRef.current = THREE.MathUtils.lerp(swipeRef.current, targetX, 1 - Math.pow(0.0009, delta));
-        groupRef.current.position.x = swipeRef.current;
-      }
-
-      // Main planet: apply the zoom-in-on-entry / rise-to-background-on-Back transform.
-      if (config.reactToTab) {
-        groupRef.current.scale.setScalar(tf.scale);
-        groupRef.current.position.z = tf.z;
-        groupRef.current.position.x = swipeRef.current * tf.xMix;
-      }
-
-      groupRef.current.rotation.x = tilt[0];
-      groupRef.current.rotation.y = spinRef.current + flipRef.current;
-      groupRef.current.rotation.z = tilt[2];
+    if (farRef.current) farRef.current.rotation.y += delta * 0.0015;
+    if (nearRef.current) {
+      nearRef.current.rotation.y += delta * 0.004;
+      nearRef.current.rotation.x += delta * 0.0007;
     }
-
-    if (cloudRef.current) {
-      cloudRef.current.rotation.y += delta * (config.rotationSpeed + 0.025);
+    const nightVisibility = 1 - lobbyDaylight.current;
+    if (farMaterialRef.current) {
+      farMaterialRef.current.opacity = THREE.MathUtils.lerp(0.035, 0.36, nightVisibility);
     }
-  }, -3);
+    if (nearMaterialRef.current) {
+      nearMaterialRef.current.opacity = THREE.MathUtils.lerp(0.045, 0.52, nightVisibility);
+    }
+  });
 
   return (
-    <group ref={groupRef} position={config.position} scale={config.scale}>
-      {config.useSnowyRenderer ? (
-        <SnowyPlanetWorldRenderer physics={false} />
-      ) : (
-        <>
-          {geometry.snowyPlanetGeometry.map((chunkGeo, idx) => (
-            <mesh key={idx} geometry={chunkGeo}>
-              <meshStandardMaterial
-                vertexColors
-                color={config.terrainTint}
-                roughness={0.96}
-                metalness={0.04}
-                flatShading
-              />
-            </mesh>
-          ))}
-
-          <mesh>
-            <sphereGeometry args={[planetSettings.radius - 15, 96, 96]} />
-            <meshStandardMaterial
-              color={config.waterColor}
-              transparent
-              opacity={0.48}
-              roughness={0.42}
-              metalness={0.02}
-            />
-          </mesh>
-
-          <mesh ref={cloudRef} scale={1.018}>
-            <sphereGeometry args={[planetSettings.radius, 96, 96]} />
-            <meshStandardMaterial
-              color={config.cloudColor}
-              transparent
-              opacity={0.12}
-              roughness={0.78}
-              depthWrite={false}
-            />
-          </mesh>
-        </>
-      )}
-
-      <mesh scale={1.075}>
-        <sphereGeometry args={[planetSettings.radius, 96, 96]} />
-        <meshBasicMaterial
-          color={config.atmosphereColor}
-          transparent
-          opacity={0.07}
-          side={THREE.BackSide}
-          depthWrite={false}
-        />
-      </mesh>
-
-      {config.ring && (
-        <mesh rotation={[Math.PI / 2.12, 0.12, -0.18]}>
-          <ringGeometry args={[planetSettings.radius * 1.2, planetSettings.radius * 1.68, 160]} />
-          <meshBasicMaterial color={config.cloudColor} transparent opacity={0.2} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
-      )}
+    <group name="layered-stars">
+      <points ref={farRef} geometry={geometries.far}>
+        <pointsMaterial ref={farMaterialRef} color="#e7f1ff" size={5.2} sizeAttenuation transparent opacity={0.36} />
+      </points>
+      <points ref={nearRef} geometry={geometries.near}>
+        <pointsMaterial ref={nearMaterialRef} color="#ffffff" size={8.5} sizeAttenuation transparent opacity={0.52} />
+      </points>
     </group>
   );
 }
 
-function PlanetSystem() {
-  const planets = useMemo<PlanetBodyConfig[]>(
-    () => [
-      {
-        position: [470, -70, -120],
-        scale: 0.88,
-        terrainTint: snowGlobePalette.snow,
-        waterColor: snowGlobePalette.water,
-        cloudColor: snowGlobePalette.foam,
-        atmosphereColor: snowGlobePalette.ice,
-        rotationSpeed: 0.035,
-        reactToTab: true,
-        swipeOnTab: true,
-        useSnowyRenderer: true,
-      },
-      {
-        position: [-980, 330, -1700],
-        scale: 0.33,
-        terrainTint: "#f0a86d",
-        waterColor: "#7b2d1e",
-        cloudColor: "#ffd8aa",
-        atmosphereColor: "#ff9a45",
-        rotationSpeed: 0.024,
-        tilt: [-0.06, 0, 0.08],
-        ring: true,
-        swipeOnTab: true,
-      },
-      {
-        position: [1160, 420, -2300],
-        scale: 0.22,
-        terrainTint: "#b7a5ff",
-        waterColor: "#493273",
-        cloudColor: "#eee8ff",
-        atmosphereColor: "#bca7ff",
-        rotationSpeed: 0.031,
-        tilt: [-0.12, 0, -0.12],
-        swipeOnTab: true,
-      },
-      {
-        position: [-1250, -390, -1220],
-        scale: 0.16,
-        terrainTint: "#d4d0bd",
-        waterColor: "#5c6c73",
-        cloudColor: "#f4f2e8",
-        atmosphereColor: "#dbe8ff",
-        rotationSpeed: 0.047,
-        tilt: [-0.04, 0, 0.18],
-        swipeOnTab: true,
-      },
-    ],
-    [],
+function PlanetRevealVeil() {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const materialRef = useRef<THREE.MeshBasicMaterial>(null);
+  const startRef = useRef<number | null>(null);
+  useFrame(() => {
+    const now = performance.now();
+    startRef.current ??= now;
+    const progress = clamp01((now - startRef.current) / 280);
+    if (materialRef.current) materialRef.current.opacity = Math.pow(1 - progress, 2);
+    if (meshRef.current && progress >= 1) meshRef.current.visible = false;
+  });
+  return (
+    <mesh ref={meshRef} renderOrder={8}>
+      <icosahedronGeometry args={[431, 5]} />
+      <meshBasicMaterial
+        ref={materialRef}
+        color="#dfeefa"
+        transparent
+        opacity={1}
+        depthWrite={false}
+      />
+    </mesh>
   );
+}
+function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) {
+  const screenWidth = useThree((state) => state.size.width);
+  const camera = useThree((state) => state.camera);
+  const { world: rapierWorld } = useRapier();
+  const groupRef = useRef<THREE.Group>(null);
+  const spinGroupRef = useRef<THREE.Group>(null);
+  const planetContentRef = useRef<THREE.Group>(null);
+  const sweepLightRef = useRef<THREE.PointLight>(null);
+  const selectedPlanetIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
+  const lobbyPhase = useEntryUiStore((state) => state.phase);
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const isGameplay = currentScene === "PLANET";
+  const planetCullingActive = isGameplay && lobbyPhase === "idle";
+  const spinRef = useRef(getEntryPlanetSpin());
+  const sideRef = useRef(420);
+  const initialPresence = currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT" ? 1 : 0;
+  const presenceRef = useRef(initialPresence);
+  const motionVersionRef = useRef(getEntryPlanetMotion().version);
+  const motionStartRef = useRef(0);
+  const motionFromRef = useRef(initialPresence);
+  const sweepStartRef = useRef<number | null>(null);
+  // A restored game may already have its player camera active here. The lobby
+  // home must be authored independently of whichever camera mounted first.
+  const cameraHomePositionRef = useRef(new THREE.Vector3(...LOBBY_CAMERA_POSITION));
+  const cameraHomeLookRef = useRef(new THREE.Vector3(0, 0, 0));
+  const cameraPositionRef = useRef(new THREE.Vector3());
+  const cameraLookRef = useRef(new THREE.Vector3());
+  const overviewCameraOffsetRef = useRef(new THREE.Vector3());
+  const cameraLookAtMatrixRef = useRef(new THREE.Matrix4());
+  const cameraTargetQuaternionRef = useRef(new THREE.Quaternion());
+  const landingStartRef = useRef(new THREE.Vector3());
+  const landingEndRef = useRef(new THREE.Vector3());
+  const landingCenterRef = useRef(new THREE.Vector3());
+  const landingSurfaceRef = useRef(new THREE.Vector3());
+  const landingNormalRef = useRef(new THREE.Vector3());
+  const landingStartUpRef = useRef(new THREE.Vector3(0, 1, 0));
+  const landingEndUpRef = useRef(new THREE.Vector3(0, 1, 0));
+  const landingUpRotationRef = useRef(new THREE.Quaternion());
+  const landingUpStepRef = useRef(new THREE.Quaternion());
+  const landingStartDirectionRef = useRef(new THREE.Vector3());
+  const landingEndDirectionRef = useRef(new THREE.Vector3());
+  const landingOrbitRef = useRef(new THREE.Quaternion());
+  const landingOrbitStepRef = useRef(new THREE.Quaternion());
+  const landingDirectionStepRef = useRef(new THREE.Vector3());
+  const landingFrameInverseRef = useRef(new THREE.Matrix4());
+  const landingFrameRemapRef = useRef(new THREE.Matrix4());
+  const landingGroupPositionRef = useRef(new THREE.Vector3());
+  const landingGroupRotationRef = useRef(new THREE.Quaternion());
+  const landingGroupScaleRef = useRef(new THREE.Vector3());
+  const landingSpinRotationRef = useRef(new THREE.Quaternion());
+  const landingContentRotationRef = useRef(new THREE.Quaternion());
+  const returnStartRef = useRef(new THREE.Vector3());
+  const returnStartLookRef = useRef(new THREE.Vector3());
+  const returnStartUpRef = useRef(new THREE.Vector3());
+  const returnEndUpRef = useRef(new THREE.Vector3(0, 1, 0));
+  const returnStartDirectionRef = useRef(new THREE.Vector3());
+  const returnEndDirectionRef = useRef(new THREE.Vector3());
+  const returnOrbitRef = useRef(new THREE.Quaternion());
+  const returnOrbitStepRef = useRef(new THREE.Quaternion());
+  const returnDirectionStepRef = useRef(new THREE.Vector3());
+  const returnStartFovRef = useRef(75);
+  const returnStartSpinRef = useRef(0);
+  const returnEndSpinRef = useRef(0);
+  const returnMotionVersionRef = useRef(-1);
+  const landingPhysicsPreparedRef = useRef(false);
+  const wasGameplayRef = useRef(isGameplay);
+
+  useFrame((_, delta) => {
+    const group = groupRef.current;
+    const spinGroup = spinGroupRef.current;
+    if (!group || !spinGroup) return;
+    const now = performance.now();
+    sweepStartRef.current ??= now;
+    const motion = getEntryPlanetMotion();
+    if (isGameplay && motion.target === 4) {
+      if (returnMotionVersionRef.current !== motion.version) {
+        returnMotionVersionRef.current = motion.version;
+        motionStartRef.current = now;
+        returnStartRef.current.copy(camera.position);
+        returnStartUpRef.current.copy(camera.up).normalize();
+        returnStartLookRef.current
+          .set(0, 0, -1)
+          .applyQuaternion(camera.quaternion)
+          .multiplyScalar(80)
+          .add(camera.position);
+        returnStartDirectionRef.current.copy(returnStartRef.current).normalize();
+        returnEndDirectionRef.current.copy(cameraHomePositionRef.current).normalize();
+        returnOrbitRef.current.setFromUnitVectors(
+          returnStartDirectionRef.current,
+          returnEndDirectionRef.current,
+        );
+        returnStartFovRef.current = camera instanceof THREE.PerspectiveCamera ? camera.fov : 75;
+        returnStartSpinRef.current = spinGroup.rotation.y;
+        returnEndSpinRef.current = returnStartSpinRef.current
+          + shortestAngleDelta(returnStartSpinRef.current, spinRef.current);
+      }
+
+      const rawReturnProgress = clamp01(
+        (now - motionStartRef.current) / TRANSITION_MS.planetReturn,
+      );
+      const returnProgress = smootherStep(rawReturnProgress);
+
+      // Converge the gameplay planet itself to the exact transform used by
+      // PLANET_SELECT. This prevents a position/scale/orientation pop when the
+      // scene key changes on the final frame.
+      group.position.set(0, Math.sin(now * 0.00065) * 7 * returnProgress, THREE.MathUtils.lerp(0, 35, returnProgress));
+      group.rotation.set(
+        THREE.MathUtils.lerp(0, 0.2, returnProgress),
+        0,
+        THREE.MathUtils.lerp(0, -0.15, returnProgress),
+      );
+      group.scale.setScalar(THREE.MathUtils.lerp(1, PLANET_SELECT_SCALE, returnProgress));
+      spinGroup.rotation.set(
+        0,
+        THREE.MathUtils.lerp(returnStartSpinRef.current, returnEndSpinRef.current, returnProgress),
+        0,
+      );
+      planetContentRef.current?.quaternion.slerpQuaternions(
+        IDENTITY_QUATERNION,
+        ENTRY_PLANET_CONTENT_ORIENTATION,
+        returnProgress,
+      );
+
+      returnOrbitStepRef.current.identity().slerp(returnOrbitRef.current, returnProgress);
+      returnDirectionStepRef.current
+        .copy(returnStartDirectionRef.current)
+        .applyQuaternion(returnOrbitStepRef.current)
+        .normalize();
+      const returnRadius = THREE.MathUtils.lerp(
+        returnStartRef.current.length(),
+        cameraHomePositionRef.current.length(),
+        returnProgress,
+      ) + Math.sin(Math.PI * returnProgress) * 180;
+      camera.position.copy(returnDirectionStepRef.current).multiplyScalar(returnRadius);
+      cameraLookRef.current
+        .copy(returnStartLookRef.current)
+        .lerp(cameraHomeLookRef.current, returnProgress);
+      camera.up.copy(returnStartUpRef.current).lerp(returnEndUpRef.current, returnProgress).normalize();
+      cameraLookAtMatrixRef.current.lookAt(camera.position, cameraLookRef.current, camera.up);
+      camera.quaternion.setFromRotationMatrix(cameraLookAtMatrixRef.current);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = THREE.MathUtils.lerp(returnStartFovRef.current, 43, returnProgress);
+        camera.updateProjectionMatrix();
+      }
+      if (rawReturnProgress >= 1) {
+        // Commit the equivalent, normalized end angle so the lobby branch
+        // continues from this exact pose on the following frame.
+        spinRef.current = returnEndSpinRef.current;
+        setEntryPlanetSpin(spinRef.current);
+        completeEntryPlanetMotion(motion.version);
+      }
+      camera.updateMatrixWorld();
+      planetContentRef.current?.getWorldQuaternion(lobbyPlanetOrientation);
+      return;
+    }
+    if (isGameplay) {
+      wasGameplayRef.current = true;
+      group.position.set(0, 0, 0);
+      group.rotation.set(0, 0, 0);
+      group.scale.setScalar(1);
+      spinGroup.rotation.set(0, 0, 0);
+      lobbyPlanetOrientation.identity();
+      if (sweepLightRef.current) sweepLightRef.current.intensity = 0;
+      return;
+    }
+
+    if (wasGameplayRef.current) {
+      wasGameplayRef.current = false;
+      landingPhysicsPreparedRef.current = false;
+      presenceRef.current = currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT" ? 1 : 0;
+      motionFromRef.current = presenceRef.current;
+      sideRef.current = screenWidth < 760 ? 0 : screenWidth < 1120 ? 350 : 420;
+      camera.position.copy(cameraHomePositionRef.current);
+      camera.up.set(0, 1, 0);
+      cameraLookAtMatrixRef.current.lookAt(
+        cameraHomePositionRef.current,
+        cameraHomeLookRef.current,
+        camera.up,
+      );
+      camera.quaternion.setFromRotationMatrix(cameraLookAtMatrixRef.current);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = 43;
+        camera.updateProjectionMatrix();
+      }
+      camera.updateMatrixWorld();
+    }
+
+    // Rotate throughout the lobby and selection views. Freeze only once the
+    // landing flight starts so the planned surface target stays stationary.
+    if (currentScene !== "PLANET" && getEntryPlanetMotion().target !== 2) {
+      spinRef.current += delta * 0.14;
+    }
+    setEntryPlanetSpin(spinRef.current);
+    const horizontalOffset = screenWidth < 760 ? 0 : screenWidth < 1120 ? 350 : 420;
+    const targetX = horizontalOffset;
+    sideRef.current = THREE.MathUtils.lerp(
+      sideRef.current,
+      targetX,
+      1 - Math.pow(0.001, delta),
+    );
+
+    if (motion.version !== motionVersionRef.current) {
+      motionVersionRef.current = motion.version;
+      motionStartRef.current = now;
+      motionFromRef.current = presenceRef.current;
+      if (motion.target === 2) {
+        planetContentRef.current?.updateWorldMatrix(true, false);
+        if (planetContentRef.current) {
+          landingFrameInverseRef.current.copy(planetContentRef.current.matrixWorld).invert();
+          landingContentRotationRef.current.copy(planetContentRef.current.quaternion);
+        }
+        landingGroupPositionRef.current.copy(group.position);
+        landingGroupRotationRef.current.copy(group.quaternion);
+        landingGroupScaleRef.current.copy(group.scale);
+        landingSpinRotationRef.current.copy(spinGroup.quaternion);
+        group.updateWorldMatrix(true, false);
+        group.getWorldPosition(landingCenterRef.current);
+        landingStartRef.current.copy(camera.position);
+        landingStartUpRef.current.copy(camera.up).normalize();
+        if (planetContentRef.current) {
+          const spawnStore = useSpawnStore.getState();
+          const plannedDirection = spawnStore.landingDirection;
+          const plannedPosition = spawnStore.landingPosition;
+          const localLandingDirection = plannedDirection
+            ? new THREE.Vector3(...plannedDirection).normalize()
+            : new THREE.Vector3(0, 1, 0);
+          const localPlayerPosition = plannedPosition
+            ? new THREE.Vector3(...plannedPosition)
+            : localLandingDirection.clone().multiplyScalar(planetSettings.radius);
+          const localUp = localLandingDirection.clone().normalize();
+          const transport = new THREE.Quaternion().setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            localUp,
+          );
+          const localForward = new THREE.Vector3(0, 0, -1).applyQuaternion(transport).normalize();
+          const localRight = new THREE.Vector3().crossVectors(localForward, localUp).normalize();
+          const localCameraUp = new THREE.Vector3().crossVectors(localRight, localForward).normalize();
+          const storedLocalCameraUp = localCameraUp.clone();
+          const cameraRotation = new THREE.Quaternion().setFromRotationMatrix(
+            new THREE.Matrix4().makeBasis(localRight, localCameraUp, localForward.clone().negate()),
+          );
+          const localLookAt = localPlayerPosition.clone().addScaledVector(localUp, cameraSettings.yOffset);
+          const localCameraPosition = localLookAt.clone().add(
+            new THREE.Vector3(
+              0,
+              0,
+              cameraSettings.initialDistance
+                + snowballSettings.initialRadius * cameraSettings.radiusDistanceMultiplier,
+            ).applyQuaternion(cameraRotation),
+          );
+          const cameraGround = resolveSpawnPositionFromTerrain(
+            localCameraPosition.clone().normalize(),
+          );
+          if (cameraGround) {
+            const minimumCameraRadius = Math.hypot(...cameraGround) + 2.5;
+            if (localCameraPosition.length() < minimumCameraRadius) {
+              localCameraPosition.setLength(minimumCameraRadius);
+            }
+          }
+          localCameraPosition.copy(PhysicsService.clampDistanceByObstacles(
+            rapierWorld,
+            localLookAt,
+            localCameraPosition,
+            undefined,
+            COLLISION_GROUPS.GROUND_RAY_FILTER,
+          ));
+          clampCameraOutsideWater(localCameraPosition, localUp);
+
+          landingEndRef.current.copy(localCameraPosition).applyMatrix4(planetContentRef.current.matrixWorld);
+          landingSurfaceRef.current.copy(localLookAt).applyMatrix4(planetContentRef.current.matrixWorld);
+          landingNormalRef.current
+            .copy(localLandingDirection)
+            .transformDirection(planetContentRef.current.matrixWorld);
+          landingEndUpRef.current
+            .copy(localCameraUp)
+            .transformDirection(planetContentRef.current.matrixWorld);
+          landingUpRotationRef.current.setFromUnitVectors(
+            landingStartUpRef.current, landingEndUpRef.current,
+          );
+          // Move the shared solar observer during descent, not after the scene
+          // flag flips, so the lobby lighting already matches the landing site.
+          usePlayerStatsStore.getState().setPosition(localPlayerPosition.toArray());
+          spawnStore.setLandingCamera({
+            position: localCameraPosition.toArray(),
+            lookAt: localLookAt.toArray(),
+            up: storedLocalCameraUp.toArray(),
+          });
+        }
+        landingStartDirectionRef.current
+          .subVectors(landingStartRef.current, landingCenterRef.current)
+          .normalize();
+        landingEndDirectionRef.current
+          .subVectors(landingEndRef.current, landingCenterRef.current)
+          .normalize();
+        landingOrbitRef.current.setFromUnitVectors(
+          landingStartDirectionRef.current,
+          landingEndDirectionRef.current,
+        );
+      }
+    }
+    const duration = motion.target === 3
+      ? TRANSITION_MS.entryIntro
+      : motion.target === 2
+        ? TRANSITION_MS.planetLaunch
+        : motion.target === 1
+          ? TRANSITION_MS.enterToSelect
+          : TRANSITION_MS.selectLeave;
+    const motionProgress = easeInOut(clamp01((now - motionStartRef.current) / duration));
+    const rawProgress = clamp01((now - motionStartRef.current) / duration);
+    if (motion.target === 3) {
+      // Keep the planet in its authored Entry position while the camera makes
+      // one uninterrupted overview orbit around it.
+      presenceRef.current = 0;
+    } else {
+      const targetPresence = motion.target === 0 ? 0 : 1;
+      presenceRef.current = THREE.MathUtils.lerp(
+        motionFromRef.current,
+        targetPresence,
+        motionProgress,
+      );
+    }
+    const selectPresence = presenceRef.current;
+    const introOverviewProgress = motion.target === 3
+      ? easeInOut(clamp01(rawProgress / ENTRY_OVERVIEW_END))
+      : 0;
+    const introRotationProgress = motion.target === 3
+      ? easeInOut(clamp01(rawProgress / ENTRY_ROTATION_END))
+      : 0;
+    const introRotation = introRotationProgress * Math.PI * 2;
+
+    group.position.x = sideRef.current * (1 - selectPresence);
+    group.position.y = THREE.MathUtils.lerp(-34, 0, selectPresence)
+      + (motion.target === 3 || motion.target === 2 ? 0 : Math.sin(now * 0.00065) * 7);
+    group.position.z = THREE.MathUtils.lerp(-45, 35, selectPresence);
+    group.scale.setScalar(
+      THREE.MathUtils.lerp(PLANET_SCALE, PLANET_SELECT_SCALE, selectPresence),
+    );
+    group.rotation.set(0.2, 0, -0.15);
+    // 사전 렌더의 quaternion 복원으로 바뀐 Euler X·Z축도 함께 초기화
+    spinGroup.rotation.set(0, spinRef.current + introRotation, 0);
+
+    if (
+      (currentScene === "ENTRY" || currentScene === "PLANET_SELECT")
+      && selectedPlanetIndex === 0
+      && !landingPhysicsPreparedRef.current
+      && planetContentRef.current
+    ) {
+      group.updateWorldMatrix(true, false);
+      const spawnStore = useSpawnStore.getState();
+      if (spawnStore.landingDirection) {
+        spawnStore.setPhysicsAnchor(spawnStore.landingDirection);
+        landingPhysicsPreparedRef.current = true;
+      }
+    }
+
+    if (motion.target === 2) {
+      const travel = smootherStep(rawProgress);
+      // Move the planet AND the flight camera through the same coordinate
+      // change, reaching the game's identity transform before camera handoff.
+      const frameProgress = smootherStep(clamp01((rawProgress - 0.15) / 0.85));
+      group.position.copy(landingGroupPositionRef.current).multiplyScalar(1 - frameProgress);
+      group.quaternion.copy(landingGroupRotationRef.current).slerp(IDENTITY_QUATERNION, frameProgress);
+      group.scale.copy(landingGroupScaleRef.current).lerp(UNIT_PLANET_SCALE, frameProgress);
+      spinGroup.quaternion.copy(landingSpinRotationRef.current).slerp(IDENTITY_QUATERNION, frameProgress);
+      if (planetContentRef.current) {
+        planetContentRef.current.quaternion.copy(landingContentRotationRef.current)
+          .slerp(IDENTITY_QUATERNION, frameProgress);
+        planetContentRef.current.updateWorldMatrix(true, false);
+        landingFrameRemapRef.current.multiplyMatrices(
+          planetContentRef.current.matrixWorld, landingFrameInverseRef.current,
+        );
+      }
+      const startRadius = landingStartRef.current.distanceTo(landingCenterRef.current);
+      const endRadius = landingEndRef.current.distanceTo(landingCenterRef.current);
+      landingOrbitStepRef.current.identity().slerp(landingOrbitRef.current, travel);
+      landingDirectionStepRef.current
+        .copy(landingStartDirectionRef.current)
+        .applyQuaternion(landingOrbitStepRef.current)
+        .normalize();
+      const orbitClearance = Math.sin(Math.PI * travel) * 150;
+      const flightRadius = THREE.MathUtils.lerp(startRadius, endRadius, travel)
+        + orbitClearance;
+      camera.position
+        .copy(landingDirectionStepRef.current)
+        .multiplyScalar(flightRadius)
+        .add(landingCenterRef.current);
+
+      cameraLookRef.current
+        .copy(landingCenterRef.current)
+        .lerp(landingSurfaceRef.current, smootherStep(clamp01((rawProgress - 0.28) / 0.72)));
+      landingUpStepRef.current.identity().slerp(landingUpRotationRef.current, travel);
+      camera.up.copy(landingStartUpRef.current).applyQuaternion(landingUpStepRef.current);
+      remapLandingView(camera, cameraLookRef.current, landingFrameRemapRef.current);
+      cameraLookAtMatrixRef.current.lookAt(camera.position, cameraLookRef.current, camera.up);
+      cameraTargetQuaternionRef.current.setFromRotationMatrix(cameraLookAtMatrixRef.current);
+      camera.quaternion.copy(cameraTargetQuaternionRef.current);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = THREE.MathUtils.lerp(43, 75, easeInOut(clamp01(rawProgress / 0.82)));
+        camera.updateProjectionMatrix();
+      }
+      camera.updateMatrixWorld();
+      if (rawProgress >= 1) completeEntryPlanetMotion(motion.version);
+    }
+
+    if (motion.target === 3) {
+      const cameraPosition = cameraPositionRef.current;
+      const cameraLook = cameraLookRef.current;
+      const planetContent = planetContentRef.current;
+      if (planetContent) {
+        planetContent.updateWorldMatrix(true, false);
+        const sweepProgress = introOverviewProgress;
+        cameraLook.set(0, 0, 0);
+        planetContent.localToWorld(cameraLook);
+        overviewCameraOffsetRef.current.set(
+          THREE.MathUtils.lerp(-ENTRY_OVERVIEW_SWEEP, ENTRY_OVERVIEW_SWEEP, sweepProgress),
+          ENTRY_OVERVIEW_HEIGHT,
+          ENTRY_OVERVIEW_DISTANCE,
+        );
+        cameraPosition.copy(cameraLook).add(overviewCameraOffsetRef.current);
+        camera.up.set(0, 1, 0);
+        camera.position.copy(cameraPosition);
+        cameraLookAtMatrixRef.current.lookAt(cameraPosition, cameraLook, camera.up);
+        cameraTargetQuaternionRef.current.setFromRotationMatrix(cameraLookAtMatrixRef.current);
+        if (rawProgress > ENTRY_OVERVIEW_END) {
+          const returnProgress = smootherStep(clamp01(
+            (rawProgress - ENTRY_OVERVIEW_END) / (1 - ENTRY_OVERVIEW_END),
+          ));
+          camera.position.lerp(cameraHomePositionRef.current, returnProgress);
+          // Move the focal point back to the authored Entry view as the camera
+          // returns, so the planet settles into its original side placement.
+          cameraLook.lerp(cameraHomeLookRef.current, returnProgress);
+          cameraLookAtMatrixRef.current.lookAt(camera.position, cameraLook, camera.up);
+          cameraTargetQuaternionRef.current.setFromRotationMatrix(cameraLookAtMatrixRef.current);
+          camera.quaternion.copy(cameraTargetQuaternionRef.current);
+        } else {
+          camera.quaternion.copy(cameraTargetQuaternionRef.current);
+        }
+        camera.updateMatrixWorld();
+      }
+    }
+    if (sweepLightRef.current) {
+      const sweep = ((now - sweepStartRef.current) % 12000) / 12000;
+      sweepLightRef.current.position.x = THREE.MathUtils.lerp(-820, 820, sweep);
+      sweepLightRef.current.position.y = 470 + Math.sin(sweep * Math.PI) * 130;
+      sweepLightRef.current.intensity = Math.pow(Math.sin(sweep * Math.PI), 5) * 1.8
+        * (motion.target === 2 ? 1 - smootherStep(rawProgress) : 1);
+    }
+    planetContentRef.current?.getWorldQuaternion(lobbyPlanetOrientation);
+  // Run after the gameplay follow-camera tick (-3), so return/landing camera
+  // transitions are not overwritten later in the same frame.
+  }, -2);
 
   return (
-    <>
-      {planets.map((planet) => (
-        <PlanetBody config={planet} key={`${planet.position.join("-")}-${planet.scale}`} />
-      ))}
-    </>
+    <group
+      ref={groupRef}
+      name="landing-planet-placement"
+      position={[420, -34, -45]}
+      scale={PLANET_SCALE}
+      dispose={null}
+    >
+      <pointLight
+        ref={sweepLightRef}
+        position={[-760, 380, 520]}
+        color="#d9efff"
+        intensity={0}
+        distance={1500}
+        decay={1.35}
+      />
+      <group ref={spinGroupRef} name="landing-planet-spin" rotation={[0, -0.4, 0]}>
+        <group
+          ref={planetContentRef}
+          name="landing-planet-content"
+          quaternion={isGameplay ? IDENTITY_QUATERNION : ENTRY_PLANET_CONTENT_ORIENTATION}
+          visible={selectedPlanetIndex === 0}
+        >
+          <SnowyPlanetWorldRenderer
+            physics={false}
+            snowShell
+            waterDepthEffects
+            icePlates
+            culling={planetCullingActive}
+            objectColliders={physicsPrepared}
+          />
+          {!isGameplay && <PlanetRevealVeil />}
+        </group>
+        <LockedLobbyPlanet
+          theme="ember"
+          visible={selectedPlanetIndex === 1}
+        />
+        <LockedLobbyPlanet
+          theme="violet"
+          visible={selectedPlanetIndex === 2}
+        />
+      </group>
+    </group>
   );
+}
+
+function LockedLobbyPlanet({
+  theme,
+  visible,
+}: {
+  theme: "ember" | "violet";
+  visible: boolean;
+}) {
+  const ember = theme === "ember";
+  return (
+    <group name={`planet-select-${theme}`} visible={visible} rotation={[0.08, 0, -0.04]}>
+      <mesh castShadow receiveShadow>
+        <icosahedronGeometry args={[430, 5]} />
+        <meshStandardMaterial
+          color={ember ? "#8f3923" : "#47326f"}
+          roughness={0.82}
+          metalness={0.03}
+        />
+      </mesh>
+      <mesh scale={1.018}>
+        <icosahedronGeometry args={[430, 4]} />
+        <meshStandardMaterial
+          color={ember ? "#ffe1bf" : "#eee6ff"}
+          transparent
+          opacity={0.14}
+          roughness={0.92}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh scale={1.075}>
+        <icosahedronGeometry args={[430, 4]} />
+        <meshBasicMaterial
+          color={ember ? "#ff9b4c" : "#bda9ff"}
+          transparent
+          opacity={0.1}
+          side={THREE.BackSide}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh rotation={[Math.PI / 2.08, 0.16, 0.12]}>
+        <ringGeometry args={[507, 697, 128]} />
+        <meshBasicMaterial
+          color={ember ? "#ffd59a" : "#c8b8ff"}
+          transparent
+          opacity={ember ? 0.2 : 0.28}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function PreviewReadySignal() {
+  const { active, total } = useProgress();
+  const shaderStatus = useLoadingStore((state) => state.shaderStatus);
+  const ready = useEntryUiStore((state) => state.previewReady);
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    if (ready || active || shaderStatus !== 'complete') return;
+    let cancelled = false;
+    const prepare = async () => {
+      // 프레임 지연으로 생성되는 눈 메시와 텍스처 요청 반영
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      while (!cancelled && (!scene.getObjectByName('snow-shell-meshes') || scene.getObjectByName('preview-ice-plates')?.userData.prepared !== true)) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+      if (cancelled || useProgress.getState().active) return;
+      await preparePlanetSelectVisuals(scene, camera, { compileAsync: compileSceneView }, prepareSceneView, () => cancelled);
+      if (cancelled || useProgress.getState().active) return;
+      useEntryUiStore.getState().setPreviewReady(true);
+    };
+    void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error));
+    return () => { cancelled = true; };
+  }, [active, camera, gl, ready, scene, shaderStatus, total]);
+  return null;
+}
+
+function LobbyReadySignal({
+  gameplayPrepared,
+  gameplayActive,
+}: {
+  gameplayPrepared: boolean;
+  gameplayActive: boolean;
+}) {
+  const setResourcesReady = useEntryUiStore((state) => state.setResourcesReady);
+  const objectCollidersReady = useObjectCollidersReady();
+  const shaderStatus = useLoadingStore((state) => state.shaderStatus);
+  const sceneProgress = useLoadingStore((state) => state.sceneProgress);
+  const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    // The initial pass plans the spawn. The final pass must wait for the
+    // preparation tracker to reveal procedural batches before compiling them.
+    if (gameplayPrepared && (!objectCollidersReady || shaderStatus !== "complete" || sceneProgress < 100 || playerSpawnStatus !== 'ready')) return;
+
+    let cancelled = false;
+    let secondFrame = 0;
+    let firstFrame = 0;
+
+    const prepare = async () => {
+      if (cancelled || !gameplayPrepared) return;
+      while (!cancelled && (!isLandingPlayerPrepared(scene) || scene.getObjectByName('snow-shell-meshes')?.userData.closeLodsPrepared !== true)) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+      if (cancelled) return;
+      await SnowDepthField.waitUntilPrepared();
+      if (cancelled) return;
+      if (gameplayActive) {
+        // Direct restoration has no selection/landing plan. Prepare the live
+        // player camera and shadows before allowing the loading screen to fade.
+        await prepareLandingScene(scene, camera, gl, prepareSceneView);
+        return;
+      }
+      const position = useSpawnStore.getState().landingPosition;
+      if (!position) throw new Error('Landing position is missing during preparation');
+      const up = new THREE.Vector3(...position).normalize();
+      const orientation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+      const lookAt = new THREE.Vector3(...position).addScaledVector(up, cameraSettings.yOffset);
+      const gameplayCamera = useCameraStore.getState().basicCameraRef;
+      if (!gameplayCamera) throw new Error('Gameplay camera is missing during preparation');
+      const view = gameplayCamera.clone();
+      view.up.copy(up);
+      view.position.copy(lookAt).add(new THREE.Vector3(0, 0,
+        cameraSettings.initialDistance + snowballSettings.initialRadius * cameraSettings.radiusDistanceMultiplier,
+      ).applyQuaternion(orientation));
+      view.lookAt(lookAt);
+      view.updateMatrixWorld();
+      useLoadingStore.getState().setGpuPreparationCompleted(
+        useLoadingStore.getState().gpuPreparationTotal, 'Landing view and shadows',
+      );
+      const targetView = <T,>(operation: () => T) => withCameraView(gameplayCamera, view,
+        () => withGameplayBackground(scene, celestialVisualScene, operation));
+      // 카메라 식별자가 shader 캐시 키에 포함되므로 실제 게임 카메라로 준비
+      await targetView(() => withLandingSceneView(scene, () => prepareSceneInBatches(scene, gameplayCamera,
+        () => targetView(() => withLandingSceneView(scene, () => compileSceneView(scene, gameplayCamera), false)),
+        undefined, () => cancelled)));
+      if (cancelled) return;
+      await targetView(() => prepareSceneDepthView(scene, gameplayCamera));
+      if (cancelled) return;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (cancelled) return;
+      await targetView(() => prepareLandingScene(scene, gameplayCamera, gl, prepareSceneView));
+    };
+    void prepare().then(() => {
+      if (cancelled) return;
+      firstFrame = window.requestAnimationFrame(() => {
+        secondFrame = window.requestAnimationFrame(() => {
+          if (gameplayPrepared) setResourcesReady(true);
+        });
+      });
+    }).catch((error: unknown) => console.error('착륙 화면 사전 준비 실패', error));
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+    };
+  }, [camera, gameplayActive, gameplayPrepared, gl, objectCollidersReady, playerSpawnStatus, scene, sceneProgress, setResourcesReady, shaderStatus]);
+  return null;
+}
+
+/** Freeze lobby shadows, then converge them to gameplay continuously during descent. */
+function SharedShadowMapMode({ active }: { active: boolean }) {
+  const gl = useThree((state) => state.gl);
+  const shadowFrameRef = useRef(0);
+
+  useFrame(() => {
+    if (!active) return;
+
+    // Update shadows only after landing, when planet occlusion culling is also
+    // active. Rendering every uncullled object into the 2048px shadow map during
+    // descent causes severe GPU stalls even though all assets are cached.
+    shadowFrameRef.current += 1;
+    const interval = 2;
+    if (shadowFrameRef.current % interval === 0) gl.shadowMap.needsUpdate = true;
+  }, -3.5);
+
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    shadowFrameRef.current = 0;
+    gl.shadowMap.needsUpdate = true;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [active, gl]);
+  return null;
+}
+
+function GameplayBackgroundPreparation() {
+  const { scene, get } = useThree();
+  const register = useGpuPreparationRegistration();
+  useLayoutEffect(() => {
+    let cancelled = false;
+    const unregister = register?.({
+      label: 'Gameplay sky and clouds', meshes: [], reveal: () => undefined,
+      prepare: async () => {
+        const camera = get().camera;
+        const view = <T,>(operation: () => T) => withGameplayBackground(scene, celestialVisualScene, operation);
+        // 입장 직후 생성되던 구름·천체 GPU 프로그램을 숨겨진 상태에서 분산 준비
+        await view(() => prepareSceneInBatches(scene, camera,
+          () => view(() => compileSceneView(scene, camera)),
+          () => view(() => prepareSceneView(scene, camera)),
+          () => cancelled, isGameplayBackgroundObject));
+      },
+    });
+    return () => { cancelled = true; unregister?.(); };
+  }, [get, register, scene]);
+  return null;
 }
 
 function Scene() {
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const isGameplay = currentScene === "PLANET";
+  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const previewReady = useEntryUiStore((state) => state.previewReady);
+  const lobbyPhase = useEntryUiStore((state) => state.phase);
+  const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
+  const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
+  const landingCamera = useSpawnStore((state) => state.landingCamera);
+  const landingPosition = useSpawnStore((state) => state.landingPosition);
+  const landingPlanId = useSpawnStore((state) => state.landingPlanId);
+  const gameplayPrepared = isGameplay || landingPosition !== null;
+  // Entry 복귀 시 게임 트리 제거·재생성에 따른 동기 처리 지연 방지
+  const keepGameplayMounted = gameplayPrepared || hasPreparedResources;
+
+  useEffect(() => {
+    if (!isGameplay || !resourcesReady) return;
+    // Both the landing camera and the pre-created player have copied the same
+    // plan by this point. Clear it only now, never during prewarm.
+    useSpawnStore.getState().consumeLandingDirection();
+    useSpawnStore.getState().consumeLandingPosition();
+    if (landingCamera) {
+      beginBasicCameraHandoff(LANDING_HANDOFF_MS, useCameraStore.getState().basicCameraRef);
+      useLoadingStore.getState().setTransitionComplete(true);
+    }
+    const landingCompleteTimer = window.setTimeout(() => {
+      useEntryUiStore.getState().setPhase("idle");
+    }, LANDING_HANDOFF_MS);
+    return () => window.clearTimeout(landingCompleteTimer);
+  }, [isGameplay, landingCamera, resourcesReady]);
   return (
     <>
-      <color attach="background" args={[snowGlobePalette.space]} />
-      <ambientLight intensity={0.48} color={snowGlobePalette.skyLight} />
-      <directionalLight position={[1000, 680, 820]} intensity={3.65} color={snowGlobePalette.sunlight} />
-      <pointLight position={[-1200, -260, -700]} color={snowGlobePalette.groundBounce} intensity={1.2} />
-      <pointLight position={[0, -620, 520]} color={snowGlobePalette.ice} intensity={0.76} />
-      <Stars />
-      <TwinkleStars />
-      <NebulaDust />
-      <Meteors />
-      <PlanetSystem />
+      <fog attach="fog" args={["#6faee8", 3100, 9200]} />
+      <SharedShadowMapMode active={isGameplay && lobbyPhase === "idle"} />
+      <LobbyTimeSky active={!isGameplay} />
+      {isGameplay && <TimeSystem sharedLights />}
+      <pointLight name="resident-player-night-light" position={[0, 3, 0]} color="#aebcff" intensity={0} distance={36} decay={2} />
+      <CSMProvider
+        shadowsActive={isGameplay && lobbyPhase === 'idle'}
+        lightIntensity={2.1}
+        lightColor={TIME_LIGHT_COLORS.day}
+        getLightState={isGameplay ? getTimeLightState : getLobbySunLightState}
+      />
+      <AudioManager />
+      {import.meta.env.DEV && <LandingPerformanceTracker />}
+      <Suspense fallback={null}>
+        <Environment files={LOBBY_SKYBOX_FILES} />
+      </Suspense>
+      <group name="lobby-background" visible={!isGameplay}>
+        <Stars />
+        <CloudField radius={4200} opacity={0.74} cameraCentered />
+      </group>
+      {keepGameplayMounted && <>
+        <CelestialVisuals active={isGameplay} />
+        <group name="gameplay-background" visible={isGameplay}>
+          <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
+        </group>
+        <GameplayBackgroundPreparation />
+      </>}
+      {gameplayPrepared && <SnowyPlanetTerrainPhysics
+        physicsAnchor={useSpawnStore.getState().physicsAnchor}
+      />}
+      <GamePlanetMiniature physicsPrepared={gameplayPrepared} />
+      <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />
+      {!isGameplay && <CameraSound soundName="wind" volume={0.12} loop />}
+      {!previewReady && <PreviewReadySignal />}
+      {gameplayPrepared && (!isGameplay || !resourcesReady) && (
+        <LobbyReadySignal
+          gameplayPrepared={gameplayPrepared}
+          gameplayActive={isGameplay}
+        />
+      )}
+      {keepGameplayMounted && (
+        <>
+          <BasicCameraRenderer
+            makeDefault={isGameplay && !debugCamera}
+            inputEnabled={isGameplay && !debugCamera}
+            far={20000}
+            initialPosition={landingCamera?.position}
+            initialLookAt={landingCamera?.lookAt}
+            initialUp={landingCamera?.up}
+          />
+          {isGameplay && debugCamera && (
+            <DebugCameraRenderer active far={20000} />
+          )}
+          {isGameplay && debugCamera && <SunPositionGizmo />}
+          <PlanetGameplaySystems
+            key={landingPlanId}
+            active={isGameplay}
+            renderPlanet={false}
+            renderBackground={false}
+            renderWeather={false}
+          />
+        </>
+      )}
     </>
   );
 }
 
-export default function PlanetBackground() {
+function LoadingPlanetPlaceholder() {
   return (
-    <Canvas
+    <>
+      <hemisphereLight args={["#ffffff", "#6687af", 1.6]} />
+      <directionalLight position={[900, 1050, 1250]} intensity={1.9} color="#f7fbff" />
+      <group
+        position={[420, -34, -45]}
+        scale={PLANET_SCALE}
+        rotation={[0.2, 0, -0.15]}
+      >
+        <mesh>
+          <icosahedronGeometry args={[430, 5]} />
+          <meshStandardMaterial color="#dfeefa" roughness={0.92} metalness={0} />
+        </mesh>
+        <mesh scale={1.1}>
+          <icosahedronGeometry args={[430, 4]} />
+          <meshBasicMaterial
+            color="#a8d9ff"
+            transparent
+            opacity={0.07}
+            side={THREE.BackSide}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
+function PlanetBackground() {
+  const currentScene = useSceneStore((state) => state.currentScene);
+  useLayoutEffect(() => {
+    syncEntryPlanetMotionForScene(currentScene);
+  }, [currentScene]);
+  useLayoutEffect(() => {
+    useLoadingStore.getState().beginLoadingSession();
+    useEntryUiStore.getState().resetResources();
+    return () => {
+      useEntryUiStore.getState().resetResources();
+      useSpawnStore.getState().clearLandingPlan();
+    };
+  }, []);
+  const isGameplay = currentScene === "PLANET";
+  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const lobbyPhase = useEntryUiStore((state) => state.phase);
+  const physicsActive = isGameplay || resourcesReady;
+  const landingPosition = useSpawnStore((state) => state.landingPosition);
+  const depthOfFieldActive = isGameplay && lobbyPhase === "idle";
+  return (
+    <KeyboardControls map={keyboardControlMap}>
+      <Canvas
+      // 초기화 중 씬을 떠나도 이벤트 연결 대상이 사라지지 않도록 앱 루트 사용
+      eventSource={document.getElementById("root") ?? document.body}
+      eventPrefix="client"
+      shadows
       frameloop="always"
-      camera={{ position: [0, 150, 1720], fov: 46, near: 1, far: 50000 }}
+      dpr={1}
+      camera={{ position: LOBBY_CAMERA_POSITION, fov: 43, near: 1, far: 20000 }}
       gl={createWebGPURenderer}
       style={{
         position: "fixed",
-        top: 0,
-        left: 0,
+        inset: 0,
         width: "100vw",
         height: "100vh",
-        pointerEvents: "none",
+        background: "#78b9f2",
+        pointerEvents: isGameplay ? "auto" : "none",
         zIndex: 0,
       }}
+      onCreated={({ gl }) => {
+        gl.toneMapping = THREE.ACESFilmicToneMapping;
+        gl.toneMappingExposure = 1.04;
+      }}
     >
-      <Suspense fallback={null}>
+      <color attach="background" args={["#78b9f2"]} />
+      <RuntimeSceneMonitor />
+      <Suspense fallback={<LoadingPlanetPlaceholder />}>
         <PlanetGeometryBoundary>
-          <Scene />
+          <GpuPreparationProvider>
+            <GraphicsRuntimeBridge>
+              <PostProcessingManager prepareGameplayEffects={isGameplay || landingPosition !== null} depthOfFieldActive={depthOfFieldActive} gameplayEffectsActive={depthOfFieldActive} antialias />
+              <PhysicsWrapper inactive={!physicsActive}>
+                <ObjectColliderStreaming>
+                  <Scene />
+                </ObjectColliderStreaming>
+                <ScenePreparationTracker />
+                <ShaderCompileTracker waitForGameplay={isGameplay || landingPosition !== null} />
+              </PhysicsWrapper>
+            </GraphicsRuntimeBridge>
+          </GpuPreparationProvider>
         </PlanetGeometryBoundary>
       </Suspense>
-    </Canvas>
+      </Canvas>
+    </KeyboardControls>
   );
 }
+
+function RuntimeSceneMonitor() {
+  const active = useLevaRuntimeStore((state) => state.sceneMonitor);
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const visible = active && (currentScene !== 'PLANET' || planetUiMode === 'development');
+  return visible ? <SceneMonitor /> : null;
+}
+
+// 행성 선택·게임 사이에서 상주 Canvas를 공유하고 부모의 불필요한 재조정 방지
+export default memo(PlanetBackground);

@@ -1,31 +1,112 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
+import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import { supportedProviders } from "@/features/accounts/auth/constants";
 import HtmlButton from "@/features/ui/components/HtmlButton";
+import { setEntryPlanetMotionTarget } from "@/scenes/entry/entryPlanetTransitionState";
 import "@/features/ui/styles/entry-screen.css";
+import { useTimeStore } from "@/features/time";
+
+function EntryPlanetHero() {
+  const heroRef = useRef<HTMLDivElement>(null);
+  const [loadedPlanets, setLoadedPlanets] = useState(0);
+
+  useEffect(() => {
+    const hero = heroRef.current;
+    if (!hero || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    let frame = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let targetX = 0;
+    let targetY = 0;
+
+    const render = () => {
+      currentX += (targetX - currentX) * 0.065;
+      currentY += (targetY - currentY) * 0.065;
+      hero.style.setProperty("--es-planet-x", `${currentX.toFixed(2)}px`);
+      hero.style.setProperty("--es-planet-y", `${currentY.toFixed(2)}px`);
+      hero.style.setProperty("--es-depth-x", `${(currentX * -0.32).toFixed(2)}px`);
+      hero.style.setProperty("--es-depth-y", `${(currentY * -0.32).toFixed(2)}px`);
+      frame = window.requestAnimationFrame(render);
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const x = event.clientX / window.innerWidth - 0.5;
+      const y = event.clientY / window.innerHeight - 0.5;
+      targetX = x * -14;
+      targetY = y * -10;
+    };
+
+    const settle = () => {
+      targetX = 0;
+      targetY = 0;
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    document.documentElement.addEventListener("mouseleave", settle);
+    frame = window.requestAnimationFrame(render);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", handlePointerMove);
+      document.documentElement.removeEventListener("mouseleave", settle);
+    };
+  }, []);
+
+  return (
+    <div ref={heroRef} className="es__hero" aria-hidden="true">
+      <div className={`es__planet-stage${loadedPlanets === 3 ? " es__planet-stage--cycling" : ""}`}>
+        <span className="es__planet-glow" />
+        <span className="es__planet-atmosphere" />
+        <img
+          className="es__planet-image es__planet-image--winter"
+          src="/assets/entry/entry-planet-winter.png"
+          alt=""
+          decoding="async"
+          draggable={false}
+          onLoad={() => setLoadedPlanets((loaded) => loaded | 1)}
+        />
+        <img
+          className="es__planet-image es__planet-image--autumn"
+          src="/assets/entry/entry-planet-autumn.png"
+          alt=""
+          decoding="async"
+          draggable={false}
+          onLoad={() => setLoadedPlanets((loaded) => loaded | 2)}
+        />
+        <span className="es__planet-shade" />
+        <span className="es__planet-sheen" />
+      </div>
+    </div>
+  );
+}
 
 /**
- * 게임 입장 시: 게임 단계를 갱신하고, 메인 행성 확대 연출을 켠 뒤
- * 잠시 후 행성 선택 씬으로 전환한다.
+ * Entry의 2D 아트에서 3D 선택 씬으로 즉시 전환한다. 선택 씬이 마운트되면
+ * 자체 로더가 GPU 리소스 준비가 끝날 때까지 화면을 가린다.
  */
 function useLaunchToPlanetSelect() {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
-  const beginTransition = useEntryUiStore((state) => state.beginTransition);
 
   return (enter: () => void) => {
     if (useEntryUiStore.getState().transition !== "idle") return;
-    enter();
-    beginTransition("enterToSelect");
-    window.setTimeout(() => {
-      setCurrentScene("PLANET_SELECT");
-    }, TRANSITION_MS.enterToSelect);
+    setEntryPlanetMotionTarget("select");
+    useEntryUiStore.getState().resetTransition();
+    setCurrentScene("PLANET_SELECT");
+
+    const runSessionWork = () => enter();
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(runSessionWork, { timeout: 700 });
+    } else {
+      globalThis.setTimeout(runSessionWork, 0);
+    }
   };
 }
 
@@ -130,21 +211,8 @@ export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
-  const transition = useEntryUiStore((state) => state.transition);
-  const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const launch = useLaunchToPlanetSelect();
-
-  const leaving = transition === "enterToSelect";
-  const arriving = transition === "selectToEnter";
-
-  // 도착(Back) 시 행성이 배경으로 안착하면 idle로 복귀. (UI 진입 연출은 CSS es-rise가 담당)
-  useEffect(() => {
-    if (arriving) {
-      const timer = window.setTimeout(() => resetTransition(), TRANSITION_MS.entryArrive);
-      return () => window.clearTimeout(timer);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const timePhase = useTimeStore((state) => state.phase);
 
   // Trigger the enter-to-select transition for a guest (no auth) session.
   const handleEnterAsGuest = () => {
@@ -152,44 +220,43 @@ export default function EntryScreen() {
   };
 
   return (
-    <div className="es">
-      {/* ── 3D planet background는 App에 상주(App.tsx)하므로 여기서 렌더하지 않는다 ── */}
+    <div className={`es es--time-${timePhase}`}>
+        <EntryPlanetHero />
+        {/* ── Gradient overlay (readability) ── */}
+        <div className="es__vignette" />
 
-      {/* ── Gradient overlay (readability) ── */}
-      <div className="es__vignette" />
+        {/* ── UI overlay ── */}
+        <div className="es__overlay">
+          {/* Logo */}
+          <div className="es__brand">
+            <img className="es__logo-img" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
+            <h1 className="es__title">PLANET</h1>
+          </div>
 
-      {/* ── UI overlay ── */}
-      <div className={`es__overlay${leaving ? " es__overlay--leaving" : ""}`}>
-        {/* Logo */}
-        <div className="es__brand">
-          <img className="es__logo-img" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
-          <h1 className="es__title">PLANET</h1>
+          {/* Card */}
+          <div className="es__card">
+            {!isLoading && isAuthenticated ? (
+              <AlreadyLoggedInCard />
+            ) : (
+              <AuthCard />
+            )}
+          </div>
+
+          {/* Guest */}
+          <div className="es__guest">
+            <HtmlButton
+              variant="ghost"
+              size="md"
+              fullWidth
+              onClick={handleEnterAsGuest}
+              style={{ marginTop: "10px" }}
+            >
+              Enter as Guest
+            </HtmlButton>
+          </div>
         </div>
 
-        {/* Card */}
-        <div className="es__card">
-          {!isLoading && isAuthenticated ? (
-            <AlreadyLoggedInCard />
-          ) : (
-            <AuthCard />
-          )}
-        </div>
-
-        {/* Guest */}
-        <div className="es__guest">
-          <HtmlButton
-            variant="ghost"
-            size="md"
-            fullWidth
-            onClick={handleEnterAsGuest}
-            style={{ marginTop: "10px" }}
-          >
-            Enter as Guest
-          </HtmlButton>
-        </div>
-      </div>
-
-      <span className="es__version">v0.1.0 alpha</span>
+        <span className="es__version">v0.1.0 alpha</span>
     </div>
   );
 }
