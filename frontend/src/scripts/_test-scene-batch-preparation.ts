@@ -23,6 +23,21 @@ await prepareSceneInBatches(scene, new PerspectiveCamera(), async () => {
 assert.ok(batches > 1 && batches < 6);
 assert.ok(renders > 1 && renders < 6);
 assert.deepEqual(meshes.map((mesh) => mesh.visible), initial);
+let releaseFirstCompile: (() => void) | undefined;
+const firstCompilePending = new Promise<void>((resolve) => { releaseFirstCompile = resolve; });
+let activeCompiles = 0;
+let maximumActiveCompiles = 0;
+const sequentialPreparation = prepareSceneInBatches(scene, new PerspectiveCamera(), async () => {
+  activeCompiles += 1;
+  maximumActiveCompiles = Math.max(maximumActiveCompiles, activeCompiles);
+  if (maximumActiveCompiles === 1 && activeCompiles === 1) await firstCompilePending;
+  activeCompiles -= 1;
+});
+await new Promise((resolve) => setTimeout(resolve, 0));
+assert.equal(maximumActiveCompiles, 1, 'The next batch must wait for the active renderer compilation');
+releaseFirstCompile?.();
+await sequentialPreparation;
+assert.equal(maximumActiveCompiles, 1, 'Renderer compilations must not overlap');
 const sharedScene = new Scene();
 const sharedMaterial = new MeshBasicMaterial();
 const sharedMeshes = Array.from({ length: 12 }, () => new Mesh(new BoxGeometry(), sharedMaterial));
