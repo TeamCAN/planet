@@ -27,9 +27,9 @@ export async function prepareSceneInBatches(
   };
   try {
     let batchSize = 4;
-    const pending: Promise<unknown>[] = [];
     let failure: unknown;
-    // 초기화된 renderer는 제출 직후 컨텍스트 복구, GPU 컴파일은 묶음별 대기 없이 제출
+    // compileAsync uses mutable renderer state. Finish each batch before the
+    // next one changes visibility, MRT, or render-target bindings.
     for (let start = 0; start < Math.max(1, eligible.length);) {
       if (isCancelled()) return;
       const end = start + batchSize;
@@ -37,8 +37,13 @@ export async function prepareSceneInBatches(
       const representatives = new Set(eligible.slice(start, end));
       objects.forEach((object) => { object.visible = representatives.has(object); });
       const startedAt = performance.now();
-      if (representatives.size || eligible.length === 0) pending.push(compile().catch((error: unknown) => { failure = error; }));
-      restore();
+      let compilation: Promise<unknown> | undefined;
+      try {
+        if (representatives.size || eligible.length === 0) compilation = compile();
+      } finally {
+        restore();
+      }
+      if (compilation) await compilation;
       start = end;
       if (!representatives.size && eligible.length !== 0) continue;
       const compileMs = performance.now() - startedAt;
@@ -46,8 +51,6 @@ export async function prepareSceneInBatches(
       else if (compileMs < 8) batchSize = Math.min(16, batchSize + 1);
       await yieldToLoadingTask();
     }
-    await Promise.all(pending);
-    if (failure) throw failure;
     if (!render) return;
     batchSize = 4;
     const renderFences: Promise<unknown>[] = [];
