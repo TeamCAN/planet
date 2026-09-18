@@ -3,5 +3,5 @@
 // the ports are fixed regardless of which hostname served the page.
 const withHostPort = (port: number) => `${window.location.protocol}//${window.location.hostname}:${port}`;
 
-export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? withHostPort(8080);
+export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? withHostPort(8080)).replace(/\/+$/, '');
 export const socketUrl = import.meta.env.VITE_SOCKET_URL ?? withHostPort(9092);
