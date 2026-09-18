@@ -14,6 +14,7 @@ import {
   pendingNameTags,
   pendingPeerRemovals,
   pendingRemoteSnowballs,
+  pendingSnowballImpacts,
   pendingRemoteTransforms,
   queueEnemyHitEvent,
   queueEnemyDeathEvent,
@@ -69,7 +70,13 @@ import type { ProgressionResult, SkillCast } from '@/features/progression/types'
 import { queueSkillEffect } from '@/features/progression/skillEffectQueue';
 
 const queueTransform = (id: string, transform: NetworkTransform) => { pendingPeerRemovals.delete(id); pendingRemoteTransforms.set(id, transform); };
-const queueSnowball = (payload: SnowballSyncPayload) => pendingRemoteSnowballs.set(payload.ownerPeerId, payload);
+const queueSnowball = (payload: SnowballSyncPayload, includeImpact = true) => {
+  pendingRemoteSnowballs.set(payload.ownerPeerId, payload);
+  if (includeImpact && payload.impact) {
+    pendingSnowballImpacts.push({ ...payload.impact, senderId: payload.ownerPeerId });
+    if (pendingSnowballImpacts.length > 128) pendingSnowballImpacts.shift();
+  }
+};
 const queueNameTag = (payload: NameTagSyncPayload) => pendingNameTags.set(payload.peerId, payload);
 const applyHill = (payload: SnowImpactHillSyncPayload) => useSnowImpactHillStore.getState().applyHill(payload);
 const applyHillCarveResult = (payload: SnowImpactHillCarveResult, playerId?: string | null) => {
@@ -122,6 +129,7 @@ export const useServerNetwork = () => {
     addConnectedPlayer(setConnectedPlayers, message.senderId, mine);
     if (message.type === 'transform') queueTransform(message.senderId, message.data);
     else if (message.type === 'snowballSync') queueSnowball(message.data);
+    else if (message.type === 'snowballImpact') pendingSnowballImpacts.push({ ...message.data, senderId: message.senderId });
     else if (message.type === 'snowImpactHill') applyHill(message.data);
     else if (message.type === 'snowImpactHillCarveResult') applyHillCarveResult(message.data, mine);
     else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
@@ -148,7 +156,7 @@ export const useServerNetwork = () => {
     Object.values(payload.snowballs ?? {}).forEach(value => {
       if (value.ownerPeerId === mine) return;
       addConnectedPlayer(setConnectedPlayers, value.ownerPeerId, mine);
-      queueSnowball(value);
+      queueSnowball(value, false);
     });
     Object.values(payload.nameTags ?? {}).forEach(value => {
       addConnectedPlayer(setConnectedPlayers, value.peerId, mine);
@@ -389,7 +397,9 @@ export const useServerNetwork = () => {
     };
     useNetworkStore.setState({ playerId: uid, connectionState, syncTransform,
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
-      syncSnowball: data => emitMessage({type:'snowballSync', data}), syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
+      syncSnowball: data => emitMessage({type:'snowballSync', data}),
+      syncSnowballImpact: data => emitMessage({type:'snowballImpact', data}),
+      syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
       syncSnowTrail: data => emitMessage({type:'snowTrail', data}), syncWeaponFire, syncHitscanTargetCandidate, requestItemPickup, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
       requestSnowImpactHillCarve, requestPlayerRespawn: () => emitMessage({type:'playerRespawnRequest', data:{}}),
       selectProgression: data => emitMessage({ type: 'progressionSelectRequest', data }),

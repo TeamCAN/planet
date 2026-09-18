@@ -1,9 +1,17 @@
 import { useFrame } from '@react-three/fiber';
+import { useRef } from 'react';
+import { useWorld } from 'koota/react';
+import type { Entity } from 'koota';
+import { SnowballHit } from '@/core/events/SnowballHit';
+import { IsPlayer } from '@/core/traits/IsPlayer';
+import { CharacterRef } from '@/core/traits/CharacterRef';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import {
     consumeWorldReplacement,
     pendingNameTags,
     pendingPeerRemovals,
     pendingRemoteSnowballs,
+    pendingSnowballImpacts,
     pendingRemoteTransforms,
 } from '@/features/network/networkEventQueue';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
@@ -30,10 +38,43 @@ import {
  * 다음 프레임의 physics step은 깨끗한 Rapier world에서 실행된다.
  */
 export default function NetworkEventDrainer({ active = true }: { active?: boolean }) {
+    const world = useWorld();
+    const processedImpactsRef = useRef(new Set<string>());
     useFrame(() => {
         if (!active) return;
         processPlayerDamageSystem();
         const replace = consumeWorldReplacement();
+        const processedImpacts = processedImpactsRef.current;
+        if (replace) processedImpacts.clear();
+        for (const impact of pendingSnowballImpacts.splice(0)) {
+            if (impact.targetPeerId !== useNetworkStore.getState().playerId ||
+                typeof impact.id !== 'string' || !impact.hitPosition ||
+                !impact.direction || !Object.values(impact.direction).every(Number.isFinite) ||
+                !Number.isFinite(impact.impactRadius) || !Number.isFinite(impact.impactSpeed) ||
+                !Object.values(impact.hitPosition).every(Number.isFinite) ||
+                impact.impactRadius <= 0 || impact.impactSpeed < 0) continue;
+            const key = `${impact.senderId}:${impact.id}`;
+            if (processedImpacts.has(key)) continue;
+            let player: Entity | null = null;
+            world.query(IsPlayer, CharacterRef).updateEach((_, entity) => { player = entity; });
+            if (player) {
+                processedImpacts.add(key);
+                if (processedImpacts.size > 256) processedImpacts.delete(processedImpacts.values().next().value!);
+                world.spawn(SnowballHit({
+                    ownerEntity: null,
+                    ownerPeerId: impact.senderId,
+                    targetEntity: player,
+                    hitPosition: impact.hitPosition,
+                    direction: impact.direction,
+                    impactRadius: impact.impactRadius,
+                    impactSpeed: impact.impactSpeed,
+                    wasDashing: true,
+                    timestamp: Date.now(),
+                    ownerProcessed: true,
+                    targetProcessed: false,
+                }));
+            } else pendingSnowballImpacts.push(impact);
+        }
 
         if (
             !replace && pendingRemoteTransforms.size === 0 &&

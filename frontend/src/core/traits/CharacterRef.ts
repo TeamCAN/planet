@@ -38,6 +38,7 @@ export class Character {
   steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
   targetRotation: THREE.Quaternion | null = null;
+  knockbackVelocity = new THREE.Vector3();
 
   visualObject: THREE.Object3D | null = null;
   private _visualPos = new THREE.Vector3();
@@ -224,7 +225,12 @@ export class Character {
     }
 
     const gravityMovement = this.currentUp.clone().multiplyScalar(this.verticalVelocity * delta);
-    const finalMovement = movement.clone().add(gravityMovement);
+    // 넉백 속도를 지면 접선으로 유지하고 프레임마다 감쇠
+    this.knockbackVelocity.projectOnPlane(this.currentUp);
+    const finalMovement = movement.clone().add(gravityMovement)
+      .addScaledVector(this.knockbackVelocity, delta);
+    this.knockbackVelocity.multiplyScalar(Math.exp(-7 * delta));
+    if (this.knockbackVelocity.lengthSq() < 0.01) this.knockbackVelocity.set(0, 0, 0);
 
     this.characterController.computeColliderMovement(
       this.collider,

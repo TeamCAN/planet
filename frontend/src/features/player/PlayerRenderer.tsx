@@ -256,6 +256,7 @@ const Player = ({
           rbRef.current.setTranslation(nextPosition, true);
           rbRef.current.setNextKinematicTranslation(nextPosition);
           controller.verticalVelocity = 0;
+          controller.knockbackVelocity.set(0, 0, 0);
           controller.targetTranslation = nextPosition;
           controller.currentUp.set(x, y, z).normalize();
           if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
