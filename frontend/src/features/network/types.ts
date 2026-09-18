@@ -27,6 +27,16 @@ export interface SnowballSyncPayload {
     // 두는 이유는 구버전/테스트 더미처럼 이 필드를 안 보내는 페이로드와의 하위 호환을 위함.
     velocity?: number;
     isDashing?: boolean;
+    impact?: SnowballImpactPayload;
+}
+
+export interface SnowballImpactPayload {
+    id: string;
+    targetPeerId: string;
+    hitPosition: { x: number; y: number; z: number };
+    impactRadius: number;
+    impactSpeed: number;
+    direction: { x: number; y: number; z: number };
 }
 
 export type SnowImpactHillSyncPayload = SnowImpactHillData;
@@ -210,6 +220,7 @@ export type NetworkMessage =
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
+    | { type: "snowballImpact"; data: SnowballImpactPayload; senderId?: string }
     | { type: "snowImpactHill"; data: SnowImpactHillSyncPayload; senderId?: string }
     | { type: "snowImpactHillCreateRequest"; data: SnowImpactHillCreateRequest; senderId?: string }
     | { type: "snowImpactHillCarveRequest"; data: SnowImpactHillCarveRequest; senderId?: string }

@@ -5,8 +5,9 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
-import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
+import { isSnowDashAttackActive } from "@/core/systems/updateSnowPlayerMovement";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { COLLISION_GROUPS } from "@/global/constants";
@@ -24,6 +25,7 @@ const _downDirection = new THREE.Vector3();
 const _surfacePosition = new THREE.Vector3();
 const _growthDisplacement = new THREE.Vector3();
 const _horizontalDisplacement = new THREE.Vector3();
+const _contactDirection = new THREE.Vector3();
 
 const MIN_GROWTH_SPEED = 0.01;
 const MIN_GROWTH_DISTANCE = 0.001;
@@ -31,6 +33,9 @@ const MIN_GROWTH_DISTANCE = 0.001;
 let collisionCooldown = 0;
 let _cachedRadius = -1;
 let _intersectBall = new Ball(0.475);
+const activeAttackContacts = new Set<string>();
+const lastAttackAt = new Map<string, number>();
+let attackSequence = 0;
 
 function calcKineticEnergy(velocity: number, currentRadius: number): number {
     const mass = currentRadius ** 3;
@@ -160,6 +165,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
         let isCollidingObstacle = snowball.rigCollisionThisFrame;
         let isCollidingRemotePlayer = false;
+        const contactedPeers = new Set<string>();
+        const frontalPeers = new Map<string, { x: number; y: number; z: number }>();
         _upAlignRotation.setFromUnitVectors(_worldUp, _anchorUp);
         rapierWorld.intersectionsWithShape(_targetPos, _upAlignRotation, _intersectBall, (collider) => {
             if (collider.parent()?.handle === rigidBody.handle) return true;
@@ -168,7 +175,27 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             if (membership & GROUND_MEMBERSHIP) return true;
             if (membership & OBSTACLE_MEMBERSHIP) isCollidingObstacle = true;
             if (membership & (REMOTE_PLAYER_MEMBERSHIP | REMOTE_SNOWBALL_MEMBERSHIP)) {
-                isCollidingRemotePlayer = true;
+                const peerId = (collider.parent()?.userData as { peerId?: unknown } | undefined)?.peerId;
+                if (typeof peerId === 'string' && peerId.length > 0) {
+                    isCollidingRemotePlayer = true;
+                    contactedPeers.add(peerId);
+                    const target = collider.translation();
+                    _contactDirection.set(target.x, target.y, target.z).sub(_targetPos).projectOnPlane(_anchorUp);
+                    let isFrontal = _playerForward.dot(_contactDirection) > 0;
+                    if (!isFrontal && snowball.lastPosition) {
+                        _contactDirection.set(target.x, target.y, target.z)
+                            .sub(snowball.lastPosition).projectOnPlane(_anchorUp);
+                        isFrontal = _playerForward.dot(_contactDirection) > 0;
+                    }
+                    if (isFrontal) {
+                        _contactDirection.normalize();
+                        frontalPeers.set(peerId, {
+                            x: _contactDirection.x,
+                            y: _contactDirection.y,
+                            z: _contactDirection.z,
+                        });
+                    }
+                }
             }
             return true;
         });
@@ -180,6 +207,28 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             Math.abs(snowball.currentVelocity),
             snowball.rigImpactSpeed,
         );
+        for (const peerId of activeAttackContacts) {
+            if (!contactedPeers.has(peerId)) activeAttackContacts.delete(peerId);
+        }
+        if (isSnowDashAttackActive() && impactSpeed >= snowballSettings.minCollisionDamageSpeed) {
+            for (const [peerId, direction] of frontalPeers) {
+                if (activeAttackContacts.has(peerId)) continue;
+                const now = Date.now();
+                if (now - (lastAttackAt.get(peerId) ?? -Infinity) < snowballSettings.collisionCooldown * 1000) continue;
+                activeAttackContacts.add(peerId);
+                lastAttackAt.set(peerId, now);
+                snowball.latestImpact = {
+                    id: `${now}:${++attackSequence}`,
+                    targetPeerId: peerId,
+                    hitPosition: { x: _targetPos.x, y: _targetPos.y, z: _targetPos.z },
+                    impactRadius: currentRadius,
+                    impactSpeed,
+                    direction,
+                };
+                snowball.latestImpactExpiresAt = now + 1500;
+                useNetworkStore.getState().syncSnowballImpact?.(snowball.latestImpact);
+            }
+        }
         const hasDamageSpeed = Math.abs(snowball.currentVelocity)
             >= snowballSettings.minCollisionDamageSpeed;
         let kineticEnergy = calcKineticEnergy(impactSpeed, currentRadius);
@@ -189,8 +238,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (collisionCooldown > 0) collisionCooldown -= delta;
 
         if (anyCollision) {
-            const { isInvincible } = usePlayerStatsStore.getState();
-            const shouldDamage = isCollidingObstacle || !isInvincible;
+            const shouldDamage = isCollidingObstacle || (isCollidingRemotePlayer && isSnowDashAttackActive());
             if (shouldDamage && hasDamageSpeed && collisionCooldown <= 0) {
                 const damage = kineticEnergy < snowballSettings.energyThreshold
                     ? 0

@@ -26,9 +26,7 @@ export const snowballSettings = {
     // 대쉬는 이미 공격자 자기 피해가 없는 데다 속도 보너스로 대미지가 커지기 쉬우므로,
     // 대쉬가 "안전하면서 가장 강력한" 선택이 되지 않도록 추가로 낮춰준다 — 튜닝 가능
     dashAttackDamageMultiplier: 0.6,
-    remoteHitKnockbackDistance: 2.0, // 피격 시 뒤로 밀려나는 거리 — 튜닝 가능
-    // 공격자가 대쉬 중이었다고 보고된 경우 remoteHitKnockbackDistance에 곱하는 배율(>1 = 강화).
-    // 대쉬는 데미지는 낮춰뒀지만(dashAttackDamageMultiplier), 대신 "부딪히면 세게 튕겨나간다"는
-    // 체감을 살리기 위해 넉백은 오히려 더 강하게 — 튜닝 가능
+    remoteHitKnockbackSpeed: 35, // 피격 시 접선 방향 초기 속도
+    remoteHitKnockbackDistance: 2.0,
     dashKnockbackMultiplier: 2.5,
 }
