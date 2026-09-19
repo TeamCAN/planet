@@ -7,7 +7,13 @@ import {
 } from '@/features/snowball/score';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 
-for (const score of [50, 51, 60, 75, 100, 150, 300]) {
+assert.equal(calculateSnowballScoreValue(0.5), 50);
+assert.equal(calculateSnowballScoreValue(3), 300);
+assert.equal(Math.round(calculateSnowballScoreValue(1)), 111);
+assert.equal(Math.round(calculateSnowballScoreValue(2)), 213);
+assert.equal(Math.round(calculateSnowballScoreValue(5)), 450);
+
+for (const score of [50, 51, 60, 75, 100, 150, 300, 450, 600]) {
   const radius = calculateSnowballRadius(score);
   assert.ok(Math.abs(calculateSnowballScoreValue(radius) - score) < 1e-9);
 

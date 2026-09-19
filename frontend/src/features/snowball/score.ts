@@ -1,15 +1,25 @@
 import { snowballSettings } from './constants';
 
 export const INITIAL_SNOWBALL_SCORE = snowballSettings.initialRadius * 100;
+export const REFERENCE_SNOWBALL_SCORE = snowballSettings.maxRadius * 100;
+
+const SCORE_CURVE_STRENGTH = 3;
+const SCORE_CURVE_EXPONENT = 0.65;
+const RADIUS_RANGE = snowballSettings.maxRadius - snowballSettings.initialRadius;
+const SCORE_RANGE = REFERENCE_SNOWBALL_SCORE - INITIAL_SNOWBALL_SCORE;
+const SCORE_CURVE_RANGE = Math.pow(1 + SCORE_CURVE_STRENGTH, SCORE_CURVE_EXPONENT) - 1;
 
 export function calculateSnowballScoreValue(radius: number): number {
-    const effectiveTime = Math.max(
-        0,
-        (radius - snowballSettings.initialRadius) / snowballSettings.growthFactor,
+    const safeRadius = Math.max(
+        snowballSettings.initialRadius,
+        Number.isFinite(radius) ? radius : snowballSettings.initialRadius,
     );
-    const logRadius = snowballSettings.initialRadius
-        + Math.log1p(effectiveTime) * snowballSettings.growthFactor;
-    return logRadius * 100;
+    const normalizedRadius = (safeRadius - snowballSettings.initialRadius) / RADIUS_RANGE;
+    const normalizedScore = (
+        Math.pow(1 + SCORE_CURVE_STRENGTH * normalizedRadius, SCORE_CURVE_EXPONENT) - 1
+    ) / SCORE_CURVE_RANGE;
+
+    return INITIAL_SNOWBALL_SCORE + SCORE_RANGE * normalizedScore;
 }
 
 export function calculateSnowballRadius(score: number): number {
@@ -17,9 +27,10 @@ export function calculateSnowballRadius(score: number): number {
         INITIAL_SNOWBALL_SCORE,
         Number.isFinite(score) ? score : INITIAL_SNOWBALL_SCORE,
     );
-    const targetLogRadius = safeScore / 100;
-    const effectiveTime = Math.expm1(
-        (targetLogRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor,
-    );
-    return snowballSettings.initialRadius + effectiveTime * snowballSettings.growthFactor;
+    const normalizedScore = (safeScore - INITIAL_SNOWBALL_SCORE) / SCORE_RANGE;
+    const normalizedRadius = (
+        Math.pow(1 + normalizedScore * SCORE_CURVE_RANGE, 1 / SCORE_CURVE_EXPONENT) - 1
+    ) / SCORE_CURVE_STRENGTH;
+
+    return snowballSettings.initialRadius + RADIUS_RANGE * normalizedRadius;
 }
