@@ -33,6 +33,15 @@ let dashImpactPending = false;
 
 export const isSnowDashAttackActive = () => dashTimer > 0 || dashImpactPending;
 
+export const cancelSnowDashForStun = () => {
+  if (dashTimer > 0) dashCooldownTimer = playerSettings.dash.cooldown;
+  dashTimer = 0;
+  dashImpactPending = false;
+  currentVelocity = 0;
+  preDashVelocity = 0;
+  usePlayerStatsStore.getState().setDashState(false, false, Math.max(0, dashCooldownTimer));
+};
+
 export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
   const inputs = useCharacterInputStore.getState();
   dashImpactPending = false;

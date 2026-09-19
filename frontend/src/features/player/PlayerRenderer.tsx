@@ -30,6 +30,7 @@ import { ProceduralPlayerModel } from '@/features/player/components/ProceduralPl
 import { DEFAULT_PLAYER_COLOR, getPlayerColor } from '@/features/player/playerColor';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { playerSettings } from '@/features/player/constants';
+import { StunStars } from '@/features/graphic/effects/StunStars';
 
 const _playerFramePosition = new THREE.Vector3();
 const _playerFrameDisplacement = new THREE.Vector3();
@@ -204,6 +205,7 @@ const Player = ({
           delta,
         );
         dashSpeedLinesUniforms.playerSpeed.value = smoothedPlayerSpeedRef.current;
+
       } else {
         previousFramePositionRef.current = new THREE.Vector3();
       }
@@ -342,6 +344,7 @@ const Player = ({
               bodyColor={playerColor}
               isDead={isDead}
             />
+            <StunStars playerId={playerId} />
           </RigidBody>
           {children}
         </group>
