@@ -12,9 +12,19 @@ import {
 } from "@/features/spawn/playerSpawn";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
+import { pendingRemoteTransforms } from '@/features/network/networkEventQueue';
+import type { NetworkTransform } from '@/features/network/types';
 import * as THREE from 'three';
 
 const RESOLVE_RETRY_MS = 8000;
+
+function getNetworkSpawnPlayers(): Record<string, NetworkTransform> {
+  const players = { ...useRemotePlayerStore.getState().remotePlayers };
+  pendingRemoteTransforms.forEach((transform, playerId) => {
+    players[playerId] = transform;
+  });
+  return players;
+}
 
 export function useLocalPlayerSpawn(): {
   position: PlayerSpawnPosition | null;
@@ -100,7 +110,7 @@ export function useLocalPlayerSpawn(): {
     spawnDirectionRef.current = plannedLandingDirectionRef.current
       ? new THREE.Vector3(...plannedLandingDirectionRef.current).normalize()
       : shouldUseNetworkSpawn
-        ? pickSpawnDirection(useRemotePlayerStore.getState().remotePlayers)
+        ? pickSpawnDirection(getNetworkSpawnPlayers())
         : getRandomPlanetDirection();
     plannedLandingDirectionRef.current = null;
     useSpawnStore.getState().setPhysicsAnchor(spawnDirectionRef.current.toArray());

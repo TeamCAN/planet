@@ -134,6 +134,10 @@ public class DedicatedSocketHandler {
 			ClientState state = requireClient(client);
 			if (state == null) return;
 			try {
+				if (state.sessionId() != null) {
+					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), null));
+					return;
+				}
 				leaveCurrentSession(client, state);
 				enterSession(client, state.playerId(), sessions.autoJoin(state.playerId()));
 			} catch (DedicatedSessionException error) {
