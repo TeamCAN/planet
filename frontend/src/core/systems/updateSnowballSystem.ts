@@ -12,6 +12,7 @@ import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { stunPlayer } from "@/features/player/playerStun";
+import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
 
 const _playerPos = new THREE.Vector3();
 const _playerUp = new THREE.Vector3();
@@ -218,6 +219,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 if (now - (lastAttackAt.get(peerId) ?? -Infinity) < snowballSettings.collisionCooldown * 1000) continue;
                 activeAttackContacts.add(peerId);
                 lastAttackAt.set(peerId, now);
+                // 양쪽 모두 대시 중이면 상호 충돌로 판정해 피격 대미지 생략
+                if (remoteNetworkSnowballs.get(peerId)?.isDashing === true) continue;
                 snowball.latestImpact = {
                     id: `${now}:${++attackSequence}`,
                     targetPeerId: peerId,
@@ -232,8 +235,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 useNetworkStore.getState().syncSnowballImpact?.(snowball.latestImpact);
             }
         }
-        const hasDamageSpeed = Math.abs(snowball.currentVelocity)
-            >= snowballSettings.minCollisionDamageSpeed;
+        const hasDamageSpeed = impactSpeed >= snowballSettings.minCollisionDamageSpeed;
         let kineticEnergy = calcKineticEnergy(impactSpeed, currentRadius);
         let lastDamage = snowball.lastDamage;
         let updatedRadius = currentRadius;
@@ -241,14 +243,17 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (collisionCooldown > 0) collisionCooldown -= delta;
 
         if (anyCollision) {
-            const shouldDamage = isCollidingObstacle || (isCollidingRemotePlayer && isSnowDashAttackActive());
+            const isPlayerAttackCollision = isCollidingRemotePlayer && isSnowDashAttackActive();
+            const shouldDamage = isCollidingObstacle || isPlayerAttackCollision;
             if (shouldDamage && hasDamageSpeed && collisionCooldown <= 0) {
-                const damage = kineticEnergy < snowballSettings.energyThreshold
-                    ? 0
-                    : Math.min(
-                        snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale,
-                        snowballSettings.maxDamage,
-                    );
+                const damage = isPlayerAttackCollision
+                    ? currentRadius * snowballSettings.attackerSelfDamageRatio
+                    : kineticEnergy < snowballSettings.energyThreshold
+                        ? 0
+                        : Math.min(
+                            snowballSettings.baseDamage + Math.log1p(kineticEnergy) * snowballSettings.energyScale,
+                            snowballSettings.maxDamage,
+                        );
 
                 if (damage > 0) {
                     updatedRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
