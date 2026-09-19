@@ -40,7 +40,9 @@ export function processDefensiveHit(world: World) {
             );
         } else if (hit.targetEntity?.has(IsPlayer)) {
             // ② 상대방 눈덩이가 로컬 플레이어를 타격
-            if (hit.wasDashing) {
+            const snowballStore = useSnowballStore.getState();
+            if (hit.wasDashing && snowballStore.invulnerableUntil <= Date.now()) {
+                snowballStore.startInvulnerability();
                 // 반지름 감소는 기존 snowballSync 틱으로 자동 브로드캐스트되어 상대 화면에도 반영된다.
                 world.query(SnowballRef).updateEach(([snowball]) => {
                     const damage = calcRemoteHitDamage(snowball.radius);

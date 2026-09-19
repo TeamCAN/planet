@@ -24,6 +24,7 @@ export class Snowball {
     isAirborne = false;
     airVerticalVelocity = 0;
     rigCollisionThisFrame = false;
+    rigDamageCollisionThisFrame = false;
     rigImpactSpeed = 0;
     latestImpact: SnowballImpactPayload | null = null;
     latestImpactExpiresAt = 0;

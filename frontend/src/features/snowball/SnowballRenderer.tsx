@@ -6,6 +6,7 @@ import { COLLISION_GROUPS } from "@/global/constants";
 import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
+import { useSnowballStore } from "./stores/useSnowballStore";
 import { getSharedNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
 import { planetSettings } from "@/features/planet/constants";
@@ -48,6 +49,7 @@ export default function SnowballRenderer() {
     const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
     const requestSnowImpactHillCarve = useNetworkStore((state) => state.requestSnowImpactHillCarve);
     const isDead = usePlayerDeathStore((state) => state.status === 'dead');
+    const isInvulnerable = useSnowballStore((state) => state.invulnerableUntil > Date.now());
 
     // snow carving용 직전 프레임 위치
     const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
@@ -161,6 +163,7 @@ export default function SnowballRenderer() {
         // 작게 인식된다.
         if (!colliderRef.current && rbRef.current) {
             colliderRef.current = rbRef.current.collider(0) ?? null;
+            colliderRef.current?.setEnabled(!isDead && !isInvulnerable);
         }
         if (colliderRef.current && Math.abs(colliderRadiusRef.current - snowball.radius) > 0.001) {
             colliderRadiusRef.current = snowball.radius;
@@ -169,12 +172,12 @@ export default function SnowballRenderer() {
     }, -100);
 
     useEffect(() => {
-        rbRef.current?.collider(0)?.setEnabled(!isDead);
+        rbRef.current?.collider(0)?.setEnabled(!isDead && !isInvulnerable);
         if (isDead) {
             lastPosRef.current = null;
             snowLastPosRef.current = null;
         }
-    }, [isDead]);
+    }, [isDead, isInvulnerable]);
 
     const noisyGeometry = getSharedNoisySnowballGeometry();
 
@@ -215,10 +218,11 @@ export default function SnowballRenderer() {
                     }}
                     castShadow
                     receiveShadow
+                    renderOrder={-1}
                     geometry={noisyGeometry}
                     dispose={null}
                 >
-                    <SnowballMaterial />
+                    <SnowballMaterial isInvulnerable={isInvulnerable} />
                 </mesh>
             </group>
 

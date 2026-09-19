@@ -19,6 +19,7 @@ import {
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { processPlayerDamageSystem } from '@/features/player/systems/processPlayerDamageSystem';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import {
     remoteNetworkSnowballs,
@@ -61,6 +62,10 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
             const key = `${impact.senderId}:${impact.id}`;
             if (processedImpacts.has(key)) continue;
             const localTarget = impact.targetPeerId === useNetworkStore.getState().playerId;
+            if (localTarget && useSnowballStore.getState().invulnerableUntil > Date.now()) {
+                processedImpacts.add(key);
+                continue;
+            }
             const scene = useSceneStore.getState().currentScene;
             let player: Entity | null = null;
             if (localTarget && (scene === 'SNOW' || scene === 'PLANET')) {
