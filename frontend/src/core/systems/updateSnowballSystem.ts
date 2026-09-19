@@ -13,6 +13,10 @@ import { PhysicsService } from "@/global/utils/PhysicsService";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { stunPlayer } from "@/features/player/playerStun";
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
+import {
+    calculateSnowballScoreValue,
+    INITIAL_SNOWBALL_SCORE,
+} from "@/features/snowball/score";
 
 const _playerPos = new THREE.Vector3();
 const _playerUp = new THREE.Vector3();
@@ -97,6 +101,14 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         const rigidBody = snowball.rigidBody;
         if (!rigidBody) return;
 
+        const snowballStore = useSnowballStore.getState();
+        const scoreReward = snowballStore.consumeScoreReward();
+        if (scoreReward > 0) {
+            snowball.setScore(snowball.score + scoreReward);
+            snowballStore.setScore(snowball.score);
+        }
+
+        const currentScore = snowball.score;
         const currentRadius = snowball.radius;
         if (Math.abs(currentRadius - _cachedRadius) > 0.001) {
             _intersectBall = new Ball(currentRadius * 0.95);
@@ -243,7 +255,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         const hasDamageSpeed = impactSpeed >= snowballSettings.minCollisionDamageSpeed;
         let kineticEnergy = calcKineticEnergy(impactSpeed, currentRadius);
         let lastDamage = snowball.lastDamage;
-        let updatedRadius = currentRadius;
+        let updatedScore = currentScore;
 
         if (collisionCooldown > 0) collisionCooldown -= delta;
 
@@ -252,18 +264,15 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             // 이동 차단으로 확인된 장애물 충돌도 기존과 동일하게 자해 판정에 포함
             const shouldDamage = isCollidingObstacle || isDamageCollision || isPlayerAttackCollision;
             if (shouldDamage && hasDamageSpeed && collisionCooldown <= 0) {
-                const damage = currentRadius * snowballSettings.attackerSelfDamageRatio;
+                const damage = currentScore * snowballSettings.attackerSelfDamageRatio;
 
                 if (damage > 0) {
-                    updatedRadius = Math.max(snowballSettings.initialRadius, currentRadius - damage);
-                    if (updatedRadius !== currentRadius) {
-                        snowball.rollingTime = Math.max(
-                            0,
-                            (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor,
-                        );
+                    updatedScore = Math.max(INITIAL_SNOWBALL_SCORE, currentScore - damage);
+                    const actualDamage = currentScore - updatedScore;
+                    if (actualDamage > 0) {
+                        lastDamage = actualDamage;
+                        collisionCooldown = snowballSettings.collisionCooldown;
                     }
-                    lastDamage = damage;
-                    collisionCooldown = snowballSettings.collisionCooldown;
                 }
             }
         } else if (snowball.isAirborne) {
@@ -285,9 +294,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 && rollingDistance > MIN_GROWTH_DISTANCE;
 
             if (isActuallyRolling && useBiomeStore.getState().growthEnabled) {
-                snowball.rollingTime += delta;
-                updatedRadius = snowballSettings.initialRadius
-                    + snowball.rollingTime * snowballSettings.growthFactor;
+                const nextRadius = currentRadius + delta * snowballSettings.growthFactor;
+                updatedScore = calculateSnowballScoreValue(nextRadius);
             }
         }
 
@@ -299,9 +307,9 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         snowball.rigDamageCollisionThisFrame = false;
         snowball.rigImpactSpeed = 0;
 
-        if (updatedRadius !== currentRadius) {
-            snowball.radius = updatedRadius;
-            useSnowballStore.getState().setRadius(updatedRadius);
+        if (updatedScore !== currentScore) {
+            snowball.setScore(updatedScore);
+            useSnowballStore.getState().setScore(snowball.score);
         }
 
         if (!snowball.lastPosition) snowball.lastPosition = new THREE.Vector3();

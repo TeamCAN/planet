@@ -106,5 +106,5 @@ export const planetSettings = {
 
 // Caps a single frame's delta so a hitch/stutter (GC pause, asset load, etc.) can't
 // dump multiple seconds of elapsed time into one physics/gameplay update at once
-// (e.g. snowball rollingTime jumping and instantly growing the radius).
+// (e.g. snowball score jumping and instantly growing the radius).
 export const MAX_FRAME_DELTA = 1 / 20;
