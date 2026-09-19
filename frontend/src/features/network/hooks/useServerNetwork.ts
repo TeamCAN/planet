@@ -184,6 +184,7 @@ export const useServerNetwork = () => {
       maxHealth: payload.progression?.stats.maxHealth ?? 100, healthRevision: payload.healthRevisions?.[mine] ?? 0, initialSync: true });
     if (payload.enemies) queueEnemyServerState(payload.enemies);
     if (payload.items) queueItemServerState(payload.items);
+    useNetworkStore.setState(state => ({ spawnRequestId: state.spawnRequestId + 1 }));
   }, []);
   const handleWorld = useCallback((payload: WorldStateData & SessionEnvelope) => {
     if (!eventGate.current.accept(payload)) return;
@@ -244,10 +245,7 @@ export const useServerNetwork = () => {
         setRoomId(joined.sessionId);
         const members = joined.session?.members ?? [];
         setConnectedPlayers(members.filter(id => id !== playerId));
-        useNetworkStore.setState(state => ({
-          roomId: joined.sessionId,
-          spawnRequestId: state.spawnRequestId + (state.roomId === joined.sessionId ? 0 : 1),
-        }));
+        useNetworkStore.setState({ roomId: joined.sessionId });
       });
       socket.on(socketEvents.hitscanResult, (payload: HitscanResult & SessionEnvelope) => {
         if (!eventGate.current.accept(payload)) return;

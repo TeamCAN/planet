@@ -55,6 +55,21 @@ class SessionAuthorityTest {
         assertThat(runtime.initialSync("a")).isEmpty();
     }
 
+    @Test void repeatedAutoJoinKeepsCurrentSession() throws Exception {
+        SocketIOClient socket = socket("player", "a");
+        DedicatedSessionView current = new DedicatedSessionView(
+                "a", "Auto", List.of("player"), 8, true, false, 1000L, 1000L);
+        when(sessions.join("player", "a", null)).thenReturn(current);
+
+        invoke("autoJoin", new Class<?>[] { SocketIOClient.class }, socket);
+
+        assertThat(clients.get(socket).orElseThrow().sessionId()).isEqualTo("a");
+        verify(sessions).join("player", "a", null);
+        verify(sessions, never()).leave(anyString(), anyString());
+        verify(sessions, never()).autoJoin(anyString());
+        verify(socket, never()).leaveRoom("a");
+    }
+
     @Test void generationAndCurrentMembershipDetermineRoutingNotPayloadIdentity() throws Exception {
         SocketIOClient socket = socket("player", "a"); runtime.createRoom("b");
         var data = CombatAuthorityTest.transform(0, 500, 0).put("sessionId", "b").put("ownerPeerId", "victim");
