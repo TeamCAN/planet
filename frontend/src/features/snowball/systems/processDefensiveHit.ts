@@ -43,7 +43,7 @@ export function processDefensiveHit(world: World) {
             if (hit.wasDashing) {
                 // 반지름 감소는 기존 snowballSync 틱으로 자동 브로드캐스트되어 상대 화면에도 반영된다.
                 world.query(SnowballRef).updateEach(([snowball]) => {
-                    const damage = calcRemoteHitDamage(hit.impactRadius, hit.impactSpeed, hit.wasDashing);
+                    const damage = calcRemoteHitDamage(snowball.radius);
                     if (damage <= 0) return;
 
                     const updatedRadius = Math.max(snowballSettings.initialRadius, snowball.radius - damage);

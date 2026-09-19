@@ -81,12 +81,10 @@ function DummyRemotePlayer() {
     // 내 쪽은 끝내 안 닿은 걸로 처리되는) 더미만 밀려나고 나는 안 밀려나는 문제가 생긴다.
     useFrame(() => {
         let myRadius = 0;
-        let myVelocity = 0;
         let hasMyBall = false;
         let isTouchingDummy = false;
         kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
             myRadius = snowball.radius;
-            myVelocity = snowball.currentVelocity;
             _myPos.copy(snowball.targetPosition);
             hasMyBall = true;
             isTouchingDummy = snowball.isCollidingRemotePlayer;
@@ -103,11 +101,9 @@ function DummyRemotePlayer() {
         if (wasOverlappingRef.current) return;
         wasOverlappingRef.current = true;
 
-        // processDefensiveHit.ts와 완전히 동일한 공식(calcRemoteHitDamage)을 쓴다 — 내 실제
-        // 속도(snowball.currentVelocity)와 대쉬 상태(usePlayerStatsStore)를 직접 알 수 있으니
-        // 네트워크로 보고됐다고 가정할 필요 없이 그대로 넘긴다.
+        // 실제 플레이어 피격과 동일하게 더미 자신의 현재 크기를 기준으로 계산
         const { isDashing } = usePlayerStatsStore.getState();
-        const damage = calcRemoteHitDamage(myRadius, Math.abs(myVelocity), isDashing);
+        const damage = calcRemoteHitDamage(dummyRadiusRef.current);
         if (damage <= 0) return;
 
         const newRadius = Math.max(snowballSettings.initialRadius, dummyRadiusRef.current - damage);
