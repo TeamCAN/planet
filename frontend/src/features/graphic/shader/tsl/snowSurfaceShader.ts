@@ -28,12 +28,17 @@ interface SnowSurfaceShaderParams {
   snowTextureScale?: number;
   maxSnowHeight?: number;
   carveDepth?: number;
+  impactHeightAttribute?: boolean;
 }
 
-export const MAX_IMPACT_HILLS = 128;
+export const MAX_IMPACT_CLUSTERS = 128;
 
 export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const snowable = attribute('aSnowable', 'float');
+  const impactHeightNode = params.impactHeightAttribute
+    ? attribute('aImpactHeight', 'float')
+    : float(0);
+  const impactHeightVarying = impactHeightNode.toVarying('vSnowImpactHeight');
   const snowCamVP = uniform(SnowDepthField.snowCamVPUniform.value);
   const maxHeight = uniform(params.maxSnowHeight ?? snowShellSettings.maxSnowHeight);
   const carve = uniform(params.carveDepth ?? 1);
@@ -66,45 +71,24 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
         .add(1),
     )
     : colorNode;
-  const snowEdgeAmountNode = snowable
-    .smoothstep(0.05, 0.55)
-    .oneMinus()
-    .mul(step(0.05, snowable))
-    .mul(0.45);
-  const trailEdgeAmountNode = trailAmountVarying
-    .smoothstep(0.58, 0.92)
-    .oneMinus()
-    .mul(step(0.58, trailAmountVarying))
-    .mul(0.45);
-  const snowEdgeColorNode = mix(
-    texturedSnowColorNode,
-    color(new Color('#bfd8e3')),
-    snowEdgeAmountNode.max(trailEdgeAmountNode),
-  );
-  const impactHillColorNode = color(new Color('#5aa8d8'));
   const impactHillCountNode = uniform(0, 'uint');
-  // Keep an eagerly allocated backing store. UniformArrayNode allocates its typed
-  // buffer lazily during shader setup; when WebGPU rebuilds materials after a
-  // graphics preset change, its cached NodeUniformBuffer can otherwise retain the
-  // pre-setup zero-length backing store and fail bind-group validation.
-  const impactHillCenterRadiusValues = new Float32Array(MAX_IMPACT_HILLS * 4);
-  const impactHillParamsValues = new Float32Array(MAX_IMPACT_HILLS * 4);
+  const impactHillCenterRadiusValues = new Float32Array(MAX_IMPACT_CLUSTERS * 4);
+  const impactHillParamsValues = new Float32Array(MAX_IMPACT_CLUSTERS * 4);
   const impactHillCenterRadiusNode = buffer(
     impactHillCenterRadiusValues,
     'vec4',
-    MAX_IMPACT_HILLS,
+    MAX_IMPACT_CLUSTERS,
   ).setName('SnowImpactCenterRadius');
   const impactHillParamsNode = buffer(
     impactHillParamsValues,
     'vec4',
-    MAX_IMPACT_HILLS,
+    MAX_IMPACT_CLUSTERS,
   ).setName('SnowImpactParams');
-
   const impactDataNode = Fn(() => {
     const worldPosition = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
     const impactData = vec3(0).toVar();
 
-    Loop(MAX_IMPACT_HILLS, ({ i }) => {
+    Loop(MAX_IMPACT_CLUSTERS, ({ i }) => {
       If(uint(i).lessThan(impactHillCountNode), () => {
         const centerRadius = impactHillCenterRadiusNode.element(i);
         const hillParams = impactHillParamsNode.element(i);
@@ -115,47 +99,62 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
           .select(vec3(1, 0, 0), vec3(0, 1, 0));
         const tangent = reference.cross(centerUp).normalize();
         const side = centerUp.cross(tangent).normalize();
-        const angle = tangentOffset.dot(tangent).atan(tangentOffset.dot(side));
-        const radialNoise = angle.mul(3).add(centerRadius.x.mul(0.017)).sin().mul(0.12)
-          .add(angle.mul(7).add(centerRadius.z.mul(0.023)).sin().mul(0.06))
+        const rotation = hillParams.w;
+        const cosRotation = rotation.cos();
+        const sinRotation = rotation.sin();
+        const localX = tangentOffset.dot(tangent);
+        const localY = tangentOffset.dot(side);
+        const ellipseX = localX.mul(cosRotation).add(localY.mul(sinRotation));
+        const ellipseY = localY.mul(cosRotation).sub(localX.mul(sinRotation));
+        const angle = ellipseX.atan(ellipseY);
+        const noisePhase = rotation.mul(1.7);
+        const radialNoise = angle.mul(3).add(noisePhase).sin().mul(0.11)
+          .add(angle.mul(7).sub(noisePhase.mul(1.7)).sin().mul(0.05))
           .add(1);
-        const distance = tangentOffset.length().div(radialNoise.max(0.001));
-        const halfWidth = hillParams.z.mul(0.5).max(0.001);
-        const bandDistance = distance.sub(centerRadius.w).abs().div(halfWidth);
-        const profile = bandDistance.smoothstep(0.62, 1).oneMinus();
+        const normalizedX = ellipseX.div(centerRadius.w.mul(radialNoise).max(0.001));
+        const normalizedY = ellipseY.div(hillParams.z.mul(radialNoise).max(0.001));
+        const normalizedDistance = normalizedX.mul(normalizedX)
+          .add(normalizedY.mul(normalizedY))
+          .sqrt();
+        const profile = normalizedDistance.smoothstep(0, 1).oneMinus();
         impactData.x.addAssign(profile.mul(hillParams.x));
         impactData.y.assign(impactData.y.max(profile));
-        impactData.z.assign(impactData.z.max(profile.mul(hillParams.y)));
       });
     });
 
     return impactData;
   })();
   const impactDataVarying = impactDataNode.toVarying('vSnowImpactData');
-  const impactColorNode = mix(
-    color(new Color('#ffffff')),
-    impactHillColorNode,
-    impactDataVarying.z.clamp(0, 1),
-  );
+  const effectiveSnowableNode = snowable.max(impactDataVarying.y);
+  const snowEdgeAmountNode = effectiveSnowableNode
+    .smoothstep(0.05, 0.55)
+    .oneMinus()
+    .mul(step(0.05, effectiveSnowableNode))
+    .mul(0.45);
+  const trailEdgeAmountNode = trailAmountVarying
+    .smoothstep(0.58, 0.92)
+    .oneMinus()
+    .mul(step(0.58, trailAmountVarying))
+    .mul(0.45);
   const surfaceColorNode = mix(
-    snowEdgeColorNode,
-    impactColorNode,
-    impactDataVarying.y.mul(0.78).clamp(0, 0.78),
+    texturedSnowColorNode,
+    color(new Color('#bfd8e3')),
+    snowEdgeAmountNode.max(trailEdgeAmountNode),
   );
 
   const positionNode = Fn(() => {
     const sphereUp = positionLocal.normalize();
-    const effectiveSnowable = snowable.max(impactDataVarying.y);
-    const height = effectiveSnowable.mul(
+    const height = effectiveSnowableNode.mul(
       trailAmountNode.mul(maxHeight).sub(trailAmountNode.oneMinus().mul(carve)),
-    ).add(impactDataVarying.x.mul(trailAmountNode));
+    ).add(impactDataVarying.x.mul(trailAmountNode))
+      .sub(impactHeightNode.mul(trailAmountNode.oneMinus()));
     return positionLocal.add(sphereUp.mul(height));
   })();
 
   return {
     positionNode,
-    maskNode: snowable.greaterThanEqual(0.05)
-      .or(impactDataVarying.y.greaterThan(0)),
+    maskNode: effectiveSnowableNode.greaterThanEqual(0.05)
+      .or(impactHeightVarying.greaterThan(0.01)),
     colorNode: surfaceColorNode,
     snowColorNode: colorNode,
     impactHillCountNode,

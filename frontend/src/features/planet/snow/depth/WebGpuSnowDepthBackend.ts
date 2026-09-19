@@ -40,6 +40,10 @@ import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 const EVENT_VEC4_COUNT = MAX_SNOW_TRAIL_EVENTS * 2;
 const WORKGROUP_SIZE = 8;
 
+interface QueuedSnowBrushEvent extends SnowTrailEvent {
+  readonly restore: boolean;
+}
+
 export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   readonly kind = 'webgpu' as const;
   readonly preparation: Promise<void>;
@@ -58,7 +62,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   private readonly refillData: Uint32Array;
   private readonly refillAttribute: StorageBufferAttribute;
   private readonly refillStorage;
-  private readonly trailQueue: SnowTrailEvent[] = [];
+  private readonly trailQueue: QueuedSnowBrushEvent[] = [];
   private readonly dirtyRegion = new THREE.Box2();
   private readonly dirtyDestination = new THREE.Vector2();
   private readonly eventCountNode = uniform(0, 'uint');
@@ -146,6 +150,18 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       toWorld: event.toWorld.clone(),
       radius: event.radius,
       hardness: event.hardness,
+      restore: false,
+    });
+  }
+
+  restoreSnow(event: SnowTrailEvent): void {
+    if (this.trailQueue.length >= MAX_SNOW_TRAIL_EVENTS) this.flush();
+    this.trailQueue.push({
+      fromWorld: event.fromWorld.clone(),
+      toWorld: event.toWorld.clone(),
+      radius: event.radius,
+      hardness: event.hardness,
+      restore: true,
     });
   }
 
@@ -177,6 +193,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       this.eventData[offset + 3] = projected.by;
       this.eventData[offset + 4] = projected.radius;
       this.eventData[offset + 5] = projected.hardness;
+      this.eventData[offset + 6] = event.restore ? 1 : 0;
       dirtyBounds = mergePixelBounds(dirtyBounds, projected);
       eventCount += 1;
     }
@@ -267,7 +284,11 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
               .length()
               .div(eventB.x.max(1e-4));
             const erase = smoothstep(eventB.y, float(1), normalizedDistance);
-            depth.assign(depth.min(erase));
+            depth.assign(select(
+              eventB.z.greaterThan(0.5),
+              depth.max(erase.oneMinus()),
+              depth.min(erase),
+            ));
           });
         });
 

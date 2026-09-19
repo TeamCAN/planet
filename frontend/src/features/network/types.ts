@@ -46,6 +46,7 @@ export type SnowImpactHillSyncPayload = SnowImpactHillData;
 export interface SnowImpactHillCreateRequest {
     id: string;
     position: { x: number; y: number; z: number };
+    sourceScore?: number;
     createdAt?: number;
 }
 

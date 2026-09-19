@@ -362,13 +362,15 @@ export const useServerNetwork = () => {
     const syncGrenadeExplode = (data: GrenadeExplodePayload) => emitMessage({ type: 'grenadeExplode', data });
     const requestSnowImpactHillCreate = (request: SnowImpactHillCreateRequest) => {
       const values = [request.position?.x, request.position?.y, request.position?.z];
-      if (!request.id || !values.every(Number.isFinite)) return;
+      if (!request.id || !values.every(Number.isFinite)
+        || (request.sourceScore !== undefined && !Number.isFinite(request.sourceScore))) return;
       const { radius, bonusScore } = useSnowballStore.getState();
+      const sourceScore = request.sourceScore ?? calculateSnowballScore(radius, bonusScore);
       const data = createSnowImpactHillData(
         request.id,
         uid || 'local',
         request.position,
-        calculateSnowballScore(radius, bonusScore),
+        sourceScore,
         request.createdAt ?? Date.now(),
       );
       if (!useSnowImpactHillStore.getState().addHill(data)) return;
