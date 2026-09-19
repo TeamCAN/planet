@@ -48,8 +48,8 @@ export function CSMProvider({
       light.position.set(...lightDirection).normalize().multiplyScalar(-1000);
       light.castShadow = settings.enabled;
       light.shadow.mapSize.set(settings.mapSizes[0], settings.mapSizes[0]);
-      light.shadow.bias = -0.001;
-      light.shadow.normalBias = 0.03;
+      light.shadow.bias = -0.0001;
+      light.shadow.normalBias = 0.01;
       if (settings.enabled && supportsCsm) {
         csm = new GraphicsCSMShadowNode(light, settings);
         (light.shadow as unknown as { shadowNode: GraphicsCSMShadowNode }).shadowNode = csm;
