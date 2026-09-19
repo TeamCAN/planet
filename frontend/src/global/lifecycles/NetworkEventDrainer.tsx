@@ -6,6 +6,8 @@ import { SnowballHit } from '@/core/events/SnowballHit';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
+import { clearPlayerStuns, stunPlayer } from '@/features/player/playerStun';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import {
     consumeWorldReplacement,
     pendingNameTags,
@@ -45,21 +47,34 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
         processPlayerDamageSystem();
         const replace = consumeWorldReplacement();
         const processedImpacts = processedImpactsRef.current;
-        if (replace) processedImpacts.clear();
+        if (replace) {
+            processedImpacts.clear();
+            clearPlayerStuns();
+        }
         for (const impact of pendingSnowballImpacts.splice(0)) {
-            if (impact.targetPeerId !== useNetworkStore.getState().playerId ||
+            if (typeof impact.targetPeerId !== 'string' || !impact.targetPeerId ||
                 typeof impact.id !== 'string' || !impact.hitPosition ||
                 !impact.direction || !Object.values(impact.direction).every(Number.isFinite) ||
                 !Number.isFinite(impact.impactRadius) || !Number.isFinite(impact.impactSpeed) ||
                 !Object.values(impact.hitPosition).every(Number.isFinite) ||
-                impact.impactRadius <= 0 || impact.impactSpeed < 0) continue;
+                impact.impactRadius <= 0 || impact.impactSpeed < 0 || impact.wasDashing !== true) continue;
             const key = `${impact.senderId}:${impact.id}`;
             if (processedImpacts.has(key)) continue;
+            const localTarget = impact.targetPeerId === useNetworkStore.getState().playerId;
+            const scene = useSceneStore.getState().currentScene;
             let player: Entity | null = null;
-            world.query(IsPlayer, CharacterRef).updateEach((_, entity) => { player = entity; });
+            if (localTarget && (scene === 'SNOW' || scene === 'PLANET')) {
+                world.query(IsPlayer, CharacterRef).updateEach((_, entity) => { player = entity; });
+                if (!player) {
+                    pendingSnowballImpacts.push(impact);
+                    continue;
+                }
+            }
+            processedImpacts.add(key);
+            if (processedImpacts.size > 256) processedImpacts.delete(processedImpacts.values().next().value!);
+            stunPlayer(impact.targetPeerId);
+            if (!localTarget || (scene !== 'SNOW' && scene !== 'PLANET')) continue;
             if (player) {
-                processedImpacts.add(key);
-                if (processedImpacts.size > 256) processedImpacts.delete(processedImpacts.values().next().value!);
                 world.spawn(SnowballHit({
                     ownerEntity: null,
                     ownerPeerId: impact.senderId,
@@ -73,7 +88,7 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
                     ownerProcessed: true,
                     targetProcessed: false,
                 }));
-            } else pendingSnowballImpacts.push(impact);
+            }
         }
 
         if (

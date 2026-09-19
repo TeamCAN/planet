@@ -36,6 +36,7 @@ export interface SnowballImpactPayload {
     hitPosition: { x: number; y: number; z: number };
     impactRadius: number;
     impactSpeed: number;
+    wasDashing?: boolean;
     direction: { x: number; y: number; z: number };
 }
 

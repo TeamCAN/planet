@@ -11,6 +11,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { stunPlayer } from "@/features/player/playerStun";
 
 const _playerPos = new THREE.Vector3();
 const _playerUp = new THREE.Vector3();
@@ -223,9 +224,11 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                     hitPosition: { x: _targetPos.x, y: _targetPos.y, z: _targetPos.z },
                     impactRadius: currentRadius,
                     impactSpeed,
+                    wasDashing: true,
                     direction,
                 };
                 snowball.latestImpactExpiresAt = now + 1500;
+                stunPlayer(peerId, now);
                 useNetworkStore.getState().syncSnowballImpact?.(snowball.latestImpact);
             }
         }

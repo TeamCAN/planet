@@ -22,6 +22,7 @@ import {
 } from '@/features/player/components/ProceduralPlayerModel';
 import { getPlayerColor } from '@/features/player/playerColor';
 import type { NetworkTransform } from '@/features/network/types';
+import { StunStars } from '@/features/graphic/effects/StunStars';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -223,6 +224,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
                 bodyColor={getPlayerColor(peerId)}
                 sampleGround={false}
             />
+            <StunStars playerId={peerId} />
             <RemoteSnowballSlot peerId={peerId} />
         </RigidBody>
     );
