@@ -9,6 +9,8 @@ import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { snowballSettings } from '@/features/snowball/constants';
 import { calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
 import { consumePredictedKnockback, markConfirmedKnockback } from '@/features/snowball/systems/predictedKnockback';
+import { calculateSnowballScore } from '@/features/snowball/score';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 
 const _hitPos = new THREE.Vector3();
 const _knockbackDir = new THREE.Vector3();
@@ -45,6 +47,7 @@ export function processDefensiveHit(world: World) {
                 snowballStore.startInvulnerability();
                 // 반지름 감소는 기존 snowballSync 틱으로 자동 브로드캐스트되어 상대 화면에도 반영된다.
                 world.query(SnowballRef).updateEach(([snowball]) => {
+                    const previousRadius = snowball.radius;
                     const damage = calcRemoteHitDamage(snowball.radius);
                     if (damage <= 0) return;
 
@@ -55,6 +58,19 @@ export function processDefensiveHit(world: World) {
                     snowball.radius = updatedRadius;
                     snowball.lastDamage = damage;
                     useSnowballStore.getState().setRadius(updatedRadius);
+
+                    const lostSnowScore = Math.max(
+                        0,
+                        calculateSnowballScore(previousRadius) - calculateSnowballScore(updatedRadius),
+                    );
+                    const networkState = useNetworkStore.getState();
+                    const createdAt = Date.now();
+                    networkState.requestSnowImpactHillCreate?.({
+                        id: `${networkState.playerId || 'local'}:player-hit:${createdAt}:${Math.random().toString(36).slice(2)}`,
+                        position: { x: hit.hitPosition.x, y: hit.hitPosition.y, z: hit.hitPosition.z },
+                        sourceScore: lostSnowScore,
+                        createdAt,
+                    });
                 });
 
                 // 피격 반대쪽 접선 방향으로 충격 속도 추가
