@@ -1,9 +1,9 @@
 import { trait } from "koota";
 import type { RapierRigidBody } from "@react-three/rapier";
-import { snowballSettings } from "@/features/snowball/constants";
 import * as THREE from "three";
 import { v4 as createUuid } from "uuid";
 import type { SnowballImpactPayload } from "@/features/network/types";
+import { calculateSnowballRadius, INITIAL_SNOWBALL_SCORE } from "@/features/snowball/score";
 
 // Koota trait wrapping a Snowball instance so it can be attached to an ECS entity
 export const SnowballRef = trait(() => ({}) as unknown as Snowball);
@@ -13,13 +13,12 @@ export const SnowballRef = trait(() => ({}) as unknown as Snowball);
 export class Snowball {
     id = createUuid();
     rigidBody: RapierRigidBody;
-    radius = snowballSettings.initialRadius;
+    private scoreValue = INITIAL_SNOWBALL_SCORE;
     currentVelocity = 0;
     isCollidingObstacle = false;
     isCollidingRemotePlayer = false;
     kineticEnergy = 0;
     lastDamage = 0;
-    rollingTime = 0;
     lastPosition: THREE.Vector3 | null = null;
     isAirborne = false;
     airVerticalVelocity = 0;
@@ -34,6 +33,18 @@ export class Snowball {
 
     constructor(rigidBody: RapierRigidBody) {
         this.rigidBody = rigidBody;
+    }
+
+    get score() {
+      return this.scoreValue;
+    }
+
+    get radius() {
+      return calculateSnowballRadius(this.scoreValue);
+    }
+
+    setScore(score: number) {
+      this.scoreValue = Math.max(INITIAL_SNOWBALL_SCORE, Number.isFinite(score) ? score : INITIAL_SNOWBALL_SCORE);
     }
 
     // Exposes the system-computed target position/rotation as the canonical current transform

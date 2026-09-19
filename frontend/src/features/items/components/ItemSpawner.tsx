@@ -11,7 +11,8 @@ import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballRef } from '@/core/traits/SnowballRef';
 import { planetSettings, COLLISION_GROUPS } from '@/global/constants';
 import { ITEM_SPAWN, ITEM_TYPES, ITEM_PICKUP_RADIUS, ITEM_EFFECTS } from '../constants';
-import { snowballSettings } from '@/features/snowball/constants';
+import { calculateSnowballScoreValue } from '@/features/snowball/score';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { useItemEffectStore } from '../stores/useItemEffectStore';
 import { useItemSpawnStore } from '../stores/useItemSpawnStore';
 import { ItemRenderer } from './ItemRenderer';
@@ -138,9 +139,9 @@ export function LocalTestItemSpawner() {
         useItemEffectStore.getState().applyEffect(item.type);
 
         if (item.type === 'SNOWBALL_GROW') {
-          const bonusTime = ITEM_EFFECTS.SNOWBALL_GROW / snowballSettings.growthFactor;
           kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
-            snowball.rollingTime += bonusTime;
+            snowball.setScore(calculateSnowballScoreValue(snowball.radius + ITEM_EFFECTS.SNOWBALL_GROW));
+            useSnowballStore.getState().setScore(snowball.score);
           });
         }
 

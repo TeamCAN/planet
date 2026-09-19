@@ -10,7 +10,6 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
-import { calculateSnowballScore } from "@/features/snowball/score";
 import { NETWORK_UPDATE_INTERVAL } from "@/features/network/constants";
 import type { NetworkTransform, SnowballSyncPayload } from "@/features/network/types";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
@@ -47,7 +46,7 @@ function transformChanged(
 function snowballChanged(previous: SnowballSyncPayload | null, next: SnowballSyncPayload) {
     if (!previous || previous.snowballId !== next.snowballId) return true;
     if (Math.abs(previous.radius - next.radius) > RADIUS_EPSILON) return true;
-    if (previous.bonusScore !== next.bonusScore || previous.totalScore !== next.totalScore) return true;
+    if (previous.totalScore !== next.totalScore) return true;
     if (previous.isDashing !== next.isDashing) return true;
     if (previous.isInvulnerable !== next.isInvulnerable) return true;
     if (previous.impact?.id !== next.impact?.id) return true;
@@ -117,15 +116,13 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
 
         if (syncSnowball && playerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
-                const bonusScore = useSnowballStore.getState().bonusScore;
                 // 피격 대미지 계산에 쓰이는 정확한 값 — 상대 클라이언트가 위치 변화로 속도를
                 // 역산하거나 속도 임계치로 대쉬 여부를 추정하지 않아도 되도록 직접 실어 보낸다.
                 const payload: SnowballSyncPayload = {
                     snowballId:  snowball.id,
                     ownerPeerId: playerId,
                     radius:      snowball.radius,
-                    bonusScore,
-                    totalScore: calculateSnowballScore(snowball.radius, bonusScore),
+                    totalScore: snowball.score,
                     velocity: Math.abs(snowball.currentVelocity),
                     isDashing: usePlayerStatsStore.getState().isDashing,
                     isInvulnerable: useSnowballStore.getState().invulnerableUntil > Date.now(),

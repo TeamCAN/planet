@@ -17,9 +17,11 @@ export interface NetworkTransform {
 export interface SnowballSyncPayload {
     snowballId: string;
     ownerPeerId: string;
+    // 점수가 권위 상태이며 radius는 이 값에서 역산한 네트워크 스냅샷
     radius: number;
     position?: { x: number; y: number; z: number };
     rotation?: { x: number; y: number; z: number; w: number };
+    /** @deprecated 구버전 페이로드 승격용 */
     bonusScore?: number;
     totalScore?: number;
     // 소유자가 보고하는 자신의 실제 이동 속력(world unit/s)과 대쉬 여부 — 피격자가 이 눈덩이에

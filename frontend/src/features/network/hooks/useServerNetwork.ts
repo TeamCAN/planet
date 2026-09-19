@@ -36,7 +36,11 @@ import {
   useSnowImpactHillStore,
 } from '@/features/planet/snow';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
-import { calculateSnowballScore } from '@/features/snowball/score';
+import {
+  calculateSnowballRadius,
+  calculateSnowballScoreValue,
+  INITIAL_SNOWBALL_SCORE,
+} from '@/features/snowball/score';
 import type {
   EnemyDeathServerEvent,
   InitialSyncPayload,
@@ -71,9 +75,21 @@ import { queueSkillEffect } from '@/features/progression/skillEffectQueue';
 
 const queueTransform = (id: string, transform: NetworkTransform) => { pendingPeerRemovals.delete(id); pendingRemoteTransforms.set(id, transform); };
 const queueSnowball = (payload: SnowballSyncPayload, includeImpact = true) => {
-  pendingRemoteSnowballs.set(payload.ownerPeerId, payload);
-  if (includeImpact && payload.impact) {
-    pendingSnowballImpacts.push({ ...payload.impact, senderId: payload.ownerPeerId });
+  const score = Math.max(
+    INITIAL_SNOWBALL_SCORE,
+    Number.isFinite(payload.totalScore)
+      ? payload.totalScore!
+      : calculateSnowballScoreValue(payload.radius) + (payload.bonusScore ?? 0),
+  );
+  const normalized = {
+    ...payload,
+    bonusScore: undefined,
+    totalScore: score,
+    radius: calculateSnowballRadius(score),
+  };
+  pendingRemoteSnowballs.set(payload.ownerPeerId, normalized);
+  if (includeImpact && normalized.impact) {
+    pendingSnowballImpacts.push({ ...normalized.impact, senderId: normalized.ownerPeerId });
     if (pendingSnowballImpacts.length > 128) pendingSnowballImpacts.shift();
   }
 };
@@ -83,7 +99,7 @@ const applyHillCarveResult = (payload: SnowImpactHillCarveResult, playerId?: str
   payload.hills.forEach(hill => useSnowImpactHillStore.getState().applyHill(hill));
   payload.removedHillIds.forEach(id => useSnowImpactHillStore.getState().removeHill(id));
   if (payload.awardedPeerId === playerId && payload.awardedScore > 0) {
-    useSnowballStore.getState().addBonusScore(payload.awardedScore);
+    useSnowballStore.getState().queueScoreReward(payload.awardedScore);
   }
 };
 const applyTrail = (payload: SnowTrailSyncPayload) => {
@@ -364,8 +380,7 @@ export const useServerNetwork = () => {
       const values = [request.position?.x, request.position?.y, request.position?.z];
       if (!request.id || !values.every(Number.isFinite)
         || (request.sourceScore !== undefined && !Number.isFinite(request.sourceScore))) return;
-      const { radius, bonusScore } = useSnowballStore.getState();
-      const sourceScore = request.sourceScore ?? calculateSnowballScore(radius, bonusScore);
+      const sourceScore = request.sourceScore ?? useSnowballStore.getState().score;
       const data = createSnowImpactHillData(
         request.id,
         uid || 'local',
@@ -394,7 +409,7 @@ export const useServerNetwork = () => {
         awardedPeerId: uid || 'local',
         awardedScore: results.reduce((sum, result) => sum + result.awardedScore, 0),
       };
-      if (payload.awardedScore > 0) useSnowballStore.getState().addBonusScore(payload.awardedScore);
+      if (payload.awardedScore > 0) useSnowballStore.getState().queueScoreReward(payload.awardedScore);
       emitMessage({ type: 'snowImpactHillCarveResult', data: payload });
     };
     useNetworkStore.setState({ playerId: uid, connectionState, syncTransform,

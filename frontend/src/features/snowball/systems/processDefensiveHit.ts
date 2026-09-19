@@ -9,7 +9,7 @@ import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { snowballSettings } from '@/features/snowball/constants';
 import { calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
 import { consumePredictedKnockback, markConfirmedKnockback } from '@/features/snowball/systems/predictedKnockback';
-import { calculateSnowballScore } from '@/features/snowball/score';
+import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 
 const _hitPos = new THREE.Vector3();
@@ -45,30 +45,26 @@ export function processDefensiveHit(world: World) {
             const snowballStore = useSnowballStore.getState();
             if (hit.wasDashing && snowballStore.invulnerableUntil <= Date.now()) {
                 snowballStore.startInvulnerability();
-                // 반지름 감소는 기존 snowballSync 틱으로 자동 브로드캐스트되어 상대 화면에도 반영된다.
+                // 점수 변경으로 역산된 반지름은 기존 snowballSync 틱으로 자동 동기화
                 world.query(SnowballRef).updateEach(([snowball]) => {
-                    const previousRadius = snowball.radius;
-                    const damage = calcRemoteHitDamage(snowball.radius);
+                    const previousScore = snowball.score;
+                    const damage = calcRemoteHitDamage(previousScore);
                     if (damage <= 0) return;
 
-                    const updatedRadius = Math.max(snowballSettings.initialRadius, snowball.radius - damage);
-                    if (updatedRadius === snowball.radius) return;
+                    const updatedScore = Math.max(INITIAL_SNOWBALL_SCORE, previousScore - damage);
+                    if (updatedScore === previousScore) return;
+                    const actualDamage = previousScore - updatedScore;
 
-                    snowball.rollingTime = Math.max(0, (updatedRadius - snowballSettings.initialRadius) / snowballSettings.growthFactor);
-                    snowball.radius = updatedRadius;
-                    snowball.lastDamage = damage;
-                    useSnowballStore.getState().setRadius(updatedRadius);
+                    snowball.setScore(updatedScore);
+                    snowball.lastDamage = actualDamage;
+                    useSnowballStore.getState().setScore(updatedScore);
 
-                    const lostSnowScore = Math.max(
-                        0,
-                        calculateSnowballScore(previousRadius) - calculateSnowballScore(updatedRadius),
-                    );
                     const networkState = useNetworkStore.getState();
                     const createdAt = Date.now();
                     networkState.requestSnowImpactHillCreate?.({
                         id: `${networkState.playerId || 'local'}:player-hit:${createdAt}:${Math.random().toString(36).slice(2)}`,
                         position: { x: hit.hitPosition.x, y: hit.hitPosition.y, z: hit.hitPosition.z },
-                        sourceScore: lostSnowScore,
+                        sourceScore: actualDamage,
                         createdAt,
                     });
                 });
