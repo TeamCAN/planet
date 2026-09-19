@@ -144,7 +144,6 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
         ctrl.up,
         ctrl.planarForward,
         requestedYaw,
-        delta,
       )
       : requestedYaw;
     ctrl.planarForward.applyAxisAngle(ctrl.up, allowedYaw).normalize();

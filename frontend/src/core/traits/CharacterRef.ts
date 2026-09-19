@@ -236,8 +236,7 @@ export class Character {
       this.collider,
       finalMovement,
       QueryFilterFlags.EXCLUDE_SENSORS,
-      undefined,
-      undefined
+      this.collider.collisionGroups(),
     );
 
     const computed = this.characterController.computedMovement();

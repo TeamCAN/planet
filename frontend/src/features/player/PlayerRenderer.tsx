@@ -31,6 +31,7 @@ import { DEFAULT_PLAYER_COLOR, getPlayerColor } from '@/features/player/playerCo
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { playerSettings } from '@/features/player/constants';
 import { StunStars } from '@/features/graphic/effects/StunStars';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 
 const _playerFramePosition = new THREE.Vector3();
 const _playerFrameDisplacement = new THREE.Vector3();
@@ -71,6 +72,7 @@ const Player = ({
   const playerColor = roomId && playerId ? getPlayerColor(playerId) : DEFAULT_PLAYER_COLOR;
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
+  const isInvulnerable = useSnowballStore(state => state.invulnerableUntil > Date.now());
   const requestRespawn = useSpawnStore(state => state.requestRespawn);
 
   const prepareInvisibleReveal = useCallback(() => {
@@ -162,6 +164,14 @@ const Player = ({
   }, [isDead]);
 
   useEffect(() => {
+    const collisionGroups = isInvulnerable
+      ? COLLISION_GROUPS.PLAYER_INVULNERABLE
+      : COLLISION_GROUPS.PLAYER;
+    bodyColliderRef.current?.setCollisionGroups(collisionGroups);
+    sensorColliderRef.current?.setCollisionGroups(collisionGroups);
+  }, [isInvulnerable]);
+
+  useEffect(() => {
     positionRef.current = position;
   }, [position]);
 
@@ -235,6 +245,11 @@ const Player = ({
         if (!rawCollider) return false;
         bodyColliderRef.current = rawCollider;
         sensorColliderRef.current = rbRef.current.collider(1);
+        const collisionGroups = useSnowballStore.getState().invulnerableUntil > Date.now()
+          ? COLLISION_GROUPS.PLAYER_INVULNERABLE
+          : COLLISION_GROUPS.PLAYER;
+        bodyColliderRef.current.setCollisionGroups(collisionGroups);
+        sensorColliderRef.current?.setCollisionGroups(collisionGroups);
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
         characterAnimationRef.current = controller;
@@ -333,9 +348,17 @@ const Player = ({
             <CapsuleCollider
               args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
               friction={playerSettings.colliderFriction}
-              collisionGroups={COLLISION_GROUPS.PLAYER}
+              collisionGroups={isInvulnerable
+                ? COLLISION_GROUPS.PLAYER_INVULNERABLE
+                : COLLISION_GROUPS.PLAYER}
             />
-            <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
+            <CuboidCollider
+              args={[0.5, 1.0, 0.5]}
+              sensor
+              collisionGroups={isInvulnerable
+                ? COLLISION_GROUPS.PLAYER_INVULNERABLE
+                : COLLISION_GROUPS.PLAYER}
+            />
             <ProceduralPlayerModel
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}
@@ -343,6 +366,7 @@ const Player = ({
               jumpMotionRef={characterAnimationRef}
               bodyColor={playerColor}
               isDead={isDead}
+              isInvulnerable={isInvulnerable}
             />
             <StunStars playerId={playerId} />
           </RigidBody>

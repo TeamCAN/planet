@@ -9,6 +9,7 @@ export const snowballSettings = {
     energyScale: 0.05,
     maxDamage: 10,
     collisionCooldown: 0.5,
+    invulnerabilityDuration: 5,
     minCollisionDamageSpeed: 5,
     attackerSelfDamageRatio: 0.03,
     targetDamageRatio: 0.1,

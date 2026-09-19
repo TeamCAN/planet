@@ -27,6 +27,7 @@ export interface SnowballSyncPayload {
     // 두는 이유는 구버전/테스트 더미처럼 이 필드를 안 보내는 페이로드와의 하위 호환을 위함.
     velocity?: number;
     isDashing?: boolean;
+    isInvulnerable?: boolean;
     impact?: SnowballImpactPayload;
 }
 

@@ -1,7 +1,7 @@
-import { memo, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier, RigidBody, RapierRigidBody, BallCollider } from '@react-three/rapier';
-import { Ball } from '@dimforge/rapier3d-compat';
+import { Ball, type Collider } from '@dimforge/rapier3d-compat';
 import { useWorld } from 'koota/react';
 import * as THREE from 'three';
 import { IsPlayer } from '@/core/traits/IsPlayer';
@@ -20,6 +20,7 @@ import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
@@ -45,16 +46,23 @@ const _contactTarget = new THREE.Vector3();
 const _sampledHitPos = new THREE.Vector3();
 const _previousHitPos = new THREE.Vector3();
 const _playerGroup = (COLLISION_GROUPS.PLAYER >>> 16) & 0xffff;
+const _invulnerablePlayerGroup = (COLLISION_GROUPS.PLAYER_INVULNERABLE >>> 16) & 0xffff;
 const _snowballGroup = (COLLISION_GROUPS.SNOWBALL >>> 16) & 0xffff;
 interface RemoteSnowballRendererProps {
     ownerPeerId: string;
     snowballId: string;
     radius: number;
+    isInvulnerable?: boolean;
     parented?: boolean;
 }
 
 // 동기화된 원격 눈덩이 렌더링
-function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: RemoteSnowballRendererProps) {
+function RemoteSnowballRenderer({
+    ownerPeerId,
+    radius,
+    isInvulnerable = false,
+    parented = false,
+}: RemoteSnowballRendererProps) {
     const kootaWorld = useWorld();
     const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null);
@@ -66,6 +74,15 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
     const hitBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
     const predictedContactRef = useRef(false);
     const previousHitPosRef = useRef<THREE.Vector3 | null>(null);
+    const colliderRef = useRef<Collider | null>(null);
+    const colliderEnabledRef = useRef(true);
+    const recoveryBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
+    const localIsInvulnerable = useSnowballStore(
+        state => state.invulnerableUntil > Date.now(),
+    );
+    const [collisionSuppressed, setCollisionSuppressed] = useState(
+        isInvulnerable || localIsInvulnerable,
+    );
     const noisyGeometry = getSharedNoisySnowballGeometry();
 
     // Play a dissolve-in shader effect when this remote snowball first appears
@@ -74,6 +91,13 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
       freq: 4.0,
       edgeIntensity: 2.0,
     });
+
+    useEffect(() => {
+        if (!isInvulnerable && !localIsInvulnerable) return;
+        colliderRef.current?.setEnabled(true);
+        colliderRef.current?.setCollisionGroups(COLLISION_GROUPS.REMOTE_SNOWBALL_GHOST);
+        colliderEnabledRef.current = false;
+    }, [isInvulnerable, localIsInvulnerable]);
 
     useFrame(() => {
         const snowball = remoteNetworkSnowballs.get(ownerPeerId);
@@ -128,6 +152,49 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
         if (rbRef.current) {
             rbRef.current.setNextKinematicTranslation(_worldSnowballPos);
             rbRef.current.setNextKinematicRotation(_snowballRot);
+        }
+
+        const collider = colliderRef.current;
+        if (collider) {
+            if (isInvulnerable || localIsInvulnerable) {
+                collider.setEnabled(true);
+                collider.setCollisionGroups(COLLISION_GROUPS.REMOTE_SNOWBALL_GHOST);
+                colliderEnabledRef.current = false;
+                if (!collisionSuppressed) setCollisionSuppressed(true);
+            } else if (!colliderEnabledRef.current) {
+                collider.setEnabled(true);
+                collider.setCollisionGroups(COLLISION_GROUPS.REMOTE_SNOWBALL_GHOST);
+                const recoveryRadius = liveRadius + 0.1;
+                if (!recoveryBallRef.current || Math.abs(recoveryBallRef.current.radius - recoveryRadius) > 0.001) {
+                    recoveryBallRef.current = { radius: recoveryRadius, ball: new Ball(recoveryRadius) };
+                }
+
+                let overlapsLocalBody = false;
+                rapierWorld.intersectionsWithShape(
+                    _worldSnowballPos,
+                    _snowballRot,
+                    recoveryBallRef.current.ball,
+                    (otherCollider) => {
+                        if (otherCollider.parent()?.handle === rbRef.current?.handle) return true;
+                        const membership = (otherCollider.collisionGroups() >>> 16) & 0xffff;
+                        if (
+                            (membership & _playerGroup)
+                            || (membership & _invulnerablePlayerGroup)
+                            || (membership & _snowballGroup)
+                        ) {
+                            overlapsLocalBody = true;
+                            return false;
+                        }
+                        return true;
+                    },
+                );
+
+                if (!overlapsLocalBody) {
+                    collider.setCollisionGroups(COLLISION_GROUPS.REMOTE_SNOWBALL);
+                    colliderEnabledRef.current = true;
+                    setCollisionSuppressed(false);
+                }
+            }
         }
 
         // visualRef 적용 — parented면 부모(player RigidBody) 로컬 좌표로 변환
@@ -186,7 +253,7 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
             previousHitPos.copy(_worldSnowballPos);
         }
         else previousHitPosRef.current = _worldSnowballPos.clone();
-        if (!snowball.isDashing) {
+        if (!snowball.isDashing || localIsInvulnerable) {
             predictedContactRef.current = false;
             return;
         }
@@ -233,7 +300,13 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
                 sensor가 아닌 solid 콜라이더 — 로컬 플레이어 캐릭터 컨트롤러가 REMOTE_PLAYER 몸통과
                 마찬가지로 이 콜라이더에도 물리적으로 막혀서 밀려나는(넉백) 느낌을 받도록 한다. */}
             <RigidBody ref={rbRef} type="kinematicPosition" colliders={false} userData={{ peerId: ownerPeerId }}>
-                <BallCollider args={[radius]} collisionGroups={COLLISION_GROUPS.REMOTE_SNOWBALL} />
+                <BallCollider
+                    ref={colliderRef}
+                    args={[radius]}
+                    collisionGroups={isInvulnerable || localIsInvulnerable || collisionSuppressed
+                        ? COLLISION_GROUPS.REMOTE_SNOWBALL_GHOST
+                        : COLLISION_GROUPS.REMOTE_SNOWBALL}
+                />
             </RigidBody>
 
             <group ref={visualRef}>
@@ -244,10 +317,11 @@ function RemoteSnowballRenderer({ ownerPeerId, radius, parented = false }: Remot
                     }}
                     castShadow
                     receiveShadow
+                    renderOrder={-1}
                     geometry={noisyGeometry}
                     dispose={null}
                 >
-                    <SnowballMaterial color="#b0e0ff" />
+                    <SnowballMaterial color="#b0e0ff" isInvulnerable={isInvulnerable} />
                 </mesh>
             </group>
         </>
@@ -259,5 +333,6 @@ export default memo(RemoteSnowballRenderer, (prev, next) => (
     prev.snowballId === next.snowballId &&
     prev.ownerPeerId === next.ownerPeerId &&
     prev.radius === next.radius &&
+    prev.isInvulnerable === next.isInvulnerable &&
     prev.parented === next.parented
 ));
