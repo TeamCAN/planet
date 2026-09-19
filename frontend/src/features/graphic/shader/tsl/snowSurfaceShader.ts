@@ -38,16 +38,49 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const maxHeight = uniform(params.maxSnowHeight ?? snowShellSettings.maxSnowHeight);
   const carve = uniform(params.carveDepth ?? 1);
   const colorNode = color(new Color(params.snowColor ?? snowGlobePalette.snow));
-  const texturedSnowColorNode = params.snowTexture
+  const trailAmountNode = Fn(() => {
+    const worldPosition = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
+    const snowClip = snowCamVP.mul(vec4(worldPosition, 1));
+    const snowUv = snowClip.xy.div(snowClip.w).mul(0.5).add(0.5);
+    const inside = step(0, snowUv.x)
+      .mul(step(snowUv.x, 1))
+      .mul(step(0, snowUv.y))
+      .mul(step(snowUv.y, 1));
+    const sampledDepth = SnowDepthField.snowDepthNode.sample(snowUv).r;
+    return inside.mix(1, sampledDepth).clamp(0, 1);
+  })();
+  const trailAmountVarying = trailAmountNode.toVarying('vSnowTrailAmount');
+  const snowTextureColorNode = params.snowTexture
+    ? triplanarTexture(
+      texture(params.snowTexture),
+      null,
+      null,
+      float(params.snowTextureScale ?? 0.035),
+    ).rgb
+    : null;
+  const texturedSnowColorNode = snowTextureColorNode
     ? colorNode.mul(
-      triplanarTexture(
-        texture(params.snowTexture),
-        null,
-        null,
-        float(params.snowTextureScale ?? 0.035),
-      ).rgb,
+      snowTextureColorNode
+        .sub(vec3(0.82, 0.83, 0.85))
+        .mul(0.65)
+        .add(1),
     )
     : colorNode;
+  const snowEdgeAmountNode = snowable
+    .smoothstep(0.05, 0.55)
+    .oneMinus()
+    .mul(step(0.05, snowable))
+    .mul(0.45);
+  const trailEdgeAmountNode = trailAmountVarying
+    .smoothstep(0.58, 0.92)
+    .oneMinus()
+    .mul(step(0.58, trailAmountVarying))
+    .mul(0.45);
+  const snowEdgeColorNode = mix(
+    texturedSnowColorNode,
+    color(new Color('#bfd8e3')),
+    snowEdgeAmountNode.max(trailEdgeAmountNode),
+  );
   const impactHillColorNode = color(new Color('#5aa8d8'));
   const impactHillCountNode = uniform(0, 'uint');
   // Keep an eagerly allocated backing store. UniformArrayNode allocates its typed
@@ -105,26 +138,17 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
     impactDataVarying.z.clamp(0, 1),
   );
   const surfaceColorNode = mix(
-    texturedSnowColorNode,
+    snowEdgeColorNode,
     impactColorNode,
     impactDataVarying.y.mul(0.78).clamp(0, 0.78),
   );
 
   const positionNode = Fn(() => {
     const sphereUp = positionLocal.normalize();
-    const worldPosition = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
-    const snowClip = snowCamVP.mul(vec4(worldPosition, 1));
-    const snowUv = snowClip.xy.div(snowClip.w).mul(0.5).add(0.5);
-    const inside = step(0, snowUv.x)
-      .mul(step(snowUv.x, 1))
-      .mul(step(0, snowUv.y))
-      .mul(step(snowUv.y, 1));
-    const sampledDepth = SnowDepthField.snowDepthNode.sample(snowUv).r;
-    const trailAmount = inside.mix(1, sampledDepth).clamp(0, 1);
     const effectiveSnowable = snowable.max(impactDataVarying.y);
     const height = effectiveSnowable.mul(
-      trailAmount.mul(maxHeight).sub(trailAmount.oneMinus().mul(carve)),
-    ).add(impactDataVarying.x.mul(trailAmount));
+      trailAmountNode.mul(maxHeight).sub(trailAmountNode.oneMinus().mul(carve)),
+    ).add(impactDataVarying.x.mul(trailAmountNode));
     return positionLocal.add(sphereUp.mul(height));
   })();
 
