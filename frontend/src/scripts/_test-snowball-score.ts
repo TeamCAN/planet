@@ -6,6 +6,7 @@ import {
   INITIAL_SNOWBALL_SCORE,
 } from '@/features/snowball/score';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { calcImpactHillDropScore } from '@/features/snowball/utils/calcRemoteHitDamage';
 
 assert.equal(calculateSnowballScoreValue(0.5), 50);
 assert.equal(calculateSnowballScoreValue(3), 300);
@@ -25,6 +26,7 @@ for (const score of [50, 51, 60, 75, 100, 150, 300, 450, 600]) {
   if (damagedScore > INITIAL_SNOWBALL_SCORE) {
     assert.ok(Math.abs(actualDamage / score - snowballSettings.targetDamageRatio) < 1e-12);
   }
+  assert.equal(calcImpactHillDropScore(actualDamage), actualDamage * 0.5);
   assert.ok(Math.abs(calculateSnowballRadius(damagedScore + actualDamage) - radius) < 1e-9);
 }
 

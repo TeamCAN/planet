@@ -120,6 +120,23 @@ interface JoinedSessionPayload {
   session?: RoomDocument;
 }
 
+const LAST_SESSION_ID_KEY = 'planet:last-session-id';
+
+const readLastSessionId = () => {
+  try { return window.sessionStorage.getItem(LAST_SESSION_ID_KEY)?.trim() ?? ''; }
+  catch { return ''; }
+};
+
+const rememberSessionId = (sessionId: string) => {
+  try { window.sessionStorage.setItem(LAST_SESSION_ID_KEY, sessionId); }
+  catch { /* 세션 저장소를 사용할 수 없는 환경에서는 자동 매칭으로 진행 */ }
+};
+
+const forgetSessionId = () => {
+  try { window.sessionStorage.removeItem(LAST_SESSION_ID_KEY); }
+  catch { /* 세션 저장소를 사용할 수 없는 환경에서는 메모리 상태만 초기화 */ }
+};
+
 export const useServerNetwork = () => {
   const socketRef = useRef<Socket | null>(null);
   const roomIdRef = useRef('');
@@ -241,6 +258,7 @@ export const useServerNetwork = () => {
         }
         clearRemoteNetworkState();
         roomIdRef.current = joined.sessionId;
+        rememberSessionId(joined.sessionId);
         eventGate.current.join(joined.sessionId, joined.generation);
         setRoomId(joined.sessionId);
         const members = joined.session?.members ?? [];
@@ -329,6 +347,7 @@ export const useServerNetwork = () => {
   }, [emitMessage]);
 
   const createRoom = useCallback(async (name: string, options: RoomOptions = {}) => {
+    forgetSessionId();
     const joined = await requestSocketSession(socketEvents.createSession, {
       sessionName: name || '새 세션',
       maxPlayers: 8,
@@ -342,11 +361,13 @@ export const useServerNetwork = () => {
   }, [activateRoom, requestSocketSession]);
 
   const joinRoom = useCallback(async (id: string, password?: string) => {
+    forgetSessionId();
     const joined = await requestSocketSession(socketEvents.joinSession, { sessionId: id, invitePassword: password });
     invitePasswordRef.current = password;
     activateRoom(joined);
   }, [activateRoom, requestSocketSession]);
   const leaveRoom = useCallback(async () => {
+    forgetSessionId();
     const id = roomIdRef.current; if (!id) return;
     invitePasswordRef.current = undefined;
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; eventGate.current.clear(); setRoomId(''); setConnectedPlayers([]);
@@ -356,7 +377,18 @@ export const useServerNetwork = () => {
   const disconnectAll = leaveRoom;
 
   const autoJoinRoom = useCallback(async () => {
-    const joined = await requestSocketSession(socketEvents.autoJoinSession, {});
+    const previousSessionId = readLastSessionId();
+    let joined: JoinedSessionPayload;
+    if (previousSessionId) {
+      try {
+        joined = await requestSocketSession(socketEvents.joinSession, { sessionId: previousSessionId });
+      } catch {
+        forgetSessionId();
+        joined = await requestSocketSession(socketEvents.autoJoinSession, {});
+      }
+    } else {
+      joined = await requestSocketSession(socketEvents.autoJoinSession, {});
+    }
     invitePasswordRef.current = undefined;
     activateRoom(joined);
     return joined.sessionId;
