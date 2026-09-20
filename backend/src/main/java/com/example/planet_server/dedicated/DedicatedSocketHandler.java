@@ -186,7 +186,7 @@ public class DedicatedSocketHandler {
 		return switch (type) {
 			case "transform", "snowballSync", "snowImpactHill", "snowImpactHillCarveResult",
 					"snowImpactHillRemove", "snowTrail", "weaponFire", "grenadeThrow", "grenadeExplode",
-					"itemPickup", "chat", "nameTagSync", "playerLeave" -> true;
+					"itemPickup", "itemDebugSpawn", "chat", "nameTagSync", "playerLeave" -> true;
 			default -> false;
 		};
 	}

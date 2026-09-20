@@ -84,8 +84,20 @@ export interface GrenadeExplodePayload {
 // 리스폰도 pickedAt 기준으로 각자 판정하므로 리스폰 메시지는 없다.
 export interface ItemPickupPayload {
     slotId: string;
+    // 보낸 쪽의 로컬 시각(초). 수신 측은 시계 차이를 피하려고 이 값을 만료 판정에 쓰지 않는다.
     pickedAt: number;
     pickedBy?: string;
+    // initialSync 전용: 서버가 계산해준 남은 리스폰 시간(ms)
+    remainingMs?: number;
+}
+
+// Leva 디버그 패널로 띄운 임시 아이템. 고정 슬롯과 달리 좌표를 계산으로 얻을 수 없어
+// 위치까지 함께 보낸다. 서버에 보관하지 않으므로 이후 접속자에게는 전달되지 않는다.
+export interface ItemDebugSpawnPayload {
+    slotId: string;
+    itemType: string;
+    position: { x: number; y: number; z: number };
+    up: { x: number; y: number; z: number };
 }
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
@@ -138,6 +150,7 @@ export type NetworkMessage =
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
     | { type: "itemPickup"; data: ItemPickupPayload; senderId?: string }
+    | { type: "itemDebugSpawn"; data: ItemDebugSpawnPayload; senderId?: string }
     | { type: "weaponFire"; data: WeaponFirePayload; senderId?: string }
     | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
     | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }

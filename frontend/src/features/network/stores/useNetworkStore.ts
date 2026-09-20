@@ -3,6 +3,7 @@ import type { ChatMessage } from '@/features/social/chat/types';
 import type {
   GrenadeExplodePayload,
   GrenadeThrowPayload,
+  ItemDebugSpawnPayload,
   ItemPickupPayload,
   NetworkTransform,
   SnowballSyncPayload,
@@ -23,6 +24,7 @@ export const useNetworkStore = create<{
   syncSnowImpactHill: ((p: SnowImpactHillSyncPayload) => void) | null;
   syncSnowTrail: ((p: SnowTrailSyncPayload) => void) | null;
   syncItemPickup: ((p: ItemPickupPayload) => void) | null;
+  syncItemDebugSpawn: ((p: ItemDebugSpawnPayload) => void) | null;
   syncWeaponFire: ((p: WeaponFirePayload) => void) | null;
   syncGrenadeThrow: ((p: GrenadeThrowPayload) => void) | null;
   syncGrenadeExplode: ((p: GrenadeExplodePayload) => void) | null;
@@ -31,7 +33,7 @@ export const useNetworkStore = create<{
   broadcastPlayerLeave: (() => void) | null; disconnectAll: (() => Promise<void>) | null;
 }>(() => ({ playerId: '', roomId: '', role: 'solo', connectionState: 'disconnected', spawnRequestId: 0,
   syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null,
-  syncSnowImpactHill: null, syncSnowTrail: null, syncItemPickup: null, syncWeaponFire: null,
+  syncSnowImpactHill: null, syncSnowTrail: null, syncItemPickup: null, syncItemDebugSpawn: null, syncWeaponFire: null,
   syncGrenadeThrow: null, syncGrenadeExplode: null,
   requestSnowImpactHillCreate: null, requestSnowImpactHillCarve: null,
   broadcastPlayerLeave: null, disconnectAll: null,

@@ -16,6 +16,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 public class DedicatedRoomRuntime {
 	private static final Logger log = LoggerFactory.getLogger(DedicatedRoomRuntime.class);
 
+	// 클라이언트의 ITEM_SPAWN.respawnDelay(초)와 같은 값이어야 한다.
+	private static final long ITEM_RESPAWN_MS = 15_000;
+
+	// 획득 기록은 서버 시계로만 관리한다. 클라이언트 시계가 서로 어긋나도
+	// 늦게 들어온 사람이 남은 시간을 정확히 받도록 하기 위해서다.
+	private record ItemPickup(String slotId, String pickedBy, long pickedAtServer) { }
+
 	private static final class RoomState {
 		final Map<String, JsonNode> players = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> snowballs = new ConcurrentHashMap<>();
@@ -23,7 +30,7 @@ public class DedicatedRoomRuntime {
 		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> snowHills = new ConcurrentHashMap<>();
-		final Map<String, JsonNode> itemPickups = new ConcurrentHashMap<>();
+		final Map<String, ItemPickup> itemPickups = new ConcurrentHashMap<>();
 	}
 
 	private final Map<String, RoomState> rooms = new ConcurrentHashMap<>();
@@ -59,7 +66,10 @@ public class DedicatedRoomRuntime {
 			}
 			case "itemPickup" -> {
 				JsonNode slotId = message.data() == null ? null : message.data().get("slotId");
-				if (slotId != null) room.itemPickups.put(slotId.asText(), message.data());
+				if (slotId != null) {
+					room.itemPickups.put(slotId.asText(),
+							new ItemPickup(slotId.asText(), playerId, System.currentTimeMillis()));
+				}
 			}
 			case "snowImpactHillRemove" -> {
 				JsonNode id = message.data() == null ? null : message.data().get("id");
@@ -73,7 +83,25 @@ public class DedicatedRoomRuntime {
 		RoomState room = room(sessionId);
 		return Map.of("players", Map.copyOf(room.players), "snowballs", Map.copyOf(room.snowballs),
 				"nameTags", Map.copyOf(room.nameTags), "snowImpactHills", List.copyOf(room.snowHills.values()),
-				"items", Map.copyOf(room.itemPickups));
+				"items", itemPickupSnapshot(room));
+	}
+
+	// 아직 리스폰 대기 중인 아이템만, 남은 시간과 함께 넘긴다.
+	private static Map<String, Object> itemPickupSnapshot(RoomState room) {
+		long now = System.currentTimeMillis();
+		Map<String, Object> snapshot = new HashMap<>();
+		room.itemPickups.forEach((slotId, pickup) -> {
+			long remaining = ITEM_RESPAWN_MS - (now - pickup.pickedAtServer());
+			if (remaining <= 0) {
+				room.itemPickups.remove(slotId, pickup);
+				return;
+			}
+			snapshot.put(slotId, Map.of(
+					"slotId", pickup.slotId(),
+					"pickedBy", pickup.pickedBy() == null ? "" : pickup.pickedBy(),
+					"remainingMs", remaining));
+		});
+		return snapshot;
 	}
 
 	public Map<String, Object> drainWorldState(String sessionId) {
