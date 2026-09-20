@@ -102,10 +102,12 @@ async function buildPlanetGeometry(): Promise<void> {
       placementOptions,
       surfaceIndex,
     );
+    // 장식 배치를 먼저 구한 뒤, 그 좌표를 피해 아이템 후보를 고른다.
     const itemPlacements = createPlanetObjectPlacements(
       terrainGeometry,
       itemPlacementOptions,
       surfaceIndex,
+      placements,
     );
     const terrain = terrainGeometry.map(serializeGeometry);
     const water = geometry.waterGeometry.map(serializeGeometry);

@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import {
+    pendingItemDebugSpawns,
     pendingItemPickups,
     pendingNameTags,
     pendingPeerRemovals,
@@ -10,6 +11,8 @@ import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerSt
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { useItemSpawnStore } from '@/features/items/stores/useItemSpawnStore';
+import { ITEM_SPAWN, ITEM_TYPES } from '@/features/items/constants';
+import type { ItemType } from '@/features/items/types';
 import {
     remoteNetworkSnowballs,
     remoteNetworkTransforms,
@@ -36,7 +39,8 @@ export default function NetworkEventDrainer() {
             pendingRemoteSnowballs.size === 0 &&
             pendingNameTags.size === 0 &&
             pendingPeerRemovals.size === 0 &&
-            pendingItemPickups.length === 0
+            pendingItemPickups.length === 0 &&
+            pendingItemDebugSpawns.length === 0
         ) return;
 
         const { updateRemotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
@@ -55,10 +59,30 @@ export default function NetworkEventDrainer() {
             applySync(payload);
         });
 
+        if (pendingItemDebugSpawns.length > 0) {
+            const { addDebugSlot } = useItemSpawnStore.getState();
+            pendingItemDebugSpawns.forEach(({ slotId, itemType, position, up }) => {
+                if (!ITEM_TYPES.includes(itemType as ItemType)) return;
+                addDebugSlot({
+                    id: slotId,
+                    type: itemType as ItemType,
+                    position: [position.x, position.y, position.z],
+                    up: [up.x, up.y, up.z],
+                });
+            });
+            pendingItemDebugSpawns.length = 0;
+        }
+
         if (pendingItemPickups.length > 0) {
             const { registerPickup } = useItemSpawnStore.getState();
-            pendingItemPickups.forEach(({ slotId, pickedAt, pickedBy }) => {
-                registerPickup(slotId, pickedAt, pickedBy ?? null);
+            const now = Date.now() / 1000;
+            pendingItemPickups.forEach(({ slotId, pickedBy, remainingMs }) => {
+                // 보낸 쪽 시계를 믿지 않고 항상 내 시계로 환산한다.
+                // 갓 도착한 획득은 지금 먹힌 것으로, initialSync 기록은 서버가 알려준 잔여 시간으로.
+                const elapsed = remainingMs == null
+                    ? 0
+                    : ITEM_SPAWN.respawnDelay - remainingMs / 1000;
+                registerPickup(slotId, now - elapsed, pickedBy ?? null);
             });
             pendingItemPickups.length = 0;
         }

@@ -5,7 +5,7 @@ import { planetSettings } from '@/features/planet/constants';
 import { createPlanetObjectPlacements } from '@/features/planet/objects/proceduralPlacement';
 import { getSnowyPlanetPlacementOptions } from '@/features/planet/objects/snowyPlanetObjectConfig';
 import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
-import { getItemPlacementOptions, ITEM_SLOT_COUNT } from '@/features/items/itemPlacementConfig';
+import { getItemPlacementOptions, getItemSlotCount } from '@/features/items/itemPlacementConfig';
 
 // 노드에서 detail 128은 지나치게 느리다. 배치 파이프라인 검증이 목적이라 해상도만 낮춘다.
 planetSettings.detail = 32;
@@ -16,14 +16,11 @@ console.log(`terrain chunks: ${terrain.length} (${Date.now() - start}ms)`);
 
 const surfaceIndex = new TerrainSurfaceIndex(terrain);
 const objects = createPlanetObjectPlacements(terrain, getSnowyPlanetPlacementOptions(), surfaceIndex);
-const items = createPlanetObjectPlacements(terrain, getItemPlacementOptions(), surfaceIndex);
+const items = createPlanetObjectPlacements(terrain, getItemPlacementOptions(), surfaceIndex, objects);
+const ITEM_SLOT_COUNT = getItemSlotCount(objects.length);
 
 console.log(`장식 배치 수   : ${objects.length}`);
 console.log(`아이템 후보 수 : ${items.length} (목표 슬롯 ${ITEM_SLOT_COUNT}개)`);
-
-const objectIndices = new Set(objects.map(placement => placement.id.split('-').at(-1)));
-const overlap = items.filter(placement => objectIndices.has(placement.id.split('-').at(-1)));
-console.log(`격자 중복(장식과 같은 지점): ${overlap.length}`);
 
 const stride = Math.max(1, Math.floor(items.length / ITEM_SLOT_COUNT));
 const slots = items.filter((_, index) => index % stride === 0).slice(0, ITEM_SLOT_COUNT);

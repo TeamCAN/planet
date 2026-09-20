@@ -72,8 +72,8 @@ function prepareSlot(slot: ItemSlot, index: number): PreparedSlot {
 }
 
 // 지형 워커가 배치를 넘겨줄 때까지 기다렸다가 슬롯을 확정한다.
-function useItemSlots(): PreparedSlot[] {
-  const [slots, setSlots] = useState<PreparedSlot[]>(() => getItemSlots().map(prepareSlot));
+function useBaseItemSlots(): ItemSlot[] {
+  const [slots, setSlots] = useState<ItemSlot[]>(() => getItemSlots());
 
   useEffect(() => {
     if (slots.length > 0) return;
@@ -82,7 +82,7 @@ function useItemSlots(): PreparedSlot[] {
       const next = getItemSlots();
       if (next.length === 0) return;
       window.clearInterval(timer);
-      setSlots(next.map(prepareSlot));
+      setSlots(next);
     }, 500);
 
     return () => window.clearInterval(timer);
@@ -100,7 +100,13 @@ function useItemSlots(): PreparedSlot[] {
 export function ItemField() {
   const world = useWorld();
   const camera = useThree(state => state.camera);
-  const slots = useItemSlots();
+  const baseSlots = useBaseItemSlots();
+  // Leva 디버그 패널로 띄운 아이템도 같은 파이프라인을 탄다.
+  const debugSlots = useItemSpawnStore(state => state.debugSlots);
+  const slots = useMemo(
+    () => [...baseSlots, ...debugSlots].map(prepareSlot),
+    [baseSlots, debugSlots],
+  );
 
   const slotsByType = useMemo(() => {
     const grouped = new Map<ItemType, PreparedSlot[]>();
@@ -248,6 +254,7 @@ function tryPickup(slot: PreparedSlot, context: PickupContext, now: number): voi
     });
   }
 
+  // 디버그 아이템도 스폰 자체가 공유되므로(debugSlots.ts) 획득도 똑같이 알린다.
   const { playerId, syncItemPickup } = useNetworkStore.getState();
   useItemSpawnStore.getState().registerPickup(slot.id, now, playerId || null);
   syncItemPickup?.({ slotId: slot.id, pickedAt: now });

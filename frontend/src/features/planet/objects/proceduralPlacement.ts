@@ -18,14 +18,11 @@ export interface PlanetPlacementOptions {
   readonly allowedBiomes: readonly BiomeId[];
   readonly placementChance?: number;
   /**
-   * 같은 sampleCount로 이미 배치된 다른 오브젝트 세트를 격자 단위로 피한다.
-   * 두 세트가 동일한 황금각 격자를 공유하므로 거리 계산 없이 인덱스 해시만으로
-   * 점유 여부를 판정할 수 있다.
+   * 이미 배치된 다른 오브젝트(나무/바위 등)로부터 최소한 이만큼 떨어진 곳만 채택한다.
+   * 실제 좌표 거리로 판정하므로 두 세트가 서로 다른 격자를 써도 된다.
+   * 값을 주면 createPlanetObjectPlacements의 avoidPlacements 인자도 함께 넘겨야 한다.
    */
-  readonly occupiedBy?: {
-    readonly seed: number;
-    readonly chance: number;
-  };
+  readonly avoidRadius?: number;
 }
 
 const placementCache = new Map<string, PlanetObjectPlacement[]>();
@@ -38,7 +35,7 @@ export function getPlanetPlacementCacheKey(options: PlanetPlacementOptions): str
     options.placementChance ?? 1,
     options.rayStartRadius,
     [...options.allowedBiomes].sort((a, b) => a - b).join(','),
-    options.occupiedBy ? `${options.occupiedBy.seed}/${options.occupiedBy.chance}` : 'none',
+    options.avoidRadius ?? 0,
   ].join(':');
 }
 
@@ -62,10 +59,25 @@ function random01(index: number, seed: number): number {
   return ((value ^ (value >>> 15)) >>> 0) / 4294967296;
 }
 
+function isTooCloseToAvoided(
+  position: readonly [number, number, number],
+  avoided: readonly PlanetObjectPlacement[],
+  avoidRadiusSq: number,
+): boolean {
+  for (const other of avoided) {
+    const dx = position[0] - other.position[0];
+    const dy = position[1] - other.position[1];
+    const dz = position[2] - other.position[2];
+    if (dx * dx + dy * dy + dz * dz < avoidRadiusSq) return true;
+  }
+  return false;
+}
+
 export function createPlanetObjectPlacements(
   geometries: readonly THREE.BufferGeometry[],
   options: PlanetPlacementOptions,
   sharedSurfaceIndex?: TerrainSurfaceIndex,
+  avoidPlacements?: readonly PlanetObjectPlacement[],
 ): PlanetObjectPlacement[] {
   const {
     sampleCount,
@@ -73,13 +85,15 @@ export function createPlanetObjectPlacements(
     rayStartRadius,
     allowedBiomes,
     placementChance = 1,
-    occupiedBy,
+    avoidRadius = 0,
   } = options;
   const cacheKey = getPlanetPlacementCacheKey(options);
   const cached = placementCache.get(cacheKey);
   if (cached) return cached;
   const allowed = new Set<BiomeId>(allowedBiomes);
   const surfaceIndex = sharedSurfaceIndex ?? new TerrainSurfaceIndex(geometries);
+  const avoidRadiusSq = avoidRadius * avoidRadius;
+  const avoided = avoidRadius > 0 ? (avoidPlacements ?? []) : [];
   const direction = new THREE.Vector3();
   const tangent = new THREE.Vector3();
   const bitangent = new THREE.Vector3();
@@ -95,10 +109,11 @@ export function createPlanetObjectPlacements(
 
     const random = random01(index, seed);
     if (random >= placementChance) continue;
-    // 이미 다른 오브젝트가 차지한 격자점이면 건너뛴다.
-    if (occupiedBy && random01(index, occupiedBy.seed) < occupiedBy.chance) continue;
     const sample = surfaceIndex.sample(direction.x, direction.y, direction.z, rayStartRadius);
     if (!sample || !allowed.has(sample.biomeId)) continue;
+
+    // 물가 여백 검사(아래)보다 먼저 걸러서 불필요한 표면 샘플링을 피한다.
+    if (avoided.length > 0 && isTooCloseToAvoided(sample.position, avoided, avoidRadiusSq)) continue;
 
     const hasFrozenWaterWeight = (weights: readonly number[]) =>
       weights[2] > 0.12 || weights[3] > 0.12;

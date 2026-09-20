@@ -14,6 +14,7 @@ import {
   pendingRemoteTransforms,
   queueGrenadeExplode,
   queueGrenadeThrow,
+  queueItemDebugSpawn,
   queueItemPickup,
   queueWeaponFire,
 } from '../networkEventQueue';
@@ -31,6 +32,7 @@ import type {
   InitialSyncPayload,
   GrenadeExplodePayload,
   GrenadeThrowPayload,
+  ItemDebugSpawnPayload,
   ItemPickupPayload,
   NetworkMessage,
   NetworkTransform,
@@ -103,6 +105,7 @@ export const useServerNetwork = () => {
     else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
     else if (message.type === 'snowTrail') applyTrail(message.data);
     else if (message.type === 'itemPickup') queueItemPickup({ ...message.data, pickedBy: message.senderId });
+    else if (message.type === 'itemDebugSpawn') queueItemDebugSpawn(message.data);
     else if (message.type === 'weaponFire') queueWeaponFire(message.data);
     else if (message.type === 'grenadeThrow') queueGrenadeThrow(message.data);
     else if (message.type === 'grenadeExplode') queueGrenadeExplode(message.data);
@@ -303,7 +306,8 @@ export const useServerNetwork = () => {
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
       syncSnowball: data => emitMessage({type:'snowballSync', data}), syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
       syncSnowTrail: data => emitMessage({type:'snowTrail', data}),
-      syncItemPickup: (data: ItemPickupPayload) => emitMessage({type:'itemPickup', data}), syncWeaponFire, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
+      syncItemPickup: (data: ItemPickupPayload) => emitMessage({type:'itemPickup', data}),
+      syncItemDebugSpawn: (data: ItemDebugSpawnPayload) => emitMessage({type:'itemDebugSpawn', data}), syncWeaponFire, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
       requestSnowImpactHillCarve, broadcastPlayerLeave: () => emitMessage({type:'playerLeave', data:null}), disconnectAll });
   }, [connectionState, disconnectAll, emitMessage, playerId, roomId]);
 
