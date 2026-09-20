@@ -18,6 +18,7 @@
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
     "test:progression": "tsx src/scripts/_test-progression.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
+    "test:item-slots": "tsx src/scripts/_test-item-slots.ts",
     "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"
   },
   "dependencies": {

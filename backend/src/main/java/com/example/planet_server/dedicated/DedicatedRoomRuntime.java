@@ -59,6 +59,7 @@ public class DedicatedRoomRuntime {
 	private static final long MAX_TRANSFORM_AGE_MS = 1000;
 	private static final long ITEM_TTL_MS = 120000;
 	private static final int MAX_ITEMS = 256;
+	private static final long FIXED_ITEM_RESPAWN_MS = 15_000;
 
 	record Vec3(double x, double y, double z) {
 		Vec3 normalizeOrDefault(Vec3 fallback) {
@@ -142,6 +143,8 @@ public class DedicatedRoomRuntime {
 
 	public record ItemPickupResult(String itemId, String itemType) {}
 
+	private record FixedItemPickup(String slotId, String pickedBy, long pickedAtServer) {}
+
 	public record ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision) {
         public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth) { this(playerId, damage, hp, maxHealth, -1); }
 		public ContactDamageEvent(String playerId, double damage, double hp) { this(playerId, damage, hp, 100); }
@@ -171,6 +174,7 @@ public class DedicatedRoomRuntime {
 		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> snowHills = new ConcurrentHashMap<>();
+		final Map<String, FixedItemPickup> fixedItemPickups = new ConcurrentHashMap<>();
 		final Map<String, AtomicReference<EnemySnapshot>> enemies = new ConcurrentHashMap<>();
 		final Map<String, AtomicReference<ItemSnapshot>> items = new ConcurrentHashMap<>();
 		final AtomicInteger nextEnemyId = new AtomicInteger();
@@ -244,6 +248,13 @@ public class DedicatedRoomRuntime {
 					JsonNode id = message.data() == null ? null : message.data().get("id");
 					if (id != null) room.snowHills.remove(id.asText());
 				}
+				case "itemPickup" -> {
+					JsonNode slotId = message.data() == null ? null : message.data().get("slotId");
+					if (slotId != null) {
+						room.fixedItemPickups.put(slotId.asText(),
+								new FixedItemPickup(slotId.asText(), playerId, System.currentTimeMillis()));
+					}
+				}
 
 				default -> { }
 			}
@@ -255,10 +266,17 @@ public class DedicatedRoomRuntime {
 		if (room == null) return Map.of();
 		synchronized (room) {
 			if (room.closed) return Map.of();
-			return Map.of("players", Map.copyOf(room.players), "snowballs", Map.copyOf(room.snowballs),
-					"nameTags", Map.copyOf(room.nameTags), "snowImpactHills", List.copyOf(room.snowHills.values()),
-						"enemies", enemySnapshots(room), "items", itemSnapshots(room), "playerHealth", Map.copyOf(room.playerHealth),
-                        "healthRevisions", Map.copyOf(room.healthRevisions));
+			Map<String, Object> snapshot = new HashMap<>();
+			snapshot.put("players", Map.copyOf(room.players));
+			snapshot.put("snowballs", Map.copyOf(room.snowballs));
+			snapshot.put("nameTags", Map.copyOf(room.nameTags));
+			snapshot.put("snowImpactHills", List.copyOf(room.snowHills.values()));
+			snapshot.put("enemies", enemySnapshots(room));
+			snapshot.put("items", itemSnapshots(room));
+			snapshot.put("itemPickups", fixedItemPickupSnapshot(room));
+			snapshot.put("playerHealth", Map.copyOf(room.playerHealth));
+			snapshot.put("healthRevisions", Map.copyOf(room.healthRevisions));
+			return snapshot;
 		}
 	}
 
@@ -268,6 +286,24 @@ public class DedicatedRoomRuntime {
 
 	private static List<ItemSnapshot> itemSnapshots(RoomState room) {
 		return room.items.values().stream().map(AtomicReference::get).toList();
+	}
+
+	// 리스폰 대기 중인 고정 슬롯만 서버 시계 기준 잔여 시간과 함께 전달
+	private static Map<String, Object> fixedItemPickupSnapshot(RoomState room) {
+		long now = System.currentTimeMillis();
+		Map<String, Object> snapshot = new HashMap<>();
+		room.fixedItemPickups.forEach((slotId, pickup) -> {
+			long remaining = FIXED_ITEM_RESPAWN_MS - (now - pickup.pickedAtServer());
+			if (remaining <= 0) {
+				room.fixedItemPickups.remove(slotId, pickup);
+				return;
+			}
+			snapshot.put(slotId, Map.of(
+					"slotId", pickup.slotId(),
+					"pickedBy", pickup.pickedBy() == null ? "" : pickup.pickedBy(),
+					"remainingMs", remaining));
+		});
+		return snapshot;
 	}
 
 	public void tickEnemies(String sessionId) {
