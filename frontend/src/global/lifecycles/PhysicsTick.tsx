@@ -22,7 +22,7 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
     if (usePlayerDeathStore.getState().status === 'dead') return;
 
     // Clamp hitch frames so a stutter doesn't dump seconds of elapsed time into
-    // one update (e.g. instantly growing the snowball via rollingTime)
+    // one update (e.g. instantly growing the snowball score)
     const delta = Math.min(rawDelta, MAX_FRAME_DELTA);
 
     updatePlayerMovement(world, rapierWorld, delta);

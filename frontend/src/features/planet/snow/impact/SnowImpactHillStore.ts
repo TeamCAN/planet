@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import { create } from 'zustand';
 import { SnowDepthField } from '../depth/SnowDepthField';
 
-export const IMPACT_HILL_ANGULAR_SEGMENTS = 56;
-export const IMPACT_HILL_RADIAL_CELLS = 8;
-export const IMPACT_HILL_CELL_COUNT = IMPACT_HILL_ANGULAR_SEGMENTS * IMPACT_HILL_RADIAL_CELLS;
+export const IMPACT_HILL_CLUSTER_COUNT = 7;
+export const IMPACT_HILL_ANGULAR_SEGMENTS = 20;
+export const IMPACT_HILL_RADIAL_CELLS = 4;
+export const IMPACT_HILL_CELL_COUNT = IMPACT_HILL_CLUSTER_COUNT
+  * IMPACT_HILL_ANGULAR_SEGMENTS
+  * IMPACT_HILL_RADIAL_CELLS;
 export const IMPACT_HILL_BITSET_BYTES = Math.ceil(IMPACT_HILL_CELL_COUNT / 8);
 export const MAX_IMPACT_HILLS = 128;
 
@@ -16,6 +19,7 @@ const MIN_THICKNESS = 2.4;
 const MAX_THICKNESS = 5;
 const MIN_HEIGHT = 2.3;
 const MAX_HEIGHT = 4.6;
+const MIN_CLUSTER_SPREAD_IN_THICKNESSES = 5;
 
 export interface SnowImpactHill {
   id: string;
@@ -52,6 +56,16 @@ export interface SnowImpactHillCarveResult {
   hill: SnowImpactHill;
   awardedScore: number;
   removed: boolean;
+}
+
+export interface SnowImpactHillCluster {
+  centerX: number;
+  centerY: number;
+  radiusX: number;
+  radiusY: number;
+  height: number;
+  rotation: number;
+  noisePhase: number;
 }
 
 function visualRatio(score: number): number {
@@ -110,13 +124,91 @@ function markCarved(bitset: Uint8Array, index: number): void {
   bitset[index >> 3] |= 1 << (index & 7);
 }
 
-export function isSnowImpactHillCellCarved(hill: SnowImpactHill, angular: number, radial: number): boolean {
-  return isCarved(hill.carvedCells, angular * IMPACT_HILL_RADIAL_CELLS + radial);
+export function isSnowImpactHillCellCarved(
+  hill: SnowImpactHill,
+  cluster: number,
+  angular: number,
+  radial: number,
+): boolean {
+  const clusterOffset = cluster * IMPACT_HILL_ANGULAR_SEGMENTS * IMPACT_HILL_RADIAL_CELLS;
+  return isCarved(hill.carvedCells, clusterOffset + angular * IMPACT_HILL_RADIAL_CELLS + radial);
 }
 
-export function getSnowImpactHillRadialNoise(position: THREE.Vector3, angle: number): number {
-  return 1 + 0.12 * Math.sin(angle * 3 + position.x * 0.017)
-    + 0.06 * Math.sin(angle * 7 + position.z * 0.023);
+function hashString(value: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function randomGenerator(seed: number): () => number {
+  let state = seed || 0x6d2b79f5;
+  return () => {
+    state += 0x6d2b79f5;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function getSnowImpactHillClusters(hill: SnowImpactHill): SnowImpactHillCluster[] {
+  const random = randomGenerator(hashString(hill.id));
+  const angleOffset = random() * Math.PI * 2;
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const spreadRadius = Math.max(hill.radius, hill.thickness * MIN_CLUSTER_SPREAD_IN_THICKNESSES);
+  return Array.from({ length: IMPACT_HILL_CLUSTER_COUNT }, (_, index) => {
+    const angle = angleOffset + index * goldenAngle + (random() - 0.5) * 0.28;
+    const distanceRatio = 0.38 + ((index * 3) % IMPACT_HILL_CLUSTER_COUNT) / IMPACT_HILL_CLUSTER_COUNT * 0.5
+      + random() * 0.07;
+    const baseRadius = hill.thickness * (1.2 + random() * 0.45);
+    const aspect = 0.72 + random() * 0.42;
+    const rotation = random() * Math.PI;
+    return {
+      centerX: Math.sin(angle) * spreadRadius * distanceRatio,
+      centerY: Math.cos(angle) * spreadRadius * distanceRatio,
+      radiusX: baseRadius * aspect,
+      radiusY: baseRadius / aspect,
+      height: hill.height * (0.6 + random() * 0.3),
+      rotation,
+      noisePhase: rotation * 1.7,
+    };
+  });
+}
+
+export function getSnowImpactHillRadialNoise(cluster: SnowImpactHillCluster, angle: number): number {
+  return 1 + 0.11 * Math.sin(angle * 3 + cluster.noisePhase)
+    + 0.05 * Math.sin(angle * 7 - cluster.noisePhase * 1.7);
+}
+
+export function getSnowImpactHillExtent(hill: SnowImpactHill): number {
+  return Math.max(hill.radius, hill.thickness * MIN_CLUSTER_SPREAD_IN_THICKNESSES) + hill.thickness * 2;
+}
+
+export function getSnowImpactHillClusterWorldPosition(
+  hill: SnowImpactHill,
+  cluster: SnowImpactHillCluster,
+  target = new THREE.Vector3(),
+): THREE.Vector3 {
+  const up = hill.position.clone().normalize();
+  const ref = Math.abs(up.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const tangent = new THREE.Vector3().crossVectors(ref, up).normalize();
+  const side = new THREE.Vector3().crossVectors(up, tangent).normalize();
+  return target.copy(up).multiplyScalar(hill.position.length())
+    .addScaledVector(tangent, cluster.centerX)
+    .addScaledVector(side, cluster.centerY)
+    .normalize()
+    .multiplyScalar(hill.position.length());
+}
+
+function restoreSnowUnderClusters(hill: SnowImpactHill): void {
+  const areas = getSnowImpactHillClusters(hill).map((cluster) => {
+    const center = getSnowImpactHillClusterWorldPosition(hill, cluster);
+    return { centerWorld: center, radius: Math.max(cluster.radiusX, cluster.radiusY) * 0.75 };
+  });
+  SnowDepthField.clearSnowAreas(areas);
 }
 
 function distanceToSegmentSquared(point: THREE.Vector2, from: THREE.Vector2, to: THREE.Vector2): number {
@@ -145,34 +237,42 @@ function carveHill(hill: SnowImpactHill, from: THREE.Vector3, to: THREE.Vector3,
   const side = new THREE.Vector3().crossVectors(up, tangent).normalize();
   const localFrom = tangentCoordinates(from, hill, tangent, side);
   const localTo = tangentCoordinates(to, hill, tangent, side);
-  const innerRadius = Math.max(0.05, hill.radius - hill.thickness * 0.5);
-  const outerRadius = hill.radius + hill.thickness * 0.5;
   const minimumPathRadius = Math.sqrt(distanceToSegmentSquared(new THREE.Vector2(), localFrom, localTo));
-  const maximumPathRadius = Math.max(localFrom.length(), localTo.length());
-  if (minimumPathRadius > outerRadius * 1.2 + snowballRadius
-    || maximumPathRadius < Math.max(0, innerRadius * 0.8 - snowballRadius)) return null;
-  const radialStep = hill.thickness / IMPACT_HILL_RADIAL_CELLS;
+  if (minimumPathRadius > getSnowImpactHillExtent(hill) + snowballRadius) return null;
   const angularStep = Math.PI * 2 / IMPACT_HILL_ANGULAR_SEGMENTS;
   const carvedCells = hill.carvedCells.slice();
   let removedArea = 0;
-  const totalArea = Math.PI * (outerRadius ** 2 - innerRadius ** 2);
+  let totalArea = 0;
+  const clusters = getSnowImpactHillClusters(hill);
 
-  for (let angular = 0; angular < IMPACT_HILL_ANGULAR_SEGMENTS; angular++) {
-    const angle = (angular + 0.5) * angularStep;
-    for (let radial = 0; radial < IMPACT_HILL_RADIAL_CELLS; radial++) {
-      const index = angular * IMPACT_HILL_RADIAL_CELLS + radial;
-      if (isCarved(carvedCells, index)) continue;
-      const r0 = innerRadius + radial * radialStep;
-      const r1 = r0 + radialStep;
-      const centerRadius = (r0 + r1) * 0.5;
-      const radialNoise = getSnowImpactHillRadialNoise(hill.position, angle);
-      const visualCenterRadius = centerRadius * radialNoise;
-      const center = new THREE.Vector2(Math.sin(angle) * visualCenterRadius, Math.cos(angle) * visualCenterRadius);
-      const halfDiagonal = Math.hypot(radialStep * radialNoise * 0.5, visualCenterRadius * angularStep * 0.5);
-      const reach = snowballRadius + halfDiagonal;
-      if (distanceToSegmentSquared(center, localFrom, localTo) > reach * reach) continue;
-      markCarved(carvedCells, index);
-      removedArea += 0.5 * (r1 * r1 - r0 * r0) * angularStep;
+  for (let clusterIndex = 0; clusterIndex < clusters.length; clusterIndex++) {
+    const cluster = clusters[clusterIndex];
+    totalArea += Math.PI * cluster.radiusX * cluster.radiusY;
+    const cosRotation = Math.cos(cluster.rotation);
+    const sinRotation = Math.sin(cluster.rotation);
+    for (let angular = 0; angular < IMPACT_HILL_ANGULAR_SEGMENTS; angular++) {
+      const angle = (angular + 0.5) * angularStep;
+      const noise = getSnowImpactHillRadialNoise(cluster, angle);
+      for (let radial = 0; radial < IMPACT_HILL_RADIAL_CELLS; radial++) {
+        const index = clusterIndex * IMPACT_HILL_ANGULAR_SEGMENTS * IMPACT_HILL_RADIAL_CELLS
+          + angular * IMPACT_HILL_RADIAL_CELLS + radial;
+        if (isCarved(carvedCells, index)) continue;
+        const t0 = radial / IMPACT_HILL_RADIAL_CELLS;
+        const t1 = (radial + 1) / IMPACT_HILL_RADIAL_CELLS;
+        const centerRatio = (t0 + t1) * 0.5 * noise;
+        const ellipseX = Math.sin(angle) * cluster.radiusX * centerRatio;
+        const ellipseY = Math.cos(angle) * cluster.radiusY * centerRatio;
+        const center = new THREE.Vector2(
+          cluster.centerX + ellipseX * cosRotation - ellipseY * sinRotation,
+          cluster.centerY + ellipseX * sinRotation + ellipseY * cosRotation,
+        );
+        const radialReach = Math.max(cluster.radiusX, cluster.radiusY) / IMPACT_HILL_RADIAL_CELLS;
+        const angularReach = Math.max(cluster.radiusX, cluster.radiusY) * centerRatio * angularStep * 0.5;
+        const reach = snowballRadius + Math.hypot(radialReach * 0.5, angularReach);
+        if (distanceToSegmentSquared(center, localFrom, localTo) > reach * reach) continue;
+        markCarved(carvedCells, index);
+        removedArea += 0.5 * (t1 * t1 - t0 * t0) * angularStep * cluster.radiusX * cluster.radiusY;
+      }
     }
   }
 
@@ -237,7 +337,7 @@ export const useSnowImpactHillStore = create<State>((set, get) => ({
   addHill: (data) => {
     const hill = fromData(data);
     if (!hill || get().hills.some((entry) => entry.id === hill.id)) return false;
-    SnowDepthField.clearSnowArea(hill.position, hill.radius + hill.thickness * 0.5);
+    restoreSnowUnderClusters(hill);
     set((state) => ({ hills: [...state.hills, hill].sort((a, b) => a.createdAt - b.createdAt).slice(-MAX_IMPACT_HILLS) }));
     return true;
   },
@@ -246,7 +346,7 @@ export const useSnowImpactHillStore = create<State>((set, get) => ({
     if (!hill) return false;
     const existing = get().hills.find((entry) => entry.id === hill.id);
     if (existing && existing.revision >= hill.revision) return false;
-    if (!existing) SnowDepthField.clearSnowArea(hill.position, hill.radius + hill.thickness * 0.5);
+    if (!existing) restoreSnowUnderClusters(hill);
     set((state) => ({
       hills: [...state.hills.filter((entry) => entry.id !== hill.id), hill]
         .sort((a, b) => a.createdAt - b.createdAt)

@@ -85,8 +85,11 @@ export const COLLISION_GROUPS = {
   SENSOR:            (0x0020 << 16) | 0xffff,  // Group 5, interacts with everything
   GROUND_RAY_FILTER: (0x8000 << 16) | 0x0001,  // Ray-only: detects GROUND group only
   ITEM:              (0x0040 << 16) | 0x0002,  // Group 6, only triggers with PLAYER (0x0002)
-  REMOTE_SNOWBALL:   (0x0040 << 16) | 0x0003,  // Group 6, only collides with the local player (PLAYER)
+  REMOTE_SNOWBALL:   (0x0040 << 16) | 0x0007,  // Group 6, 로컬 플레이어와 눈덩이에 충돌
   REMOTE_PLAYER:     (0x0080 << 16) | 0xffff,  // Group 7, interacts with everything
+  PLAYER_INVULNERABLE:        (0x0800 << 16) | 0xffff,  // Group 11, 피격 판정에서 제외된 로컬 플레이어
+  REMOTE_PLAYER_INVULNERABLE: (0x1000 << 16) | 0xffff,  // Group 12, 피격 판정에서 제외된 원격 플레이어
+  REMOTE_SNOWBALL_GHOST:      (0x2000 << 16) | 0x0001,  // Group 13, 지형 외 충돌에서 제외된 원격 눈덩이
   TARGET_DUMMY:      (0x0100 << 16) | 0xffff,  // Group 8, TPS hitscan target dummy
   ENEMY:             (0x0400 << 16) | 0xffff,  // Group 10, local enemy bodies
   // 대쉬 중 PLAYER 캐릭터 컨트롤러가 REMOTE_PLAYER만 무시하도록: membership은 PLAYER와 동일,
@@ -103,5 +106,5 @@ export const planetSettings = {
 
 // Caps a single frame's delta so a hitch/stutter (GC pause, asset load, etc.) can't
 // dump multiple seconds of elapsed time into one physics/gameplay update at once
-// (e.g. snowball rollingTime jumping and instantly growing the radius).
+// (e.g. snowball score jumping and instantly growing the radius).
 export const MAX_FRAME_DELTA = 1 / 20;

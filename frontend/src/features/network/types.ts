@@ -17,9 +17,11 @@ export interface NetworkTransform {
 export interface SnowballSyncPayload {
     snowballId: string;
     ownerPeerId: string;
+    // 점수가 권위 상태이며 radius는 이 값에서 역산한 네트워크 스냅샷
     radius: number;
     position?: { x: number; y: number; z: number };
     rotation?: { x: number; y: number; z: number; w: number };
+    /** @deprecated 구버전 페이로드 승격용 */
     bonusScore?: number;
     totalScore?: number;
     // 소유자가 보고하는 자신의 실제 이동 속력(world unit/s)과 대쉬 여부 — 피격자가 이 눈덩이에
@@ -27,6 +29,18 @@ export interface SnowballSyncPayload {
     // 두는 이유는 구버전/테스트 더미처럼 이 필드를 안 보내는 페이로드와의 하위 호환을 위함.
     velocity?: number;
     isDashing?: boolean;
+    isInvulnerable?: boolean;
+    impact?: SnowballImpactPayload;
+}
+
+export interface SnowballImpactPayload {
+    id: string;
+    targetPeerId: string;
+    hitPosition: { x: number; y: number; z: number };
+    impactRadius: number;
+    impactSpeed: number;
+    wasDashing?: boolean;
+    direction: { x: number; y: number; z: number };
 }
 
 export type SnowImpactHillSyncPayload = SnowImpactHillData;
@@ -34,6 +48,7 @@ export type SnowImpactHillSyncPayload = SnowImpactHillData;
 export interface SnowImpactHillCreateRequest {
     id: string;
     position: { x: number; y: number; z: number };
+    sourceScore?: number;
     createdAt?: number;
 }
 
@@ -210,6 +225,7 @@ export type NetworkMessage =
     | { type: "chat"; data: ChatMessage; senderId?: string }
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
+    | { type: "snowballImpact"; data: SnowballImpactPayload; senderId?: string }
     | { type: "snowImpactHill"; data: SnowImpactHillSyncPayload; senderId?: string }
     | { type: "snowImpactHillCreateRequest"; data: SnowImpactHillCreateRequest; senderId?: string }
     | { type: "snowImpactHillCarveRequest"; data: SnowImpactHillCarveRequest; senderId?: string }
