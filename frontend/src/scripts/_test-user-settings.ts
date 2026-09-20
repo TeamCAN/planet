@@ -112,6 +112,23 @@ function harness() {
   assert.notEqual(cacheKey('guest'), cacheKey(null));
   h.controller.stop();
 }
+// Guest applied values survive a restart without contacting the account API.
+{
+  const h = harness();
+  const graphics = createDefaultSettings().graphics;
+  graphics.values.particles.density = .4;
+  h.controller.start(null);
+  h.controller.change({ graphics, audio: { masterVolume: .7 }, controls: { invertY: true } }, true);
+  h.controller.stop();
+  h.controller.start(null);
+  assert.deepEqual(h.view.graphics, graphics);
+  assert.equal(h.view.audio.masterVolume, .7);
+  assert.equal(h.view.controls.invertY, true);
+  await h.advance(1000);
+  assert.equal(h.reads, 0);
+  assert.equal(h.requests.length, 0);
+  h.controller.stop();
+}
 // Offline queue survives restart, remains scoped to UID, and reconnects via GET first.
 {
   const h = harness(); h.setOnline(false); h.controller.start('a');
@@ -152,6 +169,28 @@ function harness() {
   h.controller.change({ audio: { masterVolume: .6 } }); await h.advance(500);
   assert.equal(h.status, 'offline'); await h.advance(999); assert.equal(h.reads, 1);
   await h.advance(1); assert.equal(h.reads, 2); assert.equal(h.status, 'synced'); assert.equal(h.requests.length, 1);
+  h.controller.stop();
+}
+// Successful reconciliation GETs must not reset repeated write-failure backoff.
+{
+  const h = harness(); h.controller.start('a'); await tick();
+  h.setPatch(async () => { throw new ApiError(503, { code: 'SETTINGS_STORE_UNAVAILABLE' }); });
+  h.controller.change({ audio: { masterVolume: .6 } }); await h.advance(500);
+  for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
+    const reads = h.reads, writes = h.requests.length;
+    await h.advance(delay - 1);
+    assert.equal(h.reads, reads); assert.equal(h.requests.length, writes);
+    await h.advance(1); assert.equal(h.reads, reads + 1);
+    await h.advance(0); assert.equal(h.requests.length, writes + 1);
+  }
+  h.setPatch(undefined);
+  await h.advance(30000); await h.advance(0);
+  assert.equal(h.status, 'synced'); assert.equal(h.server.audio.masterVolume, .6);
+  h.setPatch(async () => { throw new Error('network unavailable'); });
+  h.controller.change({ audio: { masterVolume: .7 } }); await h.advance(500);
+  const reads = h.reads;
+  await h.advance(999); assert.equal(h.reads, reads);
+  await h.advance(1); assert.equal(h.reads, reads + 1);
   h.controller.stop();
 }
 // Cached graphics must successfully apply on this device before being sent.

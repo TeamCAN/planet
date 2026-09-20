@@ -3,7 +3,7 @@ import { useSettingsSyncStore } from '../stores/useSettingsSyncStore';
 import { useGraphicsSettingsStore } from '@/features/graphic/settings/useGraphicsSettingsStore';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import { loadGraphicsPreset } from '@/features/graphic/settings/graphicsPresetStorage';
-import { GRAPHICS_SNAPSHOTS } from '@/features/graphic/settings/snapshots';
+import { loadGraphicsSnapshots } from '@/features/graphic/settings/graphicsSnapshotStorage';
 import { createDefaultSettings } from '../constants';
 import { browserSettingsStorage } from '../storage/settingsCache';
 import { getMySettings, patchMySettings } from './settingsService';
@@ -26,7 +26,8 @@ export const settingsSync = new SettingsSyncController({
     const storage = browserSettingsStorage();
     if (storage) {
       const preset = loadGraphicsPreset(storage);
-      settings.graphics = { preset, values: structuredClone(GRAPHICS_SNAPSHOTS[preset].values) };
+      const { snapshots } = loadGraphicsSnapshots(storage);
+      settings.graphics = { preset, values: structuredClone(snapshots[preset].values) };
     }
     return settings;
   },

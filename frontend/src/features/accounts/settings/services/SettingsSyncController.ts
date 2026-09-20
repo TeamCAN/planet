@@ -126,7 +126,10 @@ export class SettingsSyncController {
       if (!this.active || generation !== this.generation) return;
       validateUserSettings(server);
       this.acceptBaseline(server);
-      this.ready = true; this.attempt = 0;
+      this.ready = true;
+      // A readable server does not mean pending writes have recovered.
+      // Reset only once GET confirms all intent, or PATCH succeeds.
+      if (!Object.keys(this.pending).length) this.attempt = 0;
       this.report(Object.keys(this.pending).length ? 'pending' : 'synced');
     } catch (error) { if (this.active && generation === this.generation) this.failure(error); }
     finally {

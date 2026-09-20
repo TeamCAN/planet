@@ -184,9 +184,11 @@ Error responses share one shape; `current` is present on 409 only:
 |---|---|---|
 | 400 | `SETTINGS_VALIDATION_FAILED` | Show field errors, stop retrying |
 | 401 | `AUTH_REQUIRED` | Refresh the token once for the same UID, then stop syncing |
+| 404 | `USER_PROFILE_NOT_FOUND` | Stop syncing when the profile is missing or deleted |
 | 409 | `SETTINGS_REVISION_CONFLICT` | Re-merge unsaved intent onto `current` |
 | 409 | `SETTINGS_SCHEMA_UNSUPPORTED` | Stop retrying, prompt the user to update |
 | 503 | `SETTINGS_STORE_UNAVAILABLE` | Keep the applied values, queue locally and retry |
+| 503 | `SETTINGS_DATA_INVALID` | Stop automatic retries; stored data needs repair |
 
 Legacy `settings/{uid}` documents (no `schemaVersion`) are migrated to V2 inside
 the same transaction. Valid `audio`, `mouseSensitivity` and `invertY` values are
@@ -199,7 +201,10 @@ Deleting a user profile deletes the settings document in the same batch.
 Concurrency, migration and deletion behaviour is covered by
 `SettingsFirestoreIntegrationTest`, which is tagged `settings-integration` and
 excluded from the normal `test` task. It refuses to run against anything but a
-localhost emulator.
+localhost emulator. Both the SDK host and emulator host are explicitly set to
+the validated local address, using the SDK's emulator admin credentials.
+The suite also races profile/settings batch deletion against PATCH ten times
+and verifies neither document remains after both operations finish.
 
 Start the isolated emulator from `backend/settings-emulator` — its
 `firestore.rules` is a local test fixture that denies all client access and must
@@ -215,7 +220,7 @@ Then, in a second shell:
 ```powershell
 cd backend
 $env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8189"
-.gradlew.bat settingsIntegrationTest
+.\gradlew.bat settingsIntegrationTest
 ```
 
 The task fails fast when `FIRESTORE_EMULATOR_HOST` is unset, so the suite can
