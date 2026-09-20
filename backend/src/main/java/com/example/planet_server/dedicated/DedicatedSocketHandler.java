@@ -243,6 +243,7 @@ public class DedicatedSocketHandler {
 			case "snowImpactHill" -> trusted.put("creatorPeerId", playerId);
 			case "snowImpactHillCarveResult" -> trusted.put("awardedPeerId", playerId);
 			case "snowTrail" -> trusted.put("sourcePeerId", playerId);
+			case "itemPickup" -> trusted.put("pickedBy", playerId);
 			case "nameTagSync" -> trusted.put("peerId", playerId);
 			case "chat" -> trusted.put("senderId", playerId);
 			default -> { }
@@ -254,6 +255,7 @@ public class DedicatedSocketHandler {
 		return switch (type) {
 			case "transform", "snowballSync", "snowballImpact", "snowImpactHill", "snowImpactHillCarveResult",
 					"snowImpactHillRemove", "snowTrail", "weaponFire", "grenadeThrow", "grenadeExplode",
+					"itemPickup", "itemDebugSpawn",
 					"chat", "nameTagSync", "playerDeathRequest", "playerRespawnRequest", "weaponHitscanCandidate", "itemPickupRequest",
                     "progressionSelectRequest", "progressionSyncRequest", "activeSkillRequest" -> true;
 			default -> false;

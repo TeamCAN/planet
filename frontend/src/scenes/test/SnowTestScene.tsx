@@ -15,7 +15,6 @@ import { snowballSettings } from "@/features/snowball/constants";
 import { calcRemoteHitDamage } from "@/features/snowball/utils/calcRemoteHitDamage";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { COLLISION_GROUPS } from "@/global/constants";
-import { LocalTestItemSpawner } from "@/features/items/components/ItemSpawner";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
@@ -171,7 +170,6 @@ export default function SnowTestScene() {
                 <SnowballRenderer />
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
-            <LocalTestItemSpawner />
             {/* SnowyPlanetWorldRenderer가 아닌 bare SphereRenderer를 쓰는 테스트 씬이라
                 scene.environment(IBL)를 세팅해주는 곳이 없어서 회색/흰색 표면이 검게 나온다.
                 SnowyPlanetWorldRenderer.tsx와 동일한 skybox를 직접 세팅해 보정 */}

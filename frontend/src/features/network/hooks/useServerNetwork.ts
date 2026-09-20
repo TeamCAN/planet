@@ -21,6 +21,8 @@ import {
   queueEnemyServerState,
   queueGrenadeExplode,
   queueGrenadeThrow,
+  queueItemDebugSpawn,
+  queueItemPickup,
   queueItemPickupResultEvent,
   queueItemServerState,
   queuePlayerDamage,
@@ -48,6 +50,8 @@ import type {
   EnemyStatePayload,
   GrenadeExplodePayload,
   GrenadeThrowPayload,
+  ItemDebugSpawnPayload,
+  ItemPickupPayload,
   ItemPickupRequestPayload,
   ItemPickupResultServerEvent,
   ItemStatePayload,
@@ -167,6 +171,8 @@ export const useServerNetwork = () => {
     else if (message.type === 'snowImpactHillCarveResult') applyHillCarveResult(message.data, mine);
     else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
     else if (message.type === 'snowTrail') applyTrail(message.data);
+    else if (message.type === 'itemPickup') queueItemPickup({ ...message.data, pickedBy: message.senderId });
+    else if (message.type === 'itemDebugSpawn') queueItemDebugSpawn(message.data);
     else if (message.type === 'weaponFire') queueWeaponFire(message.data);
     else if (message.type === 'grenadeThrow') queueGrenadeThrow(message.data);
     else if (message.type === 'grenadeExplode') queueGrenadeExplode(message.data);
@@ -196,6 +202,7 @@ export const useServerNetwork = () => {
       queueNameTag(value);
     });
     payload.snowImpactHills?.forEach(applyHill);
+    Object.values(payload.itemPickups ?? {}).forEach(queueItemPickup);
     if (payload.progression) useProgressionStore.getState().apply({ state: payload.progression, result: 'OK' });
     if (mine) queuePlayerDamage({ damage: 0, hp: payload.playerHealth?.[mine] ?? 100,
       maxHealth: payload.progression?.stats.maxHealth ?? 100, healthRevision: payload.healthRevisions?.[mine] ?? 0, initialSync: true });
@@ -447,7 +454,10 @@ export const useServerNetwork = () => {
       syncSnowball: data => emitMessage({type:'snowballSync', data}),
       syncSnowballImpact: data => emitMessage({type:'snowballImpact', data}),
       syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
-      syncSnowTrail: data => emitMessage({type:'snowTrail', data}), syncWeaponFire, syncHitscanTargetCandidate, requestItemPickup, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
+      syncSnowTrail: data => emitMessage({type:'snowTrail', data}),
+      syncItemPickup: (data: ItemPickupPayload) => emitMessage({type:'itemPickup', data}),
+      syncItemDebugSpawn: (data: ItemDebugSpawnPayload) => emitMessage({type:'itemDebugSpawn', data}),
+      syncWeaponFire, syncHitscanTargetCandidate, requestItemPickup, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
       requestSnowImpactHillCarve, requestPlayerRespawn: () => emitMessage({type:'playerRespawnRequest', data:{}}),
       selectProgression: data => emitMessage({ type: 'progressionSelectRequest', data }),
       syncProgression: () => emitMessage({ type: 'progressionSyncRequest', data: {} }),

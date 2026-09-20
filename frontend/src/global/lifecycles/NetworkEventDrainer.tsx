@@ -9,6 +9,8 @@ import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { clearPlayerStuns, stunPlayer } from '@/features/player/playerStun';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import {
+    pendingItemDebugSpawns,
+    pendingItemPickups,
     consumeWorldReplacement,
     pendingNameTags,
     pendingPeerRemovals,
@@ -21,6 +23,9 @@ import { processPlayerDamageSystem } from '@/features/player/systems/processPlay
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import { useItemSpawnStore } from '@/features/items/stores/useItemSpawnStore';
+import { ITEM_SPAWN, ITEM_TYPES } from '@/features/items/constants';
+import type { ItemType } from '@/features/items/types';
 import {
     remoteNetworkSnowballs,
     remoteNetworkTransforms,
@@ -100,7 +105,9 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
             !replace && pendingRemoteTransforms.size === 0 &&
             pendingRemoteSnowballs.size === 0 &&
             pendingNameTags.size === 0 &&
-            pendingPeerRemovals.size === 0
+            pendingPeerRemovals.size === 0 &&
+            pendingItemPickups.length === 0 &&
+            pendingItemDebugSpawns.length === 0
         ) return;
 
         const { updateRemotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
@@ -127,6 +134,34 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
         pendingNameTags.forEach((payload) => {
             applySync(payload);
         });
+
+        if (pendingItemDebugSpawns.length > 0) {
+            const { addDebugSlot } = useItemSpawnStore.getState();
+            pendingItemDebugSpawns.forEach(({ slotId, itemType, position, up }) => {
+                if (!ITEM_TYPES.includes(itemType as ItemType)) return;
+                addDebugSlot({
+                    id: slotId,
+                    type: itemType as ItemType,
+                    position: [position.x, position.y, position.z],
+                    up: [up.x, up.y, up.z],
+                });
+            });
+            pendingItemDebugSpawns.length = 0;
+        }
+
+        if (pendingItemPickups.length > 0) {
+            const { registerPickup } = useItemSpawnStore.getState();
+            const now = Date.now() / 1000;
+            pendingItemPickups.forEach(({ slotId, pickedBy, remainingMs }) => {
+                // 보낸 쪽 시계를 믿지 않고 항상 내 시계로 환산한다.
+                // 갓 도착한 획득은 지금 먹힌 것으로, initialSync 기록은 서버가 알려준 잔여 시간으로.
+                const elapsed = remainingMs == null
+                    ? 0
+                    : ITEM_SPAWN.respawnDelay - remainingMs / 1000;
+                registerPickup(slotId, now - elapsed, pickedBy ?? null);
+            });
+            pendingItemPickups.length = 0;
+        }
 
         pendingPeerRemovals.forEach(peerId => {
             removeRemotePlayer(peerId);

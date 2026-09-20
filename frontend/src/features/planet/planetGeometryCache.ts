@@ -83,6 +83,7 @@ function isValidPayload(
       && payload.type === 'complete'
       && payload.terrain.length > 0
       && payload.colliderTiles.length > 0
-      && payload.bounceMap.faces.length > 0,
+      && payload.bounceMap.faces.length > 0
+      && Array.isArray(payload.itemPlacements),
   );
 }
