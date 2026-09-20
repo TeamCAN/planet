@@ -105,6 +105,7 @@ async function hydratePlanetGeometry(response: PlanetGeometryCompleteResponse): 
   const water = geometries.slice(response.terrain.length);
   Geometry.hydrate(terrain, water, response.bounceMap, response.colliderTiles);
   hydratePlanetObjectPlacements(response.placementCacheKey, response.placements);
+  hydratePlanetObjectPlacements(response.itemPlacementCacheKey, response.itemPlacements);
   updatePlanetBounceTexture(response.bounceMap);
   useLoadingStore.getState().setGeometryProgress(100);
 }

@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import {
+    pendingItemPickups,
     pendingNameTags,
     pendingPeerRemovals,
     pendingRemoteSnowballs,
@@ -8,6 +9,7 @@ import {
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
+import { useItemSpawnStore } from '@/features/items/stores/useItemSpawnStore';
 import {
     remoteNetworkSnowballs,
     remoteNetworkTransforms,
@@ -33,7 +35,8 @@ export default function NetworkEventDrainer() {
             pendingRemoteTransforms.size === 0 &&
             pendingRemoteSnowballs.size === 0 &&
             pendingNameTags.size === 0 &&
-            pendingPeerRemovals.size === 0
+            pendingPeerRemovals.size === 0 &&
+            pendingItemPickups.length === 0
         ) return;
 
         const { updateRemotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
@@ -51,6 +54,14 @@ export default function NetworkEventDrainer() {
         pendingNameTags.forEach((payload) => {
             applySync(payload);
         });
+
+        if (pendingItemPickups.length > 0) {
+            const { registerPickup } = useItemSpawnStore.getState();
+            pendingItemPickups.forEach(({ slotId, pickedAt, pickedBy }) => {
+                registerPickup(slotId, pickedAt, pickedBy ?? null);
+            });
+            pendingItemPickups.length = 0;
+        }
 
         pendingPeerRemovals.forEach(peerId => {
             removeRemotePlayer(peerId);

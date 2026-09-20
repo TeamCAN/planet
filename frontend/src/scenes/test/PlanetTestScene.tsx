@@ -13,6 +13,7 @@ import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn"
 import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 import { GlobalWindSystem, LowPolyWeather } from "@/features/weather";
 import CloudField from '@/features/cloud/CloudField';
+import { ItemField } from '@/features/items/components/ItemField';
 import { planetSettings } from '@/features/planet/constants';
 
 // Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
@@ -34,6 +35,7 @@ export default function PlanetTestScene() {
       </PlayerRenderer>
     )}
     <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />
+    <ItemField />
     <LowPolyWeather />
     <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
     <RemotePlayersRenderer />

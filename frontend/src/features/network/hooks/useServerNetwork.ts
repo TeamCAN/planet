@@ -14,6 +14,7 @@ import {
   pendingRemoteTransforms,
   queueGrenadeExplode,
   queueGrenadeThrow,
+  queueItemPickup,
   queueWeaponFire,
 } from '../networkEventQueue';
 import { useChatStore } from '@/features/social/chat/stores/useChatStore';
@@ -30,6 +31,7 @@ import type {
   InitialSyncPayload,
   GrenadeExplodePayload,
   GrenadeThrowPayload,
+  ItemPickupPayload,
   NetworkMessage,
   NetworkTransform,
   RoomDocument,
@@ -100,6 +102,7 @@ export const useServerNetwork = () => {
     else if (message.type === 'snowImpactHillCarveResult') applyHillCarveResult(message.data, mine);
     else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
     else if (message.type === 'snowTrail') applyTrail(message.data);
+    else if (message.type === 'itemPickup') queueItemPickup({ ...message.data, pickedBy: message.senderId });
     else if (message.type === 'weaponFire') queueWeaponFire(message.data);
     else if (message.type === 'grenadeThrow') queueGrenadeThrow(message.data);
     else if (message.type === 'grenadeExplode') queueGrenadeExplode(message.data);
@@ -124,6 +127,7 @@ export const useServerNetwork = () => {
       queueNameTag(value);
     });
     payload.snowImpactHills?.forEach(applyHill);
+    Object.values(payload.items ?? {}).forEach(queueItemPickup);
   }, []);
   const handleWorld = useCallback((payload: WorldStateData) => {
     const mine = auth.currentUser?.uid;
@@ -298,7 +302,8 @@ export const useServerNetwork = () => {
     useNetworkStore.setState({ playerId: uid, role: roomId ? 'client' : 'solo', connectionState, syncTransform,
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
       syncSnowball: data => emitMessage({type:'snowballSync', data}), syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
-      syncSnowTrail: data => emitMessage({type:'snowTrail', data}), syncWeaponFire, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
+      syncSnowTrail: data => emitMessage({type:'snowTrail', data}),
+      syncItemPickup: (data: ItemPickupPayload) => emitMessage({type:'itemPickup', data}), syncWeaponFire, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,
       requestSnowImpactHillCarve, broadcastPlayerLeave: () => emitMessage({type:'playerLeave', data:null}), disconnectAll });
   }, [connectionState, disconnectAll, emitMessage, playerId, roomId]);
 

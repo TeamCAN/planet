@@ -79,12 +79,22 @@ export interface GrenadeExplodePayload {
     explodedAt: number;
 }
 
+// 아이템 획득 알림.
+// 슬롯 위치는 모든 클라이언트가 같은 절차 배치에서 계산하므로 좌표는 보내지 않는다.
+// 리스폰도 pickedAt 기준으로 각자 판정하므로 리스폰 메시지는 없다.
+export interface ItemPickupPayload {
+    slotId: string;
+    pickedAt: number;
+    pickedBy?: string;
+}
+
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
     players: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
     nameTags: Record<string, NameTagSyncPayload>;
     snowImpactHills?: SnowImpactHillSyncPayload[];
+    items?: Record<string, ItemPickupPayload>;
 }
 
 // 호스트가 매 틱 브로드캐스트하는 배치 상태 (transform + snowball 통합)
@@ -127,6 +137,7 @@ export type NetworkMessage =
     | { type: "snowImpactHillCarveResult"; data: SnowImpactHillCarveResult; senderId?: string }
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
+    | { type: "itemPickup"; data: ItemPickupPayload; senderId?: string }
     | { type: "weaponFire"; data: WeaponFirePayload; senderId?: string }
     | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
     | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }

@@ -9,7 +9,6 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three"
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import { COLLISION_GROUPS } from "@/global/constants";
-import { ItemSpawner } from "@/features/items/components/ItemSpawner";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
@@ -66,7 +65,6 @@ export default function SnowTestScene() {
                 <SnowballRenderer />
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
-            <ItemSpawner />
             {/* 리모트 플레이어/눈덩이 충돌 실험용 더미 (플레이어 정면 -Z 방향 15유닛) */}
             <DummyRemotePlayer />
             {/* 테스터용 거대 눈덩이 장애물 (파란색) */}

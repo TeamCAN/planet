@@ -13,6 +13,8 @@ import {
   type PlanetObjectPlacement,
 } from './objects/proceduralPlacement';
 import { getSnowyPlanetPlacementOptions } from './objects/snowyPlanetObjectConfig';
+import { getItemPlacementOptions } from '@/features/items/itemPlacementConfig';
+import { TerrainSurfaceIndex } from './terrainSurfaceIndex';
 import {
   readCachedPlanetGeometry,
   writeCachedPlanetGeometry,
@@ -42,6 +44,8 @@ export type PlanetGeometryWorkerResponse =
       colliderTiles: PlanetColliderTile[];
       placementCacheKey: string;
       placements: PlanetObjectPlacement[];
+      itemPlacementCacheKey: string;
+      itemPlacements: PlanetObjectPlacement[];
     }
   | { type: 'error'; error: string };
 
@@ -84,13 +88,25 @@ async function buildPlanetGeometry(): Promise<void> {
   try {
     const terrainGeometry = geometry.snowyPlanetGeometry;
     const placementOptions = getSnowyPlanetPlacementOptions();
+    const itemPlacementOptions = getItemPlacementOptions();
     let nextTileId = 0;
     const colliderTiles = terrainGeometry.flatMap((terrainChunk) => {
       const tiles = buildPlanetColliderTiles(terrainChunk, nextTileId);
       nextTileId += tiles.length;
       return tiles;
     });
-    const placements = createPlanetObjectPlacements(terrainGeometry, placementOptions);
+    // 표면 색인 생성이 가장 비싼 단계라 장식 오브젝트와 아이템 배치가 하나를 공유한다.
+    const surfaceIndex = new TerrainSurfaceIndex(terrainGeometry);
+    const placements = createPlanetObjectPlacements(
+      terrainGeometry,
+      placementOptions,
+      surfaceIndex,
+    );
+    const itemPlacements = createPlanetObjectPlacements(
+      terrainGeometry,
+      itemPlacementOptions,
+      surfaceIndex,
+    );
     const terrain = terrainGeometry.map(serializeGeometry);
     const water = geometry.waterGeometry.map(serializeGeometry);
     const bounceMap = geometry.planetBounceMapData;
@@ -103,6 +119,8 @@ async function buildPlanetGeometry(): Promise<void> {
       colliderTiles,
       placementCacheKey: getPlanetPlacementCacheKey(placementOptions),
       placements,
+      itemPlacementCacheKey: getPlanetPlacementCacheKey(itemPlacementOptions),
+      itemPlacements,
     };
     await writeCachedPlanetGeometry(response);
     postCompleteResponse(response, 'generated');
