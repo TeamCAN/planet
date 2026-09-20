@@ -23,6 +23,7 @@ public class DedicatedRoomRuntime {
 		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> snowHills = new ConcurrentHashMap<>();
+		final Map<String, JsonNode> itemPickups = new ConcurrentHashMap<>();
 	}
 
 	private final Map<String, RoomState> rooms = new ConcurrentHashMap<>();
@@ -56,6 +57,10 @@ public class DedicatedRoomRuntime {
 					for (JsonNode id : removedIds) room.snowHills.remove(id.asText());
 				}
 			}
+			case "itemPickup" -> {
+				JsonNode slotId = message.data() == null ? null : message.data().get("slotId");
+				if (slotId != null) room.itemPickups.put(slotId.asText(), message.data());
+			}
 			case "snowImpactHillRemove" -> {
 				JsonNode id = message.data() == null ? null : message.data().get("id");
 				if (id != null) room.snowHills.remove(id.asText());
@@ -67,7 +72,8 @@ public class DedicatedRoomRuntime {
 	public Map<String, Object> initialSync(String sessionId) {
 		RoomState room = room(sessionId);
 		return Map.of("players", Map.copyOf(room.players), "snowballs", Map.copyOf(room.snowballs),
-				"nameTags", Map.copyOf(room.nameTags), "snowImpactHills", List.copyOf(room.snowHills.values()));
+				"nameTags", Map.copyOf(room.nameTags), "snowImpactHills", List.copyOf(room.snowHills.values()),
+				"items", Map.copyOf(room.itemPickups));
 	}
 
 	public Map<String, Object> drainWorldState(String sessionId) {

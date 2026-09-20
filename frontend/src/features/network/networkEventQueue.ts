@@ -1,5 +1,6 @@
 import type {
   GrenadeExplodePayload,
+  ItemPickupPayload,
   GrenadeThrowPayload,
   NetworkTransform,
   SnowballSyncPayload,
@@ -27,7 +28,9 @@ export const pendingGrenadeThrows: GrenadeThrowPayload[] = [];
 export const pendingGrenadeExplosions: GrenadeExplodePayload[] = [];
 export const pendingNameTags = new Map<string, NameTagSyncPayload>();
 export const pendingPeerRemovals = new Set<string>();
+export const pendingItemPickups: ItemPickupPayload[] = [];
 
+const MAX_PENDING_ITEM_PICKUPS = 200;
 const MAX_PENDING_WEAPON_FIRES = 200;
 const MAX_PENDING_GRENADES = 100;
 
@@ -55,5 +58,12 @@ export const queueGrenadeExplode = (payload: GrenadeExplodePayload) => {
   pendingGrenadeExplosions.push(payload);
   if (pendingGrenadeExplosions.length > MAX_PENDING_GRENADES) {
     pendingGrenadeExplosions.splice(0, pendingGrenadeExplosions.length - MAX_PENDING_GRENADES);
+  }
+};
+
+export const queueItemPickup = (payload: ItemPickupPayload) => {
+  pendingItemPickups.push(payload);
+  if (pendingItemPickups.length > MAX_PENDING_ITEM_PICKUPS) {
+    pendingItemPickups.splice(0, pendingItemPickups.length - MAX_PENDING_ITEM_PICKUPS);
   }
 };
