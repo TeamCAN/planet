@@ -17,6 +17,7 @@
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
     "test:progression": "tsx src/scripts/_test-progression.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
+    "test:cloud-webgpu": "node scripts/test-cloud-mask-webgpu.mjs",
     "test:settings": "tsx src/scripts/_test-user-settings.ts",
     "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"
   },

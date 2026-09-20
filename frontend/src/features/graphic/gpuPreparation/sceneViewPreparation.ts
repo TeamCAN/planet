@@ -1,12 +1,22 @@
-import type { Camera, Scene } from 'three';
+import type { Camera, Scene, Texture, RenderTarget } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
 export async function compileWithoutFrameCopies<T>(renderer: WebGPURenderer, operation: () => T | PromiseLike<T>): Promise<Awaited<T>> {
   const copy = renderer.copyFramebufferToTexture;
-  // r182 compile의 ScreenNode 갱신은 이전 framebuffer 참조, 컴파일 중 화면 복사 생략
-  renderer.copyFramebufferToTexture = () => undefined;
-  try { return await operation(); }
+  // r182 builds bindings synchronously before awaiting pipeline compilation.
+  // Allocate viewport textures with the scene target's format, but do not copy
+  // an unrendered framebuffer. A no-op leaves bindings missing or canvas-formatted.
+  const textures = (renderer as unknown as {
+    _textures: { updateTexture(texture: Texture, options: { renderTarget: RenderTarget | null }): void };
+  })._textures;
+  renderer.copyFramebufferToTexture = (texture) => {
+    textures.updateTexture(texture, { renderTarget: renderer.getRenderTarget() });
+  };
+  // Restore before yielding: other batches and visible frames share this renderer.
+  let result: T | PromiseLike<T>;
+  try { result = operation(); }
   finally { renderer.copyFramebufferToTexture = copy; }
+  return await result;
 }
 
 type PrepareView = (camera: Camera) => Promise<void>;

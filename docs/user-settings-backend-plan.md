@@ -1,6 +1,6 @@
 # 사용자 설정 백엔드 연동 구현 계획
 
-작성 기준: 2026-09-17 현재 저장소 코드. 이 문서를 기준으로 구현 진행 중이다. 실제 완료/검증 상태와 인수인계는 13~14장을 확인한다.
+최초 작성: 2026-09-17. 구현 정합성 검토: 2026-09-20. 이 문서를 기준으로 구현 진행 중이다. 1장의 현재 상태와 2장의 수정 이유는 구현 전 조사 기록이며, 실제 완료/검증 상태와 인수인계는 13~14장을 확인한다.
 
 ## 1. 목표와 범위
 
@@ -133,9 +133,11 @@ interface UserSettingsV2 {
 |---|---|---|
 | 400 | SETTINGS_VALIDATION_FAILED | 해당 필드 오류 표시, 자동 재시도 중지 |
 | 401 | AUTH_REQUIRED | 같은 UID 토큰 갱신 1회 후 실패하면 동기화 정지 |
+| 404 | USER_PROFILE_NOT_FOUND | 프로필 삭제/미존재로 저장 중지 |
 | 409 | SETTINGS_REVISION_CONFLICT | current 기준으로 미저장 의도만 재병합 |
 | 409 | SETTINGS_SCHEMA_UNSUPPORTED | 자동 재시도 중지, 업데이트 안내 |
 | 503 | SETTINGS_STORE_UNAVAILABLE | 현재 적용값 유지, 로컬 대기 저장 및 재시도 |
+| 503 | SETTINGS_DATA_INVALID | 저장 문서 손상으로 자동 재시도 중지, 데이터 복구 필요 |
 
 인증 실패는 신규 API에서 JSON 401을 보장하도록 SecurityConfig의 entry point를 확인/보완한다. settings 전용 예외 처리기를 추가하며 기존 프로필 오류 응답은 불필요하게 바꾸지 않는다.
 
@@ -207,14 +209,14 @@ type SyncContext = {
 - 성공 응답에서는 전송 때 field sequence와 현재 sequence가 같은 항목만 dirty 해제한다. 이전 응답으로 최신 UI 값을 덮지 않는다.
 - 서버 응답을 직접 사용자 setter로 반영하지 않는다. hydrate/ack 경로만 사용한다.
 - 409 revision 충돌: current를 새 baseline으로 두고 로컬 dirty 필드만 다시 병합. 같은 필드는 마지막으로 서버가 수락한 사용자 편집이 최종값이 된다. graphics는 전체 단위. 연속 3회 충돌 후 자동 반복 중지, 재시도 버튼 표시.
-- 네트워크/503: 1초, 2초, 4초, 8초, 16초, 최대 30초 간격 및 작은 jitter. offline에서는 타이머 중지, online이면 GET 후 재시도. 변경값이 없으면 요청하지 않는다.
+- 네트워크/503(SETTINGS_DATA_INVALID 제외): 1초, 2초, 4초, 8초, 16초, 최대 30초의 기본 간격에 0~249ms jitter를 더한다. 재확인 GET이 성공해도 pending이 남아 있으면 실패 횟수를 유지하며, PATCH 성공 또는 GET으로 pending 전체 반영을 확인하면 초기화한다. 수동 재시도와 계정 전환도 횟수를 초기화한다. offline에서는 타이머 중지, online이면 GET 후 재시도. 변경값이 없으면 요청하지 않는다.
 - 401 갱신은 요청에 캡처한 UID와 `auth.currentUser.uid`가 일치할 때만 수행한다. 토큰 획득 후에도 generation/UID를 검사하여 A의 pending을 B의 token으로 전송하지 않는다.
 - abort는 서버 커밋을 취소한다고 가정하지 않는다. 이전 UID 응답은 무시하며 다음 A 로그인에서 GET으로 실제 서버 상태를 확인한다.
 
 ### 캐시·로그아웃
 
-- 키: `planet.user-settings.v2:<uid>`, 게스트는 `planet.user-settings.v2:guest`.
-- 내용: cacheVersion, serverSnapshot, pending, fieldSequence. token/쿠키/프로필 이메일 저장 금지.
+- 키: `planet.user-settings.v2:user:<uid>`, 게스트는 `planet.user-settings.v2:guest`. UID가 guest여도 게스트 캐시와 충돌하지 않는다.
+- 내용: cacheVersion, serverSnapshot, pending. fieldSequence는 메모리에서만 유지하고 캐시 재로드 시 pending 필드별로 재발급한다. token/쿠키/프로필 이메일 저장 금지.
 - 캐시 읽기에도 스키마 검증. 손상되면 해당 캐시만 무시한다. 용량/권한 오류는 메모리로 계속 동작하고 저장 실패 안내.
 - 로그아웃 시 이미 pending은 사용자 전용 캐시에 남기고 즉시 런타임을 게스트값으로 초기화한다. 서버 flush 완료를 로그아웃 조건으로 삼지 않는다.
 - 재로그인 시 GET 후 pending을 재병합한다. 브라우저 데이터 삭제 시 미전송 변경은 잃을 수 있다.
@@ -261,7 +263,7 @@ Firestore 접근은 기존 FirebaseAdminProvider 초기화 패턴을 따른다. 
 4. 이미 V2인데 구조가 손상됐으면 조용히 덮어쓰지 말고 서버 오류/운영 로그로 처리한다. 미래 schemaVersion은 409 SETTINGS_SCHEMA_UNSUPPORTED로 보호한다.
 5. legacy 로컬 snapshot 파일은 자동 업로드하지 않는다. 현재 UI에 없는 슬롯 기능을 이 작업에서 확대하지 않는다.
 
-Firestore settings 경로의 클라이언트 직접 read/write는 최종적으로 차단하고 Admin SDK만 사용한다. 저장소에서 rules 파일을 발견하지 못했으므로 현재 배포 규칙을 확보해 기존 정책에 settings 제한만 병합해야 한다. 기존 rules 전체를 추정하여 교체하지 않는다. 상위 wildcard allow가 settings를 다시 허용하지 않는지도 검증한다. 친구/DM 경로의 현재 접근 권한을 이번 작업으로 일괄 차단하지 않는다.
+Firestore settings 경로의 클라이언트 직접 read/write는 최종적으로 차단하고 Admin SDK만 사용한다. 저장소에는 격리 테스트용 `backend/settings-emulator/firestore.rules`만 있고 운영 규칙은 없으므로 현재 배포 규칙을 확보해 기존 정책에 settings 제한만 병합해야 한다. 테스트용 규칙을 운영에 배포하거나 기존 rules 전체를 추정하여 교체하지 않는다. 상위 wildcard allow가 settings를 다시 허용하지 않는지도 검증한다. 친구/DM 경로의 현재 접근 권한을 이번 작업으로 일괄 차단하지 않는다.
 
 배포 순서: 백엔드/fixture 검증 → 신규 프론트 배포 → settings 직접 접근 차단 및 이전 탭 갱신 안내 → smoke test. 구형 클라이언트의 직접 쓰기가 V2 문서를 되돌리지 않도록 전환 시간에는 설정 변경 기능을 잠시 제한하거나 규칙과 프론트를 함께 전환한다. 롤백은 V2 호환 버전으로만 하며 데이터 다운그레이드는 하지 않는다.
 
@@ -316,7 +318,7 @@ Firestore settings 경로의 클라이언트 직접 read/write는 최종적으�
 5. DB 장애 503, 미존재 기본값과 구분, 미인증 401, 사용자 A가 B 문서를 수정할 입력 경로 없음.
 6. legacy migration의 필드별 승계/기본값 적용 및 동시 migration 안전성.
 7. 미래 schemaVersion 보존, V2 손상 데이터 자동 덮어쓰기 금지.
-8. 프로필/settings batch 삭제 및 삭제와 PATCH 경쟁에서 설정 재생성 방지.
+8. 프로필/settings batch 삭제 및 삭제와 PATCH 경쟁에서 설정 재생성 방지. emulator에서 동일 시작 gate로 삭제/PATCH를 10회 경합시키고 두 작업 종료 후 두 문서 모두 미존재인지 확인한다. PATCH는 삭제 전 성공(200) 또는 프로필 미존재(404)만 허용한다. 이 테스트는 저장소 경합을 검증하며 HTTP 삭제 경로와 브라우저 캐시 정리의 통합 검증을 대체하지 않는다.
 
 프론트 controller 테스트 (`tsx` + 기존 node assert 스타일, 가짜 clock/API/storage 주입):
 
@@ -327,6 +329,7 @@ Firestore settings 경로의 클라이언트 직접 read/write는 최종적으�
 5. 계정 A 요청 지연 중 B 로그인 시 A 응답/토큰/캐시가 B에게 적용되지 않음.
 6. offline → 새로고침 → 같은 UID 재로그인 → GET/병합/동기화, 다른 UID에는 미전송 값 미적용.
 7. 409 서로 다른 필드 병합 및 같은 필드 정책, 3회 상한, 성공 응답 유실 후 GET 확인.
+   GET 성공/PATCH 연속 실패에서도 1→2→4→8→16→30초 기본 재시도 간격 유지 및 PATCH 복구 후 1초 초기화 확인.
 8. localStorage 손상/예외, StrictMode mount/unmount 후 중복 타이머/구독 없음.
 9. 그래픽 런타임 미등록 대기, 계정 전환 후 이전 runtime 보고/undo 차단.
 10. 감도와 invertY가 마우스 입력에만 적용되고 recoil/shake는 유지.
@@ -391,7 +394,7 @@ Firestore emulator 통합 테스트는 별도 `settingsIntegrationTest` Gradle t
 
 - [x] 3-1. `global/services/apiClient.ts` 신규 (token, credentials, ApiError, AbortSignal, UID 검사)
 - [x] 3-2. `settingsService`를 `getMySettings` / `patchMySettings`로 교체, Firestore 직접 접근 제거
-- [x] 3-3. `settings/storage/settingsCache.ts` 신규 (`planet.user-settings.v2:<uid>`, 스키마 검증, 손상 시 무시)
+- [x] 3-3. `settings/storage/settingsCache.ts` 신규 (`planet.user-settings.v2:user:<uid>`, 스키마 검증, 손상 시 무시)
 - [x] 3-4. `settings/services/SettingsSyncController.ts` 신규 (generation, pending, fieldSequence, inFlight)
 - [x] 3-5. 로그인·재접속 흐름 구현 (6장 1~9: GET 병합, draft 보존, focus/online 재조회)
 - [x] 3-6. 변경·저장 흐름 구현 (500ms debounce, 단일 in-flight, ack sequence 검사)
@@ -415,12 +418,12 @@ Firestore emulator 통합 테스트는 별도 `settingsIntegrationTest` Gradle t
 
 ### 단계 5 — 이전·규칙·회귀 검증
 
-- [~] 5-1. legacy migration 실동작 검증
+- [x] 5-1. legacy migration 실동작 검증 (localhost Firestore emulator)
 - [x] 5-2. UID별 캐시 격리 및 계정 전환 회귀 검증
-- [~] 5-3. 프로필 삭제 시 settings·캐시 정리 검증 (sync controller 정지 포함)
+- [~] 5-3. 프로필 삭제 시 settings·캐시 정리 검증 (저장소 삭제/PATCH 10회 경합 및 controller 캐시 삭제 테스트 통과. 실제 HTTP 삭제와 브라우저 연결 인수 검증 대기)
 - [!] 5-4. 현재 배포 중인 Firestore rules 확보 (추정 교체 금지)
 - [!] 5-5. settings 직접 접근 차단 규칙 병합 및 emulator 검증 (상위 wildcard allow 확인 포함)
-- [~] 5-6. README에 API 계약·동작·emulator 검증 절차 추가
+- [x] 5-6. README에 API 계약·동작·emulator 검증 절차 추가
 - [ ] 5-7. 완료 확인: 11장 수동 인수 테스트 전부 통과, 서버 재시작 후 계정 설정 유지
 
 ### 배포
@@ -442,9 +445,17 @@ Firestore emulator 통합 테스트는 별도 `settingsIntegrationTest` Gradle t
 
 ### 인수인계 메모 (진행 중)
 
+2026-09-20 보강 및 재검증:
+
+- GET 성공/PATCH 연속 실패에서 backoff가 매번 1초로 초기화되던 문제를 수정했다. 1→2→4→8→16→30초 및 상한 유지, 저장 복구 후 초기화 회귀 테스트를 추가했다.
+- emulator 테스트의 `NoCredentials`가 SDK의 별도 연결 경로를 선택하던 문제를 수정했다. 검증된 loopback 주소를 host/emulatorHost 양쪽에 지정하고 SDK의 emulator 관리자 인증을 유지한다. 테스트용 deny-all 규칙은 그대로 유지한다.
+- 프로필/settings batch 삭제와 PATCH의 10회 동시 실행 테스트를 추가했다. 두 작업 종료 후 두 문서 미존재를 확인한다.
+- 검증: `test:settings`, `test:graphics`, `lint`, `tsc -b` 통과. 백엔드 설정 단위/API 테스트 6개 및 localhost emulator 통합 테스트 2개 통과. 이번에는 전체 백엔드 테스트와 Vite production build를 재실행하지 않았다.
+- 본문의 캐시 키/fieldSequence 저장 정책, 오류 코드, 운영/테스트 규칙 구분과 README 실행 명령을 실제 구현에 맞췄다. 2-10은 11장 전체 시나리오 커버리지까지 완료한 의미로 올리지 않고 진행 중으로 유지한다.
+
 - Java 문서는 강제 숫자 변환과 null 누락 구분을 위해 중첩 DTO 대신 검증된 Map으로 표현한다. 별도 UserSettingsDocument.java는 만들지 않았고 UserSettingsValidator가 전체 스키마를 검사한다.
 - UID가 실제 문자열 guest인 계정과 비로그인 캐시 충돌을 막기 위해 키는 `planet.user-settings.v2:user:<uid>` 및 `planet.user-settings.v2:guest`를 사용한다. fieldSequence는 메모리에서 유지하고 캐시 재로드 시 재발급한다.
 - SettingsSyncController의 API/storage/timer를 주입하여 네트워크 없는 회귀 테스트 작성. 이전 useSettings 훅은 사용처가 없어 제거했다.
 - 기존 전체 백엔드 테스트 통과. Gradle은 기본 sandbox에서 사용자 캐시 lock 접근 거부가 발생하여 승인된 elevated 실행으로 검증했다. tsx/esbuild도 sandbox spawn EPERM 때문에 elevated 실행했다.
 - 현재 운영 Firestore rules와 Firebase 배포 설정이 저장소에 없으므로 운영 규칙 확보/병합/배포는 미완료. 추정 규칙을 배포하지 않았다.
-- 다음 작업: 프론트 build/lint 결과 확인, localhost Firestore emulator 통합 테스트 실행, 프로필 삭제 경합/회귀 보강, README와 체크리스트 최종 갱신.
+- 프론트 build/lint는 2026-09-17 검증 기록에서 통과했다. 과거 검증과 이번 재검증 범위는 위 기록에서 구분한다. 남은 작업은 실브라우저 인수 테스트, 11장 미포함 시나리오 검증 보강, 운영 rules 확보/병합/검증 및 배포다.
