@@ -1,8 +1,22 @@
 import type { World } from 'koota';
+import * as THREE from 'three';
 import { SnowballHit } from '@/core/events/SnowballHit';
 import { NetworkRef } from '@/core/traits/NetworkRef';
 import { IsPlayer } from '@/core/traits/IsPlayer';
-import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { CharacterRef } from '@/core/traits/CharacterRef';
+import { SnowballRef } from '@/core/traits/SnowballRef';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { snowballSettings } from '@/features/snowball/constants';
+import {
+    calcImpactHillDropScore,
+    calcRemoteHitDamage,
+} from '@/features/snowball/utils/calcRemoteHitDamage';
+import { consumePredictedKnockback, markConfirmedKnockback } from '@/features/snowball/systems/predictedKnockback';
+import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
+
+const _hitPos = new THREE.Vector3();
+const _knockbackDir = new THREE.Vector3();
 
 /**
  * 눈덩이 충돌 — 피격자(target) 측 처리 시스템
@@ -31,11 +45,55 @@ export function processDefensiveHit(world: World) {
             );
         } else if (hit.targetEntity?.has(IsPlayer)) {
             // ② 상대방 눈덩이가 로컬 플레이어를 타격
-            const { isInvincible } = usePlayerStatsStore.getState();
-            if (isInvincible) {
-                // 대쉬 중 무적 — 피격 무시
-            } else {
-                // TODO: 피격 이펙트(화면 흔들림 등), 체력 감소
+            const snowballStore = useSnowballStore.getState();
+            if (hit.wasDashing && snowballStore.invulnerableUntil <= Date.now()) {
+                snowballStore.startInvulnerability();
+                // 점수 변경으로 역산된 반지름은 기존 snowballSync 틱으로 자동 동기화
+                world.query(SnowballRef).updateEach(([snowball]) => {
+                    const previousScore = snowball.score;
+                    const damage = calcRemoteHitDamage(previousScore);
+                    if (damage <= 0) return;
+
+                    const updatedScore = Math.max(INITIAL_SNOWBALL_SCORE, previousScore - damage);
+                    if (updatedScore === previousScore) return;
+                    const actualDamage = previousScore - updatedScore;
+
+                    snowball.setScore(updatedScore);
+                    snowball.lastDamage = actualDamage;
+                    useSnowballStore.getState().setScore(updatedScore);
+
+                    const networkState = useNetworkStore.getState();
+                    const createdAt = Date.now();
+                    networkState.requestSnowImpactHillCreate?.({
+                        id: `${networkState.playerId || 'local'}:player-hit:${createdAt}:${Math.random().toString(36).slice(2)}`,
+                        position: { x: hit.hitPosition.x, y: hit.hitPosition.y, z: hit.hitPosition.z },
+                        sourceScore: calcImpactHillDropScore(actualDamage),
+                        createdAt,
+                    });
+                });
+
+                // 피격 반대쪽 접선 방향으로 충격 속도 추가
+                const knockbackSpeed = snowballSettings.remoteHitKnockbackSpeed;
+                const alreadyKnockedBack = consumePredictedKnockback(hit.ownerPeerId);
+                world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+                    if (alreadyKnockedBack) return;
+                    const currentPos = ctrl.characterRigidBody.translation();
+                    _hitPos.set(hit.hitPosition.x, hit.hitPosition.y, hit.hitPosition.z);
+                    _knockbackDir.set(hit.direction.x, hit.direction.y, hit.direction.z).projectOnPlane(ctrl.up);
+                    if (_knockbackDir.lengthSq() < 0.000001) {
+                        _knockbackDir.set(currentPos.x, currentPos.y, currentPos.z).sub(_hitPos).projectOnPlane(ctrl.up);
+                    }
+                    if (_knockbackDir.lengthSq() < 0.000001) {
+                        _knockbackDir.set(1, 0, 0).projectOnPlane(ctrl.up);
+                        if (_knockbackDir.lengthSq() < 0.000001) _knockbackDir.set(0, 0, 1).projectOnPlane(ctrl.up);
+                    }
+                    _knockbackDir.normalize();
+
+                    ctrl.knockbackVelocity.addScaledVector(_knockbackDir, knockbackSpeed);
+                    markConfirmedKnockback(hit.ownerPeerId);
+                });
+
+                // TODO: 피격 이펙트(화면 흔들림 등)
                 console.log(
                     '[DefensiveHit] 로컬 플레이어 피격',
                     `| 크기: ${hit.impactRadius.toFixed(2)}`,

@@ -35,12 +35,20 @@ import {
   type SnowTrailEvent,
 } from './snowDepthBackend';
 import { mergePixelBounds, projectSnowTrail, type PixelBounds } from './snowDepthMath';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const EVENT_VEC4_COUNT = MAX_SNOW_TRAIL_EVENTS * 2;
 const WORKGROUP_SIZE = 8;
 
+interface QueuedSnowBrushEvent extends SnowTrailEvent {
+  readonly restore: boolean;
+}
+
 export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   readonly kind = 'webgpu' as const;
+  readonly preparation: Promise<void>;
+  prepared = false;
+  private disposed = false;
 
   private readonly textures: [StorageTexture, StorageTexture];
   private activeTextureIndex = 0;
@@ -54,7 +62,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   private readonly refillData: Uint32Array;
   private readonly refillAttribute: StorageBufferAttribute;
   private readonly refillStorage;
-  private readonly trailQueue: SnowTrailEvent[] = [];
+  private readonly trailQueue: QueuedSnowBrushEvent[] = [];
   private readonly dirtyRegion = new THREE.Box2();
   private readonly dirtyDestination = new THREE.Vector2();
   private readonly eventCountNode = uniform(0, 'uint');
@@ -106,10 +114,8 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       this.createRefreshNode(this.textures[1]),
     ];
 
-    for (const fillNode of this.fillNodes) {
-      this.dispatchFullTexture(fillNode);
-    }
-    this.warmupComputePipelines();
+    this.preparation = this.prepareComputePipelines();
+    void this.preparation.catch(() => undefined);
   }
 
   get texture(): StorageTexture {
@@ -144,6 +150,18 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       toWorld: event.toWorld.clone(),
       radius: event.radius,
       hardness: event.hardness,
+      restore: false,
+    });
+  }
+
+  restoreSnow(event: SnowTrailEvent): void {
+    if (this.trailQueue.length >= MAX_SNOW_TRAIL_EVENTS) this.flush();
+    this.trailQueue.push({
+      fromWorld: event.fromWorld.clone(),
+      toWorld: event.toWorld.clone(),
+      radius: event.radius,
+      hardness: event.hardness,
+      restore: true,
     });
   }
 
@@ -175,6 +193,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       this.eventData[offset + 3] = projected.by;
       this.eventData[offset + 4] = projected.radius;
       this.eventData[offset + 5] = projected.hardness;
+      this.eventData[offset + 6] = event.restore ? 1 : 0;
       dirtyBounds = mergePixelBounds(dirtyBounds, projected);
       eventCount += 1;
     }
@@ -210,6 +229,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.trailQueue.length = 0;
     for (const node of this.brushNodes) node.dispose();
     for (const node of this.recenterNodes) node.dispose();
@@ -264,7 +284,11 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
               .length()
               .div(eventB.x.max(1e-4));
             const erase = smoothstep(eventB.y, float(1), normalizedDistance);
-            depth.assign(depth.min(erase));
+            depth.assign(select(
+              eventB.z.greaterThan(0.5),
+              depth.max(erase.oneMinus()),
+              depth.min(erase),
+            ));
           });
         });
 
@@ -328,22 +352,26 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
     graphicsPerformanceCounters.recordComputeDispatch();
   }
 
-  private warmupComputePipelines(): void {
+  private async prepareComputePipelines(): Promise<void> {
     this.eventCountNode.value = 0;
     this.dirtyOriginNode.value.set(0, 0);
     this.dirtySizeNode.value.set(1, 1);
-    for (const brushNode of this.brushNodes) {
-      this.renderer.compute(brushNode, [1, 1, 1]);
-      graphicsPerformanceCounters.recordComputeDispatch();
+    // 생성자에서 한꺼번에 수행하던 8개 compute 준비를 프레임별 분산
+    for (const node of [...this.fillNodes, ...this.brushNodes, ...this.recenterNodes, ...this.refreshNodes]) {
+      await yieldToLoadingTask();
+      await yieldToLoadingTask();
+      if (this.disposed) return;
+      if (this.fillNodes.includes(node)) {
+        const groups = Math.ceil(this.config.rtSize / WORKGROUP_SIZE);
+        await this.renderer.computeAsync(node, [groups, groups, 1]);
+        graphicsPerformanceCounters.recordComputeDispatch(1);
+      }
+      else {
+        await this.renderer.computeAsync(node, [1, 1, 1]);
+        graphicsPerformanceCounters.recordComputeDispatch();
+      }
     }
-    for (const recenterNode of this.recenterNodes) {
-      this.renderer.compute(recenterNode, [1, 1, 1]);
-      graphicsPerformanceCounters.recordComputeDispatch();
-    }
-    for (const refreshNode of this.refreshNodes) {
-      this.renderer.compute(refreshNode, [1, 1, 1]);
-      graphicsPerformanceCounters.recordComputeDispatch();
-    }
+    this.prepared = true;
   }
 
   private updateProjectionUniforms(

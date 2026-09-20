@@ -19,6 +19,8 @@ export const ITEM_COLORS: Record<ItemType, string> = {
   SPEED_BOOST: '#ffdd00',
   SNOWBALL_GROW: '#44aaff',
   FREE_TURN: '#cc44ff',
+  DUMMY_DROP: '#7ddf8e',
+  DUMMY_DROP_ELITE: '#d6ff6f',
 } as const;
 
 export const ITEM_SIZE = 1.6;
@@ -42,4 +44,14 @@ export const ITEM_TYPE_WEIGHTS: Record<ItemType, number> = {
   SPEED_BOOST: 4,
   SNOWBALL_GROW: 3,
   FREE_TURN: 3,
+  DUMMY_DROP: 0,
+  DUMMY_DROP_ELITE: 0,
+} as const;
+
+export const ITEM_SCALES: Record<ItemType, number> = {
+  SPEED_BOOST: 1,
+  SNOWBALL_GROW: 1,
+  FREE_TURN: 1,
+  DUMMY_DROP: 1,
+  DUMMY_DROP_ELITE: 1.5,
 } as const;

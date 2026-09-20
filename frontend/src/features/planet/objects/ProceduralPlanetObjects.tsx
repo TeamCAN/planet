@@ -1,4 +1,4 @@
-import { useMemo, type ComponentType } from 'react';
+import { memo, useMemo, type ComponentType } from 'react';
 import * as THREE from 'three';
 import { BiomeId } from '@/features/biome';
 import { ReferenceBroadleafBatch } from './tree/rendering/ReferenceBroadleafBatch';
@@ -60,12 +60,14 @@ export interface ProceduralObjectInstance extends PlanetObjectPlacement {
 export interface ProceduralObjectBatchProps {
   readonly placements: readonly ProceduralObjectInstance[];
   readonly scaleMultiplier?: number;
+  readonly colliders?: boolean;
 }
 
 export interface ProceduralPlanetObjectsProps {
   sampleCount?: number;
   seed?: number;
   placementChance?: number;
+  biomePlacementChances?: Partial<Record<BiomeId, number>>;
   objects?: readonly ProceduralObjectDefinition[];
   treeScaleMultiplier?: number;
   treeDensity?: number;
@@ -76,6 +78,7 @@ export interface ProceduralPlanetObjectsProps {
   rockScaleMultiplier?: number;
   rockDensity?: number;
   objectZoneStrength?: number;
+  colliders?: boolean;
 }
 
 const TREE_VARIANTS = [
@@ -100,7 +103,7 @@ const BUSH_VARIANTS = BUSH_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
 const ROCK_VARIANTS = ROCK_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
-function WinterTreeBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBatchProps) {
+function WinterTreeBatch({ placements, scaleMultiplier = 1, colliders = true }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
     const key = placement.variantKey ?? BROADLEAF_PRESETS[0].key;
@@ -121,6 +124,7 @@ function WinterTreeBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBa
             key={key}
             preset={{ ...coniferPreset, scale: coniferPreset.scale * scaleMultiplier }}
             instances={instances}
+            colliders={colliders}
           />
         );
         const deadTreePreset = findDeadTreePreset(key);
@@ -129,6 +133,7 @@ function WinterTreeBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBa
             key={key}
             preset={{ ...deadTreePreset, scale: deadTreePreset.scale * scaleMultiplier }}
             instances={instances}
+            colliders={colliders}
           />
         );
         const deadwoodPreset = findDeadwoodPreset(key);
@@ -137,6 +142,7 @@ function WinterTreeBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBa
             key={key}
             preset={{ ...deadwoodPreset, scale: deadwoodPreset.scale * scaleMultiplier }}
             instances={instances}
+            colliders={colliders}
           />
         );
         return (
@@ -147,6 +153,7 @@ function WinterTreeBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBa
               scale: findBroadleafPreset(key).scale * scaleMultiplier,
             }}
             instances={instances}
+            colliders={colliders}
           />
         );
       })}
@@ -179,7 +186,7 @@ function WinterBushBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBa
   );
 }
 
-function WinterRockBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBatchProps) {
+function WinterRockBatch({ placements, scaleMultiplier = 1, colliders = true }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
     const [x, y, z] = placement.position;
@@ -208,6 +215,7 @@ function WinterRockBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBa
           key={key}
           preset={{ ...findRockPreset(key), scale: findRockPreset(key).scale * scaleMultiplier }}
           instances={instances}
+          colliders={colliders}
         />
       ))}
     </>
@@ -269,10 +277,11 @@ function selectVariant(
   return variants.at(-1);
 }
 
-export default function ProceduralPlanetObjects({
+function ProceduralPlanetObjects({
   sampleCount = 800,
   seed = 20260704,
   placementChance = 0.75,
+  biomePlacementChances,
   objects = DEFAULT_OBJECTS,
   treeScaleMultiplier = 1,
   treeDensity = 1,
@@ -283,6 +292,7 @@ export default function ProceduralPlanetObjects({
   rockScaleMultiplier = 1,
   rockDensity = 1,
   objectZoneStrength = 0,
+  colliders = true,
 }: ProceduralPlanetObjectsProps) {
   const terrain = useMemo(() => new Geometry().snowyPlanetGeometry, []);
   const placements = useMemo(
@@ -291,14 +301,15 @@ export default function ProceduralPlanetObjects({
         sampleCount,
         seed,
         placementChance,
-        allowedBiomes: [BiomeId.Snow],
+        biomePlacementChances,
+        allowedBiomes: [BiomeId.Snow, BiomeId.Island],
         rayStartRadius: planetSettings.radius + planetSettings.mountainHeight + 100,
       };
       const cached = getCachedPlanetObjectPlacements(options);
       if (cached) return cached;
       return createPlanetObjectPlacements(terrain, options);
     },
-    [terrain, sampleCount, seed, placementChance],
+    [terrain, sampleCount, seed, placementChance, biomePlacementChances],
   );
   const batches = useMemo(() => {
     const grouped = new Map<string, {
@@ -306,10 +317,7 @@ export default function ProceduralPlanetObjects({
       placements: ProceduralObjectInstance[];
     }>();
     for (const placement of placements) {
-      const objectRandom = placementChance > 0
-        ? Math.min(placement.random / placementChance, 1 - Number.EPSILON)
-        : 0;
-      const definition = selectDefinition(objects, objectRandom);
+      const definition = selectDefinition(objects, placement.objectRandom ?? placement.random);
       if (!definition) continue;
       const variants = definition.key === 'winter-tree' && treeVariantMix === 'miniature'
         ? MINIATURE_TREE_VARIANTS
@@ -326,7 +334,7 @@ export default function ProceduralPlanetObjects({
       }
     }
     return [...grouped.values()];
-  }, [objects, placementChance, placements, treeVariantMix]);
+  }, [objects, placements, treeVariantMix]);
   return (
     <group name="procedural-planet-objects">
       {batches.map(({ definition, placements: batchPlacements }) => {
@@ -408,9 +416,14 @@ export default function ProceduralPlanetObjects({
             key={definition.key}
             placements={renderedPlacements}
             scaleMultiplier={scaleMultiplier}
+            colliders={colliders}
           />
         );
       })}
     </group>
   );
 }
+
+// Camera/culling transitions do not change placements. Preserve batch props so
+// instance buffers, culling bounds and collider transforms stay cached.
+export default memo(ProceduralPlanetObjects);

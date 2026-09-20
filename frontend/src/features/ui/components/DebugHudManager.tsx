@@ -1,11 +1,15 @@
-import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
-import { SnowHud } from './SnowHud';
-import { PositionDisplay } from './PositionDisplay';
-import { WeaponHud } from './WeaponHud';
+import { createPortal } from 'react-dom';
 import { Crosshair } from './Crosshair';
 import { PlayerHealthHud } from './PlayerHealthHud';
+import { ProgressionHud } from '@/features/progression/ProgressionHud';
+import { PositionDisplay } from './PositionDisplay';
+import { SnowHud } from './SnowHud';
+import { WeaponHud } from './WeaponHud';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 
 function MovementControlsHint() {
   return (
@@ -39,35 +43,39 @@ function MovementControlsHint() {
 }
 
 export function DebugHudManager() {
-  const [container, setContainer] = useState<HTMLElement | null>(null);
-  const currentScene = useSceneStore(state => state.currentScene);
+  const [container] = useState(() => {
+    const element = document.createElement('div');
+    element.id = 'debug-hud-container';
+    return element;
+  });
+  const currentScene = useSceneStore((state) => state.currentScene);
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const ready = useLoadingStore((state) => state.isTransitionComplete);
+  const returning = usePlanetReturnStore((state) => state.phase !== 'idle');
 
   useEffect(() => {
-    const el = document.createElement('div');
-    el.id = 'debug-hud-container';
-    document.body.appendChild(el);
-    setContainer(el);
-    return () => { document.body.removeChild(el); };
-  }, []);
-
-  if (!container) return null;
+    document.body.appendChild(container);
+    return () => { document.body.removeChild(container); };
+  }, [container]);
 
   const isSnowGameplay = currentScene === 'PLANET' || currentScene === 'GAME';
   const isTpsGameplay = currentScene === 'EMBER_PLANET';
+  const showDebug = currentScene !== 'PLANET' || planetUiMode === 'development';
 
-  return createPortal(
+  return ready && !returning ? createPortal(
     <>
-      {(isSnowGameplay || isTpsGameplay) && <PositionDisplay />}
+      {showDebug && (isSnowGameplay || isTpsGameplay) && <PositionDisplay />}
       {(isSnowGameplay || isTpsGameplay) && <MovementControlsHint />}
-      {isSnowGameplay && <SnowHud />}
+      {currentScene === 'GAME' && <SnowHud />}
       {isTpsGameplay && (
         <>
           <PlayerHealthHud />
+          <ProgressionHud />
           <WeaponHud />
           <Crosshair />
         </>
       )}
     </>,
     container,
-  );
+  ) : null;
 }

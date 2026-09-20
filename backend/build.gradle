@@ -30,5 +30,13 @@ dependencies {
 }
 
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform { excludeTags 'combat-load' }
+}
+
+// Opt-in reproducible handler/JSON benchmark; kept out of normal unit-test timings.
+tasks.register('combatLoad', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'combat-load' }
+    testLogging { showStandardStreams = true }
 }

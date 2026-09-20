@@ -29,20 +29,35 @@ let dashTimer = 0;
 let dashCooldownTimer = 0;
 let preDashVelocity = 0;
 let wasDashPressed = false;
+let dashImpactPending = false;
+
+export const isSnowDashAttackActive = () => dashTimer > 0 || dashImpactPending;
+
+export const cancelSnowDashForStun = () => {
+  if (dashTimer > 0) dashCooldownTimer = playerSettings.dash.cooldown;
+  dashTimer = 0;
+  dashImpactPending = false;
+  currentVelocity = 0;
+  preDashVelocity = 0;
+  usePlayerStatsStore.getState().setDashState(false, false, Math.max(0, dashCooldownTimer));
+};
 
 export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
   const inputs = useCharacterInputStore.getState();
+  dashImpactPending = false;
 
   // ── Dash edge-detection ──────────────────────────────────────────────────
   const dashJustPressed = inputs.boost && !wasDashPressed;
   wasDashPressed = inputs.boost;
 
   const wasDashing = dashTimer > 0;
+  const dashVelocityBeforeTick = currentVelocity;
   if (dashTimer > 0) dashTimer -= delta;
   if (dashCooldownTimer > 0) dashCooldownTimer -= delta;
 
   // 대시 종료 시 이전 속도 복원 및 쿨다운 시작
   if (wasDashing && dashTimer <= 0) {
+    dashImpactPending = true;
     currentVelocity = preDashVelocity;
     dashCooldownTimer = playerSettings.dash.cooldown;
   }
@@ -61,6 +76,7 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   let isCollidingObstacle = false;
   let isCollidingRemotePlayer = false;
   let activeSnowball: Snowball | null = null;
+  let collisionImpactSpeed = 0;
 
   world.query(SnowballRef).updateEach(([snowball]) => {
     currentRadius = snowball.radius;
@@ -69,10 +85,13 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     activeSnowball = snowball;
   });
 
-  // 장애물 충돌 시 대시 즉시 종료 및 정상 쿨다운 전환
-  if (dashTimer > 0 && isCollidingObstacle) {
+  // 충돌 시 남은 대시 속도와 타이머 종료
+  if ((dashTimer > 0 || wasDashing) && (isCollidingObstacle || isCollidingRemotePlayer)) {
+    if (isCollidingRemotePlayer) dashImpactPending = true;
+    collisionImpactSpeed = Math.abs(wasDashing ? dashVelocityBeforeTick : currentVelocity);
     dashTimer = 0;
-    currentVelocity = preDashVelocity;
+    currentVelocity = 0;
+    preDashVelocity = 0;
     dashCooldownTimer = playerSettings.dash.cooldown;
   }
 
@@ -85,8 +104,8 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   );
   // ────────────────────────────────────────────────────────────────────────
 
-  // 기존 조작감을 유지하기 위해 눈덩이 장애물 접촉 중 전진 가속 차단
-  const isBlocked = isCollidingObstacle || (isCollidingRemotePlayer && !isDashing);
+  // 장애물과 원격 플레이어 충돌 모두 이동 차단
+  const isBlocked = isCollidingObstacle || isCollidingRemotePlayer;
 
   const { speedBonus, freeTurnActive } = useItemEffectStore.getState();
   const { speedMultiplier, frictionMultiplier } = useBiomeStore.getState();
@@ -125,7 +144,6 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
         ctrl.up,
         ctrl.planarForward,
         requestedYaw,
-        delta,
       )
       : requestedYaw;
     ctrl.planarForward.applyAxisAngle(ctrl.up, allowedYaw).normalize();
@@ -145,7 +163,7 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     const deceleration = 20.0 * frictionMultiplier;
     const brakeForce = 40.0 * frictionMultiplier;
 
-    // 장애물 및 원격 플레이어 충돌의 기존 넉백 유지
+    // 장애물 및 원격 플레이어 충돌 시 전진 속도 반전
     if (isBlocked && currentVelocity > 0.1) {
       currentVelocity = -2.0;
     }
@@ -208,11 +226,11 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
     ctrl.tryJump(inputs.up, playerSettings.jumpVelocity);
-    ctrl.move(targetVelocity, delta, _targetQuat, isDashing);
+    ctrl.move(targetVelocity, delta, _targetQuat);
   });
 
   world.query(SnowballRef).updateEach(([snowball]) => {
-    snowball.currentVelocity = currentVelocity;
+    snowball.currentVelocity = collisionImpactSpeed || currentVelocity;
   });
 
   useSnowballStore.getState().setPhysicsState(frameIsAccelerating, frameIsDecelerating);

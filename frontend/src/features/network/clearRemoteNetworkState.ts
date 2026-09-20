@@ -1,3 +1,12 @@
+import { clearSlimeFragments } from "@/features/enemy/slimeFragmentEvents";
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { clearSkillEffects } from '@/features/progression/skillEffectQueue';
+import { usePlayerDeathStore } from "@/features/player/death/stores/usePlayerDeathStore";
+import { pendingHits } from "@/features/weapon/pendingHits";
+import { resetServerSnapshots } from "./networkEventQueue";
+import { useEnemySpawnStore } from "@/features/enemy/stores/useEnemySpawnStore";
+import { useItemSpawnStore } from "@/features/items/stores/useItemSpawnStore";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import {
     remoteInterpolatedPositions,
@@ -12,10 +21,14 @@ import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import {
+    clearPendingEnemyServerState,
+    clearPendingItemServerState,
     pendingGrenadeExplosions,
     pendingGrenadeThrows,
+    pendingItemPickupResultEvents,
     pendingNameTags,
     pendingPeerRemovals,
+    pendingPlayerDamages,
     pendingRemoteSnowballs,
     pendingRemoteTransforms,
     pendingWeaponFires,
@@ -24,6 +37,12 @@ import {
 // 원격 피어 관련 상태(플레이어, 눈덩이, 네임태그, 보간 캐시, 대기중인 제거 큐)를 모두 초기화한다.
 // 방을 나가거나 연결이 끊길 때 잔여 원격 상태가 남지 않도록 호출된다.
 export const clearRemoteNetworkState = () => {
+    useProgressionStore.getState().reset();
+    usePlayerStatsStore.setState({ serverHealthRevision: -1 });
+    clearSkillEffects();
+    usePlayerDeathStore.setState({ respawnPending: false });
+    clearSlimeFragments();
+    pendingHits.clear(); resetServerSnapshots();
     const { remotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
     Object.keys(remotePlayers).forEach(removeRemotePlayer);
 
@@ -34,6 +53,8 @@ export const clearRemoteNetworkState = () => {
     Object.keys(nameTags).forEach(removeNameTag);
 
     useSnowImpactHillStore.getState().clear();
+    useEnemySpawnStore.getState().reset();
+    useItemSpawnStore.getState().reset();
 
     remoteInterpolatedPositions.clear();
     remoteInterpolatedRotations.clear();
@@ -42,10 +63,14 @@ export const clearRemoteNetworkState = () => {
     pendingRemoteTransforms.clear();
     pendingRemoteSnowballs.clear();
     pendingWeaponFires.length = 0;
+    clearPendingEnemyServerState();
+    clearPendingItemServerState();
+    pendingItemPickupResultEvents.length = 0;
     pendingGrenadeThrows.length = 0;
     pendingGrenadeExplosions.length = 0;
     pendingNameTags.clear();
     pendingPeerRemovals.clear();
+    pendingPlayerDamages.length = 0;
     useWeaponFxStore.getState().clear();
     useGrenadeStore.getState().clear();
     useGrenadeFxStore.getState().clear();

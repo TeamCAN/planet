@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { BiomeId } from '@/features/biome';
 import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { getTerrainSettingsCacheKey } from '@/features/planet/terrainElevation';
 
 export interface PlanetObjectPlacement {
   readonly id: string;
   readonly position: [number, number, number];
   readonly normal: [number, number, number];
   readonly random: number;
+  readonly objectRandom?: number;
   readonly variantRandom: number;
   readonly nearIceOrWater?: boolean;
 }
@@ -23,16 +25,22 @@ export interface PlanetPlacementOptions {
    * 값을 주면 createPlanetObjectPlacements의 avoidPlacements 인자도 함께 넘겨야 한다.
    */
   readonly avoidRadius?: number;
+  readonly biomePlacementChances?: Partial<Record<BiomeId, number>>;
 }
 
 const placementCache = new Map<string, PlanetObjectPlacement[]>();
 
 export function getPlanetPlacementCacheKey(options: PlanetPlacementOptions): string {
   return [
-    'v3-occupancy',
+    'v5-biome-placement-occupancy',
+    getTerrainSettingsCacheKey(),
     options.sampleCount,
     options.seed,
     options.placementChance ?? 1,
+    Object.entries(options.biomePlacementChances ?? {})
+      .sort(([left], [right]) => Number(left) - Number(right))
+      .map(([biome, chance]) => `${biome}=${chance}`)
+      .join(','),
     options.rayStartRadius,
     [...options.allowedBiomes].sort((a, b) => a - b).join(','),
     options.avoidRadius ?? 0,
@@ -86,6 +94,7 @@ export function createPlanetObjectPlacements(
     allowedBiomes,
     placementChance = 1,
     avoidRadius = 0,
+    biomePlacementChances,
   } = options;
   const cacheKey = getPlanetPlacementCacheKey(options);
   const cached = placementCache.get(cacheKey);
@@ -108,9 +117,11 @@ export function createPlanetObjectPlacements(
     direction.set(Math.cos(angle) * radial, y, Math.sin(angle) * radial);
 
     const random = random01(index, seed);
-    if (random >= placementChance) continue;
     const sample = surfaceIndex.sample(direction.x, direction.y, direction.z, rayStartRadius);
     if (!sample || !allowed.has(sample.biomeId)) continue;
+    const effectivePlacementChance = biomePlacementChances?.[sample.biomeId]
+      ?? placementChance;
+    if (random >= effectivePlacementChance) continue;
 
     // 물가 여백 검사(아래)보다 먼저 걸러서 불필요한 표면 샘플링을 피한다.
     if (avoided.length > 0 && isTooCloseToAvoided(sample.position, avoided, avoidRadiusSq)) continue;
@@ -152,6 +163,7 @@ export function createPlanetObjectPlacements(
       position: sample.position,
       normal: sample.normal,
       random,
+      objectRandom: random01(index, seed ^ 0x85ebca6b),
       variantRandom: random01(index, seed ^ 0x9e3779b9),
       nearIceOrWater,
     });

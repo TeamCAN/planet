@@ -48,8 +48,6 @@ export function createPlanetLightBounceNode(): Node {
     .sample(bounceMapDirection);
   const surfaceRadius = surfaceMinRadius.add(surfaceSample.a.mul(surfaceRadiusRange));
   const altitude = planetOffset.length().sub(surfaceRadius).max(0);
-  const facingCenter = dot(normalWorld, planetDirection.negate());
-  const bounceFactor = facingCenter.add(wrap).div(wrap.add(1)).clamp(0, 1);
   const distanceFactor = altitude.div(falloff.max(0.0001)).clamp(0, 1).oneMinus();
   const heightLimitFactor = altitude
     .smoothstep(maxAltitude.mul(0.5), maxAltitude.max(0.0001))
@@ -63,12 +61,14 @@ export function createPlanetLightBounceNode(): Node {
   const vertexBounce = varying(
     bounceColor
       .mul(irradiance)
-      .mul(bounceFactor)
       .mul(distanceFactor)
       .mul(heightLimitFactor)
       .mul(strength),
     'vPlanetBounce',
   );
+  // 화면 미분이 필요한 flat normal은 fragment 단계에서만 평가
+  const facingCenter = dot(normalWorld, planetDirection.negate());
+  const bounceFactor = facingCenter.add(wrap).div(wrap.add(1)).clamp(0, 1);
   const materialResponse = mix(vec3(1), materialColor, 0.65);
-  return vertexBounce.mul(materialResponse);
+  return vertexBounce.mul(bounceFactor).mul(materialResponse);
 }

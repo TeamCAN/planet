@@ -39,12 +39,16 @@ import {
   type ProjectedSnowTrail,
 } from './snowDepthMath';
 
+interface QueuedSnowBrushEvent extends SnowTrailEvent {
+  readonly restore: boolean;
+}
+
 export class WebGlSnowDepthBackend implements SnowDepthBackend {
   readonly kind = 'webgl' as const;
 
   private readonly targets: [RenderTarget, RenderTarget];
   private activeTargetIndex = 0;
-  private readonly trailQueue: SnowTrailEvent[] = [];
+  private readonly trailQueue: QueuedSnowBrushEvent[] = [];
   private readonly eventAValues = createVector4Array();
   private readonly eventBValues = createVector4Array();
   private readonly eventCountNode = uniform(0, 'uint');
@@ -144,6 +148,18 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
       toWorld: event.toWorld.clone(),
       radius: event.radius,
       hardness: event.hardness,
+      restore: false,
+    });
+  }
+
+  restoreSnow(event: SnowTrailEvent): void {
+    if (this.trailQueue.length >= MAX_SNOW_TRAIL_EVENTS) this.flush();
+    this.trailQueue.push({
+      fromWorld: event.fromWorld.clone(),
+      toWorld: event.toWorld.clone(),
+      radius: event.radius,
+      hardness: event.hardness,
+      restore: true,
     });
   }
 
@@ -177,7 +193,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
       this.eventBValues[eventCount].set(
         projected.radius,
         projected.hardness,
-        0,
+        event.restore ? 1 : 0,
         0,
       );
       eventCount += 1;
@@ -245,7 +261,11 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
             .length()
             .div(eventB.x.max(1e-4));
           const erase = smoothstep(eventB.y, float(1), normalizedDistance);
-          depth.assign(depth.min(erase));
+          depth.assign(select(
+            eventB.z.greaterThan(0.5),
+            depth.max(erase.oneMinus()),
+            depth.min(erase),
+          ));
         });
       });
 

@@ -24,8 +24,12 @@ export const dashSpeedLinesUniforms = {
   effectStrength: uniform(0),
 };
 
-export function updateDashEffect(elapsedTime: number, delta: number): void {
+export function updateDashEffect(elapsedTime: number, delta: number, active = true): void {
   dashSpeedLinesUniforms.time.value = elapsedTime;
+  if (!active) {
+    dashSpeedLinesUniforms.effectStrength.value = 0;
+    return;
+  }
   const targetStrength = dashSpeedLinesUniforms.playerSpeed.value > 10 ? 1 : 0;
   const response = targetStrength > dashSpeedLinesUniforms.effectStrength.value ? 2.5 : 6;
   dashSpeedLinesUniforms.effectStrength.value = MathUtils.damp(

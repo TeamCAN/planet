@@ -23,6 +23,8 @@ export interface SnowDepthBackendConfig {
 }
 
 export interface SnowDepthBackend {
+  readonly preparation?: Promise<void>;
+  readonly prepared?: boolean;
   readonly kind: 'webgl' | 'webgpu';
   readonly texture: THREE.Texture;
   activate(projection: SnowDepthProjection): void;
@@ -32,6 +34,7 @@ export interface SnowDepthBackend {
   ): boolean;
   continueRecenter(): boolean;
   stampTrail(event: SnowTrailEvent): void;
+  restoreSnow(event: SnowTrailEvent): void;
   refresh(projection: SnowDepthProjection): void;
   flush(): void;
   dispose(): void;

@@ -1,4 +1,4 @@
-﻿import { IsCamera } from "@/core/traits/IsCamera";
+import { IsCamera } from "@/core/traits/IsCamera";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import { CharacterRef, type Character } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
@@ -14,14 +14,16 @@ import { dashSpeedLinesUniforms } from "@/features/graphic/postprocessing/DashSp
 import {
   consumeCameraMouseDelta,
   consumeCameraRecoil,
+  consumeCameraShake,
+  consumeFovPunch,
   getCameraAbsolutePitch,
   resetCameraInput,
   setCameraAbsolutePitch,
   updateAimBlend,
 } from "@/features/camera/cameraInputBuffer";
 import { planetSettings } from "@/features/planet/constants";
+import { readLandingHeading } from "@/features/camera/landingView";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-
 type BasicCameraMode = "default" | "snow" | "tps";
 
 // Reused scratch vectors/quaternions to avoid per-frame allocations
@@ -44,7 +46,17 @@ const _cameraYOffset = new Three.Vector3();
 const _shoulderOffset = new Three.Vector3();
 const _lookAtPos = new Three.Vector3();
 const _waterCollisionFallback = new Three.Vector3();
+const _shakeOffset = new Three.Vector3();
+const _handoffStartPosition = new Three.Vector3();
+const _handoffStartQuaternion = new Three.Quaternion();
+const _handoffTargetQuaternion = new Three.Quaternion();
+const _handoffLookAtMatrix = new Three.Matrix4();
 let _dashDistanceOffset = 0;
+let _hitShakeIntensity = 0;
+let _wasCollidingForShake = false;
+let _cameraHandoffStartedAt = -1;
+let _cameraHandoffDuration = 0;
+let _cameraHandoffCaptured = false;
 
 const MIN_CAMERA_WATER_RADIUS =
   planetSettings.radius +
@@ -76,7 +88,27 @@ export const resetBasicCameraState = () => {
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
   _dashDistanceOffset = 0;
+  _hitShakeIntensity = 0;
+  _wasCollidingForShake = false;
+  _cameraHandoffStartedAt = -1;
+  _cameraHandoffCaptured = false;
   resetCameraInput();
+};
+
+/** Smoothly hands the authored landing camera to the live follow-camera solution. */
+export const beginBasicCameraHandoff = (durationMs = 1200, camera?: Three.Camera | null) => {
+  if (camera) {
+    // Continue the landing view's heading/pitch instead of returning to the
+    // follow camera's cached default orientation on the first gameplay tick.
+    _localUp.copy(camera.up).normalize();
+    _oldUp.copy(_localUp);
+    const pitch = readLandingHeading(camera, _localUp, _planarForward);
+    resetCameraInput();
+    setCameraAbsolutePitch(pitch);
+  }
+  _cameraHandoffStartedAt = performance.now();
+  _cameraHandoffDuration = Math.max(1, durationMs);
+  _cameraHandoffCaptured = false;
 };
 
 // Third-person follow camera: orbits around the player based on mouse input,
@@ -111,12 +143,22 @@ const updateSceneBasicCameraPosition = (
   mode: BasicCameraMode,
 ) => {
   let snowballRadius = snowballSettings.initialRadius;
+  let isColliding = false;
   if (mode === "snow") {
     // Snowball radius affects the desired camera distance, so grow the offset as the ball grows.
     world.query(SnowballRef).updateEach(([snowball]) => {
       snowballRadius = snowball.radius;
+      isColliding = snowball.isColliding;
     });
   }
+
+  // 장애물/원격 플레이어(눈덩이 포함) 충돌 시작 순간에 카메라를 살짝 흔들어 충돌 임팩트를 체감시킨다.
+  // (isColliding은 obstacle과 remote-player 충돌을 모두 아우르는 값이라 양쪽에 동일하게 적용된다)
+  if (isColliding && !_wasCollidingForShake) {
+    _hitShakeIntensity = cameraSettings.hitShakeIntensity;
+  }
+  _wasCollidingForShake = isColliding;
+  _hitShakeIntensity = Three.MathUtils.damp(_hitShakeIntensity, 0, cameraSettings.hitShakeDecay, delta);
 
   let playerCtrl: Character | undefined;
   let isAiming = false;
@@ -150,9 +192,10 @@ const updateSceneBasicCameraPosition = (
   const absolutePitch = getCameraAbsolutePitch();
   const { dx, dy } = consumeCameraMouseDelta();
   const recoil = consumeCameraRecoil(delta);
+  const shake = mode === "tps" ? consumeCameraShake() : { x: 0, y: 0 };
 
-  const yawDelta = (-dx * debugCameraSettings.mouseSensitivity) + recoil.yaw;
-  const pitchDelta = (-dy * debugCameraSettings.mouseSensitivity) + recoil.pitch;
+  const yawDelta = (-dx * debugCameraSettings.mouseSensitivity) + recoil.yaw + shake.x;
+  const pitchDelta = (-dy * debugCameraSettings.mouseSensitivity) + recoil.pitch + shake.y;
 
   if (yawDelta !== 0) {
     _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
@@ -231,6 +274,31 @@ const updateSceneBasicCameraPosition = (
 
       const smoothAlpha = 1 - Math.exp(-delta * cameraSettings.lerpFactorMultiplier);
 
+      if (_cameraHandoffStartedAt >= 0) {
+        if (!_cameraHandoffCaptured) {
+          _handoffStartPosition.copy(cam.position);
+          _handoffStartQuaternion.copy(cam.quaternion);
+          _cameraHandoffCaptured = true;
+        }
+        const rawHandoffProgress = Three.MathUtils.clamp(
+          (performance.now() - _cameraHandoffStartedAt) / _cameraHandoffDuration,
+          0,
+          1,
+        );
+        const handoffProgress = rawHandoffProgress * rawHandoffProgress
+          * (3 - 2 * rawHandoffProgress);
+        _handoffLookAtMatrix.lookAt(finalTarget, _rayOrigin, _localUp);
+        _handoffTargetQuaternion.setFromRotationMatrix(_handoffLookAtMatrix);
+        cam.position.lerpVectors(_handoffStartPosition, finalTarget, handoffProgress);
+        cam.quaternion.copy(_handoffStartQuaternion).slerp(
+          _handoffTargetQuaternion,
+          handoffProgress,
+        );
+        cam.up.lerp(_localUp, handoffProgress).normalize();
+        if (rawHandoffProgress >= 1) _cameraHandoffStartedAt = -1;
+        return;
+      }
+
       // Snap the up vector instead of lerping when it's near-invalid or flipped, otherwise smooth it
       if (cam.up.lengthSq() < 0.001 || cam.up.dot(_localUp) < -0.99) {
         cam.up.copy(_localUp);
@@ -239,10 +307,19 @@ const updateSceneBasicCameraPosition = (
       }
 
       cam.position.copy(finalTarget);
+
+      // 카메라 위치에만 지터를 더해 살짝 흔들리게 하고, lookAt 대상(플레이어)은 그대로 둔다
+      if (_hitShakeIntensity > 0.0005) {
+        _shakeOffset.copy(_right).multiplyScalar((Math.random() * 2 - 1) * _hitShakeIntensity);
+        _shakeOffset.addScaledVector(_camUp, (Math.random() * 2 - 1) * _hitShakeIntensity);
+        cam.position.add(_shakeOffset);
+      }
+
       _lookAtPos.copy(_rayOrigin);
       cam.lookAt(_lookAtPos);
+      const fovPunch = mode === "tps" ? consumeFovPunch(delta) : 0;
       const targetFov = mode === "tps"
-        ? Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend)
+        ? Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend) + fovPunch
         : cameraSettings.defaultFov;
       if (Math.abs(cam.fov - targetFov) > 0.001) {
         cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);

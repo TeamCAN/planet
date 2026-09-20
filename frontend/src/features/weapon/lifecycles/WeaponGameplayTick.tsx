@@ -1,5 +1,13 @@
+import { CharacterRef } from "@/core/traits/CharacterRef";
+import { IsPlayer } from "@/core/traits/IsPlayer";
+import { WeaponRef } from "@/core/traits/WeaponRef";
+import { getCrosshairNdc } from "@/features/weapon/crosshairScreenPoint";
+import { resolveScreenAim, type ScreenAim } from "@/features/weapon/screenAim";
+import { publishScreenAim } from "@/features/weapon/stores/useScreenAimStore";
+import { isFirearmWeaponDefinition, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { FRAME_PRIORITY } from "@/global/framePriorities";
 import { useEffect } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useWorld } from "koota/react";
 import { pendingGrenadeExplosions, pendingGrenadeThrows } from "@/features/network/networkEventQueue";
@@ -29,12 +37,12 @@ import { useThrowableInputStore } from "@/features/weapon/stores/useThrowableInp
 export default function WeaponGameplayTick() {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
-  const camera = useThree(state => state.camera);
 
   useWeaponInputListener();
 
   useEffect(() => {
     return () => {
+      publishScreenAim(null);
       useWeaponInputStore.getState().reset();
       useThrowableInputStore.getState().reset();
       useWeaponHudStore.getState().reset();
@@ -53,16 +61,33 @@ export default function WeaponGameplayTick() {
     routeGrenadeInputSystem(world);
     updateThrowableInputSystem(world);
     updateReloadSystem(world);
-    updateHitscanFireSystem(world, rapierWorld, camera);
+    syncWeaponHudSystem(world);
+  }, FRAME_PRIORITY.weaponInput);
+
+  useFrame(() => {
     updateThrowableSystem(world);
     processRemoteWeaponFireSystem(world, rapierWorld);
     processRemoteGrenadeSystem();
     updateGrenadeSystem(world, rapierWorld);
+  }, FRAME_PRIORITY.weaponSimulation);
+
+  // Default-priority monster animation and Rapier interpolation have completed.
+  // Use the live render camera instead of a camera captured by a React render.
+  useFrame(({ camera, gl }) => {
+    const ndc = getCrosshairNdc(gl.domElement);
+    let screenAim: ScreenAim | undefined;
+    if (ndc) world.query(IsPlayer, WeaponRef, CharacterRef).updateEach(([, weapon, character]) => {
+      const def = WEAPON_DEFS[weapon.currentWeaponId];
+      if (!weapon.isAiming || !isFirearmWeaponDefinition(def)) return;
+      screenAim = resolveScreenAim(world, rapierWorld, camera, ndc, def.range, character.rigidBody);
+    });
+    publishScreenAim(screenAim?.enemyId ?? null);
+    if (ndc) updateHitscanFireSystem(world, rapierWorld, camera, screenAim);
     processHitscanFeedback(world);
     clearWeaponFrameInputSystem(world);
     syncWeaponHudSystem(world);
     syncThrowableHudSystem(world);
-  }, -2);
+  }, FRAME_PRIORITY.hitscan);
 
   return null;
 }
