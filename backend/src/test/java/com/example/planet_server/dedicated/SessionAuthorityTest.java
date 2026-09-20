@@ -44,6 +44,32 @@ class SessionAuthorityTest {
         assertThat((Map<?, ?>) runtime.initialSync("a").get("players")).isEmpty();
     }
 
+    @Test void reconnectResumesSessionBeforeDepartureGraceExpires() throws Exception {
+        SocketIOClient old = socket("player", "a");
+        runtime.apply("a", "player", new DedicatedNetworkMessage(
+                "transform", CombatAuthorityTest.transform(0, 500, 0), "player"));
+        DedicatedSessionView current = new DedicatedSessionView(
+                "a", "Room", List.of("player"), 8, false, false, 1000L, 1000L);
+        when(sessions.join("player", "a", null)).thenReturn(current);
+
+        try {
+            invoke("disconnect", new Class<?>[] { SocketIOClient.class }, old);
+            Method takePending = DedicatedSocketHandler.class.getDeclaredMethod("takePendingDeparture", String.class);
+            takePending.setAccessible(true);
+            var pending = (DedicatedClientRegistry.ClientState) takePending.invoke(handler, "player");
+            SocketIOClient replacement = socket("player", null);
+            invoke("resumeSession", new Class<?>[] { SocketIOClient.class, String.class, DedicatedClientRegistry.ClientState.class },
+                    replacement, "player", pending);
+
+            assertThat(clients.get(replacement).orElseThrow().sessionId()).isEqualTo("a");
+            assertThat(((Map<?, ?>) runtime.initialSync("a").get("players")).containsKey("player")).isTrue();
+            verify(sessions).join("player", "a", null);
+            verify(sessions, never()).leave(anyString(), anyString());
+        } finally {
+            handler.shutdown();
+        }
+    }
+
     @Test void failedJoinAndFailedPersistenceClearOldSocketAuthority() throws Exception {
         SocketIOClient socket = socket("player", "a");
         doThrow(new IllegalStateException("store unavailable")).when(sessions).leave("player", "a");
@@ -67,6 +93,21 @@ class SessionAuthorityTest {
         verify(sessions).join("player", "a", null);
         verify(sessions, never()).leave(anyString(), anyString());
         verify(sessions, never()).autoJoin(anyString());
+        verify(socket, never()).leaveRoom("a");
+    }
+
+    @Test void repeatedJoinToSameSessionKeepsCurrentSession() throws Exception {
+        SocketIOClient socket = socket("player", "a");
+        DedicatedSessionView current = new DedicatedSessionView(
+                "a", "Room", List.of("player"), 8, false, false, 1000L, 1000L);
+        when(sessions.join("player", "a", null)).thenReturn(current);
+
+        invoke("join", new Class<?>[] { SocketIOClient.class, DedicatedJoinSessionPayload.class }, socket,
+                new DedicatedJoinSessionPayload("a", null));
+
+        assertThat(clients.get(socket).orElseThrow().sessionId()).isEqualTo("a");
+        verify(sessions).join("player", "a", null);
+        verify(sessions, never()).leave(anyString(), anyString());
         verify(socket, never()).leaveRoom("a");
     }
 

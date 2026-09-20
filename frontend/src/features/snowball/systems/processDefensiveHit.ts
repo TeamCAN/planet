@@ -7,7 +7,10 @@ import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballRef } from '@/core/traits/SnowballRef';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { snowballSettings } from '@/features/snowball/constants';
-import { calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
+import {
+    calcImpactHillDropScore,
+    calcRemoteHitDamage,
+} from '@/features/snowball/utils/calcRemoteHitDamage';
 import { consumePredictedKnockback, markConfirmedKnockback } from '@/features/snowball/systems/predictedKnockback';
 import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
@@ -64,7 +67,7 @@ export function processDefensiveHit(world: World) {
                     networkState.requestSnowImpactHillCreate?.({
                         id: `${networkState.playerId || 'local'}:player-hit:${createdAt}:${Math.random().toString(36).slice(2)}`,
                         position: { x: hit.hitPosition.x, y: hit.hitPosition.y, z: hit.hitPosition.z },
-                        sourceScore: actualDamage,
+                        sourceScore: calcImpactHillDropScore(actualDamage),
                         createdAt,
                     });
                 });

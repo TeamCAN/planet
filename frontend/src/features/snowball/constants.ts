@@ -13,6 +13,7 @@ export const snowballSettings = {
     minCollisionDamageSpeed: 5,
     attackerSelfDamageRatio: 0.03, // 공격자 현재 점수 기준 자해 비율
     targetDamageRatio: 0.1, // 피격자 현재 점수 기준 피해 비율
+    impactHillDropRatio: 0.5, // 실제 피해 점수 대비 impact-hill 생성 비율
     groundProbeUp: 4,
     groundProbeDepth: 50,
     groundSnapBase: 0.75,

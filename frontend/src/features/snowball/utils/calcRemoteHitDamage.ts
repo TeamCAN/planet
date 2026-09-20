@@ -8,3 +8,7 @@ import { snowballSettings } from "@/features/snowball/constants";
 export function calcRemoteHitDamage(targetScore: number): number {
     return Math.max(0, targetScore) * snowballSettings.targetDamageRatio;
 }
+
+export function calcImpactHillDropScore(actualDamage: number): number {
+    return Math.max(0, actualDamage) * snowballSettings.impactHillDropRatio;
+}
