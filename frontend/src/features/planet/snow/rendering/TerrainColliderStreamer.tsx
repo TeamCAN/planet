@@ -7,6 +7,7 @@ import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStor
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { COLLISION_GROUPS } from '@/global/constants';
+import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
 const INITIAL_ACTIVE_DISTANCE = 190;
 const RUNTIME_ACTIVE_DISTANCE = 220;
@@ -111,8 +112,8 @@ export default function TerrainColliderStreamer({
   const initialCompleteRef = useRef(false);
   const queueRef = useRef<number[]>([]);
   const queuedIdsRef = useRef(new Set<number>());
-  const mountFrameRef = useRef(0);
-  const bootstrapFrameRef = useRef(0);
+  const cancelMountRef = useRef<(() => void) | null>(null);
+  const cancelBootstrapRef = useRef<(() => void) | null>(null);
   const updateElapsedRef = useRef(0);
 
   useEffect(() => {
@@ -120,9 +121,9 @@ export default function TerrainColliderStreamer({
   }, [initialAnchor]);
 
   const mountNext = useCallback(() => {
-    if (mountFrameRef.current || queueRef.current.length === 0) return;
-    mountFrameRef.current = requestAnimationFrame(() => {
-      mountFrameRef.current = 0;
+    if (cancelMountRef.current || queueRef.current.length === 0) return;
+    cancelMountRef.current = scheduleLoadingTask(() => {
+      cancelMountRef.current = null;
       let id = queueRef.current.shift();
       while (id !== undefined && mountedSetRef.current.has(id)) {
         queuedIdsRef.current.delete(id);
@@ -161,7 +162,8 @@ export default function TerrainColliderStreamer({
   useEffect(() => {
     const queuedIds = queuedIdsRef.current;
     useLoadingStore.getState().beginScenePreparation();
-    bootstrapFrameRef.current = requestAnimationFrame(() => {
+    cancelBootstrapRef.current = scheduleLoadingTask(() => {
+      cancelBootstrapRef.current = null;
       const requestedAnchor = initialAnchorRef.current
         ?? useSpawnStore.getState().physicsAnchor
         ?? DEFAULT_ANCHOR;
@@ -177,8 +179,10 @@ export default function TerrainColliderStreamer({
     });
 
     return () => {
-      cancelAnimationFrame(bootstrapFrameRef.current);
-      cancelAnimationFrame(mountFrameRef.current);
+      cancelBootstrapRef.current?.();
+      cancelMountRef.current?.();
+      cancelBootstrapRef.current = null;
+      cancelMountRef.current = null;
       queueRef.current = [];
       queuedIds.clear();
     };
@@ -208,9 +212,15 @@ export default function TerrainColliderStreamer({
 
     const desiredIds = selectTileIds(tiles, anchors, RUNTIME_ACTIVE_DISTANCE);
     const retainedIds = new Set(selectTileIds(tiles, anchors, RUNTIME_RELEASE_DISTANCE));
+
+    // A moving anchor can make queued tiles obsolete before they are mounted. Drop those
+    // entries so the one-tile-per-frame queue cannot grow without bounds during fast travel.
+    queueRef.current = queueRef.current.filter((id) => retainedIds.has(id));
+    queuedIdsRef.current = new Set(queueRef.current);
+
     const removableIds = mountedIds.filter((id) => (
       readyIdsRef.current.has(id) && !retainedIds.has(id)
-    )).slice(0, 4);
+    ));
     if (removableIds.length > 0) {
       const removable = new Set(removableIds);
       for (const id of removable) {

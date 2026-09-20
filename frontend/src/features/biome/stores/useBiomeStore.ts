@@ -13,6 +13,7 @@ interface BiomeState extends BiomeEffectParams {
   isIce: boolean;
   isRock: boolean;
   isWater: boolean;
+  isIsland: boolean;
   underwaterElapsed: number;
   setBiome: (id: BiomeId) => void;
   setEffectParams: (params: Partial<BiomeEffectParams>) => void;
@@ -28,6 +29,7 @@ export const useBiomeStore = create<BiomeState>((set) => ({
   isIce: false,
   isRock: false,
   isWater: false,
+  isIsland: false,
   speedMultiplier: 1,
   frictionMultiplier: 1,
   growthEnabled: true,
@@ -35,10 +37,11 @@ export const useBiomeStore = create<BiomeState>((set) => ({
 
   setBiome: (id) => set((s) => (s.currentBiome === id ? s : {
     currentBiome: id,
-    isSnow: id === BiomeId.Snow,
+    isSnow: id === BiomeId.Snow || id === BiomeId.Island,
     isIce: id === BiomeId.Ice,
     isRock: id === BiomeId.Rock,
     isWater: id === BiomeId.Underwater,
+    isIsland: id === BiomeId.Island,
   })),
 
   setEffectParams: (params) => set((s) => ({ ...s, ...params })),

@@ -8,6 +8,7 @@ export interface GrenadeExplosionFx {
 
 interface GrenadeFxState {
   explosions: GrenadeExplosionFx[];
+  renderedAt: number;
   addExplosion: (position: GrenadeExplosionFx["position"]) => void;
   drainExpired: (now: number) => void;
   clear: () => void;
@@ -15,6 +16,7 @@ interface GrenadeFxState {
 
 export const useGrenadeFxStore = create<GrenadeFxState>((set) => ({
   explosions: [],
+  renderedAt: 0,
   addExplosion: (position) => set((state) => {
     const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}:${Math.random()}`;
     return { explosions: [...state.explosions, { id, position, receivedAt: performance.now() }] };
@@ -22,7 +24,7 @@ export const useGrenadeFxStore = create<GrenadeFxState>((set) => ({
   drainExpired: (now) => set((state) => {
     if (state.explosions.length === 0) return state;
     const explosions = state.explosions.filter((explosion) => now - explosion.receivedAt < 650);
-    return explosions.length === state.explosions.length ? state : { explosions };
+    return { explosions, renderedAt: now };
   }),
-  clear: () => set({ explosions: [] }),
+  clear: () => set({ explosions: [], renderedAt: 0 }),
 }));

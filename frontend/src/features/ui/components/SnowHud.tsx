@@ -2,7 +2,7 @@ import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { ITEM_COLORS, ITEM_DURATION, ITEM_EFFECTS } from '@/features/items/constants';
 import { playerSettings } from '@/features/player/constants';
-import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
+import type { CSSProperties } from 'react';
 import '@/features/ui/styles/snow-hud.css';
 
 const MAX_COOLDOWN = playerSettings.dash.cooldown;
@@ -24,7 +24,7 @@ export function SnowHud() {
   const fillPct      = isDashing ? 100
     : dashReady      ? 100
     : ((MAX_COOLDOWN - cooldownLeft) / MAX_COOLDOWN) * 100;
-  const fillColor    = isDashing ? '#ff9800' : dashReady ? '#4caf50' : '#2196f3';
+  const fillColor    = isDashing ? 'rgba(255, 238, 199, 0.9)' : dashReady ? 'rgba(231, 249, 244, 0.92)' : 'rgba(207, 229, 235, 0.72)';
   const dashStateClass = isDashing ? 'active' : dashReady ? 'ready' : 'cooldown';
   const dashStateText  = isDashing ? '사용 중!'
     : dashReady ? '준비됨'
@@ -33,27 +33,24 @@ export function SnowHud() {
   const hasEffect = speedBonus > 0 || snowballGrowFlash > 0 || freeTurnActive;
 
   return (
-    <div className="snow-hud">
-
-      {/* 대시 */}
-      <div>
-        <div className="snow-hud__section-label">대시</div>
-        <div className="snow-hud__dash-row">
-          <span className="snow-hud__dash-name">{PLAYER_CONTROL_BINDINGS.boost.label}</span>
-          <span className={`snow-hud__dash-state snow-hud__dash-state--${dashStateClass}`}>
-            {dashStateText}
-          </span>
+    <section className="snow-hud" aria-label="플레이어 상태">
+      <div className="snow-hud__dash">
+        <div
+          className={`snow-hud__dash-ring snow-hud__dash-ring--${dashStateClass}`}
+          style={{ '--dash-progress': `${fillPct * 3.6}deg`, '--dash-color': fillColor } as CSSProperties}
+          aria-hidden="true"
+        >
+          <span>⇧</span>
         </div>
-        <div className="snow-hud__bar-bg">
-          <div className="snow-hud__bar-fill" style={{ width: `${fillPct}%`, background: fillColor }} />
+        <div className="snow-hud__dash-copy">
+          <span className="snow-hud__dash-name">대시</span>
+          <span className={`snow-hud__dash-state snow-hud__dash-state--${dashStateClass}`}>{dashStateText}</span>
         </div>
       </div>
 
       {/* 활성 아이템 효과 */}
       {hasEffect && (
         <div className="snow-hud__effects">
-          <div className="snow-hud__section-label">활성 효과</div>
-
           {speedBonus > 0 && (
             <div className="snow-hud__effect-row">
               <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.SPEED_BOOST }}>⚡</span>
@@ -98,6 +95,6 @@ export function SnowHud() {
         </div>
       )}
 
-    </div>
+    </section>
   );
 }

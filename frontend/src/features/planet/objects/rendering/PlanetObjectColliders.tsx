@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { CapsuleCollider, ConvexHullCollider, RigidBody } from '@react-three/rapier';
 import {
@@ -6,6 +6,9 @@ import {
   type PlanetInstanceTransform,
 } from '@/global/components/canvas/helpers/planetInstanceTransforms';
 import { COLLISION_GROUPS } from '@/global/constants';
+import { ColliderDesc } from '@dimforge/rapier3d-compat';
+import { useObjectColliderRegistration } from './ObjectColliderStreamingContext';
+import { getRockColliderHull } from './rockColliderHull';
 
 interface ColliderBatchProps {
   readonly instances: readonly PlanetInstanceTransform[];
@@ -50,11 +53,36 @@ export function RockColliderBatch({
   altitude,
   alignToSurfaceNormal,
 }: RockColliderBatchProps) {
+  const register = useObjectColliderRegistration();
   const vertices = geometry.getAttribute('position').array;
   const transforms = useMemo(
     () => createColliderTransforms({ instances, scale, altitude, alignToSurfaceNormal }),
     [alignToSurfaceNormal, altitude, instances, scale],
   );
+
+  useLayoutEffect(() => {
+    if (!register) return;
+    // Hull construction is lazy: distant rock variants need no physics work.
+    return register(transforms.map((transform) => ({
+      position: transform.position,
+      radius: (() => {
+        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+        return ((geometry.boundingSphere?.radius ?? 0)
+          + (geometry.boundingSphere?.center.length() ?? 0)) * Math.max(...transform.scale);
+      })(),
+      descriptor: () => {
+        const hull = getRockColliderHull(geometry);
+        const scaled = Float32Array.from(hull.vertices, (value, index) =>
+          value * transform.scale[index % 3]);
+        const descriptor = ColliderDesc.convexMesh(scaled, hull.indices);
+        if (!descriptor) throw new Error('Failed to create rock collider hull');
+        const [x, y, z, w] = transform.quaternion;
+        return descriptor.setTranslation(...transform.position).setRotation({ x, y, z, w });
+      },
+    })));
+  }, [geometry, register, transforms]);
+
+  if (register) return null;
 
   return (
     <RigidBody type="fixed" colliders={false} name="procedural-rock-colliders">
@@ -102,6 +130,7 @@ export function TreeColliderBatch({
   altitude,
   alignToSurfaceNormal,
 }: TreeColliderBatchProps) {
+  const register = useObjectColliderRegistration();
   const capsule = useMemo(() => measureTrunkCapsule(trunkGeometry), [trunkGeometry]);
   const transforms = useMemo(() => {
     const localCenter = new THREE.Vector3(0, capsule.centerY, 0);
@@ -117,6 +146,24 @@ export function TreeColliderBatch({
       } satisfies ColliderTransform;
     });
   }, [alignToSurfaceNormal, altitude, capsule.centerY, instances, scale]);
+
+  useLayoutEffect(() => {
+    if (!register) return;
+    return register(transforms.map((transform) => ({
+      position: transform.position,
+      radius: (capsule.halfHeight + capsule.radius) * Math.max(...transform.scale),
+      descriptor: () => {
+        const [x, y, z, w] = transform.quaternion;
+        // Match the existing CapsuleCollider argument scaling.
+        return ColliderDesc.capsule(
+          capsule.halfHeight * transform.scale[0],
+          capsule.radius * transform.scale[1],
+        ).setTranslation(...transform.position).setRotation({ x, y, z, w });
+      },
+    })));
+  }, [capsule, register, transforms]);
+
+  if (register) return null;
 
   return (
     <RigidBody type="fixed" colliders={false} name="procedural-tree-colliders">

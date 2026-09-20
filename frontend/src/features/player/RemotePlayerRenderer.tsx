@@ -20,7 +20,9 @@ import {
     PLAYER_NAME_TAG_HEIGHT,
     ProceduralPlayerModel,
 } from '@/features/player/components/ProceduralPlayerModel';
+import { getPlayerColor } from '@/features/player/playerColor';
 import type { NetworkTransform } from '@/features/network/types';
+import { StunStars } from '@/features/graphic/effects/StunStars';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -36,7 +38,6 @@ const _proneScale = new THREE.Vector3(
 const _visualOffset = new THREE.Vector3();
 const MIN_FORWARD_LENGTH_SQ = 0.000001;
 const MAX_REMOTE_ANIMATION_SPEED = 22;
-const REMOTE_BODY_COLOR = '#5db5d3';
 
 // Props for rendering a single remote player, using the latest network transform received.
 interface RemotePlayerProps {
@@ -52,7 +53,11 @@ function RemoteSnowballSlot({ peerId }: { peerId: string }) {
     const shape = useRemoteSnowballStore(useShallow((state) => {
         const snowball = state.snowballs[peerId];
         return snowball
-            ? { snowballId: snowball.snowballId, radius: snowball.radius }
+            ? {
+                snowballId: snowball.snowballId,
+                radius: snowball.radius,
+                isInvulnerable: snowball.isInvulnerable === true,
+            }
             : null;
     }));
     if (!shape) return null;
@@ -61,6 +66,7 @@ function RemoteSnowballSlot({ peerId }: { peerId: string }) {
             ownerPeerId={peerId}
             snowballId={shape.snowballId}
             radius={shape.radius}
+            isInvulnerable={shape.isInvulnerable}
             parented
         />
     );
@@ -74,6 +80,9 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
     const rbRef = useRef<RapierRigidBody>(null);
     const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
     const displayName = nameMeta?.displayName ?? peerId.slice(0, 8);
+    const isInvulnerable = useRemoteSnowballStore(
+        state => state.snowballs[peerId]?.isInvulnerable === true,
+    );
 
     const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
@@ -204,10 +213,18 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             type="kinematicPosition"
             colliders={false}
             enabledRotations={[true, true, true]}
-            collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
+            collisionGroups={isInvulnerable
+                ? COLLISION_GROUPS.REMOTE_PLAYER_INVULNERABLE
+                : COLLISION_GROUPS.REMOTE_PLAYER}
             userData={{ peerId }}
         >
-            <CapsuleCollider args={[0.5, 0.5]} collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER} />
+            <CapsuleCollider
+                args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
+                friction={playerSettings.colliderFriction}
+                collisionGroups={isInvulnerable
+                    ? COLLISION_GROUPS.REMOTE_PLAYER_INVULNERABLE
+                    : COLLISION_GROUPS.REMOTE_PLAYER}
+            />
 
             <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
                 <NameTagLabel displayName={displayName} />
@@ -216,9 +233,11 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             <ProceduralPlayerModel
                 rootRef={meshRef}
                 motionSpeedRef={motionSpeedRef}
-                bodyColor={REMOTE_BODY_COLOR}
+                bodyColor={getPlayerColor(peerId)}
                 sampleGround={false}
+                isInvulnerable={isInvulnerable}
             />
+            <StunStars playerId={peerId} />
             <RemoteSnowballSlot peerId={peerId} />
         </RigidBody>
     );

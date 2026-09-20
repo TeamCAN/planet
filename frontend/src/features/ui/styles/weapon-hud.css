@@ -115,3 +115,10 @@
 .crosshair--hit::after {
   background: #fff6c7;
 }
+
+.crosshair--kill { border-color: #ff7043; filter: drop-shadow(0 0 4px #ff7043); }
+.crosshair--kill::before, .crosshair--kill::after { background: #ff7043; }
+
+/* Same visible-target pick that ADS fire consumes. */
+.crosshair--target { border-color: #7ddf8e; }
+.crosshair--target::before, .crosshair--target::after { background: #7ddf8e; }

@@ -1,17 +1,20 @@
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
-import { calculateSnowballScore } from "@/features/snowball/score";
+import { calculateSnowballScoreValue } from "@/features/snowball/score";
+import { DEFAULT_PLAYER_COLOR, getPlayerColor } from "@/features/player/playerColor";
+import '@/features/ui/styles/snowball-scoreboard.css';
 
 // HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
     const radius = useSnowballStore((state) => state.radius);
-    const bonusScore = useSnowballStore((state) => state.bonusScore);
+    const score = useSnowballStore((state) => state.score);
     const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
     const peerId = useNetworkStore((state) => state.playerId);
+    const roomId = useNetworkStore((state) => state.roomId);
     const localName = useNameTagStore((state) => state.localName);
     const nameTags = useNameTagStore((state) => state.nameTags);
 
@@ -23,7 +26,8 @@ export default function SnowballScoreboard() {
                 id: peerId || "local",
                 name: localName || "Player",
                 radius,
-                bonusScore,
+                score,
+                color: roomId && peerId ? getPlayerColor(peerId) : DEFAULT_PLAYER_COLOR,
                 isLocal: true,
             },
             ...Object.entries(remoteSnowballs)
@@ -32,98 +36,68 @@ export default function SnowballScoreboard() {
                     id: ownerPeerId,
                     name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
                     radius: snowball.radius,
-                    bonusScore: snowball.bonusScore ?? 0,
                     syncedTotalScore: snowball.totalScore,
+                    color: getPlayerColor(ownerPeerId),
                     isLocal: false,
                 })),
         ];
 
-        // Score is derived from radius; sort descending so biggest snowball ranks first
+        // 점수를 원본으로 정렬하고 구버전 페이로드만 반지름에서 복원
         return players
             .map((player) => ({
                 ...player,
-                score: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
+                scoreValue: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
                     ? player.syncedTotalScore
-                    : calculateSnowballScore(player.radius, player.bonusScore),
+                    : 'score' in player ? player.score : calculateSnowballScoreValue(player.radius),
             }))
-            .sort((a, b) => b.score - a.score);
-    }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs]);
+            .sort((a, b) => b.scoreValue - a.scoreValue);
+    }, [localName, nameTags, peerId, radius, remoteSnowballs, roomId, score]);
+
+    // Keep the playfield clear: show the leaders and always preserve the local player's context.
+    const visibleRankings = useMemo(() => {
+        if (rankings.length <= 5) return rankings.map((player, index) => ({ player, rank: index + 1 }));
+        const leaders = rankings.slice(0, 4).map((player, index) => ({ player, rank: index + 1 }));
+        const localIndex = rankings.findIndex((player) => player.isLocal);
+        if (localIndex >= 4) leaders.push({ player: rankings[localIndex], rank: localIndex + 1 });
+        else leaders.push({ player: rankings[4], rank: 5 });
+        return leaders;
+    }, [rankings]);
 
     return (
-        <div
-            style={{
-                position: "fixed",
-                bottom: 20,
-                left: 20,
-                zIndex: 1000,
-                minWidth: 240,
-                padding: "12px 14px",
-                border: "1px solid rgba(255,255,255,0.32)",
-                borderRadius: 8,
-                background: "rgba(11, 18, 26, 0.78)",
-                boxShadow: "0 8px 24px rgba(0,0,0,0.24)",
-                color: "#f8fbff",
-                fontFamily: "Arial, sans-serif",
-                pointerEvents: "none",
-            }}
-        >
-            <div
-                style={{
-                    fontSize: 12,
-                    lineHeight: 1,
-                    color: "#a9c6df",
-                    marginBottom: 10,
-                }}
-            >
-                Snowball Ranking
-            </div>
+        <section className="snowball-scoreboard" aria-label="눈덩이 순위">
+            <header className="snowball-scoreboard__header">
+                <h2>순위</h2>
+            </header>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {rankings.map((player, index) => {
+            <div className="snowball-scoreboard__list">
+                {visibleRankings.map(({ player, rank }) => {
                     // Progress bar fill percentage relative to the maximum allowed snowball radius
                     const progress = Math.min(player.radius / snowballSettings.maxRadius, 1) * 100;
 
                     return (
-                        <div key={player.id}>
-                            <div
-                                style={{
-                                    display: "grid",
-                                    gridTemplateColumns: "24px minmax(0, 1fr) auto",
-                                    alignItems: "baseline",
-                                    gap: 8,
-                                    marginBottom: 5,
-                                }}
-                            >
-                                <span style={{ fontSize: 12, color: "#a9c6df" }}>#{index + 1}</span>
+                        <div
+                            className={`snowball-scoreboard__row${player.isLocal ? ' is-local' : ''}`}
+                            key={player.id}
+                            style={{ '--player-color': player.color } as CSSProperties}
+                        >
+                            <div className="snowball-scoreboard__player">
+                                <span className="snowball-scoreboard__rank">{rank.toString().padStart(2, '0')}</span>
                                 <span
-                                    style={{
-                                        minWidth: 0,
-                                        overflow: "hidden",
-                                        textOverflow: "ellipsis",
-                                        whiteSpace: "nowrap",
-                                        color: player.isLocal ? "#ffffff" : "#d7e9f6",
-                                        fontSize: 13,
-                                        fontWeight: player.isLocal ? 700 : 500,
-                                    }}
-                                >
-                                    {player.name}{player.isLocal ? " (You)" : ""}
+                                    className="snowball-scoreboard__color"
+                                    aria-hidden="true"
+                                    style={{ backgroundColor: player.color }}
+                                />
+                                <span className="snowball-scoreboard__name">
+                                    {player.name}{player.isLocal ? <small>나</small> : null}
                                 </span>
-                                <strong style={{ fontSize: 18, lineHeight: 1 }}>{player.score}</strong>
+                                <strong>{Math.round(player.scoreValue).toLocaleString()}</strong>
                             </div>
-                            <div
-                                style={{
-                                    height: 5,
-                                    overflow: "hidden",
-                                    borderRadius: 3,
-                                    background: "rgba(255,255,255,0.18)",
-                                }}
-                            >
+                            <div className="snowball-scoreboard__track">
                                 <div
+                                    className="snowball-scoreboard__progress"
                                     style={{
                                         width: `${progress}%`,
-                                        height: "100%",
-                                        borderRadius: 3,
-                                        background: player.isLocal ? "#7fd7ff" : "#9be58a",
+                                        backgroundColor: player.color,
                                     }}
                                 />
                             </div>
@@ -132,15 +106,6 @@ export default function SnowballScoreboard() {
                 })}
             </div>
 
-            <div
-                style={{
-                    marginTop: 10,
-                    fontSize: 11,
-                    color: "#8fb0c9",
-                }}
-            >
-                {rankings.length} player{rankings.length === 1 ? "" : "s"}
-            </div>
-        </div>
+        </section>
     );
 }

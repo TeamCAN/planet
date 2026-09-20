@@ -13,6 +13,7 @@ import { BUSH_PRESETS } from '@/features/planet/objects/bush/config/bushPresets'
 import { DEADWOOD_PRESETS } from '@/features/planet/objects/tree/config/deadwoodPresets';
 import type { ProceduralObjectInstance } from '@/features/planet/objects/ProceduralPlanetObjects';
 import { TerrainBiomeMaterial } from '@/features/graphic/materials/TerrainBiomeMaterial';
+import Geometry from '@/features/planet/Geometry';
 import { planetSettings } from '@/features/planet/constants';
 import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
 import {
@@ -30,16 +31,12 @@ import {
 import { IcePlateRenderer } from '@/features/planet/ice/IcePlateRenderer';
 
 const RADIUS = planetSettings.radius;
-// The Entry planet occupies only part of the screen. Reprocessing the gameplay
-// mesh (detail 128) here blocks the browser main thread for several seconds.
-// A dedicated lobby mesh keeps the silhouette smooth without duplicating the
-// full-resolution gameplay terrain and its surface index.
-const ENTRY_TERRAIN_DETAIL = 100;
 const MINIATURE_CORE_RADIUS = RADIUS * 0.86;
-const MINIATURE_WATER_RADIUS = MINIATURE_CORE_RADIUS + planetSettings.seaLevel;
+// Keep a visible depth gap between the water and shoreline. The previous
+// 0.05-unit separation flickered at lobby-camera distances.
+const MINIATURE_WATER_RADIUS = MINIATURE_CORE_RADIUS + 0.45;
 const SOURCE_WATER_RADIUS = RADIUS + planetSettings.seaLevel;
 const MINIATURE_WATER_SCALE = MINIATURE_WATER_RADIUS / SOURCE_WATER_RADIUS;
-const MOUNTAIN_EXAGGERATION = 1.5;
 const ENTRY_OBJECT_SCALE_BOOST = 1.65;
 const RAY_START_RADIUS = RADIUS + planetSettings.mountainHeight + 100;
 const MINIATURE_BROADLEAF_PRESETS = BROADLEAF_PRESETS.slice(0, 2);
@@ -50,39 +47,27 @@ const MINIATURE_ROCK_PRESETS = [
   ROCK_PRESETS[5],
   ROCK_PRESETS[6],
 ] as const;
-const TREE_SCALE = 5.1;
-const CONIFER_SCALE = 5.475;
-const BUSH_SCALE = 6.2;
-const DEADWOOD_SCALE = 6.55;
-const CLUSTER_COMPRESSION = 2.8;
-const TREE_CLUSTER_SPREAD = 3.05;
-const CLUSTER_DENSITY = 0.5;
-const TREE_CLUSTER_DENSITY = 0.44;
-const MIN_CLUSTER_OBJECT_SEPARATION_ANGLE = 0.11;
-const MIN_CLUSTER_TO_CLUSTER_SEPARATION_ANGLE = 0.12;
+const TREE_SCALE = 5.75;
+const CONIFER_SCALE = 6.15;
+const BUSH_SCALE = 6.65;
+const DEADWOOD_SCALE = 7.25;
+const CLUSTER_COMPRESSION = 2.35;
+const CLUSTER_DENSITY = 0.32;
+const MIN_CLUSTER_OBJECT_SEPARATION_ANGLE = 0.14;
+const MIN_CLUSTER_TO_CLUSTER_SEPARATION_ANGLE = 0.18;
 const MAX_OBJECT_ELEVATION = 12;
 const MAX_ROCK_ELEVATION = 12;
 const MIN_OBJECT_SURFACE_ALIGNMENT = 0.82;
-const TERRAIN_NORMAL_SOFTENING = 0.58;
 const ROCK_MOUNTAIN_CLEARANCE_ANGLE = 0.18;
-const ROCK_SCALE_MULTIPLIERS = [9.4, 6.7, 7.55, 7.2] as const;
-const ROCK_VARIANT_SEQUENCE = [0, 0, 0, 2, 0, 3, 0, 0, 2, 0, 3, 0, 1, 1] as const;
-const FBX_MODEL_SEQUENCE = [0, 3, 1, 4, 2, 3, 0, 5, 1, 4, 2, 3] as const;
-const FBX_MODEL_HEIGHTS = [32.25, 15, 35.25, 24, 58, 34] as const;
+// Rocks are supporting landforms on the miniature, rather than a field of
+// identical monuments.  The sequence keeps large silhouettes uncommon.
+const ROCK_SCALE_MULTIPLIERS = [3.15, 2.75, 3.4, 3.05] as const;
+const ROCK_VARIANT_SEQUENCE = [1, 0, 1, 2, 1, 3, 0, 1, 2, 1, 3, 1] as const;
+const FBX_MODEL_SEQUENCE = [0, 3, 1, 3, 2, 3, 0, 4, 1, 3, 2, 3] as const;
+const FBX_MODEL_HEIGHTS = [32.25, 15, 35.25, 24, 34] as const;
 const getEntryFbxHeight = (modelIndex: number) =>
   (FBX_MODEL_HEIGHTS[modelIndex] ?? 36)
   * (modelIndex <= 2 ? 1 : ENTRY_OBJECT_SCALE_BOOST);
-const ENTRY_VIEW_ANGLE = 1.18;
-const ENTRY_VIEW_DIRECTION = new THREE.Vector3(
-  Math.cos(ENTRY_VIEW_ANGLE),
-  0,
-  Math.sin(ENTRY_VIEW_ANGLE),
-);
-const ENTRY_SCREEN_RIGHT = new THREE.Vector3(
-  Math.sin(ENTRY_VIEW_ANGLE),
-  0,
-  -Math.cos(ENTRY_VIEW_ANGLE),
-);
 function createIslandCenter(angle: number, latitude: number) {
   const radial = Math.sqrt(1 - latitude * latitude);
   return new THREE.Vector3(
@@ -92,14 +77,11 @@ function createIslandCenter(angle: number, latitude: number) {
   ).normalize();
 }
 
-const ENTRY_ISLAND_CENTERS = [
-  createIslandCenter(1.18, 0.2),
-  createIslandCenter(2.76, -0.24),
-  createIslandCenter(4.34, 0.3),
-  createIslandCenter(5.88, -0.3),
-] as const;
 const FOREST_CAMP_DIRECTION = createIslandCenter(1.18, -0.4);
-const FOREST_CAMP_CLEARING_ANGLE = 0.4;
+const ENTRY_OCEAN_CENTER = createIslandCenter(2.42, -0.06);
+// Keep only the immediate cabin yard open. The previous radius cleared most of
+// the camera-facing island and made full-size vegetation look like tiny specks.
+const FOREST_CAMP_CLEARING_ANGLE = 0.3;
 
 function isOutsideForestCampClearing(position: readonly [number, number, number]) {
   const inverseLength = 1 / Math.max(0.0001, Math.hypot(...position));
@@ -109,299 +91,58 @@ function isOutsideForestCampClearing(position: readonly [number, number, number]
   return alignment < Math.cos(FOREST_CAMP_CLEARING_ANGLE);
 }
 
-function getEntryIslandIndex(position: readonly [number, number, number]) {
-  const inverseLength = 1 / Math.max(0.0001, Math.hypot(...position));
-  let bestIndex = 0;
-  let bestDot = -Infinity;
-  for (let index = 0; index < ENTRY_ISLAND_CENTERS.length; index++) {
-    const center = ENTRY_ISLAND_CENTERS[index];
-    const dot = position[0] * inverseLength * center.x
-      + position[1] * inverseLength * center.y
-      + position[2] * inverseLength * center.z;
-    if (dot > bestDot) {
-      bestDot = dot;
-      bestIndex = index;
-    }
-  }
-  return bestIndex;
-}
-
-function isInsideEntryIslandCore(
-  position: readonly [number, number, number],
-  islandIndex: number,
-  minimumDominance = 0.1,
-) {
-  const inverseLength = 1 / Math.max(0.0001, Math.hypot(...position));
-  const targetCenter = ENTRY_ISLAND_CENTERS[islandIndex];
-  const targetAlignment = position[0] * inverseLength * targetCenter.x
-    + position[1] * inverseLength * targetCenter.y
-    + position[2] * inverseLength * targetCenter.z;
-  let strongestOtherAlignment = -Infinity;
-  for (let index = 0; index < ENTRY_ISLAND_CENTERS.length; index++) {
-    if (index === islandIndex) continue;
-    const center = ENTRY_ISLAND_CENTERS[index];
-    strongestOtherAlignment = Math.max(
-      strongestOtherAlignment,
-      position[0] * inverseLength * center.x
-        + position[1] * inverseLength * center.y
-        + position[2] * inverseLength * center.z,
-    );
-  }
-  return targetAlignment - strongestOtherAlignment >= minimumDominance;
-}
-
 function random01(seed: number) {
   const value = Math.sin(seed * 91.733) * 43758.5453;
   return value - Math.floor(value);
 }
 
+function getEntryOceanInfluence(direction: THREE.Vector3) {
+  // A single broad basin with multi-scale boundary variation reads as a sea,
+  // while remaining far enough from the cabin continent to preserve its stage.
+  const coastlineNoise = Math.sin(direction.x * 7.3 + direction.z * 5.1) * 0.055
+    + Math.sin(direction.y * 13.7 - direction.x * 4.9) * 0.032
+    + Math.sin((direction.x - direction.z) * 21.3) * 0.014;
+  const basinSignal = direction.dot(ENTRY_OCEAN_CENTER) + coastlineNoise;
+  return THREE.MathUtils.smoothstep(basinSignal, 0.47, 0.64);
+}
+
 function createEntryTerrain() {
-  const source = new THREE.IcosahedronGeometry(RADIUS, ENTRY_TERRAIN_DETAIL);
-  const sourcePosition = source.getAttribute('position') as THREE.BufferAttribute;
-  const sourceBiomeWeights = new Float32Array(sourcePosition.count * 4);
-  const sourceBiomeIds = new Float32Array(sourcePosition.count);
-  for (let index = 0; index < sourcePosition.count; index++) {
-    sourceBiomeWeights[index * 4] = 1;
-    sourceBiomeIds[index] = BiomeId.Snow;
-  }
-  source.setAttribute(
-    BIOME_WEIGHTS_ATTRIBUTE,
-    new THREE.BufferAttribute(sourceBiomeWeights, 4),
-  );
-  source.setAttribute(
-    BIOME_ATTRIBUTE,
-    new THREE.BufferAttribute(sourceBiomeIds, 1),
-  );
-  const sourceChunks = [source];
+  // Reuse the authored gameplay terrain, but always work on deep geometry
+  // clones. Entry can compress and recolor them without mutating Geometry's
+  // static cache or anything mounted by the actual Planet scene.
+  const sourceChunks = new Geometry().snowyPlanetGeometry;
   const direction = new THREE.Vector3();
   const chunks = sourceChunks.map((source) => {
     const clone = source.clone();
     const position = clone.getAttribute('position') as THREE.BufferAttribute;
-    const biomeWeights = clone.getAttribute(BIOME_WEIGHTS_ATTRIBUTE) as THREE.BufferAttribute;
+    const weights = clone.getAttribute(BIOME_WEIGHTS_ATTRIBUTE) as THREE.BufferAttribute;
     const biomeIds = clone.getAttribute(BIOME_ATTRIBUTE) as THREE.BufferAttribute;
     for (let index = 0; index < position.count; index++) {
       direction.fromBufferAttribute(position, index);
-      const sourceRadius = direction.length();
+      const sourceElevation = direction.length() - RADIUS;
       direction.normalize();
-      const forward = direction.dot(ENTRY_VIEW_DIRECTION);
-      const screenRight = direction.dot(ENTRY_SCREEN_RIGHT);
-      const latitude = direction.y;
-      let islandMask = 0;
-      let strongestIslandSignal = -Infinity;
-      let secondIslandSignal = -Infinity;
-      for (let islandIndex = 0; islandIndex < ENTRY_ISLAND_CENTERS.length; islandIndex++) {
-        const islandBoundaryNoise = Math.sin(
-          direction.x * (13 + islandIndex * 2.1)
-          + direction.z * (9 - islandIndex * 1.3),
-        ) * 0.05
-          + Math.sin(direction.y * (21 + islandIndex * 3) - direction.z * 7) * 0.032
-          + Math.sin((direction.x + direction.y) * (29 + islandIndex * 2)) * 0.016;
-        const islandSignal = direction.dot(ENTRY_ISLAND_CENTERS[islandIndex])
-          + islandBoundaryNoise;
-        if (islandSignal > strongestIslandSignal) {
-          secondIslandSignal = strongestIslandSignal;
-          strongestIslandSignal = islandSignal;
-        } else if (islandSignal > secondIslandSignal) {
-          secondIslandSignal = islandSignal;
-        }
-        islandMask = Math.max(
-          islandMask,
-          THREE.MathUtils.smoothstep(islandSignal, 0.57, 0.67),
-        );
-      }
-      const islandSeparation = strongestIslandSignal - secondIslandSignal;
-      const corridorMeander = Math.sin(direction.x * 17 - direction.z * 13) * 0.009
-        + Math.sin(direction.y * 29 + direction.x * 7) * 0.006;
-      const corridorCore = 1 - THREE.MathUtils.smoothstep(
-        islandSeparation,
-        0.024 + corridorMeander,
-        0.072 + corridorMeander,
-      );
-      const corridorShelf = 1 - THREE.MathUtils.smoothstep(
-        islandSeparation,
-        0.04 + corridorMeander,
-        0.145 + corridorMeander,
-      );
-      const bayVariation = THREE.MathUtils.smoothstep(
-        Math.sin(direction.x * 11 + direction.y * 15 - direction.z * 9)
-          + Math.sin(direction.z * 23 - direction.x * 5) * 0.55,
-        -0.7,
-        0.85,
-      );
-      const seaCorridor = THREE.MathUtils.clamp(
-        corridorCore * 0.94 + corridorShelf * (0.18 + bayVariation * 0.42),
-        0,
-        1,
-      );
-      islandMask *= 1 - seaCorridor * 0.9;
-      const outsideIsland = 1 - islandMask;
-      const coastBand = 1 - THREE.MathUtils.smoothstep(
-        Math.abs(islandMask - 0.5),
-        0.08,
-        0.46,
-      );
-      const shoreRockNoise = Math.sin(direction.x * 13 + direction.z * 9) * 0.62
-        + Math.sin(direction.y * 21 - direction.x * 7) * 0.38;
-      const shoreRockPatches = THREE.MathUtils.smoothstep(shoreRockNoise, -0.48, 0.68);
-      const rockyShoreMask = THREE.MathUtils.smoothstep(islandMask, 0.58, 0.76)
-        * (1 - THREE.MathUtils.smoothstep(islandMask, 0.9, 0.985))
-        * (0.22 + shoreRockPatches * 0.62);
-      const regionMask = THREE.MathUtils.smoothstep(forward, 0.1, 0.56)
-        * THREE.MathUtils.smoothstep(screenRight, -0.08, 0.2)
-        * (1 - THREE.MathUtils.smoothstep(latitude, 0.18, 0.46))
-        * outsideIsland;
-      const meanderCenter = 0.31
-        + Math.sin(latitude * 8.5 + forward * 2.2) * 0.1
-        + Math.sin(latitude * 19 - forward * 3.1) * 0.035;
-      const riverDistance = Math.abs(screenRight - meanderCenter);
-      const riverCore = (1 - THREE.MathUtils.smoothstep(riverDistance, 0.045, 0.105))
-        * regionMask;
-      const riverShelf = (1 - THREE.MathUtils.smoothstep(riverDistance, 0.1, 0.23))
-        * regionMask;
-      const basinDistance = Math.sqrt(
-        Math.pow((screenRight - 0.38) / 0.78, 2)
-        + Math.pow((latitude + 0.28) / 0.64, 2),
-      );
-      const oceanMask = (1 - THREE.MathUtils.smoothstep(basinDistance, 0.58, 1.12))
-        * THREE.MathUtils.smoothstep(forward, -0.02, 0.48)
-        * outsideIsland;
-      const oceanCore = (1 - THREE.MathUtils.smoothstep(basinDistance, 0.34, 0.76))
-        * THREE.MathUtils.smoothstep(forward, 0.04, 0.42)
-        * outsideIsland;
-      const shorelineVariation = Math.sin(direction.x * 19 + direction.z * 13) * 0.026
-        + Math.sin(direction.y * 27 - direction.x * 9) * 0.014;
-      const iceFloeNoise = (
-        Math.sin(direction.x * 17 + direction.z * 11)
-        + Math.sin(direction.y * 23 - direction.z * 9)
-      ) * 0.5;
-      const frozenCoast = oceanMask
-        * (1 - THREE.MathUtils.smoothstep(oceanCore, 0.18, 0.72));
-      const oceanFloes = oceanCore
-        * THREE.MathUtils.smoothstep(iceFloeNoise, 0.58, 0.88)
-        * 0.72;
-      const packIceNoise = (
-        Math.sin(direction.x * 7 + direction.y * 5)
-        + Math.sin(direction.z * 11 - direction.x * 4)
-        + Math.sin((direction.y - direction.z) * 13)
-        + 3
-      ) / 6;
-      const polarAlignment = Math.abs(direction.dot(ENTRY_ISLAND_CENTERS[0]));
-      const polarIce = THREE.MathUtils.smoothstep(polarAlignment, 0.18, 0.74);
-      const packIceMass = THREE.MathUtils.smoothstep(
-        packIceNoise + polarIce * 0.48,
-        0.42,
-        0.77,
-      );
-      const crackField = Math.abs(
-        Math.sin(direction.x * 9 - direction.z * 7 + direction.y * 4)
-          + Math.sin(direction.y * 15 + direction.z * 5) * 0.38,
-      );
-      const openWaterCracks = outsideIsland
-        * packIceMass
-        * (1 - THREE.MathUtils.smoothstep(crackField, 0.055, 0.19));
-      const globalPackIce = outsideIsland
-        * packIceMass
-        * (0.7 + polarIce * 0.24)
-        * (1 - openWaterCracks * 0.78);
-      const globalOpenWater = outsideIsland
-        * THREE.MathUtils.clamp(0.24 + (1 - packIceMass) * 0.82 + openWaterCracks * 0.68, 0, 1);
-      const corridorWater = THREE.MathUtils.smoothstep(seaCorridor, 0.12, 0.62);
-      const originalElevation = sourceRadius - RADIUS;
-      const coastalIceConversion = coastBand
-        * (1 - THREE.MathUtils.smoothstep(originalElevation, 1.5, 11))
-        * (1 - corridorWater);
-      const generatedIceInfluence = THREE.MathUtils.clamp(
-        (Math.max(
-          riverShelf * 0.88,
-          frozenCoast,
-          oceanFloes,
-          globalPackIce,
-          coastalIceConversion * 0.96,
-        )
-          + shorelineVariation
-          - riverCore * 0.52
-          - seaCorridor * 0.82)
-          * (1 - coastBand * 0.58)
-          * (1 - corridorWater * 0.98),
-        0,
-        1,
-      );
-      const solidIslandCore = THREE.MathUtils.smoothstep(islandMask, 0.94, 0.995);
-      const forcedSeaIce = (1 - solidIslandCore) * (1 - corridorWater);
-      const iceInfluence = Math.max(generatedIceInfluence, forcedSeaIce * 0.98)
-        * (1 - rockyShoreMask * 0.84);
-      const coastalWaterInfluence = THREE.MathUtils.clamp(
-        (Math.max(
-          riverCore * 1.12,
-          oceanMask * 0.78,
-          oceanCore * 1.18,
-          globalOpenWater,
-        ) - iceInfluence * 0.56)
-          * (1 - coastBand * 0.72),
-        0,
-        1,
-      );
-      // Outside the authored islands there are only two valid surfaces: water or ice.
-      // Resolve the ocean almost immediately so no snowy transition fragments survive.
-      const openOceanCoverage = THREE.MathUtils.smoothstep(outsideIsland, 0.002, 0.035);
-      const iceContactCoverage = THREE.MathUtils.smoothstep(iceInfluence, 0.004, 0.18);
-      const waterInfluence = Math.max(
-        coastalWaterInfluence,
-        corridorWater,
-        openOceanCoverage * (1 - iceInfluence),
-        iceContactCoverage * (1 - iceInfluence),
-      ) * (1 - rockyShoreMask * 0.84);
-      // Never allow the snowy base terrain to show through between sea ice and water.
-      // Once a vertex belongs to the ocean, its non-ice remainder must be water,
-      // not the original snowy terrain, including the exact ice/ocean boundary.
-      const oceanSurfaceCoverage = Math.max(
-        openOceanCoverage,
-        corridorWater,
-        iceContactCoverage,
-      );
 
-      let entryElevation = originalElevation > 0
-        ? originalElevation * MOUNTAIN_EXAGGERATION
-        : originalElevation;
-      entryElevation = THREE.MathUtils.lerp(
-        entryElevation,
-        planetSettings.seaLevel + 1.25 + shorelineVariation * 3,
-        coastBand * 0.82,
-      );
-      entryElevation = THREE.MathUtils.lerp(
-        entryElevation,
-        planetSettings.seaLevel + 0.42,
-        iceInfluence * 0.92,
-      );
-      entryElevation = THREE.MathUtils.lerp(
-        entryElevation,
-        planetSettings.seaLevel - 5.5,
-        waterInfluence,
-      );
-      const radius = MINIATURE_CORE_RADIUS + entryElevation;
-      direction.multiplyScalar(radius);
+      // Preserve the exact mountain directions and profiles from Planet while
+      // compressing their relief to a readable miniature scale. Original
+      // underwater vertices remain just below the Entry waterline so the same
+      // lakes and frozen shores appear without deep miniature craters.
+      let miniatureElevation = sourceElevation <= planetSettings.seaLevel
+        ? 0.22 + (sourceElevation - planetSettings.seaLevel) * 0.1
+        : 4 + sourceElevation * 0.38;
+      const ocean = getEntryOceanInfluence(direction);
+      // Flatten the inner basin below the water sphere and retain a broad,
+      // smooth coastal shelf. This creates one continuous ocean, not channels.
+      miniatureElevation = THREE.MathUtils.lerp(miniatureElevation, -0.35, ocean);
+      direction.multiplyScalar(MINIATURE_CORE_RADIUS + miniatureElevation);
       position.setXYZ(index, direction.x, direction.y, direction.z);
 
-      if (biomeWeights && biomeIds && (
-        iceInfluence > 0.02
-        || waterInfluence > 0.02
-        || rockyShoreMask > 0.02
-      )) {
-        const influence = Math.max(iceInfluence, waterInfluence);
-        const landRemainder = (1 - influence) * (1 - oceanSurfaceCoverage);
-        const snow = biomeWeights.getX(index) * landRemainder * (1 - rockyShoreMask);
-        const rock = Math.max(biomeWeights.getY(index) * landRemainder, rockyShoreMask);
-        const ice = Math.max(
-          biomeWeights.getZ(index) * (1 - waterInfluence),
-          iceInfluence,
-        ) * (1 - rockyShoreMask);
-        const underwater = Math.max(
-          biomeWeights.getW(index),
-          waterInfluence,
-          oceanSurfaceCoverage * (1 - iceInfluence),
-        ) * (1 - rockyShoreMask);
+      if (ocean > 0.015) {
+        const snow = weights.getX(index) * (1 - ocean);
+        const rock = weights.getY(index) * (1 - ocean);
+        const ice = Math.max(weights.getZ(index), ocean * (1 - ocean) * 0.58);
+        const underwater = Math.max(weights.getW(index), ocean);
         const total = Math.max(0.0001, snow + rock + ice + underwater);
-        biomeWeights.setXYZW(index, snow / total, rock / total, ice / total, underwater / total);
+        weights.setXYZW(index, snow / total, rock / total, ice / total, underwater / total);
         biomeIds.setX(index, getDominantBiomeId(
           snow / total,
           rock / total,
@@ -410,25 +151,20 @@ function createEntryTerrain() {
         ));
       }
     }
+
     position.needsUpdate = true;
-    if (biomeWeights) biomeWeights.needsUpdate = true;
-    if (biomeIds) biomeIds.needsUpdate = true;
+    weights.needsUpdate = true;
+    biomeIds.needsUpdate = true;
     clone.computeVertexNormals();
-    const normal = clone.getAttribute('normal') as THREE.BufferAttribute;
-    for (let index = 0; index < normal.count; index++) {
-      direction.fromBufferAttribute(position, index).normalize();
-      const nx = THREE.MathUtils.lerp(normal.getX(index), direction.x, TERRAIN_NORMAL_SOFTENING);
-      const ny = THREE.MathUtils.lerp(normal.getY(index), direction.y, TERRAIN_NORMAL_SOFTENING);
-      const nz = THREE.MathUtils.lerp(normal.getZ(index), direction.z, TERRAIN_NORMAL_SOFTENING);
-      direction.set(nx, ny, nz).normalize();
-      normal.setXYZ(index, direction.x, direction.y, direction.z);
-    }
-    normal.needsUpdate = true;
+    clone.computeBoundingBox();
     clone.computeBoundingSphere();
     return clone;
   });
-  const surfaceIndex = new TerrainSurfaceIndex(chunks);
-  return { chunks, surfaceIndex };
+
+  return {
+    chunks,
+    surfaceIndex: new TerrainSurfaceIndex(chunks),
+  };
 }
 
 type EntryTerrain = ReturnType<typeof createEntryTerrain>;
@@ -552,87 +288,7 @@ interface ClusteredPlacement extends ProceduralObjectInstance {
   readonly clusterIndex: number;
 }
 
-const guaranteedPlacementCache = new Map<number, ClusteredPlacement[]>();
 const artDirectedPlacementCache = new Map<number, ClusteredPlacement[]>();
-
-function createIslandFillClusters(
-  centerAngle: number,
-  centerLatitude: number,
-  count: number,
-  seedOffset = 0,
-): PlacementCluster[] {
-  const angleOffsets = [-0.62, -0.31, 0, 0.31, 0.62];
-  const latitudeOffsets = [-0.44, -0.2, 0.04, 0.28, 0.52];
-  const clusters: PlacementCluster[] = [];
-  for (let row = 0; row < latitudeOffsets.length; row++) {
-    for (let column = 0; column < angleOffsets.length; column++) {
-      const index = row * angleOffsets.length + column;
-      const jitter = (random01(seedOffset + index * 13 + 1) - 0.5) * 0.1;
-      clusters.push({
-        angle: centerAngle + angleOffsets[column] + jitter,
-        latitude: THREE.MathUtils.clamp(
-          centerLatitude + latitudeOffsets[row]
-            + (random01(seedOffset + index * 13 + 2) - 0.5) * 0.08,
-          -0.88,
-          0.88,
-        ),
-        count,
-        angleSpread: 0.13,
-        latitudeSpread: 0.1,
-      });
-    }
-  }
-  return clusters;
-}
-
-function createGuaranteedIslandPlacements(
-  surfaceIndex: TerrainSurfaceIndex,
-  islandIndex: number,
-  targetCount: number,
-  seed: number,
-  footprintClearanceAngle: number,
-  occupiedPlacements: readonly ProceduralObjectInstance[] = [],
-): ClusteredPlacement[] {
-  const cached = guaranteedPlacementCache.get(seed);
-  if (cached) return cached;
-  const center = ENTRY_ISLAND_CENTERS[islandIndex];
-  const tangent = new THREE.Vector3(-center.z, 0, center.x).normalize();
-  const bitangent = new THREE.Vector3().crossVectors(center, tangent).normalize();
-  const direction = new THREE.Vector3();
-  const placements: ClusteredPlacement[] = [];
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-
-  for (let attempt = 0; attempt < targetCount * 90 && placements.length < targetCount; attempt++) {
-    const radialAngle = Math.sqrt(random01(seed + attempt * 5)) * 0.68;
-    const azimuth = attempt * goldenAngle + random01(seed + attempt * 5 + 1) * 0.28;
-    direction.copy(center).multiplyScalar(Math.cos(radialAngle))
-      .addScaledVector(tangent, Math.cos(azimuth) * Math.sin(radialAngle))
-      .addScaledVector(bitangent, Math.sin(azimuth) * Math.sin(radialAngle))
-      .normalize();
-    // Treat each decorative instance as a spherical rigid-body footprint during packing.
-    // Larger object families (notably rocks and FBX props) therefore reserve more room.
-    const collisionRadius = Math.max(0.075, footprintClearanceAngle * 1.18);
-    if (overlapsPlacementRegion(direction, placements, collisionRadius)
-      || overlapsPlacementRegion(direction, occupiedPlacements, collisionRadius)) continue;
-    const radius = sampleObjectRadius(
-      surfaceIndex,
-      direction,
-      MAX_OBJECT_ELEVATION,
-      footprintClearanceAngle,
-    );
-    if (radius === null) continue;
-    placements.push({
-      id: `island-${islandIndex}-${seed}-${attempt}`,
-      clusterIndex: placements.length % 25,
-      position: [direction.x * radius, direction.y * radius, direction.z * radius],
-      normal: [direction.x, direction.y, direction.z],
-      random: random01(seed + attempt * 5 + 2),
-      variantRandom: random01(seed + attempt * 5 + 3),
-    });
-  }
-  guaranteedPlacementCache.set(seed, placements);
-  return placements;
-}
 
 function createArtDirectedPlacements(
   surfaceIndex: TerrainSurfaceIndex,
@@ -741,6 +397,103 @@ interface MiniatureCampProps {
   readonly surfaceIndex: TerrainSurfaceIndex;
 }
 
+function MiniatureIceCrystalClusters({ placements }: { placements: readonly ClusteredPlacement[] }) {
+  const crystals = useMemo(() => placements
+    .filter((_, index) => index % 11 === 0)
+    .slice(0, 10)
+    .map((placement) => {
+      const normal = new THREE.Vector3(...placement.normal).normalize();
+      const quaternion = new THREE.Quaternion().setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        normal,
+      );
+      return { placement, quaternion };
+    }), [placements]);
+
+  return (
+    <group name="entry-miniature-ice-crystals">
+      {crystals.map(({ placement, quaternion }) => {
+        const height = 14 + placement.random * 12;
+        return (
+          <group key={`ice-crystal-${placement.id}`} position={placement.position} quaternion={quaternion}>
+            <mesh position={[0, height * 0.48, 0]} rotation={[0.04, placement.variantRandom * Math.PI, 0.08]} castShadow>
+              <coneGeometry args={[2.5, height, 5]} />
+              {/* Transmission copies the menu framebuffer into a BGRA8 texture,
+                  but WebGPU renders the source as RGBA16F. */}
+              <meshPhysicalMaterial color="#bfe9ef" roughness={0.34} metalness={0}
+                clearcoat={0.22} />
+            </mesh>
+            <mesh position={[4.2, height * 0.29, 1.5]} rotation={[-0.12, 0.5, -0.24]} castShadow>
+              <coneGeometry args={[1.7, height * 0.62, 5]} />
+              <meshPhysicalMaterial color="#d9f3f4" roughness={0.4} metalness={0} />
+            </mesh>
+            <mesh position={[-3.4, height * 0.23, -1.8]} rotation={[0.18, -0.35, 0.28]} castShadow>
+              <coneGeometry args={[1.35, height * 0.48, 5]} />
+              <meshPhysicalMaterial color="#9ed9e4" roughness={0.42} metalness={0} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function MiniatureSnowMounds({ placements }: { placements: readonly ClusteredPlacement[] }) {
+  return (
+    <group name="entry-miniature-snow-mounds">
+      {placements.map((placement) => {
+        const normal = new THREE.Vector3(...placement.normal).normalize();
+        const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+        const scale = 1.15 + placement.random * 0.65;
+        return (
+          <group key={`snow-mound-${placement.id}`} position={placement.position} quaternion={quaternion}
+            rotation={[0, placement.variantRandom * Math.PI * 2, 0]} scale={scale}>
+            <mesh position={[0, 1.8, 0]} scale={[12, 3.4, 7.5]} receiveShadow castShadow>
+              <icosahedronGeometry args={[1, 2]} />
+              <meshStandardMaterial color="#e8f2f4" roughness={0.98} />
+            </mesh>
+            <mesh position={[8, 1.1, 2.5]} scale={[7, 2.1, 4.6]} receiveShadow castShadow>
+              <icosahedronGeometry args={[1, 2]} />
+              <meshStandardMaterial color="#f3f7f7" roughness={1} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function MiniatureCairns({ placements }: { placements: readonly ClusteredPlacement[] }) {
+  return (
+    <group name="entry-miniature-cairns">
+      {placements.map((placement) => {
+        const normal = new THREE.Vector3(...placement.normal).normalize();
+        const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+        const scale = 1.08 + placement.random * 0.46;
+        return (
+          <group key={`cairn-${placement.id}`} position={placement.position} quaternion={quaternion}
+            rotation={[0, placement.variantRandom * Math.PI * 2, 0]} scale={scale}>
+            {[
+              [0, 2.2, 0, 5.4, 2.2, 4.5],
+              [0.5, 5.2, -0.3, 4.1, 1.8, 3.5],
+              [-0.35, 7.7, 0.2, 2.8, 1.35, 2.5],
+            ].map(([x, y, z, sx, sy, sz], index) => (
+              <mesh key={index} position={[x, y, z]} scale={[sx, sy, sz]} castShadow receiveShadow>
+                <icosahedronGeometry args={[1, 1]} />
+                <meshStandardMaterial color={index === 2 ? '#8795a0' : '#657480'} roughness={0.94} />
+              </mesh>
+            ))}
+            <mesh position={[0, 3.9, 0]} scale={[5.6, 0.7, 4.8]}>
+              <icosahedronGeometry args={[1, 1]} />
+              <meshStandardMaterial color="#e5eff1" roughness={1} />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
 function MiniatureCamp({ surfaceIndex }: MiniatureCampProps) {
   const smokeRef = useRef<THREE.Group>(null);
   const campLightRef = useRef<THREE.PointLight>(null);
@@ -770,7 +523,9 @@ function MiniatureCamp({ surfaceIndex }: MiniatureCampProps) {
       );
       const twist = new THREE.Quaternion().setFromAxisAngle(direction, 0.32);
       return {
-          position: direction.clone().multiplyScalar(radius + 1.5),
+          // Sink the stone foundation into the sampled terrain. The cabin's
+          // meshes start at local Y=0, so a positive lift made the whole model float.
+          position: direction.clone().multiplyScalar(radius - 1.15),
         quaternion: twist.multiply(surfaceRotation),
       };
     }
@@ -808,6 +563,32 @@ function MiniatureCamp({ surfaceIndex }: MiniatureCampProps) {
         <boxGeometry args={[52, 36, 42]} />
         <meshStandardMaterial color="#5c3928" roughness={0.86} />
       </mesh>
+      {/* Layered timber siding keeps the cabin readable at miniature scale. */}
+      {[5, 12, 19, 26, 33].map((y) => (
+        <group key={`timber-row-${y}`}>
+          <mesh position={[0, y, 21.2]} castShadow>
+            <boxGeometry args={[54, 2.1, 2.2]} />
+            <meshStandardMaterial color="#76503a" roughness={0.94} />
+          </mesh>
+          <mesh position={[0, y, -21.2]} castShadow>
+            <boxGeometry args={[54, 2.1, 2.2]} />
+            <meshStandardMaterial color="#4d3025" roughness={0.96} />
+          </mesh>
+        </group>
+      ))}
+      {[[-26, -21], [26, -21], [-26, 21], [26, 21]].map(([x, z]) => (
+        <mesh key={`corner-${x}-${z}`} position={[x, 19, z]} castShadow>
+          <boxGeometry args={[4.4, 40, 4.4]} />
+          <meshStandardMaterial color="#3d281f" roughness={0.92} />
+        </mesh>
+      ))}
+      {[-19, -7, 7, 19].map((x, index) => (
+        <mesh key={`foundation-${x}`} position={[x, 1.8, index % 2 ? -13 : 13]}
+          scale={[7, 3.2, 8]} castShadow receiveShadow>
+          <icosahedronGeometry args={[1, 1]} />
+          <meshStandardMaterial color="#68727a" roughness={0.98} />
+        </mesh>
+      ))}
       <mesh position={[0, 48, 0]} rotation={[0, Math.PI / 4, 0]} castShadow>
         <coneGeometry args={[39, 34, 4]} />
         <meshStandardMaterial color="#28313c" roughness={0.78} />
@@ -820,26 +601,59 @@ function MiniatureCamp({ surfaceIndex }: MiniatureCampProps) {
         <boxGeometry args={[9, 30, 9]} />
         <meshStandardMaterial color="#3b4149" roughness={0.8} />
       </mesh>
+      <mesh position={[13, 80.5, -8]} castShadow>
+        <boxGeometry args={[13, 4, 13]} />
+        <meshStandardMaterial color="#252c33" roughness={0.82} />
+      </mesh>
       {[-14, 14].map((x) => (
-        <mesh key={x} position={[x, 23, 21.2]}>
-          <boxGeometry args={[11, 13, 1.4]} />
-          <meshStandardMaterial
-            ref={(material) => {
-              if (material && !windowMaterialRefs.current.includes(material)) {
-                windowMaterialRefs.current.push(material);
-              }
-            }}
-            color="#ffd58a"
-            emissive="#ff9f43"
-            emissiveIntensity={3.2}
-            toneMapped={false}
-          />
-        </mesh>
+        <group key={x}>
+          <mesh position={[x, 23, 21.45]}>
+            <boxGeometry args={[12.5, 14.5, 1.5]} />
+            <meshStandardMaterial color="#30241f" roughness={0.9} />
+          </mesh>
+          <mesh position={[x, 23, 22.25]}>
+            <boxGeometry args={[9.5, 11.5, 0.8]} />
+            <meshStandardMaterial
+              ref={(material) => {
+                if (material && !windowMaterialRefs.current.includes(material)) {
+                  windowMaterialRefs.current.push(material);
+                }
+              }}
+              color="#ffd58a" emissive="#ff9f43" emissiveIntensity={3.2} toneMapped={false}
+            />
+          </mesh>
+          <mesh position={[x, 23, 22.8]}><boxGeometry args={[1.2, 12.5, 0.9]} /><meshStandardMaterial color="#493127" /></mesh>
+          <mesh position={[x, 23, 22.8]}><boxGeometry args={[10.5, 1.2, 0.9]} /><meshStandardMaterial color="#493127" /></mesh>
+        </group>
       ))}
       <mesh position={[0, 13, 21.5]}>
         <boxGeometry args={[11, 25, 1.8]} />
         <meshStandardMaterial color="#38261f" roughness={0.9} />
       </mesh>
+      <mesh position={[0, 13.5, 22.7]}>
+        <boxGeometry args={[15, 29, 1.6]} />
+        <meshStandardMaterial color="#2f211c" roughness={0.92} />
+      </mesh>
+      <mesh position={[0, 13, 23.65]}>
+        <boxGeometry args={[10.5, 25, 1.2]} />
+        <meshStandardMaterial color="#513426" roughness={0.94} />
+      </mesh>
+      <mesh position={[3.2, 13, 24.4]}>
+        <sphereGeometry args={[0.9, 10, 8]} />
+        <meshStandardMaterial color="#d2a95e" metalness={0.5} roughness={0.42} />
+      </mesh>
+      {[0, 1, 2].map((step) => (
+        <group key={`porch-step-${step}`}>
+          <mesh position={[0, 2.2 - step * 0.7, 25.5 + step * 4.2]} castShadow receiveShadow>
+            <boxGeometry args={[20 - step * 2.5, 3, 7]} />
+            <meshStandardMaterial color="#72503b" roughness={0.96} />
+          </mesh>
+          <mesh position={[0, 3.82 - step * 0.7, 25.5 + step * 4.2]} receiveShadow>
+            <boxGeometry args={[19.2 - step * 2.5, 0.3, 6.4]} />
+            <meshStandardMaterial color="#e4eef1" roughness={0.98} />
+          </mesh>
+        </group>
+      ))}
       <pointLight
         ref={campLightRef}
         position={[0, 28, 35]}
@@ -848,15 +662,6 @@ function MiniatureCamp({ surfaceIndex }: MiniatureCampProps) {
         distance={190}
         decay={1.6}
       />
-      {/* A sparse trail keeps the camp readable without turning it into a dense prop cluster. */}
-      {[
-        [-7, 4, 50], [6, 3, 61], [-5, 2, 73], [8, 1, 85], [-3, 0, 97],
-      ].map(([x, rotation, z], index) => (
-        <mesh key={`footprint-${index}`} position={[x, 0.65, z]} rotation={[0, rotation * 0.11, 0]} scale={[1.8, 0.3, 3.6]}>
-          <sphereGeometry args={[1, 12, 8]} />
-          <meshStandardMaterial color="#a9c6dc" roughness={1} />
-        </mesh>
-      ))}
       <group position={[-42, 5, 4]} rotation={[0, 0.18, 0]}>
         {[0, 1, 2].map((index) => (
           <mesh key={`log-${index}`} position={[0, index * 5, index % 2 === 0 ? 0 : 5]} rotation={[0, 0, Math.PI / 2]} castShadow>
@@ -910,254 +715,68 @@ function EntryMiniaturePlanet() {
     },
     [],
   );
-  const guaranteedForestTrees = useMemo(
-    () => createGuaranteedIslandPlacements(terrain.surfaceIndex, 0, 170, 12100, 0.09),
-    [terrain],
-  );
-  const guaranteedRockIsland = useMemo(
-    () => createGuaranteedIslandPlacements(terrain.surfaceIndex, 1, 190, 12400, 0.11),
-    [terrain],
-  );
-  const guaranteedShrubIsland = useMemo(
-    () => createGuaranteedIslandPlacements(terrain.surfaceIndex, 2, 185, 12700, 0.075),
-    [terrain],
-  );
-  const guaranteedDeadwoodIsland = useMemo(
-    () => createGuaranteedIslandPlacements(
-      terrain.surfaceIndex,
-      2,
-      105,
-      13000,
-      0.085,
-      guaranteedShrubIsland,
-    ),
-    [terrain, guaranteedShrubIsland],
-  );
-  const guaranteedFbxIsland = useMemo(
-    () => createGuaranteedIslandPlacements(terrain.surfaceIndex, 3, 58, 13300, 0.12),
-    [terrain],
-  );
-  const trees = useMemo(
-    () => createArtDirectedPlacements(terrain.surfaceIndex, [
-      { angle: 0.42, latitude: 0.62, count: 18, angleSpread: 0.3, latitudeSpread: 0.2 },
-      { angle: 0.7, latitude: 0.68, count: 21, angleSpread: 0.34, latitudeSpread: 0.19 },
-      { angle: 0.94, latitude: 0.53, count: 16, angleSpread: 0.28, latitudeSpread: 0.18 },
-      { angle: 1.12, latitude: 0.62, count: 13, angleSpread: 0.24, latitudeSpread: 0.16 },
-      { angle: 2.88, latitude: 0.54, count: 17, angleSpread: 0.3, latitudeSpread: 0.19 },
-      { angle: 3.16, latitude: 0.61, count: 20, angleSpread: 0.34, latitudeSpread: 0.2 },
-      { angle: 3.42, latitude: 0.48, count: 15, angleSpread: 0.27, latitudeSpread: 0.17 },
-      { angle: 3.58, latitude: 0.6, count: 13, angleSpread: 0.24, latitudeSpread: 0.16 },
-      { angle: 5.08, latitude: 0.64, count: 18, angleSpread: 0.3, latitudeSpread: 0.18 },
-      { angle: 5.38, latitude: 0.57, count: 17, angleSpread: 0.32, latitudeSpread: 0.18 },
-      { angle: 5.62, latitude: 0.7, count: 15, angleSpread: 0.25, latitudeSpread: 0.16 },
-      { angle: 5.78, latitude: 0.56, count: 13, angleSpread: 0.24, latitudeSpread: 0.16 },
-      { angle: 1.9, latitude: 0.16, count: 15, angleSpread: 0.32, latitudeSpread: 0.18 },
-      { angle: 2.2, latitude: 0.02, count: 14, angleSpread: 0.3, latitudeSpread: 0.17 },
-      { angle: 4.88, latitude: -0.18, count: 15, angleSpread: 0.32, latitudeSpread: 0.18 },
-      { angle: 5.18, latitude: -0.32, count: 14, angleSpread: 0.3, latitudeSpread: 0.17 },
-      { angle: 1.86, latitude: -0.42, count: 14, angleSpread: 0.3, latitudeSpread: 0.17 },
-      { angle: 2.16, latitude: -0.54, count: 13, angleSpread: 0.28, latitudeSpread: 0.16 },
-      { angle: 0.22, latitude: -0.48, count: 14, angleSpread: 0.3, latitudeSpread: 0.17 },
-      { angle: 0.72, latitude: -0.68, count: 12, angleSpread: 0.27, latitudeSpread: 0.14 },
-      { angle: 2.92, latitude: -0.66, count: 13, angleSpread: 0.29, latitudeSpread: 0.15 },
-      { angle: 3.54, latitude: -0.36, count: 14, angleSpread: 0.31, latitudeSpread: 0.17 },
-      { angle: 4.18, latitude: -0.64, count: 12, angleSpread: 0.27, latitudeSpread: 0.14 },
-      { angle: 5.86, latitude: -0.52, count: 13, angleSpread: 0.29, latitudeSpread: 0.15 },
-      // Forest island: a denser tree arc sits behind the cabin clearing.
-      { angle: 0.72, latitude: 0.38, count: 18, angleSpread: 0.22, latitudeSpread: 0.14 },
-      { angle: 0.92, latitude: 0.5, count: 20, angleSpread: 0.23, latitudeSpread: 0.14 },
-      { angle: 1.12, latitude: 0.58, count: 18, angleSpread: 0.22, latitudeSpread: 0.13 },
-      { angle: 1.32, latitude: 0.55, count: 20, angleSpread: 0.23, latitudeSpread: 0.14 },
-      { angle: 1.52, latitude: 0.42, count: 18, angleSpread: 0.22, latitudeSpread: 0.14 },
-      ...createIslandFillClusters(1.18, 0.2, 14, 9100),
-      ...createIslandFillClusters(5.88, -0.3, 11, 9400),
-    ], 1200, 'avoid', [], 0, MAX_OBJECT_ELEVATION, TREE_CLUSTER_SPREAD, TREE_CLUSTER_DENSITY, 0.11),
-    [terrain],
-  );
-  const bushes = useMemo(
-    () => createArtDirectedPlacements(terrain.surfaceIndex, [
-      { angle: 1.18, latitude: 0.36, count: 9, angleSpread: 0.3, latitudeSpread: 0.15 },
-      { angle: 2.58, latitude: 0.34, count: 8, angleSpread: 0.28, latitudeSpread: 0.14 },
-      { angle: 3.72, latitude: 0.3, count: 9, angleSpread: 0.3, latitudeSpread: 0.15 },
-      { angle: 4.76, latitude: 0.4, count: 8, angleSpread: 0.28, latitudeSpread: 0.14 },
-      { angle: 5.88, latitude: 0.38, count: 8, angleSpread: 0.26, latitudeSpread: 0.14 },
-      { angle: 0.08, latitude: 0.32, count: 7, angleSpread: 0.24, latitudeSpread: 0.13 },
-      { angle: 2.3, latitude: 0.3, count: 7, angleSpread: 0.24, latitudeSpread: 0.13 },
-      { angle: 4.48, latitude: 0.32, count: 7, angleSpread: 0.24, latitudeSpread: 0.13 },
-      { angle: 0.74, latitude: -0.28, count: 7, angleSpread: 0.25, latitudeSpread: 0.14 },
-      { angle: 2.84, latitude: -0.34, count: 7, angleSpread: 0.25, latitudeSpread: 0.14 },
-      { angle: 4.06, latitude: -0.3, count: 7, angleSpread: 0.25, latitudeSpread: 0.14 },
-      { angle: 5.58, latitude: -0.26, count: 7, angleSpread: 0.25, latitudeSpread: 0.14 },
-      // Shrub island signature clusters.
-      { angle: 3.94, latitude: 0.18, count: 12, angleSpread: 0.22, latitudeSpread: 0.14 },
-      { angle: 4.16, latitude: 0.38, count: 13, angleSpread: 0.23, latitudeSpread: 0.15 },
-      { angle: 4.4, latitude: 0.5, count: 12, angleSpread: 0.22, latitudeSpread: 0.14 },
-      { angle: 4.62, latitude: 0.32, count: 13, angleSpread: 0.23, latitudeSpread: 0.15 },
-      { angle: 4.78, latitude: 0.1, count: 11, angleSpread: 0.21, latitudeSpread: 0.13 },
-      ...createIslandFillClusters(4.34, 0.3, 12, 9700),
-    ], 2500, 'avoid', [...trees, ...guaranteedForestTrees], 0.13),
-    [terrain, trees, guaranteedForestTrees],
-  );
-  const woodlandDetails = useMemo(
-    () => createArtDirectedPlacements(terrain.surfaceIndex, [
-      { angle: 1.58, latitude: 0.24, count: 8, angleSpread: 0.3, latitudeSpread: 0.15 },
-      { angle: 4.18, latitude: 0.22, count: 9, angleSpread: 0.32, latitudeSpread: 0.15 },
-      { angle: 6.12, latitude: 0.2, count: 8, angleSpread: 0.28, latitudeSpread: 0.14 },
-      { angle: 0.28, latitude: 0.12, count: 7, angleSpread: 0.24, latitudeSpread: 0.13 },
-      { angle: 2.42, latitude: 0.14, count: 7, angleSpread: 0.24, latitudeSpread: 0.13 },
-      { angle: 4.7, latitude: 0.12, count: 7, angleSpread: 0.24, latitudeSpread: 0.13 },
-      { angle: 4.02, latitude: 0.04, count: 11, angleSpread: 0.22, latitudeSpread: 0.14 },
-      { angle: 4.28, latitude: 0.22, count: 12, angleSpread: 0.23, latitudeSpread: 0.14 },
-      { angle: 4.52, latitude: 0.4, count: 11, angleSpread: 0.22, latitudeSpread: 0.14 },
-      { angle: 4.7, latitude: 0.2, count: 10, angleSpread: 0.21, latitudeSpread: 0.13 },
-      ...createIslandFillClusters(4.34, 0.3, 10, 10100),
-    ], 4700, 'avoid', bushes, 0.14),
-    [terrain, bushes],
-  );
-  const establishedBiomes = useMemo(
-    () => [...bushes, ...woodlandDetails],
-    [bushes, woodlandDetails],
-  );
-  const gapDetails = useMemo(
-    () => createArtDirectedPlacements(terrain.surfaceIndex, [
-      { angle: 1.92, latitude: 0.02, count: 10, angleSpread: 0.32, latitudeSpread: 0.17 },
-      { angle: 2.18, latitude: -0.08, count: 8, angleSpread: 0.27, latitudeSpread: 0.15 },
-      { angle: 4.42, latitude: 0.02, count: 10, angleSpread: 0.32, latitudeSpread: 0.17 },
-      { angle: 4.66, latitude: -0.1, count: 8, angleSpread: 0.27, latitudeSpread: 0.15 },
-      { angle: 6.0, latitude: -0.02, count: 9, angleSpread: 0.3, latitudeSpread: 0.16 },
-      { angle: 0.48, latitude: -0.12, count: 8, angleSpread: 0.26, latitudeSpread: 0.14 },
-      { angle: 3.48, latitude: -0.08, count: 8, angleSpread: 0.26, latitudeSpread: 0.14 },
-      { angle: 5.42, latitude: -0.14, count: 8, angleSpread: 0.26, latitudeSpread: 0.14 },
-    ], 5900, 'avoid', establishedBiomes, 0.2),
-    [terrain, establishedBiomes],
-  );
-  const rocks = useMemo(
-    () => createArtDirectedPlacements(terrain.surfaceIndex, [
-      { angle: 0.18, latitude: 0.05, count: 10, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 6.1, latitude: 0.15, count: 9, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 2.86, latitude: -0.2, count: 10, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 3.2, latitude: -0.15, count: 9, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 1.2, latitude: 0.25, count: 10, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 1.55, latitude: 0.3, count: 9, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 4.25, latitude: 0.15, count: 10, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 4.58, latitude: 0.22, count: 9, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 0.62, latitude: -0.55, count: 10, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 0.95, latitude: -0.6, count: 9, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 3.92, latitude: 0.48, count: 10, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 4.25, latitude: 0.52, count: 9, angleSpread: 0.2, latitudeSpread: 0.13 },
-      { angle: 1.8, latitude: -0.86, count: 9, angleSpread: 0.22, latitudeSpread: 0.08 },
-      { angle: 4.9, latitude: -0.86, count: 9, angleSpread: 0.22, latitudeSpread: 0.08 },
-      // Rock island signature ridges.
-      { angle: 2.34, latitude: -0.18, count: 14, angleSpread: 0.22, latitudeSpread: 0.14 },
-      { angle: 2.56, latitude: -0.4, count: 15, angleSpread: 0.23, latitudeSpread: 0.15 },
-      { angle: 2.8, latitude: -0.5, count: 14, angleSpread: 0.22, latitudeSpread: 0.14 },
-      { angle: 3.04, latitude: -0.36, count: 15, angleSpread: 0.23, latitudeSpread: 0.15 },
-      { angle: 3.22, latitude: -0.1, count: 13, angleSpread: 0.21, latitudeSpread: 0.13 },
-      { angle: 2.42, latitude: 0.02, count: 14, angleSpread: 0.2, latitudeSpread: 0.12 },
-      { angle: 2.66, latitude: -0.12, count: 16, angleSpread: 0.21, latitudeSpread: 0.13 },
-      { angle: 2.92, latitude: -0.2, count: 16, angleSpread: 0.21, latitudeSpread: 0.13 },
-      { angle: 3.16, latitude: -0.02, count: 14, angleSpread: 0.2, latitudeSpread: 0.12 },
-      ...createIslandFillClusters(2.76, -0.24, 14, 10500),
-    ], 3400, 'avoid', [
-      ...trees,
-      ...guaranteedForestTrees,
-      ...bushes,
-      ...guaranteedShrubIsland,
-      ...woodlandDetails,
-      ...guaranteedDeadwoodIsland,
-    ], 0.19, MAX_ROCK_ELEVATION, CLUSTER_COMPRESSION, CLUSTER_DENSITY, 0.16),
-    [
-      terrain,
-      trees,
-      guaranteedForestTrees,
-      bushes,
-      guaranteedShrubIsland,
-      woodlandDetails,
-      guaranteedDeadwoodIsland,
-    ],
-  );
-  const fbxDecor = useMemo<EntryFbxPlacement[]>(() => {
-    const occupiedPlacements = trees.filter((placement) =>
-      getEntryIslandIndex(placement.position) === 3);
-    const placements = createArtDirectedPlacements(terrain.surfaceIndex, [
-      { angle: 0.28, latitude: 0.42, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 0.92, latitude: 0.16, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 1.48, latitude: 0.48, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 2.08, latitude: -0.34, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 2.68, latitude: 0.3, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 3.18, latitude: -0.08, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 3.72, latitude: 0.44, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 4.18, latitude: 0.12, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 4.72, latitude: -0.38, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 5.12, latitude: 0.34, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 5.62, latitude: 0.02, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      { angle: 6.04, latitude: -0.22, count: 1, angleSpread: 0, latitudeSpread: 0 },
-      // FBX island: reusable winter assets form its recognizable silhouette.
-      { angle: 5.38, latitude: -0.18, count: 3, angleSpread: 0.16, latitudeSpread: 0.11 },
-      { angle: 5.54, latitude: -0.42, count: 3, angleSpread: 0.16, latitudeSpread: 0.11 },
-      { angle: 5.72, latitude: -0.56, count: 3, angleSpread: 0.16, latitudeSpread: 0.1 },
-      { angle: 5.9, latitude: -0.38, count: 3, angleSpread: 0.16, latitudeSpread: 0.11 },
-      { angle: 6.08, latitude: -0.52, count: 3, angleSpread: 0.16, latitudeSpread: 0.1 },
-      { angle: 6.24, latitude: -0.26, count: 3, angleSpread: 0.16, latitudeSpread: 0.11 },
-      { angle: 0.12, latitude: -0.46, count: 3, angleSpread: 0.16, latitudeSpread: 0.11 },
-      { angle: 0.28, latitude: -0.2, count: 3, angleSpread: 0.16, latitudeSpread: 0.11 },
-    ], 8100, 'avoid', occupiedPlacements, 0.14, MAX_OBJECT_ELEVATION, 1, 1, 0.13);
+  // A few deliberate silhouettes read better than hundreds of evenly packed
+  // props on a planet this small. Each cluster corresponds to a landmark in
+  // the reference composition: cabin grove, pond rim, paddock and underside.
+  const trees = useMemo(() => createArtDirectedPlacements(terrain.surfaceIndex, [
+    { angle: 0.78, latitude: 0.5, count: 18, angleSpread: 0.2, latitudeSpread: 0.15 },
+    { angle: 1.5, latitude: 0.48, count: 18, angleSpread: 0.2, latitudeSpread: 0.15 },
+    { angle: 2.2, latitude: -0.08, count: 12, angleSpread: 0.18, latitudeSpread: 0.14 },
+    { angle: 3.08, latitude: -0.12, count: 10, angleSpread: 0.18, latitudeSpread: 0.13 },
+    { angle: 5.3, latitude: -0.18, count: 14, angleSpread: 0.2, latitudeSpread: 0.14 },
+    { angle: 0.18, latitude: -0.52, count: 12, angleSpread: 0.22, latitudeSpread: 0.12 },
+    { angle: 2.92, latitude: -0.68, count: 10, angleSpread: 0.2, latitudeSpread: 0.1 },
+    { angle: 4.9, latitude: -0.7, count: 10, angleSpread: 0.2, latitudeSpread: 0.1 },
+  ], 20100, 'avoid', [], 0, MAX_OBJECT_ELEVATION, 1.35, 0.62, 0.1), [terrain]);
 
-    return placements.map((placement, index) => {
-      const modelIndex = FBX_MODEL_SEQUENCE[index % FBX_MODEL_SEQUENCE.length] ?? 0;
-      return {
-        id: `fbx-${placement.id}`,
-        modelIndex,
-        position: placement.position,
-        normal: placement.normal,
-        height: getEntryFbxHeight(modelIndex),
-        rotation: placement.variantRandom * Math.PI * 2,
-      };
-    });
-  }, [terrain, trees]);
-  const guaranteedFbxDecor = useMemo<EntryFbxPlacement[]>(() =>
-    guaranteedFbxIsland.map((placement, index) => {
-      const modelIndex = FBX_MODEL_SEQUENCE[index % FBX_MODEL_SEQUENCE.length] ?? 0;
-      return {
-        id: `guaranteed-fbx-${placement.id}`,
-        modelIndex,
-        position: placement.position,
-        normal: placement.normal,
-        height: getEntryFbxHeight(modelIndex),
-        rotation: placement.variantRandom * Math.PI * 2,
-      };
-    }), [guaranteedFbxIsland]);
-  const visibleTreePlacements = useMemo(() => {
-    const occupiedOutsideForest = [
-      ...rocks,
-      ...guaranteedRockIsland,
-      ...bushes,
-      ...guaranteedShrubIsland,
-      ...woodlandDetails,
-      ...guaranteedDeadwoodIsland,
-      ...fbxDecor,
-      ...guaranteedFbxDecor,
-    ];
-    const direction = new THREE.Vector3();
-    return trees.filter((placement) => {
-      const island = getEntryIslandIndex(placement.position);
-      if (island === 0) return true;
-      const sparseThreshold = island === 1 ? 0.12 : island === 2 ? 0.24 : 0.28;
-      if (placement.variantRandom >= sparseThreshold) return false;
-      direction.set(...placement.position).normalize();
-      return !overlapsPlacementRegion(direction, occupiedOutsideForest, 0.105);
-    });
-  }, [
-    trees,
-    rocks,
-    guaranteedRockIsland,
-    bushes,
-    guaranteedShrubIsland,
-    woodlandDetails,
-    guaranteedDeadwoodIsland,
-    fbxDecor,
-    guaranteedFbxDecor,
-  ]);
+  const bushes = useMemo(() => createArtDirectedPlacements(terrain.surfaceIndex, [
+    { angle: 2.18, latitude: -0.34, count: 12, angleSpread: 0.24, latitudeSpread: 0.15 },
+    { angle: 3.18, latitude: -0.38, count: 10, angleSpread: 0.22, latitudeSpread: 0.14 },
+    { angle: 5.28, latitude: -0.4, count: 12, angleSpread: 0.23, latitudeSpread: 0.15 },
+    { angle: 0.18, latitude: -0.28, count: 9, angleSpread: 0.2, latitudeSpread: 0.13 },
+  ], 20300, 'avoid', trees, 0.12, MAX_OBJECT_ELEVATION, 1.2, 0.68, 0.08), [terrain, trees]);
+
+  const rocks = useMemo(() => createArtDirectedPlacements(terrain.surfaceIndex, [
+    { angle: 2.62, latitude: -0.2, count: 18, angleSpread: 0.42, latitudeSpread: 0.27 },
+    { angle: 4.28, latitude: 0.26, count: 15, angleSpread: 0.3, latitudeSpread: 0.2 },
+    { angle: 5.92, latitude: -0.12, count: 12, angleSpread: 0.26, latitudeSpread: 0.18 },
+    { angle: 3.86, latitude: -0.62, count: 10, angleSpread: 0.24, latitudeSpread: 0.13 },
+  ], 20500, 'avoid', [...trees, ...bushes], 0.11, MAX_ROCK_ELEVATION, 1.25, 0.72, 0.1), [terrain, trees, bushes]);
+
+  const deadwood = useMemo(() => createArtDirectedPlacements(terrain.surfaceIndex, [
+    { angle: 2.08, latitude: 0.02, count: 7, angleSpread: 0.22, latitudeSpread: 0.14 },
+    { angle: 5.18, latitude: -0.08, count: 7, angleSpread: 0.22, latitudeSpread: 0.14 },
+  ], 20700, 'avoid', [...trees, ...bushes], 0.1, MAX_OBJECT_ELEVATION, 1.1, 0.65, 0.08), [terrain, trees, bushes]);
+
+  const fbxDecor = useMemo<EntryFbxPlacement[]>(() => createArtDirectedPlacements(
+    terrain.surfaceIndex,
+    [
+      { angle: 2.12, latitude: 0.2, count: 4, angleSpread: 0.16, latitudeSpread: 0.12 },
+      { angle: 3.38, latitude: 0.3, count: 3, angleSpread: 0.16, latitudeSpread: 0.12 },
+      { angle: 5.16, latitude: 0.08, count: 4, angleSpread: 0.16, latitudeSpread: 0.12 },
+      { angle: 6.02, latitude: -0.48, count: 3, angleSpread: 0.15, latitudeSpread: 0.1 },
+    ],
+    20900,
+    'avoid',
+    [...trees, ...rocks],
+    0.13,
+    MAX_OBJECT_ELEVATION,
+    1,
+    0.7,
+    0.11,
+  ).map((placement, index) => {
+    const modelIndex = FBX_MODEL_SEQUENCE[index % FBX_MODEL_SEQUENCE.length] ?? 0;
+    return {
+      id: `diorama-fbx-${placement.id}`,
+      modelIndex,
+      position: placement.position,
+      normal: placement.normal,
+      // EntryFbxDecor derives one scalar from this height, so this enlarges
+      // width and depth together instead of stretching only the Y axis.
+      height: getEntryFbxHeight(modelIndex) * 1.08,
+      rotation: placement.variantRandom * Math.PI * 2,
+    };
+  }), [terrain, trees, rocks]);
   useEffect(() => () => {
     terrainMaterial.dispose();
   }, [terrainMaterial]);
@@ -1175,20 +794,26 @@ function EntryMiniaturePlanet() {
       ))}
       <IcePlateRenderer chunks={terrain.chunks} physics={false} subtle />
       <group name="entry-miniature-water" scale={MINIATURE_WATER_SCALE}>
-        <WaterRenderer physics={false} />
+        <WaterRenderer physics={false} animated={false} />
       </group>
       {MINIATURE_BROADLEAF_PRESETS.map((preset, presetIndex) => (
         <ReferenceBroadleafBatch
           key={preset.key}
-          preset={{ ...preset, scale: preset.scale * TREE_SCALE }}
+          preset={{
+            ...preset,
+            scale: preset.scale * TREE_SCALE,
+            geometry: {
+              ...preset.geometry,
+              heightScale: preset.geometry.heightScale * 1.06,
+              canopyHorizontalScale: preset.geometry.canopyHorizontalScale * 1.28,
+              canopyVerticalScale: preset.geometry.canopyVerticalScale * 1.1,
+              trunkRadiusScale: preset.geometry.trunkRadiusScale * 1.18,
+            },
+          }}
           colliders={false}
-          instances={[...visibleTreePlacements, ...guaranteedForestTrees].filter((instance) => {
-            const island = getEntryIslandIndex(instance.position);
-            const belongsToPreset = instance.clusterIndex % 3 === presetIndex;
-            return belongsToPreset
-              && isOutsideForestCampClearing(instance.position)
-              && (island !== 0 || isInsideEntryIslandCore(instance.position, 0, 0.12));
-          })}
+          instances={trees.filter((instance) =>
+            instance.clusterIndex % 3 === presetIndex
+            && isOutsideForestCampClearing(instance.position))}
         />
       ))}
       <ConiferBatch
@@ -1196,26 +821,24 @@ function EntryMiniaturePlanet() {
           ...CONIFER_PRESETS[0],
           scale: CONIFER_PRESETS[0].scale * CONIFER_SCALE,
         }}
-        instances={[...visibleTreePlacements, ...guaranteedForestTrees].filter((instance) => {
-          const island = getEntryIslandIndex(instance.position);
-          return instance.clusterIndex % 3 === 2
-            && isOutsideForestCampClearing(instance.position)
-            && (island !== 0 || isInsideEntryIslandCore(instance.position, 0, 0.12));
-        })}
+        instances={trees.filter((instance) => instance.clusterIndex % 3 === 2
+          && isOutsideForestCampClearing(instance.position))}
         colliders={false}
       />
       {MINIATURE_BUSH_PRESETS.map((preset, presetIndex) => (
         <BushBatch
           key={preset.key}
-          preset={{ ...preset, scale: preset.scale * BUSH_SCALE * ENTRY_OBJECT_SCALE_BOOST }}
-          instances={[...bushes, ...guaranteedShrubIsland].filter(
-            (instance) => {
-              const island = getEntryIslandIndex(instance.position);
-              return instance.clusterIndex % MINIATURE_BUSH_PRESETS.length === presetIndex
-                && isOutsideForestCampClearing(instance.position)
-                && (island === 2 || (island === 0 && instance.variantRandom < 0.2));
+          preset={{
+            ...preset,
+            scale: preset.scale * BUSH_SCALE * ENTRY_OBJECT_SCALE_BOOST,
+            geometry: {
+              ...preset.geometry,
+              width: preset.geometry.width * 1.2,
+              height: preset.geometry.height * 1.06,
             },
-          )}
+          }}
+          instances={bushes.filter((instance) =>
+            instance.clusterIndex % MINIATURE_BUSH_PRESETS.length === presetIndex)}
         />
       ))}
       {DEADWOOD_PRESETS.map((preset, presetIndex) => (
@@ -1223,20 +846,8 @@ function EntryMiniaturePlanet() {
           key={preset.key}
           preset={{ ...preset, scale: preset.scale * DEADWOOD_SCALE }}
           colliders={false}
-          instances={[...woodlandDetails, ...guaranteedDeadwoodIsland].filter(
-            (instance) => instance.clusterIndex % DEADWOOD_PRESETS.length === presetIndex
-              && getEntryIslandIndex(instance.position) === 2,
-          )}
-        />
-      ))}
-      {MINIATURE_BUSH_PRESETS.map((preset, presetIndex) => (
-        <BushBatch
-          key={`gap-${preset.key}`}
-          preset={{ ...preset, scale: preset.scale * BUSH_SCALE * ENTRY_OBJECT_SCALE_BOOST }}
-          instances={gapDetails.filter(
-            (instance) => instance.clusterIndex % MINIATURE_BUSH_PRESETS.length === presetIndex
-              && getEntryIslandIndex(instance.position) === 2,
-          )}
+          instances={deadwood.filter((instance) =>
+            instance.clusterIndex % DEADWOOD_PRESETS.length === presetIndex)}
         />
       ))}
       {MINIATURE_ROCK_PRESETS.map((preset, presetIndex) => (
@@ -1244,33 +855,27 @@ function EntryMiniaturePlanet() {
           key={preset.key}
           preset={{
             ...preset,
+            geometry: {
+              ...preset.geometry,
+              width: preset.geometry.width * 1.18,
+              height: preset.geometry.height * 1.06,
+              depth: preset.geometry.depth * 1.18,
+            },
             scale: preset.scale
               * (ROCK_SCALE_MULTIPLIERS[presetIndex] ?? 4)
-              * (
-                preset.key === 'rock-spire'
-                || preset.key === 'rock-glacial'
-                || preset.key === 'rock-glacial-massif'
-                  ? 1
-                  : ENTRY_OBJECT_SCALE_BOOST
-              ),
+              * ENTRY_OBJECT_SCALE_BOOST,
           }}
-          instances={[...rocks, ...guaranteedRockIsland].filter(
-            (instance) => getEntryIslandIndex(instance.position) === 1
-              && isInsideEntryIslandCore(instance.position, 1, 0.08)
-              && ROCK_VARIANT_SEQUENCE[
-              instance.clusterIndex % ROCK_VARIANT_SEQUENCE.length
-            ] === presetIndex,
-          )}
+          instances={rocks.filter((instance) => ROCK_VARIANT_SEQUENCE[
+            instance.clusterIndex % ROCK_VARIANT_SEQUENCE.length
+          ] === presetIndex)}
           colliders={false}
         />
       ))}
+      <MiniatureIceCrystalClusters placements={rocks} />
+      <MiniatureSnowMounds placements={bushes.filter((_, index) => index % 5 === 0)} />
+      <MiniatureCairns placements={rocks.filter((_, index) => index % 7 === 0)} />
       <MiniatureCamp surfaceIndex={terrain.surfaceIndex} />
-      <EntryFbxDecor
-        placements={[
-          ...fbxDecor.filter((placement) => getEntryIslandIndex(placement.position) === 3),
-          ...guaranteedFbxDecor,
-        ]}
-      />
+      <EntryFbxDecor placements={fbxDecor} />
     </group>
   );
 }

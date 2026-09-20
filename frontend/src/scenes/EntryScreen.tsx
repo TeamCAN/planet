@@ -1,48 +1,112 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
-import { useEntryUiStore, TRANSITION_MS } from "@/scenes/stores/useEntryUiStore";
+import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import { supportedProviders } from "@/features/accounts/auth/constants";
 import HtmlButton from "@/features/ui/components/HtmlButton";
-import {
-  requestEntryPlanetIntro,
-  setEntryPlanetMotionTarget,
-} from "@/scenes/entry/entryPlanetTransitionState";
-import LoadingScreen from "@/features/ui/components/LoadingScreen";
+import { setEntryPlanetMotionTarget } from "@/scenes/entry/entryPlanetTransitionState";
 import "@/features/ui/styles/entry-screen.css";
+import { useTimeStore } from "@/features/time";
+
+function EntryPlanetHero() {
+  const heroRef = useRef<HTMLDivElement>(null);
+  const [loadedPlanets, setLoadedPlanets] = useState(0);
+
+  useEffect(() => {
+    const hero = heroRef.current;
+    if (!hero || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    let frame = 0;
+    let currentX = 0;
+    let currentY = 0;
+    let targetX = 0;
+    let targetY = 0;
+
+    const render = () => {
+      currentX += (targetX - currentX) * 0.065;
+      currentY += (targetY - currentY) * 0.065;
+      hero.style.setProperty("--es-planet-x", `${currentX.toFixed(2)}px`);
+      hero.style.setProperty("--es-planet-y", `${currentY.toFixed(2)}px`);
+      hero.style.setProperty("--es-depth-x", `${(currentX * -0.32).toFixed(2)}px`);
+      hero.style.setProperty("--es-depth-y", `${(currentY * -0.32).toFixed(2)}px`);
+      frame = window.requestAnimationFrame(render);
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const x = event.clientX / window.innerWidth - 0.5;
+      const y = event.clientY / window.innerHeight - 0.5;
+      targetX = x * -14;
+      targetY = y * -10;
+    };
+
+    const settle = () => {
+      targetX = 0;
+      targetY = 0;
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    document.documentElement.addEventListener("mouseleave", settle);
+    frame = window.requestAnimationFrame(render);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", handlePointerMove);
+      document.documentElement.removeEventListener("mouseleave", settle);
+    };
+  }, []);
+
+  return (
+    <div ref={heroRef} className="es__hero" aria-hidden="true">
+      <div className={`es__planet-stage${loadedPlanets === 3 ? " es__planet-stage--cycling" : ""}`}>
+        <span className="es__planet-glow" />
+        <span className="es__planet-atmosphere" />
+        <img
+          className="es__planet-image es__planet-image--winter"
+          src="/assets/entry/entry-planet-winter.png"
+          alt=""
+          decoding="async"
+          draggable={false}
+          onLoad={() => setLoadedPlanets((loaded) => loaded | 1)}
+        />
+        <img
+          className="es__planet-image es__planet-image--autumn"
+          src="/assets/entry/entry-planet-autumn.png"
+          alt=""
+          decoding="async"
+          draggable={false}
+          onLoad={() => setLoadedPlanets((loaded) => loaded | 2)}
+        />
+        <span className="es__planet-shade" />
+        <span className="es__planet-sheen" />
+      </div>
+    </div>
+  );
+}
 
 /**
- * 게임 입장 시: 게임 단계를 갱신하고, 메인 행성 확대 연출을 켠 뒤
- * 잠시 후 행성 선택 씬으로 전환한다.
+ * Entry의 2D 아트에서 3D 선택 씬으로 즉시 전환한다. 선택 씬이 마운트되면
+ * 자체 로더가 GPU 리소스 준비가 끝날 때까지 화면을 가린다.
  */
 function useLaunchToPlanetSelect() {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
-  const beginTransition = useEntryUiStore((state) => state.beginTransition);
 
   return (enter: () => void) => {
     if (useEntryUiStore.getState().transition !== "idle") return;
     setEntryPlanetMotionTarget("select");
-    beginTransition("enterToSelect");
-    window.setTimeout(() => {
-      // Batch cleanup with the scene flag to avoid a second arrival render.
-      useEntryUiStore.getState().resetTransition();
-      setCurrentScene("PLANET_SELECT");
-      // Guest Firebase auth and the game-phase subscriptions are intentionally
-      // moved out of the planet movement and the arrival paint.
-      const runSessionWork = () => enter();
-      globalThis.setTimeout(() => {
-        if ("requestIdleCallback" in window) {
-          window.requestIdleCallback(runSessionWork, { timeout: 700 });
-        } else {
-          globalThis.setTimeout(runSessionWork, 0);
-        }
-      }, 420);
-    }, TRANSITION_MS.enterToSelect);
+    useEntryUiStore.getState().resetTransition();
+    setCurrentScene("PLANET_SELECT");
+
+    const runSessionWork = () => enter();
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(runSessionWork, { timeout: 700 });
+    } else {
+      globalThis.setTimeout(runSessionWork, 0);
+    }
   };
 }
 
@@ -147,32 +211,8 @@ export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
-  const transition = useEntryUiStore((state) => state.transition);
-  const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const launch = useLaunchToPlanetSelect();
-  const [introActive, setIntroActive] = useState(false);
-
-  const leaving = transition === "enterToSelect";
-
-  useLayoutEffect(() => {
-    setEntryPlanetMotionTarget("entry");
-  }, []);
-
-  useEffect(() => {
-    if (!resourcesReady || !requestEntryPlanetIntro()) return;
-    let revealTimer: number | undefined;
-    const introFrame = requestAnimationFrame(() => {
-      setIntroActive(true);
-      revealTimer = window.setTimeout(
-        () => setIntroActive(false),
-        TRANSITION_MS.entryIntro,
-      );
-    });
-    return () => {
-      cancelAnimationFrame(introFrame);
-      if (revealTimer !== undefined) window.clearTimeout(revealTimer);
-    };
-  }, [resourcesReady]);
+  const timePhase = useTimeStore((state) => state.phase);
 
   // Trigger the enter-to-select transition for a guest (no auth) session.
   const handleEnterAsGuest = () => {
@@ -180,13 +220,13 @@ export default function EntryScreen() {
   };
 
   return (
-    <div className={`es${introActive ? " es--intro" : ""}`}>
-        <LoadingScreen lobby />
+    <div className={`es es--time-${timePhase}`}>
+        <EntryPlanetHero />
         {/* ── Gradient overlay (readability) ── */}
         <div className="es__vignette" />
 
         {/* ── UI overlay ── */}
-        <div className={`es__overlay${leaving ? " es__overlay--leaving" : ""}`}>
+        <div className="es__overlay">
           {/* Logo */}
           <div className="es__brand">
             <img className="es__logo-img" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />

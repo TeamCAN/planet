@@ -78,7 +78,7 @@ Use a Firebase RTDB project or emulator configured through `FIREBASE_DATABASE_UR
 - [ ] Send more concurrent `session:join` requests than `maxPlayers`; verify only `maxPlayers` members are present and extra clients receive `SESSION_CONFLICT`.
 - [ ] Repeat `session:join` for the same player; verify the member set is unchanged and no duplicate member data appears.
 - [ ] Have the final two members leave at nearly the same time; verify the session node is removed once, room runtime state is cleared, and clients receive leave/session-list updates.
-- [ ] Run many `session:autoJoin` requests against partly full auto-match sessions; verify candidates are selected by available slots, then `createdAt`, a candidate that becomes full at transaction time falls through to the next candidate, and fallback creates a new auto session only after candidates are full/deleted.
+- [ ] Run many `session:autoJoin` requests against partly full auto-match sessions; verify candidates are selected by fewest available slots, then `createdAt`, a candidate that becomes full at transaction time falls through to the next candidate, and fallback creates a new auto session only after candidates are full/deleted.
 - [ ] Point the backend at an unavailable RTDB URL, or block RTDB traffic, then attempt create/join; verify clients receive `SESSION_STORE_UNAVAILABLE` and no local empty-cache fallback opens.
 - [ ] Block or deny reads of the configured sessions path, then start the backend; verify startup fails and Socket.IO does not open with an empty session cache.
 - [ ] Restart the backend after creating sessions; verify session metadata hydrates from RTDB while runtime-only state such as transforms/snowballs starts empty.

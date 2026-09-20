@@ -39,6 +39,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	private final String serverId = UUID.randomUUID().toString();
 	private final long staleAfterMillis;
 	private final long heartbeatIntervalMillis;
+	private final boolean forceTakeover;
 	private final long timeoutSeconds;
 	private final ScheduledExecutorService heartbeatExecutor = Executors.newSingleThreadScheduledExecutor();
 	private volatile DedicatedServerLeaseState leaseState;
@@ -50,12 +51,14 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 			DedicatedRtdbPaths paths,
 			@Value("${dedicated.server-lock.stale-after-ms:30000}") long staleAfterMillis,
 			@Value("${dedicated.server-lock.heartbeat-interval-ms:10000}") long heartbeatIntervalMillis,
+			@Value("${dedicated.server-lock.force-takeover:false}") boolean forceTakeover,
 			@Value("${dedicated.rtdb.timeout-seconds:10}") long timeoutSeconds) {
 		this.firebase = firebase;
 		this.applicationContext = applicationContext;
 		this.paths = paths;
 		this.staleAfterMillis = staleAfterMillis;
 		this.heartbeatIntervalMillis = heartbeatIntervalMillis;
+		this.forceTakeover = forceTakeover;
 		this.timeoutSeconds = timeoutSeconds;
 	}
 
@@ -128,9 +131,12 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 			public Transaction.Result doTransaction(MutableData currentData) {
 				try {
 					ServerLockRecord current = currentData.getValue(ServerLockRecord.class);
-					if (current != null && !isStale(current, now)) {
+					if (current != null && !isStale(current, now) && !forceTakeover) {
 						failure.set(new IllegalStateException("Another dedicated server lock is active at " + paths.serverLockPath()));
 						return Transaction.abort();
+					}
+					if (current != null && !isStale(current, now)) {
+						log.warn("Forcing takeover of the active dedicated server lock owned by {}", current.getServerId());
 					}
 					String previousServerId = current == null ? null : current.getServerId();
 					long nextLeaseVersion = current == null ? 1L : current.getLeaseVersion() + 1L;

@@ -8,6 +8,7 @@ export const BiomeId = {
   Rock: 1,
   Ice: 2,
   Underwater: 3,
+  Island: 4,
 } as const;
 
 export type BiomeId = (typeof BiomeId)[keyof typeof BiomeId];
@@ -24,4 +25,5 @@ export interface BiomeSample {
   readonly elevation: number;
   readonly slope: number;
   readonly patch: number;
+  readonly isIsland?: boolean;
 }

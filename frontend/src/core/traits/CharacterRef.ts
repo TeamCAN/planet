@@ -1,3 +1,4 @@
+import { hasJumpSupport } from "@/features/player/groundProbe";
 import { trait } from "koota";
 import type { Collider, World, KinematicCharacterController } from "@dimforge/rapier3d-compat";
 import { Capsule, QueryFilterFlags } from "@dimforge/rapier3d-compat";
@@ -37,6 +38,7 @@ export class Character {
   steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
   targetRotation: THREE.Quaternion | null = null;
+  knockbackVelocity = new THREE.Vector3();
 
   visualObject: THREE.Object3D | null = null;
   private _visualPos = new THREE.Vector3();
@@ -116,7 +118,7 @@ export class Character {
   }
 
   tryJump(inputHeld: boolean, jumpVelocity: number) {
-    if (inputHeld && !this.jumpInputWasHeld && this.isGrounded) {
+    if (inputHeld && this.isGrounded) {
       if (this.isProne) {
         if (!this.canStandUp()) {
           this.jumpInputWasHeld = inputHeld;
@@ -187,19 +189,13 @@ export class Character {
     return hit === null;
   }
 
-  // Grounded check: cast a small downward movement and see if the controller actually moved that far
+  // A foot-sized support probe does not mutate the character controller's movement result.
+  // Ascending characters cannot re-arm; holding jump repeats only after landing.
   get isGrounded() {
-    const checkDist = 0.05;
-    const downVec = this.currentUp.clone().negate().multiplyScalar(checkDist * 1.5);
-
-    this.characterController.computeColliderMovement(this.characterCollider, downVec, QueryFilterFlags.EXCLUDE_SENSORS, undefined, () => true);
-    const computed = this.characterController.computedMovement();
-    const movedLen = Math.sqrt(computed.x ** 2 + computed.y ** 2 + computed.z ** 2);
-
-    return movedLen < checkDist * 0.5;
+    return hasJumpSupport(this.world, this.collider, this.characterRigidBody, this.currentUp, this.verticalVelocity);
   }
 
-  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion, ignoreRemotePlayers = false) {
+  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
     const currentPos = this.characterRigidBody.translation();
 
     this.oldUp.copy(this.currentUp);
@@ -229,16 +225,18 @@ export class Character {
     }
 
     const gravityMovement = this.currentUp.clone().multiplyScalar(this.verticalVelocity * delta);
-    const finalMovement = movement.clone().add(gravityMovement);
+    // 넉백 속도를 지면 접선으로 유지하고 프레임마다 감쇠
+    this.knockbackVelocity.projectOnPlane(this.currentUp);
+    const finalMovement = movement.clone().add(gravityMovement)
+      .addScaledVector(this.knockbackVelocity, delta);
+    this.knockbackVelocity.multiplyScalar(Math.exp(-7 * delta));
+    if (this.knockbackVelocity.lengthSq() < 0.01) this.knockbackVelocity.set(0, 0, 0);
 
-    // 대쉬 중에는 REMOTE_PLAYER만 충돌 판정에서 제외해 캐릭터가 다른 플레이어를 물리적으로 통과하게 한다.
-    // (OBSTACLE/GROUND는 그대로 필터에 남아있어 평소와 동일하게 막힌다)
     this.characterController.computeColliderMovement(
       this.collider,
       finalMovement,
       QueryFilterFlags.EXCLUDE_SENSORS,
-      ignoreRemotePlayers ? COLLISION_GROUPS.PLAYER_IGNORE_REMOTE : undefined,
-      undefined
+      this.collider.collisionGroups(),
     );
 
     const computed = this.characterController.computedMovement();

@@ -7,15 +7,14 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
-import type { NetworkRole } from "@/features/network/types";
+import '@/features/ui/styles/network-dev-panel.css';
 
 // useServerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
 interface NetworkUIProps {
   playerId: string;
-  role: NetworkRole;
   roomId: string;
   connectionState: 'disconnected' | 'connecting' | 'connected';
-  connectedPeers: string[];
+  connectedPlayers: string[];
   createRoom: (roomName: string, options?: { autoMatch?: boolean; inviteOnly?: boolean; invitePassword?: string }) => Promise<string>;
   joinRoom: (roomId: string, invitePassword?: string) => Promise<void>;
   leaveRoom: () => Promise<void>;
@@ -24,10 +23,9 @@ interface NetworkUIProps {
 
 export function NetworkUI({
   playerId,
-  role,
   roomId,
   connectionState,
-  connectedPeers,
+  connectedPlayers,
   createRoom,
   joinRoom,
   leaveRoom,
@@ -177,11 +175,11 @@ export function NetworkUI({
     setTimeout(() => setCopiedRoomId(false), 2000);
   };
 
-  const roleLabel = role === 'client' ? '클라이언트' : '개인';
-  const roleColor = role === 'client' ? '#2196F3' : '#888';
+  const sessionLabel = roomId ? '세션 접속 중' : '세션 미선택';
+  const sessionColor = roomId ? '#2196F3' : '#888';
 
   return (
-    <div style={{
+    <div className="network-dev-panel" style={{
       position: 'absolute', top: 20, left: 20,
       background: 'rgba(0,0,0,0.85)', color: 'white',
       padding: '15px', borderRadius: '8px',
@@ -192,8 +190,8 @@ export function NetworkUI({
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: isMinimized ? 0 : '10px', borderBottom: isMinimized ? 'none' : '1px solid #555', paddingBottom: isMinimized ? 0 : '5px' }}>
         <h3 style={{ margin: 0, fontSize: '14px', whiteSpace: 'nowrap' }}>
           멀티플레이어
-          <span style={{ marginLeft: '8px', fontSize: '11px', color: roleColor, fontWeight: 'normal' }}>
-            [{roleLabel}]
+          <span style={{ marginLeft: '8px', fontSize: '11px', color: sessionColor, fontWeight: 'normal' }}>
+            [{sessionLabel}]
           </span>
         </h3>
         {onOpenSessionSelect && (
@@ -308,8 +306,8 @@ export function NetworkUI({
       <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #555' }}>
         {roomError && <p style={{ margin: '0 0 6px', fontSize: '11px', color: '#f44336' }}>{roomError}</p>}
 
-        {/* Solo: 방 만들기 / 방 참가 */}
-        {role === 'solo' && (
+        {/* 세션 미선택: 방 만들기 / 방 참가 */}
+        {!roomId && (
           <>
             <div style={{ display: 'flex', gap: '4px', marginBottom: '6px' }}>
               <input
@@ -350,9 +348,8 @@ export function NetworkUI({
           </>
         )}
 
-        {/* Client: 참가 중인 세션 ID + 나가기 (서버 구조엔 host 개념이 없어
-            dev의 "호스트 공유" 뷰를 참가자 관점의 세션 정보 뷰로 대체) */}
-        {role === 'client' && (
+        {/* 모든 세션 멤버에게 동일한 세션 정보와 나가기 기능을 제공한다. */}
+        {Boolean(roomId) && (
           <div>
             <p style={{ margin: '0 0 4px', fontSize: '11px', color: '#aaa' }}>참가 중인 세션 ID:</p>
             <div style={{ display: 'flex', gap: '4px', marginBottom: '6px' }}>
@@ -390,13 +387,13 @@ export function NetworkUI({
       </p>
 
       {/* ── 연결된 플레이어 목록 ── */}
-      {connectedPeers.length > 0 && (
+      {connectedPlayers.length > 0 && (
         <div style={{ marginTop: '8px' }}>
           <p style={{ margin: '0 0 4px', fontWeight: 'bold', fontSize: '12px' }}>
-            연결된 플레이어 ({connectedPeers.length}명)
+            연결된 플레이어 ({connectedPlayers.length}명)
           </p>
           <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '12px' }}>
-            {connectedPeers.map(id => {
+            {connectedPlayers.map(id => {
               const name = nameTags[id]?.displayName ?? id.slice(0, 10) + '…';
               return (
                 <li key={id} style={{ color: '#00BCD4', marginBottom: '2px' }}>

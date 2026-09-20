@@ -1,4 +1,4 @@
-import { planetSettings } from './constants';
+import { getTerrainSettingsCacheKey } from './terrainElevation';
 import type { PlanetGeometryCompleteResponse } from './planetGeometry.worker';
 
 const DATABASE_NAME = 'planet-geometry-cache';
@@ -9,15 +9,7 @@ const CACHE_SCHEMA_VERSION = 5;
 const CACHE_KEY = [
   'snowy-planet',
   CACHE_SCHEMA_VERSION,
-  planetSettings.detail,
-  planetSettings.radius,
-  planetSettings.baseNoiseScale,
-  planetSettings.baseNoiseAmplitude,
-  planetSettings.seaLevel,
-  planetSettings.underwaterDepthScale,
-  planetSettings.mountainScaleFactor,
-  planetSettings.mountainHeight,
-  planetSettings.vertexJitter,
+  getTerrainSettingsCacheKey(),
 ].join(':');
 
 interface CachedPlanetGeometry {

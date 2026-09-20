@@ -166,6 +166,7 @@ export function updateCullingSystem(
   world: World,
   camera: THREE.Camera,
   coordinateRoot: THREE.Object3D,
+  enabled = true,
 ): void {
   coordinateRoot.updateWorldMatrix(true, true);
   camera.getWorldPosition(_cameraWorldPosition);
@@ -174,6 +175,19 @@ export function updateCullingSystem(
 
   world.query(Cullable).updateEach(([target]) => {
     if (target.coordinateRoot !== coordinateRoot) return;
+
+    if (!enabled) {
+      if (target.kind === 'object') {
+        target.object.visible = target.isEnabled();
+      } else if (!target.isEnabled()) {
+        applyVisibleInstances(target, []);
+        target.lastEnabled = false;
+      } else {
+        applyVisibleInstances(target, target.instances.map((_, index) => index));
+        target.lastEnabled = undefined;
+      }
+      return;
+    }
 
     if (target.kind === 'object') {
       updateObjectTarget(target, _cameraLocalPosition);

@@ -1,10 +1,12 @@
-import { useRef, useEffect, useMemo } from "react";
+import { useRef, useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BallCollider, RapierRigidBody, RigidBody } from "@react-three/rapier";
+import type { Collider } from "@dimforge/rapier3d-compat";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useWorld } from "koota/react";
 import { SnowballRef, Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "./constants";
+import { useSnowballStore } from "./stores/useSnowballStore";
 import { getSharedNoisySnowballGeometry } from "./utils/createNoisySnowballGeometry";
 import { SnowDepthField, useSnowImpactHillStore } from "@/features/planet/snow";
 import { planetSettings } from "@/features/planet/constants";
@@ -14,7 +16,7 @@ import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
-import { CollisionPopEmitter } from "@/features/effects/CollisionPopEmitter";
+import { usePlayerDeathStore } from "@/features/player/death";
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -35,6 +37,8 @@ export default function SnowballRenderer() {
     const kootaWorld = useWorld();
     const rbRef = useRef<RapierRigidBody>(null!);
     const snowballRef = useRef<Snowball | null>(null);
+    const colliderRef = useRef<Collider | null>(null);
+    const colliderRadiusRef = useRef(snowballSettings.initialRadius);
 
     const visualRef = useRef<THREE.Group>(null);
     const meshRef = useRef<THREE.Mesh>(null);
@@ -44,18 +48,16 @@ export default function SnowballRenderer() {
     const peerId = useNetworkStore((state) => state.playerId);
     const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
     const requestSnowImpactHillCarve = useNetworkStore((state) => state.requestSnowImpactHillCarve);
+    const isDead = usePlayerDeathStore((state) => state.status === 'dead');
+    const isInvulnerable = useSnowballStore((state) => state.invulnerableUntil > Date.now());
 
     // snow carving용 직전 프레임 위치
     const snowLastPosRef = useRef<THREE.Vector3 | null>(null);
     const snowLastStampTimeRef = useRef(0);
 
-    // 충돌 시 "펑" 터지는 눈 파티클
-    const collisionPopEmitter = useMemo(() => new CollisionPopEmitter(), []);
-    const wasCollidingRef = useRef(false);
-    useEffect(() => () => collisionPopEmitter.dispose(), [collisionPopEmitter]);
-
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball || !meshRef.current) return;
 
@@ -89,6 +91,7 @@ export default function SnowballRenderer() {
 
     // snow trail (RT 갱신 + carve)
     useFrame(({ clock }) => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball) return;
         const currentPos = snowball.targetPosition;
@@ -142,31 +145,39 @@ export default function SnowballRenderer() {
         }
     });
 
-    // Fires a one-shot snow burst the instant the snowball starts touching an obstacle/player
-    // (isColliding stays true for the whole overlap duration, so we edge-detect false->true here).
-    useFrame((_, delta) => {
-        const snowball = snowballRef.current;
-        if (!snowball) return;
-
-        const isColliding = snowball.isColliding;
-        if (isColliding && !wasCollidingRef.current) {
-            collisionPopEmitter.burst(snowball.targetPosition);
-        }
-        wasCollidingRef.current = isColliding;
-
-        collisionPopEmitter.update(delta);
-    });
-
     // Applies the snowball's simulated position/rotation/scale to the visual group,
     // running at low priority (-100) so it executes after physics/systems have updated
     useFrame(() => {
+        if (isDead) return;
         const snowball = snowballRef.current;
         if (!snowball || !visualRef.current || !meshRef.current) return;
 
         visualRef.current.position.copy(snowball.targetPosition);
         visualRef.current.quaternion.copy(snowball.targetRotation);
-        meshRef.current.scale.setScalar(snowball.radius);
+        if (meshRef.current.userData.spawnWarmup !== true) {
+            meshRef.current.scale.setScalar(snowball.radius);
+        }
+
+        // 실제 콜라이더도 반지름 성장에 맞춰 갱신 — 안 하면 콜라이더가 initialRadius로 고정돼서
+        // 다른 시스템이 이 콜라이더를 직접 쿼리할 때(예: 상대가 나를 쳤는지 판정) 실제 크기보다
+        // 작게 인식된다.
+        if (!colliderRef.current && rbRef.current) {
+            colliderRef.current = rbRef.current.collider(0) ?? null;
+            colliderRef.current?.setEnabled(!isDead && !isInvulnerable);
+        }
+        if (colliderRef.current && Math.abs(colliderRadiusRef.current - snowball.radius) > 0.001) {
+            colliderRadiusRef.current = snowball.radius;
+            colliderRef.current.setRadius(snowball.radius);
+        }
     }, -100);
+
+    useEffect(() => {
+        rbRef.current?.collider(0)?.setEnabled(!isDead && !isInvulnerable);
+        if (isDead) {
+            lastPosRef.current = null;
+            snowLastPosRef.current = null;
+        }
+    }, [isDead, isInvulnerable]);
 
     const noisyGeometry = getSharedNoisySnowballGeometry();
 
@@ -199,7 +210,7 @@ export default function SnowballRenderer() {
             </RigidBody>
 
             {/* 비주얼 그룹 — priority 1 useFrame에서 직접 위치 세팅 (kinematic interpolation 버그 우회) */}
-            <group ref={visualRef}>
+            <group ref={visualRef} visible={!isDead}>
                 <mesh
                     ref={(mesh) => {
                         meshRef.current = mesh;
@@ -207,17 +218,14 @@ export default function SnowballRenderer() {
                     }}
                     castShadow
                     receiveShadow
+                    renderOrder={-1}
                     geometry={noisyGeometry}
                     dispose={null}
                 >
-                    <SnowballMaterial />
+                    <SnowballMaterial isInvulnerable={isInvulnerable} />
                 </mesh>
             </group>
 
-            {/* visualRef 밖에 렌더링 — 터진 파편이 계속 굴러가는 눈덩이를 따라가지 않고 월드 공간에 남도록.
-                frustumCulled=false: 위치를 매 프레임 직접 갱신하지만 바운딩 스피어는 마운트 시점(주차 위치)
-                한 번만 계산되므로, 끄지 않으면 영원히 화면 밖으로 컬링된다 */}
-            <points geometry={collisionPopEmitter.geometry} material={collisionPopEmitter.material} frustumCulled={false} />
         </>
     );
 }

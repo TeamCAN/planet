@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useServerNetwork } from './hooks/useServerNetwork';
 import { NetworkUI } from './NetworkUI';
 import { SessionSelectScreen } from './SessionSelectScreen';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 
 interface NetworkManagerProps {
     sceneName?: string;
@@ -10,7 +11,8 @@ interface NetworkManagerProps {
 
 export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     const networkState = useServerNetwork();
-    const { autoJoinRoom, disconnectAll, playerId, role, roomId, connectionState } = networkState;
+    const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+    const { autoJoinRoom, disconnectAll, playerId, roomId, connectionState } = networkState;
     const [container] = useState(() => {
         const uiContainer = document.createElement('div');
         uiContainer.id = 'network-ui-container';
@@ -18,6 +20,7 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     });
     const [showSessionSelect, setShowSessionSelect] = useState(false);
     const prevSceneNameRef = useRef(sceneName);
+    const showDevelopmentUi = sceneName !== 'PLANET' || planetUiMode === 'development';
 
     useEffect(() => {
         document.body.appendChild(container);
@@ -39,7 +42,7 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     }, [disconnectAll, sceneName]);
 
     useEffect(() => {
-        if (!playerId || roomId || role !== 'solo') return;
+        if (!playerId || roomId) return;
         if (connectionState !== 'connected') return;
         if (sceneName === 'ENTRY' || sceneName === 'PLANET_SELECT' || sceneName === 'SESSION_SELECT') return;
         // 세션 선택 모달이 열려 있는 동안(예: 나가기 → 새 세션 생성/참가 흐름)은 사용자가
@@ -51,19 +54,19 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
         void autoJoinRoom().catch((error) => {
             console.error('[Room] 자동 세션 배정 실패:', error);
         });
-    }, [autoJoinRoom, playerId, role, roomId, sceneName, connectionState, showSessionSelect]);
+    }, [autoJoinRoom, playerId, roomId, sceneName, connectionState, showSessionSelect]);
 
     return createPortal(
         <>
             {sceneName === 'SESSION_SELECT' ? (
                 <SessionSelectScreen {...networkState} />
-            ) : (
+            ) : showDevelopmentUi ? (
                 <NetworkUI
                     {...networkState}
                     onOpenSessionSelect={() => setShowSessionSelect(true)}
                 />
-            )}
-            {sceneName !== 'SESSION_SELECT' && showSessionSelect && (
+            ) : null}
+            {sceneName !== 'SESSION_SELECT' && showDevelopmentUi && showSessionSelect && (
                 <SessionSelectScreen
                     {...networkState}
                     onClose={() => setShowSessionSelect(false)}
