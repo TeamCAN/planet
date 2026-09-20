@@ -12,6 +12,7 @@ import type {
   NetworkTransform,
   PlayerDamagePayload,
   SnowballSyncPayload,
+  SnowballImpactPayload,
   WeaponFirePayload,
 } from '@/features/network/types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
@@ -31,10 +32,12 @@ import { useSceneStore } from '@/scenes/stores/useSceneStore';
  */
 export const pendingRemoteTransforms = new Map<string, NetworkTransform>();
 export const pendingRemoteSnowballs = new Map<string, SnowballSyncPayload>();
+export const pendingSnowballImpacts: Array<SnowballImpactPayload & { senderId: string }> = [];
 let pendingWorldReplacement = false;
 export const queueWorldReplacement = () => {
   pendingWorldReplacement = true;
   pendingRemoteTransforms.clear(); pendingRemoteSnowballs.clear();
+  pendingSnowballImpacts.length = 0;
   pendingNameTags.clear(); pendingPeerRemovals.clear();
 };
 export const consumeWorldReplacement = () => {
@@ -62,6 +65,7 @@ export const restoreServerSnapshots = () => {
 };
 export const resetServerSnapshots = () => {
   pendingWorldReplacement = false;
+  pendingSnowballImpacts.length = 0;
   latestEnemyHits.clear();
   latestEnemySnapshots.clear(); latestItems = [];
   pendingEnemyServerState = null; pendingItemServerState = null;

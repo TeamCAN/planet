@@ -204,6 +204,20 @@ class DedicatedSessionRegistryTest {
 	}
 
 	@Test
+	void autoJoinFillsSessionWithFewestVacanciesFirst() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-emptier", autoMatchRecord("Emptier", 8, 1000L, "player-a"));
+		store.records.put("session-fuller", autoMatchRecord("Fuller", 3, 2000L, "player-b", "player-c"));
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+
+		DedicatedSessionView joined = registry.autoJoin("player-new");
+
+		assertThat(joined.sessionId()).isEqualTo("session-fuller");
+		assertThat(joined.members()).containsExactly("player-b", "player-c", "player-new");
+	}
+
+	@Test
 	void storeFailureIsNotConvertedToEmptyListFallback() {
 		FakeStore store = new FakeStore();
 		store.failLoad = true;
@@ -281,9 +295,9 @@ class DedicatedSessionRegistryTest {
 		return new DedicatedSessionRecord(sessionName, null, 8, false, false, 1000L, updatedAt, null, members);
 	}
 
-	private static DedicatedSessionRecord autoMatchRecord(String sessionName, int maxPlayers, long createdAt, String playerId) {
+	private static DedicatedSessionRecord autoMatchRecord(String sessionName, int maxPlayers, long createdAt, String... playerIds) {
 		Map<String, Boolean> members = new LinkedHashMap<>();
-		members.put(playerId, true);
+		for (String playerId : playerIds) members.put(playerId, true);
 		return new DedicatedSessionRecord(sessionName, null, maxPlayers, true, false, createdAt, createdAt, null, members);
 	}
 
