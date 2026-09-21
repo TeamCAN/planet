@@ -9,6 +9,7 @@ import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerSt
 import '@/features/ui/styles/player-compass.css';
 
 const HALF_VIEW_DEGREES = 90;
+const MAX_PLAYER_DISTANCE = 500;
 const UPDATE_INTERVAL_MS = 16;
 const CARDINALS: Record<number, string> = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
 
@@ -65,7 +66,7 @@ export default function PlayerCompass() {
       north.set(0, 0, 1).projectOnPlane(up);
       if (north.lengthSq() < 0.000001) north.set(1, 0, 0).projectOnPlane(up);
       north.normalize();
-      east.crossVectors(up, north).normalize();
+      east.crossVectors(north, up).normalize();
 
       camera.getWorldDirection(forward).projectOnPlane(up);
       if (forward.lengthSq() < 0.000001) return;
@@ -81,12 +82,14 @@ export default function PlayerCompass() {
       const transforms = useRemotePlayerStore.getState().remotePlayers;
       const names = useNameTagStore.getState().nameTags;
 
-      const markers = Object.entries(transforms).map(([id, transform]) => {
+      const markers = Object.entries(transforms).reduce<CompassMarker[]>((visibleMarkers, [id, transform]) => {
         const interpolated = remoteInterpolatedPositions.get(id);
         if (interpolated) remotePosition.copy(interpolated);
         else remotePosition.set(transform.position.x, transform.position.y, transform.position.z);
 
         const distance = localPosition.distanceTo(remotePosition);
+        if (distance > MAX_PLAYER_DISTANCE) return visibleMarkers;
+
         targetDirection.copy(remotePosition).normalize().projectOnPlane(up);
         const relativeBearing = targetDirection.lengthSq() < 0.000001
           ? 0
@@ -95,15 +98,16 @@ export default function PlayerCompass() {
           ? -1
           : relativeBearing > HALF_VIEW_DEGREES ? 1 : 0;
 
-        return {
+        visibleMarkers.push({
           id,
           name: names[id]?.displayName ?? id.slice(0, 8),
           color: getPlayerColor(id),
           distance,
           offset: THREE.MathUtils.clamp(relativeBearing / HALF_VIEW_DEGREES, -1, 1),
           edge,
-        };
-      });
+        });
+        return visibleMarkers;
+      }, []);
 
       setState({ heading, markers });
     };

@@ -83,7 +83,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 						&& !entry.getValue().isInviteOnly()
 						&& entry.getValue().memberIds().size() < entry.getValue().getMaxPlayers())
 				.sorted(Comparator.comparingInt((Map.Entry<String, DedicatedSessionRecord> entry) ->
-						entry.getValue().getMaxPlayers() - entry.getValue().memberIds().size()).reversed()
+						entry.getValue().getMaxPlayers() - entry.getValue().memberIds().size())
 						.thenComparingLong(entry -> entry.getValue().getCreatedAt()))
 				.toList();
 		for (Map.Entry<String, DedicatedSessionRecord> candidate : candidates) {

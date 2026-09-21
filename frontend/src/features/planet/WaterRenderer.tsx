@@ -22,7 +22,11 @@ import { withCameraView } from '@/features/graphic/gpuPreparation/landingScenePr
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
-  colorWrite: false,
+  // This render target has a color attachment even though water samples only
+  // its depth texture. WebGPU/Three r182 generates an empty WGSL OutputType
+  // when colorWrite is false, so keep a valid fragment output.
+  colorWrite: true,
+  color: 0x000000,
   depthWrite: true,
   depthTest: true,
 });
@@ -145,6 +149,7 @@ function Water({
   }, [depthEnabled, renderTarget, registerGpuPreparation, get, gl, scene]);
 
   useFrame((state) => {
+    const renderer = gl as unknown as WebGPURenderer;
     const camera = state.camera;
     camera.layers.enable(WATER_RENDER_LAYER);
 
@@ -159,6 +164,7 @@ function Water({
       const originalShadowEnabled = gl.shadowMap.enabled;
       const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
       const oldTarget = gl.getRenderTarget();
+      const oldMrt = renderer.getMRT();
       try {
         camera.layers.set(0);
         scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
@@ -166,10 +172,12 @@ function Water({
         gl.shadowMap.enabled = false;
         gl.shadowMap.autoUpdate = false;
         gl.setRenderTarget(renderTarget);
+        renderer.setMRT(null);
         gl.clear(true, true, true);
         gl.render(scene, camera);
       } finally {
         gl.setRenderTarget(oldTarget);
+        renderer.setMRT(oldMrt);
         camera.layers.mask = originalLayerMask;
         scene.overrideMaterial = originalOverrideMaterial;
         gl.shadowMap.enabled = originalShadowEnabled;

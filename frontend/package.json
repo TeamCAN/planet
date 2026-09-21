@@ -14,11 +14,13 @@
     "export:combat-terrain": "tsx src/scripts/export-combat-colliders.ts",
     "test:hitscan-aim": "tsx src/scripts/_test-hitscan-aim.ts",
     "test:weapon-fx": "tsx src/scripts/_test-weapon-fx.ts",
+    "test:snowball-score": "tsx src/scripts/_test-snowball-score.ts",
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
     "test:progression": "tsx src/scripts/_test-progression.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
     "test:cloud-webgpu": "node scripts/test-cloud-mask-webgpu.mjs",
     "test:settings": "tsx src/scripts/_test-user-settings.ts",
+    "test:item-slots": "tsx src/scripts/_test-item-slots.ts",
     "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"
   },
   "dependencies": {

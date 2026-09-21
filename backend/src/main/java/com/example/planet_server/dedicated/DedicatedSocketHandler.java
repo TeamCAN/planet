@@ -1,8 +1,10 @@
 package com.example.planet_server.dedicated;
 
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
@@ -31,6 +33,7 @@ import jakarta.annotation.PreDestroy;
 public class DedicatedSocketHandler {
 	private static final Logger log = LoggerFactory.getLogger(DedicatedSocketHandler.class);
 	private static final long WORLD_STATE_INTERVAL_MS = 50;
+	private static final long RECONNECT_GRACE_MS = 10_000;
 
 	private final ObjectMapper mapper = new ObjectMapper();
 	private final Object sessionOperations = new Object();
@@ -40,6 +43,8 @@ public class DedicatedSocketHandler {
 	private final DedicatedSessionRegistry sessions;
 	private final DedicatedRoomRuntime runtime;
 	private final ScheduledExecutorService broadcaster = Executors.newSingleThreadScheduledExecutor();
+	private final Map<String, ClientState> pendingDepartures = new ConcurrentHashMap<>();
+	private final Map<String, ScheduledFuture<?>> pendingDepartureTasks = new ConcurrentHashMap<>();
 
 	public DedicatedSocketHandler(SocketIOServer server, FirebaseAdminProvider firebase, DedicatedClientRegistry clients,
 			DedicatedSessionRegistry sessions, DedicatedRoomRuntime runtime) {
@@ -74,15 +79,14 @@ public class DedicatedSocketHandler {
 			try {
 				if (token == null || token.isBlank()) throw new IllegalArgumentException();
 				String uid = firebase.getAuth().verifyIdToken(token).getUid();
-				clients.socketIdOf(uid).filter(id -> !id.equals(client.getSessionId())).ifPresent(id -> {
+				ClientState previous = clients.socketIdOf(uid).filter(id -> !id.equals(client.getSessionId())).flatMap(id -> {
 					SocketIOClient old = server.getClient(id);
-					clients.removeSocket(id).ifPresent(previous -> {
-						try { leaveCurrentSession(old, previous); }
-						catch (RuntimeException error) { log.warn("Failed to persist replaced socket departure.", error); }
-					});
+					var removed = clients.removeSocket(id);
 					if (old != null) old.disconnect();
-				});
+					return removed;
+				}).orElseGet(() -> takePendingDeparture(uid));
 				clients.authenticate(client, uid).map(server::getClient).filter(java.util.Objects::nonNull).ifPresent(SocketIOClient::disconnect);
+				resumeSession(client, uid, previous);
 				sendSessionList(client);
 			} catch (FirebaseAuthException | IllegalArgumentException error) {
 				error(client, "UNAUTHORIZED", "Firebase authentication is required.");
@@ -117,6 +121,10 @@ public class DedicatedSocketHandler {
 				return;
 			}
 			try {
+				if (payload.sessionId().equals(state.sessionId())) {
+					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), payload.invitePassword()));
+					return;
+				}
 				leaveCurrentSession(client, state);
 				enterSession(client, state.playerId(), sessions.join(state.playerId(), payload.sessionId(), payload.invitePassword()));
 			} catch (DedicatedSessionException error) {
@@ -134,6 +142,10 @@ public class DedicatedSocketHandler {
 			ClientState state = requireClient(client);
 			if (state == null) return;
 			try {
+				if (state.sessionId() != null) {
+					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), null));
+					return;
+				}
 				leaveCurrentSession(client, state);
 				enterSession(client, state.playerId(), sessions.autoJoin(state.playerId()));
 			} catch (DedicatedSessionException error) {
@@ -231,6 +243,7 @@ public class DedicatedSocketHandler {
 			case "snowImpactHill" -> trusted.put("creatorPeerId", playerId);
 			case "snowImpactHillCarveResult" -> trusted.put("awardedPeerId", playerId);
 			case "snowTrail" -> trusted.put("sourcePeerId", playerId);
+			case "itemPickup" -> trusted.put("pickedBy", playerId);
 			case "nameTagSync" -> trusted.put("peerId", playerId);
 			case "chat" -> trusted.put("senderId", playerId);
 			default -> { }
@@ -240,8 +253,9 @@ public class DedicatedSocketHandler {
 
 	private boolean isSupportedMessage(String type) {
 		return switch (type) {
-			case "transform", "snowballSync", "snowImpactHill", "snowImpactHillCarveResult",
+			case "transform", "snowballSync", "snowballImpact", "snowImpactHill", "snowImpactHillCarveResult",
 					"snowImpactHillRemove", "snowTrail", "weaponFire", "grenadeThrow", "grenadeExplode",
+					"itemPickup", "itemDebugSpawn",
 					"chat", "nameTagSync", "playerDeathRequest", "playerRespawnRequest", "weaponHitscanCandidate", "itemPickupRequest",
                     "progressionSelectRequest", "progressionSyncRequest", "activeSkillRequest" -> true;
 			default -> false;
@@ -277,14 +291,54 @@ public class DedicatedSocketHandler {
 
 	private void disconnect(SocketIOClient client) {
 		synchronized (sessionOperations) {
-			clients.remove(client).ifPresent(state -> {
-				try {
-					leaveCurrentSession(client, state);
-				} catch (RuntimeException error) {
-					log.warn("Failed to leave dedicated session during socket disconnect.", error);
-				}
-			});
+			clients.remove(client).ifPresent(this::scheduleDeparture);
 		}
+	}
+
+	private void resumeSession(SocketIOClient client, String playerId, ClientState previous) {
+		if (previous == null || previous.sessionId() == null) return;
+		try {
+			enterSession(client, playerId, sessions.join(playerId, previous.sessionId(), null));
+		} catch (RuntimeException error) {
+			log.warn("Failed to resume dedicated session {} for {}.", previous.sessionId(), playerId, error);
+			scheduleDeparture(previous);
+		}
+	}
+
+	private void scheduleDeparture(ClientState state) {
+		if (state.sessionId() == null) return;
+		pendingDepartures.put(state.playerId(), state);
+		ScheduledFuture<?> task = broadcaster.schedule(() -> finalizeDeparture(state), RECONNECT_GRACE_MS, TimeUnit.MILLISECONDS);
+		ScheduledFuture<?> previousTask = pendingDepartureTasks.put(state.playerId(), task);
+		if (previousTask != null) previousTask.cancel(false);
+	}
+
+	private void finalizeDeparture(ClientState state) {
+		synchronized (sessionOperations) {
+			if (!pendingDepartures.remove(state.playerId(), state)) return;
+			pendingDepartureTasks.remove(state.playerId());
+			if (isPlayerInSession(state.playerId(), state.sessionId())) return;
+			try {
+				leaveCurrentSession(null, state);
+			} catch (RuntimeException error) {
+				log.warn("Failed to leave dedicated session after reconnect grace period.", error);
+			}
+		}
+	}
+
+	private boolean isPlayerInSession(String playerId, String sessionId) {
+		return clients.socketIdOf(playerId)
+				.map(server::getClient)
+				.flatMap(clients::get)
+				.map(state -> sessionId.equals(state.sessionId()))
+				.orElse(false);
+	}
+
+	private ClientState takePendingDeparture(String playerId) {
+		ClientState state = pendingDepartures.remove(playerId);
+		ScheduledFuture<?> task = pendingDepartureTasks.remove(playerId);
+		if (task != null) task.cancel(false);
+		return state;
 	}
 
 	private void leaveCurrentSession(SocketIOClient client, ClientState state) {
@@ -303,10 +357,16 @@ public class DedicatedSocketHandler {
 			sessions.leave(state.playerId(), sessionId);
 		} finally {
 			// Persistence failure must not retain an empty combat room indefinitely.
-			synchronized (this) { if (!clients.hasMembers(sessionId)) runtime.removeRoom(sessionId); }
+			synchronized (this) {
+				if (!clients.hasMembers(sessionId) && !hasPendingDeparture(sessionId)) runtime.removeRoom(sessionId);
+			}
 		}
 		if (client != null) client.sendEvent(DedicatedSocketEvents.SESSION_LEFT, Map.of("sessionId", sessionId));
 		broadcastSessionList();
+	}
+
+	private boolean hasPendingDeparture(String sessionId) {
+		return pendingDepartures.values().stream().anyMatch(state -> sessionId.equals(state.sessionId()));
 	}
 
 	private void sendSessionList(SocketIOClient client) {
@@ -404,6 +464,9 @@ public class DedicatedSocketHandler {
 
 	@PreDestroy
 	void shutdown() {
+		pendingDepartureTasks.values().forEach(task -> task.cancel(false));
+		pendingDepartureTasks.clear();
+		pendingDepartures.clear();
 		broadcaster.shutdownNow();
 	}
 }
