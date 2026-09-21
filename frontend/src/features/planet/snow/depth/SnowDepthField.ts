@@ -28,7 +28,7 @@ const DEFAULTS: SnowDepthFieldConfig = {
   orthoHalfSize: 150,
   camHeight: Math.max(1500, planetSettings.mountainHeight + 200),
   threshold: 0.5,
-  brushHardness: 0.92,
+  brushHardness: 0.3,
   recenterRatio: 0.75,
   recenterRowsPerFrame: 64,
   trailSubdivisionRatio: 0.25,

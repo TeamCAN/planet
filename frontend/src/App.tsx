@@ -39,6 +39,7 @@ import BrowserTab from '@/features/ui/components/BrowserTab';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
 import { SnowHud } from '@/features/ui/components/SnowHud';
+import { PlanetControlsHint } from '@/features/ui/components/PlanetControlsHint';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import PlayerCompass from '@/features/ui/components/PlayerCompass';
@@ -100,6 +101,7 @@ function GameCanvas() {
         {currentScene === "PLANET" && <SnowballScoreboard />}
         {currentScene === "PLANET" && <PlayerCompass />}
         {currentScene === "PLANET" && <SnowHud />}
+        {currentScene === "PLANET" && <PlanetControlsHint />}
         {currentScene === "PLANET" && <PlanetUiModeSwitch />}
         {currentScene === "PLANET" && <WeatherScreenOverlay />}
       </div>
@@ -226,6 +228,7 @@ function PlanetGameplayOverlay() {
         <SnowballScoreboard />
         <PlayerCompass />
         <SnowHud />
+        <PlanetControlsHint />
         <PlanetUiModeSwitch />
         <WeatherScreenOverlay />
       </div>

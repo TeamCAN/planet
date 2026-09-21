@@ -2,8 +2,10 @@ import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { ITEM_COLORS, ITEM_DURATION, ITEM_EFFECTS } from '@/features/items/constants';
 import { playerSettings } from '@/features/player/constants';
+import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
 import type { CSSProperties } from 'react';
 import '@/features/ui/styles/snow-hud.css';
+import '@/features/ui/styles/planet-controls.css';
 
 const MAX_COOLDOWN = playerSettings.dash.cooldown;
 
@@ -46,6 +48,13 @@ export function SnowHud() {
           <span className="snow-hud__dash-name">대시</span>
           <span className={`snow-hud__dash-state snow-hud__dash-state--${dashStateClass}`}>{dashStateText}</span>
         </div>
+        <kbd
+          className={`planet-keycap planet-keycap--dash${isDashing ? ' planet-keycap--active' : ''}`}
+          aria-label={`대시: ${PLAYER_CONTROL_BINDINGS.boost.label}`}
+        >
+          <span aria-hidden="true">⇧</span>
+          {PLAYER_CONTROL_BINDINGS.boost.label}
+        </kbd>
       </div>
 
       {/* 활성 아이템 효과 */}
