@@ -1,0 +1,85 @@
+{
+  "defaults": {
+    "schemaVersion": 2,
+    "revision": 0,
+    "updatedAt": 0,
+    "graphics": {
+      "preset": "high",
+      "values": {
+        "resolution": {
+          "renderScale": 1,
+          "maxDpr": 2
+        },
+        "particles": {
+          "density": 1
+        },
+        "shadows": {
+          "enabled": true,
+          "cascades": 3,
+          "mapSizes": [
+            4096,
+            2048,
+            2048
+          ],
+          "maxDistance": 150
+        },
+        "postprocessing": {
+          "enabled": true,
+          "dofEnabled": true,
+          "radialBlurEnabled": true,
+          "speedLinesEnabled": true
+        },
+        "water": {
+          "depthEnabled": true,
+          "depthScale": 1
+        }
+      }
+    },
+    "audio": {
+      "masterVolume": 0,
+      "sfxVolume": 1,
+      "musicVolume": 0.5
+    },
+    "controls": {
+      "mouseSensitivity": 0.002,
+      "invertY": false
+    }
+  },
+  "validPatches": [
+    {
+      "schemaVersion": 2,
+      "expectedRevision": 0,
+      "changes": {
+        "audio": {
+          "masterVolume": 0.6
+        },
+        "controls": {
+          "invertY": true
+        }
+      }
+    }
+  ],
+  "invalidChanges": [
+    {
+      "audio": {
+        "masterVolume": 2
+      }
+    },
+    {
+      "controls": {
+        "movementSpeed": 20
+      }
+    },
+    {
+      "audio": null
+    },
+    {
+      "controls": {
+        "mouseSensitivity": "0.002"
+      }
+    },
+    {
+      "uid": "another-user"
+    }
+  ]
+}

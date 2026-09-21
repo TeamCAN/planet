@@ -88,7 +88,9 @@ public class UserProfileService {
 
 	public void removeProfile(String uid) {
 		try {
-			users().document(uid).delete().get();
+			var userRef = users().document(uid);
+			var db = userRef.getFirestore();
+			db.batch().delete(userRef).delete(db.collection("settings").document(uid)).commit().get();
 		} catch (InterruptedException error) {
 			Thread.currentThread().interrupt();
 			throw unavailable(error);

@@ -1,5 +1,6 @@
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
 import type { CSSProperties } from 'react';
+import SettingsSyncStatus from '@/features/accounts/settings/components/SettingsSyncStatus';
 
 type AudioKey = 'masterVolume' | 'musicVolume' | 'sfxVolume';
 
@@ -58,6 +59,7 @@ export default function AudioSettingsPanel() {
           );
         })}
       </div>
+      <SettingsSyncStatus />
     </section>
   );
 }

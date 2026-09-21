@@ -4,6 +4,7 @@ import { renderSettings, keyboardControlMap } from "@/global/constants";
 import { KeyboardControls } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
 import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
+import { useSettingsSync } from '@/features/accounts/settings/hooks/useSettingsSync';
 import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
@@ -151,6 +152,7 @@ function RuntimeCameraRig() {
 }
 
 function App() {
+  useSettingsSync();
   useAuthStateListener();
   const storedScene = useSceneStore((state) => state.currentScene);
   const isAuthLoading = useAuthStore((state) => state.isLoading);

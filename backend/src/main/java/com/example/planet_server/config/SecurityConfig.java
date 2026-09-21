@@ -28,6 +28,11 @@ public class SecurityConfig {
 				})
 				.formLogin(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)
+				.exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor((request, response, error) -> {
+					response.setStatus(401);
+					response.setContentType("application/json");
+					response.getWriter().write("{\"code\":\"AUTH_REQUIRED\",\"message\":\"Authentication required.\",\"fieldErrors\":{}}");
+				}, request -> request.getRequestURI().equals("/api/users/me/settings")))
 				.authorizeHttpRequests(authorize -> authorize
 						.requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login", "/api/auth/logout", "/api/auth/reset-password").permitAll()
 						.requestMatchers("/error").permitAll()
