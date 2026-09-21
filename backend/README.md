@@ -124,3 +124,105 @@ GET    /api/users/search/display-name?displayName=...
 PATCH  /api/users/me/peer-id
 GET    /api/users/{uid}/peer-id
 ```
+
+## User Settings API
+
+The frontend no longer writes to the Firestore `settings` collection directly.
+Graphics, audio and control values are stored through the authenticated
+endpoints below, and the Admin SDK is the only writer.
+
+```http
+GET   /api/users/me/settings
+PATCH /api/users/me/settings
+```
+
+`GET` returns the full `UserSettingsV2` document with `Cache-Control: no-store`.
+Defaults are returned only when the document does not exist; a store failure is
+never reported as "missing".
+
+`PATCH` merges a partial change set under optimistic concurrency:
+
+```http
+PATCH /api/users/me/settings
+Content-Type: application/json
+
+{
+  "schemaVersion": 2,
+  "expectedRevision": 4,
+  "changes": {
+    "audio": { "masterVolume": 0.6 },
+    "controls": { "invertY": true }
+  }
+}
+```
+
+- `changes` must not be empty. `audio` and `controls` merge field by field.
+- `graphics` must be sent as a complete `{ preset, values }` pair, because the
+  graphics settings are conflict-resolved as one coherent bundle.
+- Unknown fields, `null`, and direct `uid` / `updatedAt` / `revision` writes are
+  rejected with 400. Strings are never coerced into numbers.
+- The write runs in a Firestore transaction: read, normalize legacy documents,
+  compare `expectedRevision`, merge, validate the whole document, then store it
+  with `revision + 1` and the server timestamp.
+- A change identical to the stored value returns the current document without
+  incrementing `revision`.
+- A successful response carries the full stored document, so no follow-up `GET`
+  is required.
+
+Error responses share one shape; `current` is present on 409 only:
+
+```json
+{
+  "code": "SETTINGS_REVISION_CONFLICT",
+  "message": "...",
+  "fieldErrors": {},
+  "current": { }
+}
+```
+
+| HTTP | code | Client behaviour |
+|---|---|---|
+| 400 | `SETTINGS_VALIDATION_FAILED` | Show field errors, stop retrying |
+| 401 | `AUTH_REQUIRED` | Refresh the token once for the same UID, then stop syncing |
+| 404 | `USER_PROFILE_NOT_FOUND` | Stop syncing when the profile is missing or deleted |
+| 409 | `SETTINGS_REVISION_CONFLICT` | Re-merge unsaved intent onto `current` |
+| 409 | `SETTINGS_SCHEMA_UNSUPPORTED` | Stop retrying, prompt the user to update |
+| 503 | `SETTINGS_STORE_UNAVAILABLE` | Keep the applied values, queue locally and retry |
+| 503 | `SETTINGS_DATA_INVALID` | Stop automatic retries; stored data needs repair |
+
+Legacy `settings/{uid}` documents (no `schemaVersion`) are migrated to V2 inside
+the same transaction. Valid `audio`, `mouseSensitivity` and `invertY` values are
+carried over; `antialiasing`, `shadowQuality` and `renderDistance` are not
+reinterpreted and fall back to the `high` preset, and `movementSpeed` is dropped.
+Deleting a user profile deletes the settings document in the same batch.
+
+### Firestore Emulator Verification
+
+Concurrency, migration and deletion behaviour is covered by
+`SettingsFirestoreIntegrationTest`, which is tagged `settings-integration` and
+excluded from the normal `test` task. It refuses to run against anything but a
+localhost emulator. Both the SDK host and emulator host are explicitly set to
+the validated local address, using the SDK's emulator admin credentials.
+The suite also races profile/settings batch deletion against PATCH ten times
+and verifies neither document remains after both operations finish.
+
+Start the isolated emulator from `backend/settings-emulator` — its
+`firestore.rules` is a local test fixture that denies all client access and must
+never be deployed to a real project:
+
+```powershell
+cd backend/settings-emulator
+npx firebase-tools emulators:start --only firestore --project demo-planet-settings
+```
+
+Then, in a second shell:
+
+```powershell
+cd backend
+$env:FIRESTORE_EMULATOR_HOST = "127.0.0.1:8189"
+.\gradlew.bat settingsIntegrationTest
+```
+
+The task fails fast when `FIRESTORE_EMULATOR_HOST` is unset, so the suite can
+never reach a production database. Note that `gradlew test` is cached as
+UP-TO-DATE; use `--rerun-tasks` when re-verifying.
