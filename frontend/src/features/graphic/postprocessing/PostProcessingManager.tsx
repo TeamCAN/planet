@@ -213,7 +213,9 @@ export default function PostProcessingManager({
       : 0;
     depthOfFieldUniforms.enabled.value = dofBlendRef.current;
     updateDashEffect(clock.elapsedTime, delta, gameplayEffectsActive);
-    if (useLoadingStore.getState().shaderStatus === 'compiling' && !visiblePipelineRef.current) return;
+    // Preparation temporarily replaces renderer bindings and framebuffer-copy
+    // behavior. Do not render the previous pipeline during those async passes.
+    if (useLoadingStore.getState().shaderStatus === 'compiling') return;
     if (useSceneStore.getState().currentScene === 'PLANET_SELECT' && !useEntryUiStore.getState().previewReady) return;
     if (!pipelineRef.current) return;
     const success = runtime.run(() => {

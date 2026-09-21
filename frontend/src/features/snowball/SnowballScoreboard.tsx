@@ -4,14 +4,14 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
-import { calculateSnowballScore } from "@/features/snowball/score";
+import { calculateSnowballScoreValue } from "@/features/snowball/score";
 import { DEFAULT_PLAYER_COLOR, getPlayerColor } from "@/features/player/playerColor";
 import '@/features/ui/styles/snowball-scoreboard.css';
 
 // HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
     const radius = useSnowballStore((state) => state.radius);
-    const bonusScore = useSnowballStore((state) => state.bonusScore);
+    const score = useSnowballStore((state) => state.score);
     const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
     const peerId = useNetworkStore((state) => state.playerId);
     const roomId = useNetworkStore((state) => state.roomId);
@@ -26,7 +26,7 @@ export default function SnowballScoreboard() {
                 id: peerId || "local",
                 name: localName || "Player",
                 radius,
-                bonusScore,
+                score,
                 color: roomId && peerId ? getPlayerColor(peerId) : DEFAULT_PLAYER_COLOR,
                 isLocal: true,
             },
@@ -36,23 +36,22 @@ export default function SnowballScoreboard() {
                     id: ownerPeerId,
                     name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
                     radius: snowball.radius,
-                    bonusScore: snowball.bonusScore ?? 0,
                     syncedTotalScore: snowball.totalScore,
                     color: getPlayerColor(ownerPeerId),
                     isLocal: false,
                 })),
         ];
 
-        // Score is derived from radius; sort descending so biggest snowball ranks first
+        // 점수를 원본으로 정렬하고 구버전 페이로드만 반지름에서 복원
         return players
             .map((player) => ({
                 ...player,
-                score: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
+                scoreValue: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
                     ? player.syncedTotalScore
-                    : calculateSnowballScore(player.radius, player.bonusScore),
+                    : 'score' in player ? player.score : calculateSnowballScoreValue(player.radius),
             }))
-            .sort((a, b) => b.score - a.score);
-    }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs, roomId]);
+            .sort((a, b) => b.scoreValue - a.scoreValue);
+    }, [localName, nameTags, peerId, radius, remoteSnowballs, roomId, score]);
 
     // Keep the playfield clear: show the leaders and always preserve the local player's context.
     const visibleRankings = useMemo(() => {
@@ -91,7 +90,7 @@ export default function SnowballScoreboard() {
                                 <span className="snowball-scoreboard__name">
                                     {player.name}{player.isLocal ? <small>나</small> : null}
                                 </span>
-                                <strong>{player.score.toLocaleString()}</strong>
+                                <strong>{Math.round(player.scoreValue).toLocaleString()}</strong>
                             </div>
                             <div className="snowball-scoreboard__track">
                                 <div

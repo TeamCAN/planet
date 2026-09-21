@@ -34,6 +34,7 @@ export interface SnowDepthBackend {
   ): boolean;
   continueRecenter(): boolean;
   stampTrail(event: SnowTrailEvent): void;
+  restoreSnow(event: SnowTrailEvent): void;
   refresh(projection: SnowDepthProjection): void;
   flush(): void;
   dispose(): void;
