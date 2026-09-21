@@ -9,8 +9,9 @@ import {
   Loop,
   mix,
   modelWorldMatrix,
+  normalFlat,
+  normalViewGeometry,
   positionLocal,
-  step,
   texture,
   triplanarTexture,
   uint,
@@ -18,7 +19,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
+import { createSnowTrailDepthNode } from './snowTrailDepth';
 import { snowShellSettings } from '@/features/planet/snow/config/constants';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
@@ -27,16 +28,16 @@ interface SnowSurfaceShaderParams {
   snowTexture?: Texture;
   snowTextureScale?: number;
   maxSnowHeight?: number;
-  carveDepth?: number;
+  packedSnowHeight?: number;
 }
 
 export const MAX_IMPACT_HILLS = 128;
 
 export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const snowable = attribute('aSnowable', 'float');
-  const snowCamVP = uniform(SnowDepthField.snowCamVPUniform.value);
   const maxHeight = uniform(params.maxSnowHeight ?? snowShellSettings.maxSnowHeight);
-  const carve = uniform(params.carveDepth ?? 1);
+  const packedHeight = uniform(params.packedSnowHeight ?? snowShellSettings.packedSnowHeight);
+  const trailDepth = createSnowTrailDepthNode();
   const colorNode = color(new Color(params.snowColor ?? snowGlobePalette.snow));
   const texturedSnowColorNode = params.snowTexture
     ? colorNode.mul(
@@ -112,24 +113,19 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
 
   const positionNode = Fn(() => {
     const sphereUp = positionLocal.normalize();
-    const worldPosition = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
-    const snowClip = snowCamVP.mul(vec4(worldPosition, 1));
-    const snowUv = snowClip.xy.div(snowClip.w).mul(0.5).add(0.5);
-    const inside = step(0, snowUv.x)
-      .mul(step(snowUv.x, 1))
-      .mul(step(0, snowUv.y))
-      .mul(step(snowUv.y, 1));
-    const sampledDepth = SnowDepthField.snowDepthNode.sample(snowUv).r;
-    const trailAmount = inside.mix(1, sampledDepth).clamp(0, 1);
+    const trailAmount = trailDepth;
     const effectiveSnowable = snowable.max(impactDataVarying.y);
     const height = effectiveSnowable.mul(
-      trailAmount.mul(maxHeight).sub(trailAmount.oneMinus().mul(carve)),
+      mix(packedHeight, maxHeight, trailAmount),
     ).add(impactDataVarying.x.mul(trailAmount));
     return positionLocal.add(sphereUp.mul(height));
   })();
 
   return {
     positionNode,
+    // Derivatives include vertex displacement, so groove walls catch the light.
+    normalNode: mix(normalViewGeometry, normalFlat,
+      trailDepth.oneMinus().mul(0.8).toVarying()).normalize(),
     maskNode: snowable.greaterThanEqual(0.05)
       .or(impactDataVarying.y.greaterThan(0)),
     colorNode: surfaceColorNode,
