@@ -1,6 +1,6 @@
 import type { World } from "koota";
 import * as THREE from "three";
-import { Ball, World as RapierWorld, type RigidBody } from "@dimforge/rapier3d-compat";
+import { Ball, World as RapierWorld } from "@dimforge/rapier3d-compat";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
@@ -9,7 +9,7 @@ import { isSnowDashAttackActive } from "@/core/systems/updateSnowPlayerMovement"
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
-import { PhysicsService } from "@/global/utils/PhysicsService";
+import { probeSnowballGround } from "@/features/snowball/utils/probeSnowballGround";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { stunPlayer } from "@/features/player/playerStun";
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
@@ -26,8 +26,6 @@ const _upAlignRotation = new THREE.Quaternion();
 const _horizontalAnchor = new THREE.Vector3();
 const _anchorUp = new THREE.Vector3();
 const _targetPos = new THREE.Vector3();
-const _searchOrigin = new THREE.Vector3();
-const _downDirection = new THREE.Vector3();
 const _surfacePosition = new THREE.Vector3();
 const _growthDisplacement = new THREE.Vector3();
 const _horizontalDisplacement = new THREE.Vector3();
@@ -56,35 +54,6 @@ const OBSTACLE_MEMBERSHIP = membershipOf(COLLISION_GROUPS.OBSTACLE);
 const GROUND_MEMBERSHIP = membershipOf(COLLISION_GROUPS.GROUND);
 const REMOTE_PLAYER_MEMBERSHIP = membershipOf(COLLISION_GROUPS.REMOTE_PLAYER);
 const REMOTE_SNOWBALL_MEMBERSHIP = membershipOf(COLLISION_GROUPS.REMOTE_SNOWBALL);
-
-function probeGround(
-    rapierWorld: RapierWorld,
-    candidate: THREE.Vector3,
-    fallbackUp: THREE.Vector3,
-    radius: number,
-    rigidBody: RigidBody,
-): boolean {
-    _anchorUp.copy(candidate).normalize();
-    if (_anchorUp.lengthSq() < 0.000001) _anchorUp.copy(fallbackUp);
-
-    _searchOrigin
-        .copy(candidate)
-        .addScaledVector(_anchorUp, snowballSettings.groundProbeUp);
-    _downDirection.copy(_anchorUp).negate();
-
-    const surface = PhysicsService.getSurfaceInfo(
-        rapierWorld,
-        _searchOrigin,
-        _downDirection,
-        snowballSettings.groundProbeUp + snowballSettings.groundProbeDepth,
-        rigidBody,
-        COLLISION_GROUPS.GROUND_RAY_FILTER,
-    );
-    if (!surface || surface.timeOfImpact <= 0.05) return false;
-
-    _surfacePosition.copy(surface.hitPoint).addScaledVector(_anchorUp, radius);
-    return true;
-}
 
 export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, delta: number) => {
     let hasPlayer = false;
@@ -122,11 +91,12 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         _anchorUp.copy(_horizontalAnchor).normalize();
         if (_anchorUp.lengthSq() < 0.000001) _anchorUp.copy(_playerUp);
 
-        const hasGround = probeGround(
+        const hasGround = probeSnowballGround(
             rapierWorld,
             _horizontalAnchor,
             _playerUp,
             currentRadius,
+            _surfacePosition,
             rigidBody,
         );
         const previousRadialDistance = snowball.lastPosition
