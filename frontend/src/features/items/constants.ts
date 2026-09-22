@@ -11,8 +11,25 @@ export const ITEM_SPAWN = {
 } as const;
 
 export const ITEM_EFFECTS = {
-  SPEED_BOOST: 20,    // additive bonus on top of maxMovementSpeed
-  SNOWBALL_GROW: 0.8, // radius bonus added to current snowball
+  SPEED_BOOST: 1.2, // maxMovementSpeed에 곱하는 배수 (가산이 아니다)
+  SNOWBALL_GROW: 50, // 눈덩이 점수 증가량. 점수가 크기/대미지의 단일 진실원이라 반지름 대신 점수를 올린다.
+} as const;
+
+/**
+ * FREE_TURN 아이템의 조작 페널티 완화량.
+ *
+ * 무효화가 아니라 기본 계수에 델타를 더해 한 단계 가볍게만 만든다.
+ * (예전에는 turnMultiplier를 1.0으로 덮어써서 바이옴 마찰까지 통째로 날렸다.)
+ *
+ * 여기 들어가는 값은 반드시 **크기 기반 페널티**(updateSnowPlayerMovement의
+ * *_RADIUS_PENALTY)뿐이다. 속도 페널티처럼 크기와 무관한 계수를 함께 완화하면
+ * "큰 눈덩이 + 아이템"이 "작은 눈덩이 맨몸"보다 민첩해져 크기 서열이 뒤집힌다.
+ * 같은 축에서만 빼고 더하면 그 역전이 구조적으로 불가능하다.
+ */
+export const FREE_TURN_HANDLING_RELIEF = {
+  radiusPenalty: -0.2, // 회전 페널티 0.5 → 0.3
+  accelPenalty: -0.2, // 가속 페널티 0.45 → 0.25
+  brakePenalty: -0.2, // 제동 페널티 0.4 → 0.2
 } as const;
 
 export const ITEM_COLORS: Record<ItemType, string> = {
