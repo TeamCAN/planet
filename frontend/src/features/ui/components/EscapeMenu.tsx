@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { requestCameraPointerLock } from '@/features/camera/requestCameraPointerLock';
 import GraphicsSettingsPanel from '@/features/graphic/settings/GraphicsSettingsPanel';
 import AudioSettingsPanel from '@/features/ui/components/AudioSettingsPanel';
+import ControlsSettingsPanel from '@/features/ui/components/ControlsSettingsPanel';
 import LoadingScreen from '@/features/ui/components/LoadingScreen';
 import { useAuth } from '@/features/accounts/auth/hooks/useAuth';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
@@ -26,7 +27,7 @@ export default function EscapeMenu() {
   const user = useAuthStore((state) => state.user);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const { logout } = useAuth();
-  const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'user'>('general');
+  const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'controls' | 'user'>('general');
   const [entryTransition, setEntryTransition] = useState<'login' | 'logout' | null>(null);
   const previousPointerLockElementRef = useRef<HTMLCanvasElement | null>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
@@ -112,6 +113,7 @@ export default function EscapeMenu() {
     general: ['게임', '게임으로 돌아가거나 기본 조작을 확인합니다.'],
     graphics: ['화면', '행성의 품질과 렌더링 효과를 설정합니다.'],
     audio: ['소리', '음악과 효과음의 크기를 설정합니다.'],
+    controls: ['조작', '마우스 감도와 시점 방향을 설정합니다.'],
     user: ['유저', '계정 정보를 확인하거나 로그인 상태를 변경합니다.'],
   } as const;
 
@@ -138,7 +140,8 @@ export default function EscapeMenu() {
             <button type="button" role="tab" aria-selected={tab === 'general'} onClick={() => setTab('general')}><span>01</span> 게임</button>
             <button type="button" role="tab" aria-selected={tab === 'graphics'} onClick={() => setTab('graphics')}><span>02</span> 화면</button>
             <button type="button" role="tab" aria-selected={tab === 'audio'} onClick={() => setTab('audio')}><span>03</span> 소리</button>
-            <button type="button" role="tab" aria-selected={tab === 'user'} onClick={() => setTab('user')}><span>04</span> 유저</button>
+            <button type="button" role="tab" aria-selected={tab === 'controls'} onClick={() => setTab('controls')}><span>04</span> 조작</button>
+            <button type="button" role="tab" aria-selected={tab === 'user'} onClick={() => setTab('user')}><span>05</span> 유저</button>
           </nav>
           <p className="escape-menu__hint"><kbd>ESC</kbd> 눌러서 돌아가기</p>
         </aside>
@@ -171,6 +174,7 @@ export default function EscapeMenu() {
             )}
             {tab === 'graphics' && <GraphicsSettingsPanel />}
             {tab === 'audio' && <AudioSettingsPanel />}
+            {tab === 'controls' && <ControlsSettingsPanel />}
             {tab === 'user' && (
               <section className="settings-page account-settings">
                 <div className="account-settings__profile">

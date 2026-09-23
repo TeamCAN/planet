@@ -4,9 +4,12 @@ import type { ChatMessage } from '@/features/social/chat/types';
 import type {
   GrenadeExplodePayload,
   GrenadeThrowPayload,
+  ItemDebugSpawnPayload,
+  ItemPickupPayload,
   ItemPickupRequestPayload,
   NetworkTransform,
   SnowballSyncPayload,
+  SnowballImpactPayload,
   SnowImpactHillCarveRequest,
   SnowImpactHillCreateRequest,
   SnowImpactHillSyncPayload,
@@ -21,8 +24,11 @@ export const useNetworkStore = create<{
   syncTransform: ((p: NetworkTransform['position'], q: NetworkTransform['rotation'], isProne?: boolean) => void) | null;
   syncChat: ((m: ChatMessage) => void) | null; syncNameTag: ((name: string) => void) | null;
   syncSnowball: ((p: SnowballSyncPayload) => void) | null;
+  syncSnowballImpact: ((p: SnowballImpactPayload) => void) | null;
   syncSnowImpactHill: ((p: SnowImpactHillSyncPayload) => void) | null;
   syncSnowTrail: ((p: SnowTrailSyncPayload) => void) | null;
+  syncItemPickup: ((p: ItemPickupPayload) => void) | null;
+  syncItemDebugSpawn: ((p: ItemDebugSpawnPayload) => void) | null;
   syncWeaponFire: ((p: WeaponFirePayload) => void) | null;
   syncHitscanTargetCandidate: ((p: WeaponHitscanCandidatePayload) => void) | null;
   requestItemPickup: ((p: ItemPickupRequestPayload) => void) | null;
@@ -36,8 +42,8 @@ export const useNetworkStore = create<{
   requestPlayerRespawn: (() => void) | null;
   broadcastPlayerLeave: (() => void) | null; disconnectAll: (() => Promise<void>) | null;
 }>(() => ({ playerId: '', roomId: '', connectionState: 'disconnected', spawnRequestId: 0,
-  syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null,
-  syncSnowImpactHill: null, syncSnowTrail: null, syncWeaponFire: null,
+  syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null, syncSnowballImpact: null,
+  syncSnowImpactHill: null, syncSnowTrail: null, syncItemPickup: null, syncItemDebugSpawn: null, syncWeaponFire: null,
   syncHitscanTargetCandidate: null, requestItemPickup: null,
   selectProgression: null, syncProgression: null, activateSkill: null,
   syncGrenadeThrow: null, syncGrenadeExplode: null,

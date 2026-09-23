@@ -7,9 +7,12 @@ import { ObstacleRef } from '@/core/traits/ObstacleRef';
 import { useObstacleStore } from '@/features/ui/stores/useObstacleStore';
 import { ObstacleLayer } from '@/features/ui/stores/types';
 import type * as THREE from 'three';
+import { positionLocal } from 'three/tsl';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeMaterial';
+
+const sphereShadowPositionNode = positionLocal.mul(0.98);
 
 interface DynamicSphereObstacleProps {
   id: string;
@@ -59,8 +62,8 @@ export function DynamicSphereObstacle({ id, position, radius = 5, layer = Obstac
     <RigidBody ref={rigidBodyRef} type="dynamic" position={position} colliders={false}>
       <BallCollider args={[radius]} />
       <mesh ref={meshRef} receiveShadow castShadow>
-        <sphereGeometry args={[radius]} />
-        <StandardNodeMaterial color="#ddd" side={2} />
+        <sphereGeometry args={[radius, 64, 32]} />
+        <StandardNodeMaterial color="#ddd" castShadowPositionNode={sphereShadowPositionNode} />
       </mesh>
     </RigidBody>
   );

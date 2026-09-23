@@ -13,8 +13,10 @@ import type { Entity } from 'koota';
  */
 export const SnowballHit = trait(() => ({
     ownerEntity: null as Entity | null,
+    ownerPeerId: '',
     targetEntity: null as Entity | null,
     hitPosition: { x: 0, y: 0, z: 0 },
+    direction: { x: 0, y: 0, z: 0 },
     impactRadius: 0,
     // 공격자 눈덩이가 피격 직전 얼마나 빠르게 움직이고 있었는지(월드 단위/초). 공격자 쪽에서
     // 네트워크로 직접 보고한 실제 값(SnowballSyncPayload.velocity)이며, 그 필드가 없는

@@ -30,7 +30,16 @@ dependencies {
 }
 
 tasks.named('test') {
-	useJUnitPlatform { excludeTags 'combat-load' }
+	useJUnitPlatform { excludeTags 'combat-load', 'settings-integration' }
+}
+
+tasks.register('settingsIntegrationTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'settings-integration' }
+    doFirst {
+        if (!System.getenv('FIRESTORE_EMULATOR_HOST')) throw new GradleException('Set FIRESTORE_EMULATOR_HOST to a localhost emulator.')
+    }
 }
 
 // Opt-in reproducible handler/JSON benchmark; kept out of normal unit-test timings.

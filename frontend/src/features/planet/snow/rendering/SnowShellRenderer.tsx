@@ -16,7 +16,6 @@ import { planetSettings } from '@/features/planet/constants';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { CULLING_PREPARE_FRAME_PRIORITY } from '@/features/planet/culling/PlanetCullingRoot';
-import { useSnowImpactHillStore } from '../impact/SnowImpactHillStore';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
@@ -25,6 +24,10 @@ import { readPreparedSnowLods } from '../geometry/snowLodPreparation';
 import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
 import { useTexture } from '@react-three/drei';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import {
+    getSnowImpactHillExtent,
+    useSnowImpactHillStore,
+} from '../impact/SnowImpactHillStore';
 
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
@@ -187,6 +190,10 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         () => lodSets[0].geometries,
         [lodSets],
     );
+    const actualSubchunkBounds = useMemo(
+        () => cullingChunks.map(getGeometryAngularBounds),
+        [cullingChunks],
+    );
 
     const material = useMemo(
         () => new SnowSurfaceMaterial({
@@ -208,6 +215,25 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         material.dispose();
         snowTexture.dispose();
     }, [material, snowTexture]);
+    useEffect(() => {
+        material.setImpactHills(impactHills);
+    }, [impactHills, material]);
+    const impactedDescriptorIndices = useMemo(() => {
+        const indices = new Set<number>();
+        for (const hill of impactHills) {
+            const hillRadius = hill.position.length();
+            if (hillRadius <= 1e-6) continue;
+            const direction = hill.position.clone().multiplyScalar(1 / hillRadius);
+            const angularExtent = Math.asin(Math.min(1, getSnowImpactHillExtent(hill) / hillRadius));
+            for (let index = 0; index < mainDescriptors.length; index++) {
+                const bounds = actualSubchunkBounds[index];
+                if (angleBetweenUnit(direction, bounds.center) <= bounds.angularRadius + angularExtent) {
+                    indices.add(index);
+                }
+            }
+        }
+        return indices;
+    }, [actualSubchunkBounds, impactHills, mainDescriptors.length]);
     const mainRefs = useRef<(THREE.Mesh | null)[]>([]);
     const cullingEnabledRefs = useRef<boolean[]>([]);
     const setMainRef = useCallback((index: number, mesh: THREE.Mesh | null) => {
@@ -272,7 +298,6 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
 
     const debugLoggedRef = useRef(0);
     useFrame(({ camera }) => {
-        material.setImpactHills(impactHills);
         const camDir = camera.getWorldPosition(cameraDirRef.current);
         const coordinateRoot = mainRefs.current[0]?.parent;
         if (coordinateRoot) {
@@ -285,8 +310,11 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         const cameraDistances = new Array<number>(mainDescriptors.length);
         const nearCandidates: Array<{ descriptorIndex: number; distance: number }> = [];
         for (let descriptorIndex = 0; descriptorIndex < mainDescriptors.length; descriptorIndex++) {
-            const descriptor = mainDescriptors[descriptorIndex];
-            const cameraDistance = getSubchunkCameraDistance(cameraRadius, camDir, descriptor.bounds);
+            const cameraDistance = getSubchunkCameraDistance(
+                cameraRadius,
+                camDir,
+                actualSubchunkBounds[descriptorIndex],
+            );
             cameraDistances[descriptorIndex] = cameraDistance;
 
             if (cameraDistance <= NEAR_DETAIL_PRELOAD_DISTANCE) {
@@ -294,9 +322,16 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
             }
         }
         nearCandidates.sort((a, b) => a.distance - b.distance);
-        const preloadDescriptors = nearCandidates
-            .slice(0, MAX_NEAR_DETAIL_PRELOAD_CHUNKS)
-            .map(({ descriptorIndex }) => mainDescriptors[descriptorIndex]);
+        const impactedCandidates = [...impactedDescriptorIndices]
+            .map((descriptorIndex) => ({ descriptorIndex, distance: cameraDistances[descriptorIndex] }))
+            .sort((a, b) => a.distance - b.distance);
+        const preloadDescriptorIndices = new Set<number>();
+        for (const { descriptorIndex } of [...impactedCandidates, ...nearCandidates]) {
+            if (preloadDescriptorIndices.size >= MAX_NEAR_DETAIL_PRELOAD_CHUNKS) break;
+            preloadDescriptorIndices.add(descriptorIndex);
+        }
+        const preloadDescriptors = [...preloadDescriptorIndices]
+            .map((descriptorIndex) => mainDescriptors[descriptorIndex]);
         syncNearDetailBuildQueue(
             preloadDescriptors,
             nearPendingKeysRef.current,
@@ -311,6 +346,13 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         const previousActiveNearIds = activeNearIdsRef.current;
         const promotedNearIds = new Set<string>();
         const releasedNearIds = new Set<string>();
+
+        for (const { descriptorIndex } of impactedCandidates) {
+            if (promotedNearIds.size >= MAX_NEAR_DETAIL_CHUNKS) break;
+            const descriptor = mainDescriptors[descriptorIndex];
+            if (!isNearDetailReady(descriptor, nearReadyKeysRef.current)) continue;
+            promotedNearIds.add(descriptor.id);
+        }
 
         for (const { descriptorIndex, distance } of nearCandidates) {
             if (promotedNearIds.size >= MAX_NEAR_DETAIL_CHUNKS) break;
@@ -582,6 +624,24 @@ function getSubchunkBounds(
         angularRadius = Math.max(angularRadius, angleBetweenUnit(center, point));
     });
 
+    return { center, angularRadius };
+}
+
+function getGeometryAngularBounds(geometry: THREE.BufferGeometry): SubchunkBounds {
+    const positions = geometry.getAttribute('position');
+    const center = new THREE.Vector3();
+    const direction = new THREE.Vector3();
+    for (let index = 0; index < positions.count; index++) {
+        direction.fromBufferAttribute(positions, index).normalize();
+        center.add(direction);
+    }
+    center.normalize();
+
+    let angularRadius = 0;
+    for (let index = 0; index < positions.count; index++) {
+        direction.fromBufferAttribute(positions, index).normalize();
+        angularRadius = Math.max(angularRadius, angleBetweenUnit(center, direction));
+    }
     return { center, angularRadius };
 }
 
