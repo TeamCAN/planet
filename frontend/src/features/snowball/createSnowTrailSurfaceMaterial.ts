@@ -1,25 +1,18 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { attribute, mix, normalFlat, normalViewGeometry, positionLocal } from 'three/tsl';
-import { DoubleSide, type Texture } from 'three';
-import { createSnowTrailDepthNode } from '@/features/graphic/shader/tsl/snowTrailDepth';
-import { snowShellSettings } from '@/features/planet/snow/config/constants';
+import { normalViewGeometry } from 'three/tsl';
+import { Color, FrontSide, type Texture } from 'three';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
 export function createSnowTrailSurfaceMaterial(map: Texture) {
     const material = new MeshStandardNodeMaterial({
-        color: snowGlobePalette.snow, map, vertexColors: true,
+        color: new Color(snowGlobePalette.snow).multiplyScalar(1), map, vertexColors: true,
         roughness: 0.96, metalness: 0,
         transparent: true, opacity: 0.78, depthWrite: false,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-        side: DoubleSide, forceSinglePass: true,
+        side: FrontSide,
     });
-    const depth = createSnowTrailDepthNode();
-    const height = mix(snowShellSettings.packedSnowHeight,
-        snowShellSettings.maxSnowHeight, depth)
-        .mul(attribute('aSnowable', 'float'));
-    // Same depth texture as the snow shell: no extra target, pass or terrain rebuild.
-    material.positionNode = positionLocal.add(positionLocal.normalize().mul(height));
-    material.normalNode = mix(normalViewGeometry, normalFlat,
-        depth.oneMinus().mul(0.8).toVarying()).normalize();
+    // The clipped ribbon already follows Geometry's triangles. Its height and
+    // lighting come from that mesh alone, independent of the snow depth field.
+    material.normalNode = normalViewGeometry;
     return material;
 }

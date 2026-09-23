@@ -21,6 +21,7 @@ interface TerrainChunkData {
 export interface TerrainSurfaceSample {
   position: [number, number, number];
   normal: [number, number, number];
+  triangleRef: number;
   biomeId: BiomeId;
   biomeWeights: [number, number, number, number];
 }
@@ -51,6 +52,17 @@ export class TerrainSurfaceIndex {
       biomeWeights: geometry.getAttribute(BIOME_WEIGHTS_ATTRIBUTE) as THREE.BufferAttribute | undefined,
     }));
     this.buildIndex();
+  }
+
+  getTriangle(ref: number): [[number, number, number], [number, number, number], [number, number, number]] | null {
+    const chunkIndex = Math.floor(ref / TRIANGLE_REF_STRIDE);
+    const faceIndex = ref - chunkIndex * TRIANGLE_REF_STRIDE;
+    const position = this.chunks[chunkIndex]?.position;
+    if (!position || faceIndex < 0 || faceIndex * 3 + 2 >= position.count) return null;
+    return [0, 1, 2].map((corner) => {
+      const index = faceIndex * 3 + corner;
+      return [position.getX(index), position.getY(index), position.getZ(index)];
+    }) as [[number, number, number], [number, number, number], [number, number, number]];
   }
 
   sample(
@@ -243,6 +255,7 @@ export class TerrainSurfaceIndex {
     return {
       position: [dx * radius, dy * radius, dz * radius],
       normal: [nx, ny, nz],
+      triangleRef: hit.ref,
       biomeId: this.getBiomeId(chunk, base, hit.barycentric),
       biomeWeights: this.getBiomeWeights(chunk, base, hit.barycentric),
     };

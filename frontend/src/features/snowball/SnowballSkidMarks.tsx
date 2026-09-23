@@ -9,16 +9,18 @@ import Geometry from '@/features/planet/Geometry';
 import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
 import { planetSettings } from '@/features/planet/constants';
 import { cornerOpacityScale } from './snowTrailCorner';
+import { clipTrailToTerrain, type TrailVertex } from './clipTrailToTerrain';
 
 const CAPACITY = 1536;
 const LIFETIME = 45;
 const FADE_SECONDS = 10;
-const STEP = 0.3;
+const STEP = 0.2;
 const TEXTURE_LENGTH = 18;
 const TEXTURE_HEIGHT = 512;
-const WIDTH_SEGMENTS = 8;
+const WIDTH_SEGMENTS = 12;
 const ROW_SIZE = WIDTH_SEGMENTS + 1;
-const VERTICES_PER_SEGMENT = WIDTH_SEGMENTS * 6;
+// A terrain edge can split one ribbon triangle into several pieces.
+const VERTICES_PER_SEGMENT = WIDTH_SEGMENTS * 32;
 const TRIANGLES = Array.from({ length: WIDTH_SEGMENTS }, (_, i) =>
     [i, i + 1, ROW_SIZE + i, ROW_SIZE + i, i + 1, ROW_SIZE + i + 1],
 ).flat();
@@ -82,11 +84,14 @@ function createTrail() {
         .setUsage(THREE.DynamicDrawUsage);
     const snowable = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT), 1)
         .setUsage(THREE.DynamicDrawUsage);
+    const indices = new THREE.BufferAttribute(new Uint32Array(CAPACITY * VERTICES_PER_SEGMENT), 1)
+        .setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('position', positions);
     geometry.setAttribute('normal', normals);
     geometry.setAttribute('color', colors);
     geometry.setAttribute('uv', uv);
     geometry.setAttribute('aSnowable', snowable);
+    geometry.setIndex(indices);
     geometry.setDrawRange(0, 0);
 
     // Pale groove floor, cool inner-wall shadows and bright displaced-snow rims.
@@ -139,10 +144,14 @@ function createTrail() {
     mesh.receiveShadow = true;
     mesh.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
     return {
-        mesh, positions, normals, colors, texture, uv, snowable, terrain,
+        mesh, positions, normals, colors, texture, uv, snowable, indices, terrain,
         cornerSnowable: new Float32Array(ROW_SIZE * 2),
+        cornerHeights: new Float32Array(ROW_SIZE * 2),
+        cornerRefs: new Float64Array(ROW_SIZE * 2),
         born: new Float64Array(CAPACITY * VERTICES_PER_SEGMENT).fill(-Infinity),
         strength: new Float32Array(CAPACITY * VERTICES_PER_SEGMENT),
+        longitudinal: new Float32Array(CAPACITY * VERTICES_PER_SEGMENT),
+        vertexCounts: new Uint16Array(CAPACITY),
         sectionOpacity: new Float32Array(ROW_SIZE).fill(1),
         previousOpacity: new Float32Array(ROW_SIZE).fill(1),
         segmentLengths: new Float32Array(CAPACITY),
@@ -170,15 +179,15 @@ function finishCorner(trail: ReturnType<typeof createTrail>, halfWidth: number, 
     for (let back = 0; back < Math.min(trail.connectedSegments, trail.count); back++) {
         const slot = (trail.cursor - 1 - back + CAPACITY) % CAPACITY;
         const length = trail.segmentLengths[slot];
-        TRIANGLES.forEach((corner, vertex) => {
+        for (let vertex = 0; vertex < trail.vertexCounts[slot]; vertex++) {
             const index = slot * VERTICES_PER_SEGMENT + vertex;
-            const distance = behindEnd + (corner < ROW_SIZE ? length : 0);
+            const distance = behindEnd + (1 - trail.longitudinal[index]) * length;
             trail.strength[index] *= THREE.MathUtils.smoothstep(distance, 0, fadeLength);
             const age = THREE.MathUtils.smoothstep(
                 LIFETIME - (now - trail.born[index]), 0, FADE_SECONDS,
             );
             trail.colors.setW(index, trail.strength[index] * age);
-        });
+        }
         behindEnd += length;
         if (behindEnd >= fadeLength) break;
     }
@@ -212,11 +221,14 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
         const trail = trailRef.current;
         if (!trail) return;
         const now = clock.elapsedTime;
-        for (let vertex = 0; vertex < trail.count * VERTICES_PER_SEGMENT; vertex++) {
-            const alpha = THREE.MathUtils.smoothstep(
-                LIFETIME - (now - trail.born[vertex]), 0, FADE_SECONDS,
-            );
-            trail.colors.setW(vertex, alpha * trail.strength[vertex]);
+        for (let slot = 0; slot < trail.count; slot++) {
+            for (let vertex = 0; vertex < trail.vertexCounts[slot]; vertex++) {
+                const index = slot * VERTICES_PER_SEGMENT + vertex;
+                const alpha = THREE.MathUtils.smoothstep(
+                    LIFETIME - (now - trail.born[index]), 0, FADE_SECONDS,
+                );
+                trail.colors.setW(index, alpha * trail.strength[index]);
+            }
         }
         trail.colors.needsUpdate = true;
 
@@ -269,24 +281,25 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                 trail.origin.x, trail.origin.y, trail.origin.z,
                 Math.max(planetSettings.radius + 150, trail.origin.length() + 2),
             );
-            if (!surface || surface.biomeId === BiomeId.Ice
-                || surface.biomeId === BiomeId.Underwater) {
+            if (!surface || (surface.biomeId !== BiomeId.Snow
+                && surface.biomeId !== BiomeId.Island)) {
                 return false;
             }
             trail.surfacePoint.fromArray(surface.position);
             trail.surfaceNormal.fromArray(surface.normal).normalize();
             if (trail.surfacePoint.length() <= planetSettings.radius + planetSettings.seaLevel
                 || trail.surfaceNormal.dot(trail.up) <= 0.05) return false;
-            trail.cornerSnowable[index] = surface.biomeId === BiomeId.Snow
-                || surface.biomeId === BiomeId.Island ? 1 : 0;
+            trail.cornerSnowable[index] = 1;
+            trail.cornerRefs[index] = surface.triangleRef;
             // Lift only the rims; the floor stays above the terrain to avoid clipping.
             // Existing snow carving supplies the depression in the surrounding snow shell.
-            const rimHeight = Math.min(0.115, width * 0.068);
+            const rimHeight = Math.min(0.04, width * 0.035);
             const rim = snowRimProfile(across, distance);
             const softShoulder = snowShoulderProfile(across, distance);
             const relief = (rim + softShoulder) * rimHeight;
+            trail.cornerHeights[index] = 0.004 + relief;
             trail.corners[index].copy(trail.surfacePoint)
-                .addScaledVector(trail.surfaceNormal, 0.012 + relief);
+                .addScaledVector(trail.surfaceNormal, trail.cornerHeights[index]);
             const highProfile = snowRimProfile(across + 0.01, distance)
                 + snowShoulderProfile(across + 0.01, distance);
             const lowProfile = snowRimProfile(across - 0.01, distance)
@@ -334,9 +347,10 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                 }
             }
             if (!valid) {
-                trail.connected = false;
-                trail.connectedSegments = 0;
-                trail.travelled = 0;
+                // Fade the last snow section before breaking the ribbon at a
+                // biome boundary. The next snow patch starts with its own fade-in.
+                if (trail.connected) finishCorner(trail, sectionWidth, now);
+                else trail.travelled = 0;
                 continue;
             }
             if (trail.connected) {
@@ -366,23 +380,55 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                 const slot = trail.cursor;
                 const nextDistance = trail.travelled + distance / steps;
                 const strength = THREE.MathUtils.smoothstep(nextDistance, 0, Math.max(0.6, halfWidth));
-                TRIANGLES.forEach((corner, vertex) => {
-                    const p = trail.corners[corner];
-                    const index = slot * VERTICES_PER_SEGMENT + vertex;
+                let vertexCount = 0;
+                const cornerVertex = (corner: number): TrailVertex => {
                     const isEnd = corner >= ROW_SIZE;
-                    trail.positions.setXYZ(index, p.x, p.y, p.z);
-                    const normal = trail.surfaceNormals[corner];
-                    trail.normals.setXYZ(index, normal.x, normal.y, normal.z);
-                    trail.snowable.setX(index, trail.cornerSnowable[corner]);
                     const column = corner % ROW_SIZE;
-                    trail.strength[index] = isEnd
-                        ? strength * trail.sectionOpacity[column]
-                        : trail.previousStrength * trail.previousOpacity[column];
-                    trail.colors.setXYZW(index, 1, 1, 1, trail.strength[index]);
-                    trail.uv.setXY(index, (corner % ROW_SIZE) / WIDTH_SEGMENTS,
-                        (trail.noiseOffset + (isEnd ? nextDistance : trail.travelled)) / TEXTURE_LENGTH);
-                    trail.born[index] = isEnd ? now : trail.previousTime;
-                });
+                    return {
+                        position: trail.corners[corner],
+                        normal: trail.surfaceNormals[corner],
+                        u: column / WIDTH_SEGMENTS,
+                        v: (trail.noiseOffset + (isEnd ? nextDistance : trail.travelled)) / TEXTURE_LENGTH,
+                        alpha: isEnd
+                            ? strength * trail.sectionOpacity[column]
+                            : trail.previousStrength * trail.previousOpacity[column],
+                        snowable: trail.cornerSnowable[corner],
+                        born: isEnd ? now : trail.previousTime,
+                        height: trail.cornerHeights[corner],
+                        longitudinal: isEnd ? 1 : 0,
+                        triangleRef: trail.cornerRefs[corner],
+                    };
+                };
+                const writeVertex = (vertex: TrailVertex) => {
+                    const index = slot * VERTICES_PER_SEGMENT + vertexCount++;
+                    trail.positions.setXYZ(index, vertex.position.x, vertex.position.y, vertex.position.z);
+                    trail.normals.setXYZ(index, vertex.normal.x, vertex.normal.y, vertex.normal.z);
+                    trail.snowable.setX(index, vertex.snowable);
+                    trail.strength[index] = vertex.alpha;
+                    trail.colors.setXYZW(index, 1, 1, 1, vertex.alpha);
+                    trail.uv.setXY(index, vertex.u, vertex.v);
+                    trail.born[index] = vertex.born;
+                    trail.longitudinal[index] = vertex.longitudinal;
+                };
+                for (let triangle = 0; triangle < TRIANGLES.length; triangle += 3) {
+                    const vertices: [TrailVertex, TrailVertex, TrailVertex] = [
+                        cornerVertex(TRIANGLES[triangle]),
+                        cornerVertex(TRIANGLES[triangle + 1]),
+                        cornerVertex(TRIANGLES[triangle + 2]),
+                    ];
+                    clipTrailToTerrain(trail.terrain, vertices, (a, b, c) => {
+                        if (vertexCount + 3 > VERTICES_PER_SEGMENT) return;
+                        writeVertex(a);
+                        writeVertex(b);
+                        writeVertex(c);
+                    });
+                }
+                for (let vertex = vertexCount; vertex < trail.vertexCounts[slot]; vertex++) {
+                    const index = slot * VERTICES_PER_SEGMENT + vertex;
+                    trail.colors.setW(index, 0);
+                    trail.strength[index] = 0;
+                }
+                trail.vertexCounts[slot] = vertexCount;
                 trail.travelled = nextDistance;
                 trail.previousStrength = strength;
                 trail.previousTime = now;
@@ -397,6 +443,8 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                 for (let column = 0; column < ROW_SIZE; column++) {
                     trail.corners[column].copy(trail.corners[ROW_SIZE + column]);
                     trail.surfaceNormals[column].copy(trail.surfaceNormals[ROW_SIZE + column]);
+                    trail.cornerHeights[column] = trail.cornerHeights[ROW_SIZE + column];
+                    trail.cornerRefs[column] = trail.cornerRefs[ROW_SIZE + column];
                     trail.previousOpacity[column] = trail.sectionOpacity[column];
                     trail.cornerSnowable[column] = trail.cornerSnowable[ROW_SIZE + column];
                 }
@@ -415,7 +463,14 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
             trail.normals.needsUpdate = true;
             trail.uv.needsUpdate = true;
             trail.snowable.needsUpdate = true;
-            trail.mesh.geometry.setDrawRange(0, trail.count * VERTICES_PER_SEGMENT);
+            let indexCount = 0;
+            for (let slot = 0; slot < trail.count; slot++) {
+                for (let vertex = 0; vertex < trail.vertexCounts[slot]; vertex++) {
+                    trail.indices.setX(indexCount++, slot * VERTICES_PER_SEGMENT + vertex);
+                }
+            }
+            trail.indices.needsUpdate = true;
+            trail.mesh.geometry.setDrawRange(0, indexCount);
         }
     });
 

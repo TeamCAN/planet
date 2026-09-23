@@ -15,7 +15,7 @@ export interface SnowSurfaceMaterialParams extends MeshStandardMaterialParameter
   snowTexture?: Texture;
   snowTextureScale?: number;
   maxSnowHeight?: number;
-  packedSnowHeight?: number;
+  carveDepth?: number;
 }
 
 export class SnowSurfaceMaterial extends MeshStandardNodeMaterial {
@@ -25,7 +25,7 @@ export class SnowSurfaceMaterial extends MeshStandardNodeMaterial {
   private readonly impactHillParamsValues;
 
   constructor(params: SnowSurfaceMaterialParams = {}) {
-    const { snowColor, snowTexture, snowTextureScale, maxSnowHeight, packedSnowHeight, ...rest } = params;
+    const { snowColor, snowTexture, snowTextureScale, maxSnowHeight, carveDepth, ...rest } = params;
     super(rest);
 
     const shader = createSnowSurfaceShader({
@@ -33,7 +33,7 @@ export class SnowSurfaceMaterial extends MeshStandardNodeMaterial {
       snowTexture,
       snowTextureScale,
       maxSnowHeight,
-      packedSnowHeight,
+      carveDepth,
     });
     this.snowColorNode = shader.snowColorNode;
     this.impactHillCountNode = shader.impactHillCountNode;

@@ -64,9 +64,9 @@ assert.deepEqual(
 
 console.log('[SnowDepthCompute] CPU 기준 brush·packing 테스트 통과');
 
-// A broad feather forms a real groove while min-composition prevents repeated
+// The hard brush removes the shell while min-composition prevents repeated
 // stamps from digging progressively deeper at intersections.
-const groove = projectSnowTrail({ ...event, radius: 0.5, hardness: 0.3 }, projection, textureSize, 1);
+const groove = projectSnowTrail({ ...event, radius: 0.5, hardness: 0.92 }, projection, textureSize, 1);
 assert(groove);
 const grooveDepth = new Uint8Array(textureSize * textureSize).fill(255);
 stampProjectedTrail(grooveDepth, textureSize, groove);
@@ -74,9 +74,9 @@ const once = grooveDepth.slice();
 stampProjectedTrail(grooveDepth, textureSize, groove);
 assert.deepEqual(grooveDepth, once, 'Repeated passes must not deepen the groove');
 assert(grooveDepth.some(value => value > 0 && value < 255), 'Groove walls must have intermediate heights');
-const heightAt = (depth: number) => snowShellSettings.packedSnowHeight
-  + (snowShellSettings.maxSnowHeight - snowShellSettings.packedSnowHeight) * depth / 255;
-assert(heightAt(0) > 0, 'The compacted floor must remain above the terrain');
+const heightAt = (depth: number) => snowShellSettings.maxSnowHeight * depth / 255
+  - snowShellSettings.carveDepth * (1 - depth / 255);
+assert.equal(heightAt(0), -1, 'Carved snow must be fully below the terrain');
 assert(heightAt(0) < heightAt(128) && heightAt(128) < heightAt(255));
 assert.equal(heightAt(grooveDepth[0]), snowShellSettings.maxSnowHeight, 'Untouched snow stays at full height');
-console.log('[SnowGroove] compacted floor, soft walls and repeat-stamp checks passed');
+console.log('[SnowCarving] full removal, edge falloff and repeat-stamp checks passed');
