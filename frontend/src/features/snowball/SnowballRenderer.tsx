@@ -17,6 +17,7 @@ import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBoun
 import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { usePlayerDeathStore } from "@/features/player/death";
+import SnowballSkidMarks from './SnowballSkidMarks';
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -103,6 +104,12 @@ export default function SnowballRenderer() {
         }
 
         SnowDepthField.update(currentPos);
+
+        if (snowball.isAirborne) {
+            snowLastPosRef.current = null;
+            snowLastStampTimeRef.current = clock.elapsedTime;
+            return;
+        }
 
         if (snowLastPosRef.current) {
             _snowPrev.copy(snowLastPosRef.current);
@@ -204,6 +211,7 @@ export default function SnowballRenderer() {
 
     return (
         <>
+            <SnowballSkidMarks snowballRef={snowballRef} enabled={!isDead} />
             {/* 물리 바디 — 충돌 감지 전용 */}
             <RigidBody ref={rbRef} type="kinematicPosition" colliders={false}>
                 <BallCollider args={[snowballSettings.initialRadius]} sensor collisionGroups={COLLISION_GROUPS.SNOWBALL} />
