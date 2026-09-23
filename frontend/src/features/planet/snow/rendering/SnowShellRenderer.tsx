@@ -204,8 +204,8 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
             snowTexture,
             snowTextureScale: 0.035,
             maxSnowHeight: snowShellSettings.maxSnowHeight,
-            // Push carved vertices below the planet surface so z-test hides them
-            carveDepth: 1.0,
+            // Carve the shell below the terrain to expose bare ground along the trail.
+            carveDepth: snowShellSettings.carveDepth,
             // Show the inner wall too when the camera is inside a trail
             side: THREE.FrontSide,
         }),
