@@ -6,7 +6,11 @@ import { useShallow } from 'zustand/react/shallow';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import getPlayerLocation from '@/core/systems/getPlayerLocation';
-import { sampleSnowSurfaceRadius, useSnowImpactHillStore } from '@/features/planet/snow';
+import {
+  createSnowImpactHillData,
+  sampleSnowSurfaceRadius,
+  useSnowImpactHillStore,
+} from '@/features/planet/snow';
 
 let nextDebugHillId = 1;
 const LOCAL_PLAYER_OPTION = '__local__';
@@ -25,8 +29,10 @@ export const useSnowImpactHillLeva = () => {
 
   const controls = useControls('Snow Impact Hill', {
     player: { value: LOCAL_PLAYER_OPTION, options },
+    score: { value: 50, min: 50, max: 300, step: 25 },
   }, { render: (get) => get('Runtime.scene') === 'SNOW' || get('Runtime.scene') === 'PLANET', collapsed: true }, [options]);
   const player = controls.player as string;
+  const sourceScore = controls.score as number;
 
   useControls('Snow Impact Hill', {
     create: button(() => {
@@ -37,11 +43,22 @@ export const useSnowImpactHillLeva = () => {
       const surfacePosition = surfaceDirection.multiplyScalar(sampleSnowSurfaceRadius(surfaceDirection));
       const sourcePeerId = localPeerId;
       const hillId = `${sourcePeerId || 'local'}:debug:${nextDebugHillId++}`;
-      requestSnowImpactHillCreate?.({
+      const request = {
         id: hillId,
         position: { x: surfacePosition.x, y: surfacePosition.y, z: surfacePosition.z },
-      });
+        sourceScore,
+      };
+      if (requestSnowImpactHillCreate) {
+        requestSnowImpactHillCreate(request);
+      } else {
+        useSnowImpactHillStore.getState().addHill(createSnowImpactHillData(
+          hillId,
+          sourcePeerId || 'local',
+          request.position,
+          sourceScore,
+        ));
+      }
     }),
     clear: button(() => useSnowImpactHillStore.getState().clear()),
-  }, { render: (get) => get('Runtime.scene') === 'SNOW' || get('Runtime.scene') === 'PLANET', collapsed: true }, [localPeerId, player, requestSnowImpactHillCreate, world]);
+  }, { render: (get) => get('Runtime.scene') === 'SNOW' || get('Runtime.scene') === 'PLANET', collapsed: true }, [localPeerId, player, requestSnowImpactHillCreate, sourceScore, world]);
 };

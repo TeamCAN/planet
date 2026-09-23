@@ -239,7 +239,8 @@ export default function PostProcessingManager({
         renderer.setRenderTarget(target);
       }
     }, 'scene pass 출력');
-    if (success) runtime.rendered();
+    // Frames from the previous pipeline do not validate the requested settings.
+    if (success && visiblePipelineRef.current === pipelineRef.current) runtime.rendered();
   }, FRAME_PRIORITY.render);
   return null;
 }

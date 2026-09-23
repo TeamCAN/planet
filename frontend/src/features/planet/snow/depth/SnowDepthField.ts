@@ -190,18 +190,32 @@ class SnowDepthFieldImpl {
   }
 
   clearSnowArea(centerWorld: THREE.Vector3, radius: number): void {
-    if (radius <= 0) return;
-    const clearRadius = radius * 1.35;
-    SnowChunkStore.restorePoint(
-      centerWorld.x,
-      centerWorld.y,
-      centerWorld.z,
-      clearRadius,
-    );
+    this.clearSnowAreas([{ centerWorld, radius }]);
+  }
+
+  clearSnowAreas(areas: ReadonlyArray<{ centerWorld: THREE.Vector3; radius: number }>): void {
+    const restoreEvents: SnowTrailEvent[] = [];
+    for (const { centerWorld, radius } of areas) {
+      if (radius <= 0) continue;
+      const clearRadius = radius * 1.35;
+      SnowChunkStore.restorePoint(
+        centerWorld.x,
+        centerWorld.y,
+        centerWorld.z,
+        clearRadius,
+      );
+      restoreEvents.push({
+        fromWorld: centerWorld,
+        toWorld: centerWorld,
+        radius: clearRadius,
+        hardness: this.configValue.brushHardness,
+      });
+    }
+    if (restoreEvents.length === 0) return;
     if (!this.initialized || !this.backend || !this.snowCameraCentered) return;
-    this.backend.refresh(this.activeProjection);
-    this.snowDepthUniform.value = this.backend.texture;
-    this.snowDepthNode.value = this.backend.texture;
+    if (this.backend.prepared === false) return;
+    for (const event of restoreEvents) this.backend.restoreSnow(event);
+    this.backend.flush();
   }
 
   dispose(renderer?: WebGPURenderer): void {

@@ -1,20 +1,9 @@
-import type { UserSettings } from "@/features/accounts/settings/types";
+import { GRAPHICS_SNAPSHOTS } from '@/features/graphic/settings/snapshots';
+import type { UserSettingsV2 } from './types';
 
-export const defaultSettings: UserSettings = {
-  graphics: {
-    antialiasing: true,
-    shadowQuality: "high",
-    renderDistance: 1000,
-  },
-  controls: {
-    mouseSensitivity: 0.002,
-    invertY: false,
-    movementSpeed: 20,
-  },
-  audio: {
-    masterVolume: 0.0,
-    sfxVolume: 1.0,
-    musicVolume: 0.5,
-  },
-  updatedAt: 0,
-};
+export const createDefaultSettings = (): UserSettingsV2 => ({
+  schemaVersion: 2, revision: 0, updatedAt: 0,
+  graphics: { preset: 'high', values: structuredClone(GRAPHICS_SNAPSHOTS.high.values) },
+  audio: { masterVolume: 0, sfxVolume: 1, musicVolume: 0.5 },
+  controls: { mouseSensitivity: 0.002, invertY: false },
+});
