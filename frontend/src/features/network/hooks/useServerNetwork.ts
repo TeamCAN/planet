@@ -208,7 +208,7 @@ export const useServerNetwork = () => {
       maxHealth: payload.progression?.stats.maxHealth ?? 100, healthRevision: payload.healthRevisions?.[mine] ?? 0, initialSync: true });
     if (payload.enemies) queueEnemyServerState(payload.enemies);
     if (payload.items) queueItemServerState(payload.items);
-    useNetworkStore.setState(state => ({ spawnRequestId: state.spawnRequestId + 1 }));
+    useNetworkStore.setState(state => ({ spawnRequestId: state.spawnRequestId + 1, initialSyncRoomId: state.roomId }));
   }, []);
   const handleWorld = useCallback((payload: WorldStateData & SessionEnvelope) => {
     if (!eventGate.current.accept(payload)) return;
@@ -256,7 +256,7 @@ export const useServerNetwork = () => {
         const current = roomIdRef.current;
         if (current) socket.emit(socketEvents.joinSession, { sessionId: current, invitePassword: invitePasswordRef.current });
       });
-      socket.on('disconnect', () => { eventGate.current.clear(); clearRemoteNetworkState(); setConnectionState('disconnected'); });
+      socket.on('disconnect', () => { eventGate.current.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ initialSyncRoomId: '' }); setConnectionState('disconnected'); });
       socket.on(socketEvents.joinedSession, (joined: JoinedSessionPayload) => {
         if (!joined.generation) {
           socket.disconnect();
@@ -270,7 +270,7 @@ export const useServerNetwork = () => {
         setRoomId(joined.sessionId);
         const members = joined.session?.members ?? [];
         setConnectedPlayers(members.filter(id => id !== playerId));
-        useNetworkStore.setState({ roomId: joined.sessionId });
+        useNetworkStore.setState({ roomId: joined.sessionId, initialSyncRoomId: '' });
       });
       socket.on(socketEvents.hitscanResult, (payload: HitscanResult & SessionEnvelope) => {
         if (!eventGate.current.accept(payload)) return;
@@ -309,7 +309,7 @@ export const useServerNetwork = () => {
       });
       socket.connect();
     }).catch(error => { console.error('[Socket.IO] 연결 실패', error); setConnectionState('disconnected'); });
-    return () => { disposed = true; socketRef.current?.removeAllListeners(); socketRef.current?.close(); socketRef.current = null; invitePasswordRef.current = undefined; gate.clear(); clearRemoteNetworkState(); };
+    return () => { disposed = true; socketRef.current?.removeAllListeners(); socketRef.current?.close(); socketRef.current = null; invitePasswordRef.current = undefined; gate.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' }); };
   }, [handleInitial, handleMessage, handleSessionList, handleSessionUpdated, handleWorld, playerId]);
 
   const refreshSessions = useCallback(() => new Promise<RoomDocument[]>((resolve, reject) => {
@@ -337,7 +337,7 @@ export const useServerNetwork = () => {
     const cleanup = () => { window.clearTimeout(timer); socket.off(socketEvents.joinedSession, joined); socket.off(socketEvents.sessionError, failed); };
     socket.on(socketEvents.joinedSession, joined); socket.on(socketEvents.sessionError, failed);
     clearRemoteNetworkState(); eventGate.current.clear(); roomIdRef.current = ''; setRoomId('');
-    useNetworkStore.setState({ roomId: '' });
+    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' });
     socket.emit(eventName, payload);
   }), []);
 
@@ -379,7 +379,7 @@ export const useServerNetwork = () => {
     invitePasswordRef.current = undefined;
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; eventGate.current.clear(); setRoomId(''); setConnectedPlayers([]);
     useSnowballStore.getState().resetLocalSnowball();
-    useNetworkStore.setState({ roomId: '' }); clearRemoteNetworkState();
+    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' }); clearRemoteNetworkState();
   }, []);
   const disconnectAll = leaveRoom;
 
