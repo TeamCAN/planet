@@ -10,12 +10,14 @@ export const createSocketClient = async (): Promise<Socket> => {
   const socket = io(socketUrl, {
     autoConnect: false,
     transports: ['websocket'],
-    query: { token },
+    query: { token, freshSession: 'true' },
     reconnection: true,
   });
   socket.io.on('reconnect_attempt', () => {
+    // A temporary transport reconnect may resume; a new page starts clean.
+    socket.io.opts.query = { ...socket.io.opts.query, freshSession: 'false' };
     void getIdToken().then((freshToken) => {
-      socket.io.opts.query = { token: freshToken };
+      socket.io.opts.query = { token: freshToken, freshSession: 'false' };
     });
   });
   return socket;

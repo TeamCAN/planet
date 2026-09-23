@@ -21,6 +21,7 @@ import { prepareSceneInBatches } from '../gpuPreparation/sceneBatchPreparation';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { useGraphicsSettingsStore } from '../settings/useGraphicsSettingsStore';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
@@ -69,7 +70,7 @@ export default function PostProcessingManager({
       pipeline.celestialPass.camera = camera;
       depthOfFieldUniforms.enabled.value = enabled && dofEnabled && depthOfFieldActive ? 1 : 0;
       if (!runtime.run(() => pipeline.postProcessing.render())) {
-        throw new Error('Landing render preparation failed');
+        throw new Error(`Landing render preparation failed: ${useGraphicsSettingsStore.getState().error || 'runtime unavailable'}`);
       }
     } finally {
       pipeline.scenePass.camera = previousCamera;
