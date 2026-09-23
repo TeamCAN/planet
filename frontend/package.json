@@ -15,6 +15,7 @@
     "test:hitscan-aim": "tsx src/scripts/_test-hitscan-aim.ts",
     "test:weapon-fx": "tsx src/scripts/_test-weapon-fx.ts",
     "test:snowball-score": "tsx src/scripts/_test-snowball-score.ts",
+    "test:snowball-ground": "tsx src/scripts/_test-snowball-ground.ts",
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
     "test:progression": "tsx src/scripts/_test-progression.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
