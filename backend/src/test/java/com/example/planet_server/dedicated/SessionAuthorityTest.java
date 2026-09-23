@@ -58,13 +58,33 @@ class SessionAuthorityTest {
             takePending.setAccessible(true);
             var pending = (DedicatedClientRegistry.ClientState) takePending.invoke(handler, "player");
             SocketIOClient replacement = socket("player", null);
-            invoke("resumeSession", new Class<?>[] { SocketIOClient.class, String.class, DedicatedClientRegistry.ClientState.class },
-                    replacement, "player", pending);
+            invoke("restoreSession", new Class<?>[] { SocketIOClient.class, String.class, DedicatedClientRegistry.ClientState.class, boolean.class },
+                    replacement, "player", pending, false);
 
             assertThat(clients.get(replacement).orElseThrow().sessionId()).isEqualTo("a");
             assertThat(((Map<?, ?>) runtime.initialSync("a").get("players")).containsKey("player")).isTrue();
             verify(sessions).join("player", "a", null);
             verify(sessions, never()).leave(anyString(), anyString());
+        } finally {
+            handler.shutdown();
+        }
+    }
+
+    @Test void freshPageEntryRemovesPreviousSpawnStateBeforeMatching() throws Exception {
+        SocketIOClient old = socket("player", "a");
+        socket("observer", "a");
+        runtime.apply("a", "player", new DedicatedNetworkMessage(
+                "transform", CombatAuthorityTest.transform(0, 500, 0), "player"));
+        var previous = clients.removeSocket(old.getSessionId()).orElseThrow();
+        SocketIOClient replacement = socket("player", null);
+        try {
+            invoke("restoreSession", new Class<?>[] { SocketIOClient.class, String.class, DedicatedClientRegistry.ClientState.class, boolean.class },
+                    replacement, "player", previous, true);
+            assertThat(clients.get(replacement).orElseThrow().sessionId()).isNull();
+            assertThat((Map<?, ?>) runtime.initialSync("a").get("players")).isEmpty();
+            verify(sessions).leave("player", "a");
+            verify(sessions, never()).join(anyString(), anyString(), any());
+            verify(server.getRoomOperations("a")).sendEvent(eq(DedicatedSocketEvents.PLAYER_LEFT), any());
         } finally {
             handler.shutdown();
         }

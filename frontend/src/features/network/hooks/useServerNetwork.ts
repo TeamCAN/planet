@@ -126,16 +126,6 @@ interface JoinedSessionPayload {
 
 const LAST_SESSION_ID_KEY = 'planet:last-session-id';
 
-const readLastSessionId = () => {
-  try { return window.sessionStorage.getItem(LAST_SESSION_ID_KEY)?.trim() ?? ''; }
-  catch { return ''; }
-};
-
-const rememberSessionId = (sessionId: string) => {
-  try { window.sessionStorage.setItem(LAST_SESSION_ID_KEY, sessionId); }
-  catch { /* 세션 저장소를 사용할 수 없는 환경에서는 자동 매칭으로 진행 */ }
-};
-
 const forgetSessionId = () => {
   try { window.sessionStorage.removeItem(LAST_SESSION_ID_KEY); }
   catch { /* 세션 저장소를 사용할 수 없는 환경에서는 메모리 상태만 초기화 */ }
@@ -144,6 +134,7 @@ const forgetSessionId = () => {
 export const useServerNetwork = () => {
   const socketRef = useRef<Socket | null>(null);
   const roomIdRef = useRef('');
+  const reconnectSessionRef = useRef('');
   const invitePasswordRef = useRef<string | undefined>(undefined);
   const eventGate = useRef(new SessionEventGate());
   const lastLocalCarveSentAtRef = useRef(0);
@@ -246,6 +237,7 @@ export const useServerNetwork = () => {
     // Firebase auth restores asynchronously; wait until it resolves (playerId set via the
     // onAuthStateChanged listener above) instead of racing it, since this effect never retries.
     if (!playerId) return;
+    forgetSessionId();
     let disposed = false;
     const gate = eventGate.current;
     void createSocketClient().then(socket => {
@@ -254,10 +246,12 @@ export const useServerNetwork = () => {
       socket.on('connect', () => {
         setConnectionState('connected');
         const current = roomIdRef.current;
+        reconnectSessionRef.current = current;
         if (current) socket.emit(socketEvents.joinSession, { sessionId: current, invitePassword: invitePasswordRef.current });
       });
       socket.on('disconnect', () => { eventGate.current.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ initialSyncRoomId: '' }); setConnectionState('disconnected'); });
       socket.on(socketEvents.joinedSession, (joined: JoinedSessionPayload) => {
+        reconnectSessionRef.current = '';
         if (!joined.generation) {
           socket.disconnect();
           window.alert('서버와 클라이언트를 함께 업데이트한 후 다시 접속해 주세요.');
@@ -265,7 +259,6 @@ export const useServerNetwork = () => {
         }
         clearRemoteNetworkState();
         roomIdRef.current = joined.sessionId;
-        rememberSessionId(joined.sessionId);
         eventGate.current.join(joined.sessionId, joined.generation);
         setRoomId(joined.sessionId);
         const members = joined.session?.members ?? [];
@@ -278,6 +271,20 @@ export const useServerNetwork = () => {
         if (pendingHitscanResults.length > 128) pendingHitscanResults.shift();
       });
       socket.on(socketEvents.sessionError, (payload: { code: string; message: string }) => {
+        if (payload.code === 'SESSION_NOT_FOUND' && reconnectSessionRef.current
+          && reconnectSessionRef.current === roomIdRef.current) {
+          // A server restart can remove the old room. Release its local ID so
+          // NetworkManager can run the normal auto-match flow again.
+          reconnectSessionRef.current = '';
+          roomIdRef.current = '';
+          invitePasswordRef.current = undefined;
+          forgetSessionId();
+          eventGate.current.clear();
+          clearRemoteNetworkState();
+          setRoomId('');
+          setConnectedPlayers([]);
+          useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' });
+        }
         if (payload.code === 'PROTOCOL_MISMATCH') {
           console.error(payload.message); socket.disconnect();
           window.alert('클라이언트를 업데이트한 후 다시 접속해 주세요.');
@@ -336,6 +343,7 @@ export const useServerNetwork = () => {
     const failed = (failedPayload: {message:string}) => { cleanup(); reject(new Error(failedPayload.message)); };
     const cleanup = () => { window.clearTimeout(timer); socket.off(socketEvents.joinedSession, joined); socket.off(socketEvents.sessionError, failed); };
     socket.on(socketEvents.joinedSession, joined); socket.on(socketEvents.sessionError, failed);
+    reconnectSessionRef.current = '';
     clearRemoteNetworkState(); eventGate.current.clear(); roomIdRef.current = ''; setRoomId('');
     useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' });
     socket.emit(eventName, payload);
@@ -374,6 +382,7 @@ export const useServerNetwork = () => {
     activateRoom(joined);
   }, [activateRoom, requestSocketSession]);
   const leaveRoom = useCallback(async () => {
+    reconnectSessionRef.current = '';
     forgetSessionId();
     const id = roomIdRef.current; if (!id) return;
     invitePasswordRef.current = undefined;
@@ -384,18 +393,7 @@ export const useServerNetwork = () => {
   const disconnectAll = leaveRoom;
 
   const autoJoinRoom = useCallback(async () => {
-    const previousSessionId = readLastSessionId();
-    let joined: JoinedSessionPayload;
-    if (previousSessionId) {
-      try {
-        joined = await requestSocketSession(socketEvents.joinSession, { sessionId: previousSessionId });
-      } catch {
-        forgetSessionId();
-        joined = await requestSocketSession(socketEvents.autoJoinSession, {});
-      }
-    } else {
-      joined = await requestSocketSession(socketEvents.autoJoinSession, {});
-    }
+    const joined = await requestSocketSession(socketEvents.autoJoinSession, {});
     invitePasswordRef.current = undefined;
     activateRoom(joined);
     return joined.sessionId;
