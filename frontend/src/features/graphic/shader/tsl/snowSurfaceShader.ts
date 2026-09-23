@@ -12,6 +12,7 @@ import {
   normalFlat,
   normalViewGeometry,
   positionLocal,
+  step,
   texture,
   triplanarTexture,
   uint,
@@ -40,18 +41,7 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const carve = uniform(params.carveDepth ?? snowShellSettings.carveDepth);
   const trailDepth = createSnowTrailDepthNode();
   const colorNode = color(new Color(params.snowColor ?? snowGlobePalette.snow));
-  const trailAmountNode = Fn(() => {
-    const worldPosition = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
-    const snowClip = snowCamVP.mul(vec4(worldPosition, 1));
-    const snowUv = snowClip.xy.div(snowClip.w).mul(0.5).add(0.5);
-    const inside = step(0, snowUv.x)
-      .mul(step(snowUv.x, 1))
-      .mul(step(0, snowUv.y))
-      .mul(step(snowUv.y, 1));
-    const sampledDepth = SnowDepthField.snowDepthNode.sample(snowUv).r;
-    return inside.mix(1, sampledDepth).clamp(0, 1);
-  })();
-  const trailAmountVarying = trailAmountNode.toVarying('vSnowTrailAmount');
+  const trailAmountVarying = trailDepth.toVarying('vSnowTrailAmount');
   const snowTextureColorNode = params.snowTexture
     ? triplanarTexture(
       texture(params.snowTexture),
