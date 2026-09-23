@@ -31,7 +31,7 @@ export function PlanetGameplaySystems({
   deferWeather?: boolean;
   active?: boolean;
 }) {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
+  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active);
   const [coreActive, setCoreActive] = useState(active);
   const [networkActive, setNetworkActive] = useState(active);
 
