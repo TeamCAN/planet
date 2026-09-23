@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '..');
 const sourcePath = process.argv[2] || path.join(root, 'features/snowball/SnowballSkidMarks.tsx');
 function compile(file, resolve) {
     const code = ts.transpile(fs.readFileSync(file, 'utf8'), {
-        module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
+        module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
     });
     const exports = {};
     new Function('require', 'exports', code)(resolve, exports);
@@ -40,20 +40,30 @@ function simulate(points, radius, biomeAt = () => 0, slope = [0, 0]) {
         } },
         '@/features/planet/renderLayers': { WATER_DEPTH_EXCLUDED_LAYER: 28 },
         '@/features/graphic/visualPalette': { snowGlobePalette: { snow: '#edf4f7' } },
-        '@/features/biome/types': { BiomeId: { Snow: 0, Ice: 2, Underwater: 3 } },
+        '@/features/biome/types': { BiomeId: { Snow: 0, Rock: 1, Ice: 2, Underwater: 3, Island: 4 } },
         '@/features/planet/Geometry': { default: class { snowyPlanetGeometry = []; } },
         '@/features/planet/terrainSurfaceIndex': { TerrainSurfaceIndex: class {
             sample(x, y, z) {
                 const scale = groundHeight / (y - slope[0] * x - slope[1] * z);
                 const position = [x * scale, y * scale, z * scale];
                 return { biomeId: biomeAt(position[0], position[2]), position,
+                    triangleRef: 0,
                     normal: new THREE.Vector3(-slope[0], 1, -slope[1]).normalize().toArray() };
+            }
+            getTriangle() {
+                return [[-100, groundHeight - 100 * slope[0] - 100 * slope[1], -100],
+                    [100, groundHeight + 100 * slope[0] - 100 * slope[1], -100],
+                    [0, groundHeight + 100 * slope[1], 100]];
             }
         } },
         '@/features/planet/constants': { planetSettings: { radius: 500, seaLevel: -7.5 } },
         './createSnowTrailSurfaceMaterial': { createSnowTrailSurfaceMaterial: map =>
             new THREE.MeshStandardMaterial({ map, opacity: 0.78 }) },
         './snowTrailCorner': compile(path.join(root, 'features/snowball/snowTrailCorner.ts'), require),
+        './clipTrailToTerrain': compile(path.join(root, 'features/snowball/clipTrailToTerrain.ts'), id => {
+            if (id === 'three') return THREE;
+            throw new Error(`Unexpected clip dependency ${id}`);
+        }),
     };
     const Component = compile(sourcePath, id => {
         assert(id in modules, `Unexpected dependency ${id}`);
@@ -67,18 +77,20 @@ function simulate(points, radius, biomeAt = () => 0, slope = [0, 0]) {
     });
     const geometry = mesh.geometry;
     const position = geometry.getAttribute('position');
+    const indices = geometry.getIndex();
     const color = geometry.getAttribute('color');
     const uv = geometry.getAttribute('uv');
     let folded = 0;
     const triangles = [];
     for (let i = 0; i < geometry.drawRange.count; i += 3) {
-        const a = new THREE.Vector3().fromBufferAttribute(position, i);
-        const b = new THREE.Vector3().fromBufferAttribute(position, i + 1);
-        const c = new THREE.Vector3().fromBufferAttribute(position, i + 2);
+        const ia = indices.getX(i), ib = indices.getX(i + 1), ic = indices.getX(i + 2);
+        const a = new THREE.Vector3().fromBufferAttribute(position, ia);
+        const b = new THREE.Vector3().fromBufferAttribute(position, ib);
+        const c = new THREE.Vector3().fromBufferAttribute(position, ic);
         const area = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)).y;
         if (area < -1e-6) folded++;
-        triangles.push({ a, b, c, alpha: [color.getW(i), color.getW(i + 1), color.getW(i + 2)],
-            uv: [0, 1, 2].map(j => [uv.getX(i + j), uv.getY(i + j)]) });
+        triangles.push({ a, b, c, alpha: [color.getW(ia), color.getW(ib), color.getW(ic)],
+            uv: [ia, ib, ic].map(index => [uv.getX(index), uv.getY(index)]) });
     }
     const texture = mesh.material.map.image;
     cleanups.forEach(f => f?.());
@@ -133,10 +145,38 @@ for (const radius of [0.6, 1.5, 3]) {
         if (result.folded || result.triangles.length === 0) failures++;
     }
 }
-for (const biome of [2, 3]) {
+for (const biome of [1, 2, 3]) {
     const excluded = simulate(corner, 1.5, () => biome);
-    assert.equal(excluded.triangles.length, 0, 'Ice/water must not receive trail triangles');
+    assert.equal(excluded.triangles.length, 0, 'Rock/ice/water must not receive trail triangles');
 }
+assert(simulate(line, 1.5, () => 4).triangles.length > 0,
+    'Snow-covered islands must still receive trails');
+
+const crossing = Array.from({ length: 80 }, (_, i) => [i * 0.25 - 10, 0]);
+const exitingSnow = simulate(crossing, 1.5, x => x < 0 ? 0 : 1);
+assert(exitingSnow.triangles.length > 0);
+const lastX = Math.max(...exitingSnow.triangles.flatMap(t => [t.a.x, t.b.x, t.c.x]));
+assert(lastX < 0, 'The trail must stop before reaching non-snow terrain');
+const nearEnd = exitingSnow.triangles.flatMap(t => [
+    [t.a.x, t.alpha[0]], [t.b.x, t.alpha[1]], [t.c.x, t.alpha[2]],
+]).filter(([x]) => x > lastX - 0.15).map(([, alpha]) => alpha);
+const beforeEnd = exitingSnow.triangles.flatMap(t => [
+    [t.a.x, t.alpha[0]], [t.b.x, t.alpha[1]], [t.c.x, t.alpha[2]],
+]).filter(([x]) => x > lastX - 2 && x < lastX - 1).map(([, alpha]) => alpha);
+assert(Math.max(...nearEnd) < Math.max(...beforeEnd) * 0.6,
+    'The last snow section must fade out at a biome boundary');
+const enteringSnow = simulate(crossing, 1.5, x => x > 0 ? 0 : 1);
+assert(enteringSnow.triangles.length > 0, 'The trail must restart after entering snow');
+const firstX = Math.min(...enteringSnow.triangles.flatMap(t => [t.a.x, t.b.x, t.c.x]));
+assert(firstX > 0, 'The new trail must not extend onto non-snow terrain');
+const enteringVertices = enteringSnow.triangles.flatMap(t => [
+    [t.a.x, t.alpha[0]], [t.b.x, t.alpha[1]], [t.c.x, t.alpha[2]],
+]);
+const nearStart = enteringVertices.filter(([x]) => x < firstX + 0.15).map(([, alpha]) => alpha);
+const afterStart = enteringVertices.filter(([x]) => x > firstX + 1 && x < firstX + 2)
+    .map(([, alpha]) => alpha);
+assert(Math.max(...nearStart) < Math.max(...afterStart) * 0.6,
+    'The new snow trail must fade in after a biome boundary');
 assert.equal(failures, 0, 'A turn must not emit folded triangles');
 const mountainPath = Array.from({ length: 60 }, (_, i) => [0, i * 0.35]);
 for (const slope of [[1.5, 0], [3.5, 0], [0, 1.5]]) {
@@ -146,7 +186,8 @@ for (const slope of [[1.5, 0], [3.5, 0], [0, 1.5]]) {
     for (const triangle of result.triangles) for (const p of [triangle.a, triangle.b, triangle.c]) {
         const height = (p.y - 550 - slope[0] * p.x - slope[1] * p.z)
             / Math.hypot(slope[0], 1, slope[1]);
-        assert(height > 0 && height < 0.2, 'Trail should sit just above the mountain surface');
+        assert(height > 0 && height < 0.05,
+            'Trail relief must stay low enough to avoid visible triangular peaks');
     }
     console.log(`Mountain slope=${slope}: triangles=${result.triangles.length}, folded=${result.folded}`);
 }

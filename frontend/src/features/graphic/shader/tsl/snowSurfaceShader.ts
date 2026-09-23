@@ -28,7 +28,7 @@ interface SnowSurfaceShaderParams {
   snowTexture?: Texture;
   snowTextureScale?: number;
   maxSnowHeight?: number;
-  packedSnowHeight?: number;
+  carveDepth?: number;
 }
 
 export const MAX_IMPACT_HILLS = 128;
@@ -36,7 +36,7 @@ export const MAX_IMPACT_HILLS = 128;
 export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const snowable = attribute('aSnowable', 'float');
   const maxHeight = uniform(params.maxSnowHeight ?? snowShellSettings.maxSnowHeight);
-  const packedHeight = uniform(params.packedSnowHeight ?? snowShellSettings.packedSnowHeight);
+  const carve = uniform(params.carveDepth ?? snowShellSettings.carveDepth);
   const trailDepth = createSnowTrailDepthNode();
   const colorNode = color(new Color(params.snowColor ?? snowGlobePalette.snow));
   const texturedSnowColorNode = params.snowTexture
@@ -116,7 +116,7 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
     const trailAmount = trailDepth;
     const effectiveSnowable = snowable.max(impactDataVarying.y);
     const height = effectiveSnowable.mul(
-      mix(packedHeight, maxHeight, trailAmount),
+      trailAmount.mul(maxHeight).sub(trailAmount.oneMinus().mul(carve)),
     ).add(impactDataVarying.x.mul(trailAmount));
     return positionLocal.add(sphereUp.mul(height));
   })();
