@@ -1,6 +1,13 @@
 package com.example.planet_server.dedicated;
 
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.ArrayDeque;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -34,6 +41,8 @@ public class DedicatedSocketHandler {
 	private static final Logger log = LoggerFactory.getLogger(DedicatedSocketHandler.class);
 	private static final long WORLD_STATE_INTERVAL_MS = 50;
 	private static final long RECONNECT_GRACE_MS = 10_000;
+	private static final int SNOW_SNAPSHOT_PART_CHARS = 48 * 1024;
+	private static final int SNOW_SNAPSHOTS_PER_TICK = 2;
 
 	private final ObjectMapper mapper = new ObjectMapper();
 	private final Object sessionOperations = new Object();
@@ -45,6 +54,10 @@ public class DedicatedSocketHandler {
 	private final ScheduledExecutorService broadcaster = Executors.newSingleThreadScheduledExecutor();
 	private final Map<String, ClientState> pendingDepartures = new ConcurrentHashMap<>();
 	private final Map<String, ScheduledFuture<?>> pendingDepartureTasks = new ConcurrentHashMap<>();
+	private final Map<UUID, Set<Integer>> snowSubscriptions = new ConcurrentHashMap<>();
+	private final Map<UUID, List<DedicatedNetworkMessage>> pendingSnowDeltas = new ConcurrentHashMap<>();
+	private final Map<UUID, LinkedHashSet<Integer>> pendingSnowSnapshots = new ConcurrentHashMap<>();
+	private final Map<UUID, ArrayDeque<Map<String, Object>>> pendingSnowSnapshotParts = new ConcurrentHashMap<>();
 
 	public DedicatedSocketHandler(SocketIOServer server, FirebaseAdminProvider firebase, DedicatedClientRegistry clients,
 			DedicatedSessionRegistry sessions, DedicatedRoomRuntime runtime) {
@@ -66,6 +79,7 @@ public class DedicatedSocketHandler {
 		server.addEventListener(DedicatedSocketEvents.SESSION_LEAVE, Object.class, (client, ignored, ack) -> leave(client));
 		server.addEventListener(DedicatedSocketEvents.SYNC_INITIAL_REQUEST, Object.class, (client, ignored, ack) -> sendInitialSync(client));
 		server.addEventListener(DedicatedSocketEvents.NETWORK_MESSAGE, DedicatedNetworkMessage.class, (client, message, ack) -> message(client, message));
+		server.addEventListener(DedicatedSocketEvents.SNOW_SUBSCRIBE, JsonNode.class, (client, payload, ack) -> subscribeSnow(client, payload));
 		broadcaster.scheduleAtFixedRate(
 				this::flushWorldStates,
 				WORLD_STATE_INTERVAL_MS,
@@ -79,6 +93,12 @@ public class DedicatedSocketHandler {
 			try {
 				if (token == null || token.isBlank()) throw new IllegalArgumentException();
 				String uid = firebase.getAuth().verifyIdToken(token).getUid();
+				if (!String.valueOf(SnowWorldState.ALGORITHM_VERSION).equals(
+						client.getHandshakeData().getSingleUrlParam("snowProtocolVersion"))) {
+					error(client, "PROTOCOL_MISMATCH", "Please update the client and reconnect.");
+					client.disconnect();
+					return;
+				}
 				ClientState previous = clients.socketIdOf(uid).filter(id -> !id.equals(client.getSessionId())).flatMap(id -> {
 					SocketIOClient old = server.getClient(id);
 					var removed = clients.removeSocket(id);
@@ -160,6 +180,10 @@ public class DedicatedSocketHandler {
 
 	private void enterSession(SocketIOClient client, String playerId, DedicatedSessionView session) {
 		synchronized (this) {
+			snowSubscriptions.remove(client.getSessionId());
+			pendingSnowDeltas.remove(client.getSessionId());
+			pendingSnowSnapshots.remove(client.getSessionId());
+			pendingSnowSnapshotParts.remove(client.getSessionId());
 			runtime.createRoom(session.sessionId());
 			client.joinRoom(session.sessionId());
 			clients.join(client, session.sessionId());
@@ -192,6 +216,14 @@ public class DedicatedSocketHandler {
 			error(client, "PROTOCOL_MISMATCH", "Please update the client and reconnect."); return;
 		}
 		DedicatedNetworkMessage trusted = sanitize(message, state.playerId());
+		if ("snowTrail".equals(message.type())) {
+			handleSnowTrail(client, state, trusted);
+			return;
+		}
+		if ("snowImpactHill".equals(message.type())) {
+			handleSnowImpactHill(client, state, trusted);
+			return;
+		}
 		if ("playerDeathRequest".equals(message.type())) {
 			runtime.requestPlayerDeath(state.sessionId(), state.playerId()); return;
 		}
@@ -232,6 +264,124 @@ public class DedicatedSocketHandler {
 			return;
 		}
 		server.getRoomOperations(state.sessionId()).sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(), trusted));
+	}
+
+	private void handleSnowTrail(SocketIOClient client, ClientState state, DedicatedNetworkMessage message) {
+		var applied = runtime.applySnowTrail(state.sessionId(), state.playerId(), message.data());
+		if (applied == null) {
+			var rejected = new DedicatedNetworkMessage("snowTrailRejected",
+					mapper.createObjectNode().put("id", message.data().path("id").asText("")), state.playerId());
+			client.sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(), rejected));
+			return;
+		}
+		var data = mapper.valueToTree(Map.of(
+			"id", applied.id(), "from", applied.from(), "to", applied.to(),
+			"radius", applied.radius(), "revisions", applied.revisions()));
+		var confirmed = new DedicatedNetworkMessage("snowTrailApplied", data, state.playerId());
+		client.sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(), confirmed));
+		if (applied.duplicate() || applied.revisions().isEmpty()) return;
+		for (SocketIOClient recipient : server.getRoomOperations(state.sessionId()).getClients()) {
+			if (recipient.getSessionId().equals(client.getSessionId())) continue;
+			Set<Integer> interested = snowSubscriptions.get(recipient.getSessionId());
+			if (interested == null || applied.revisions().keySet().stream().noneMatch(interested::contains)) continue;
+			pendingSnowDeltas.computeIfAbsent(recipient.getSessionId(), ignored -> new ArrayList<>()).add(confirmed);
+		}
+	}
+
+	private void handleSnowImpactHill(SocketIOClient client, ClientState state, DedicatedNetworkMessage message) {
+		var applied = runtime.applySnowImpactHill(state.sessionId(), state.playerId(), message.data());
+		if (applied == null) {
+			var rejected = new DedicatedNetworkMessage("snowImpactHillRejected",
+					mapper.createObjectNode().put("id", message.data().path("id").asText("")), state.playerId());
+			client.sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(), rejected));
+			return;
+		}
+		if (applied.duplicate()) return;
+		server.getRoomOperations(state.sessionId()).sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE,
+				wire(state.sessionId(), message));
+		if (applied.revisions().isEmpty()) return;
+		var data = mapper.valueToTree(Map.of("id", applied.id(), "areas", applied.areas(),
+				"revisions", applied.revisions()));
+		var restored = new DedicatedNetworkMessage("snowRestoreApplied", data, state.playerId());
+		client.sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(), restored));
+		for (SocketIOClient recipient : server.getRoomOperations(state.sessionId()).getClients()) {
+			if (recipient.getSessionId().equals(client.getSessionId())) continue;
+			Set<Integer> interested = snowSubscriptions.get(recipient.getSessionId());
+			if (interested == null || applied.revisions().keySet().stream().noneMatch(interested::contains)) continue;
+			pendingSnowDeltas.computeIfAbsent(recipient.getSessionId(), ignored -> new ArrayList<>()).add(restored);
+		}
+	}
+
+	private synchronized void subscribeSnow(SocketIOClient client, JsonNode payload) {
+		ClientState state = clients.get(client).orElse(null);
+		if (state == null || state.sessionId() == null || payload == null) return;
+		Set<Integer> selected = new LinkedHashSet<>();
+		JsonNode chunks = payload.isArray() ? payload : payload.path("chunks");
+		if (!chunks.isArray()) return;
+		for (JsonNode value : chunks) {
+			if (!value.canConvertToInt()) continue;
+			int chunkId = value.asInt();
+			if (chunkId >= 0 && chunkId < SnowWorldState.CHUNK_COUNT) selected.add(chunkId);
+		}
+		Set<Integer> previous = snowSubscriptions.put(client.getSessionId(), selected);
+		LinkedHashSet<Integer> queued = pendingSnowSnapshots.computeIfAbsent(
+				client.getSessionId(), ignored -> new LinkedHashSet<>());
+		queued.removeIf(chunkId -> !selected.contains(chunkId));
+		ArrayDeque<Map<String, Object>> prepared = pendingSnowSnapshotParts.get(client.getSessionId());
+		if (prepared != null) prepared.removeIf(part -> !selected.contains(((Number) part.get("chunkId")).intValue()));
+		Set<Integer> forced = new HashSet<>();
+		JsonNode force = payload.path("force");
+		if (force.isArray()) for (JsonNode value : force) if (value.canConvertToInt()) forced.add(value.asInt());
+		if (prepared != null) prepared.removeIf(part -> forced.contains(((Number) part.get("chunkId")).intValue()));
+		for (int chunkId : selected) {
+			if (previous != null && previous.contains(chunkId) && !forced.contains(chunkId)) continue;
+			queued.add(chunkId);
+		}
+	}
+
+	private void flushSnowSnapshots() {
+		int sent = 0;
+		for (var entry : pendingSnowSnapshots.entrySet()) {
+			if (sent >= SNOW_SNAPSHOTS_PER_TICK) break;
+			try {
+				SocketIOClient client = server.getClient(entry.getKey());
+				ClientState state = client == null ? null : clients.get(client).orElse(null);
+				if (state == null || state.sessionId() == null) continue;
+				ArrayDeque<Map<String, Object>> parts = pendingSnowSnapshotParts.computeIfAbsent(
+						entry.getKey(), ignored -> new ArrayDeque<>());
+				if (parts.isEmpty() && !entry.getValue().isEmpty()) {
+					int chunkId = entry.getValue().iterator().next();
+					entry.getValue().remove(chunkId);
+					parts.addAll(prepareSnowSnapshotParts(state.sessionId(), chunkId));
+				}
+				if (parts.isEmpty()) continue;
+				client.sendEvent(DedicatedSocketEvents.SNOW_SNAPSHOT,
+						wire(state.sessionId(), parts.peekFirst()));
+				parts.removeFirst();
+				sent++;
+			} catch (RuntimeException error) {
+				log.warn("Failed to send one snow snapshot.", error);
+			}
+		}
+	}
+
+	private List<Map<String, Object>> prepareSnowSnapshotParts(String sessionId, int chunkId) {
+		Map<String, Object> snapshot = runtime.snowSnapshot(sessionId, chunkId);
+		String data = (String) snapshot.get("data");
+		if (data == null || data.length() <= SNOW_SNAPSHOT_PART_CHARS) {
+			return List.of(snapshot);
+		}
+		int count = (data.length() + SNOW_SNAPSHOT_PART_CHARS - 1) / SNOW_SNAPSHOT_PART_CHARS;
+		List<Map<String, Object>> parts = new ArrayList<>(count);
+		for (int index = 0; index < count; index++) {
+			var part = new java.util.HashMap<>(snapshot);
+			part.put("data", data.substring(index * SNOW_SNAPSHOT_PART_CHARS,
+					Math.min(data.length(), (index + 1) * SNOW_SNAPSHOT_PART_CHARS)));
+			part.put("partIndex", index);
+			part.put("partCount", count);
+			parts.add(part);
+		}
+		return parts;
 	}
 
 	private DedicatedNetworkMessage sanitize(DedicatedNetworkMessage message, String playerId) {
@@ -291,6 +441,10 @@ public class DedicatedSocketHandler {
 
 	private void disconnect(SocketIOClient client) {
 		synchronized (sessionOperations) {
+			snowSubscriptions.remove(client.getSessionId());
+			pendingSnowDeltas.remove(client.getSessionId());
+			pendingSnowSnapshots.remove(client.getSessionId());
+			pendingSnowSnapshotParts.remove(client.getSessionId());
 			clients.remove(client).ifPresent(this::scheduleDeparture);
 		}
 	}
@@ -347,6 +501,10 @@ public class DedicatedSocketHandler {
 		synchronized (this) {
 		// Clear socket membership even if persistence fails; this socket must not keep writing to the old room.
 		if (client != null) {
+			snowSubscriptions.remove(client.getSessionId());
+			pendingSnowDeltas.remove(client.getSessionId());
+			pendingSnowSnapshots.remove(client.getSessionId());
+			pendingSnowSnapshotParts.remove(client.getSessionId());
 			clients.leave(client);
 			client.leaveRoom(sessionId);
 		}
@@ -400,6 +558,8 @@ public class DedicatedSocketHandler {
 	// Local membership commits and packet stamping/sending share this monitor.
 	// Firebase/RTDB work is serialized separately so it cannot stall all combat ticks.
 	private synchronized void flushWorldStates() {
+		flushSnowSnapshots();
+		flushSnowDeltas();
 		for (String sessionId : runtime.sessionIds()) {
 			try {
 				Map<String, Object> state = runtime.drainWorldState(sessionId);
@@ -435,6 +595,25 @@ public class DedicatedSocketHandler {
 				log.error("Failed to flush world/enemy state for session: {}", sessionId, error);
 			}
 		}
+	}
+
+	private void flushSnowDeltas() {
+		for (var entry : pendingSnowDeltas.entrySet()) {
+			try {
+				SocketIOClient client = server.getClient(entry.getKey());
+				ClientState state = client == null ? null : clients.get(client).orElse(null);
+				if (state != null && state.sessionId() != null && !entry.getValue().isEmpty()) {
+					client.sendEvent(DedicatedSocketEvents.SNOW_DELTA_BATCH,
+							wire(state.sessionId(), Map.of("messages", List.copyOf(entry.getValue()))));
+				}
+			} catch (RuntimeException error) {
+				log.warn("Failed to send snow deltas to one client.", error);
+				Set<Integer> selected = snowSubscriptions.get(entry.getKey());
+				if (selected != null) pendingSnowSnapshots.computeIfAbsent(
+						entry.getKey(), ignored -> new LinkedHashSet<>()).addAll(selected);
+			}
+		}
+		pendingSnowDeltas.clear();
 	}
 
 	private Map<String, Object> wire(String sessionId, Object payload) {
