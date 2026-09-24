@@ -1,20 +1,23 @@
 import * as THREE from 'three';
-import { BIOME_WEIGHTS_ATTRIBUTE, BiomeId, biomeCatalog } from '@/features/biome';
+import { BIOME_WEIGHTS_ATTRIBUTE } from '@/features/biome';
 import { planetSettings } from '@/features/planet/constants';
 
 const CRACK_SCALE = 0.028;
-const PLATE_MIN_LIFT = 0.06;
-const PLATE_LIFT_VARIATION = 0.02;
-const CRACK_BED_LIFT = 0.008;
-const CRACK_SUBDIVISIONS = 1;
+const PLATE_MIN_LIFT = 0.16;
+const PLATE_LIFT_VARIATION = 0.28;
+const CRACK_BED_LIFT = 0.025;
+const CRACK_SUBDIVISIONS = 2;
 const CRACK_JUNCTION_SUBDIVISIONS = 5;
-const CRACK_HALF_WIDTH = 0.4;
+const CRACK_HALF_WIDTH = 0.32;
 const ICE_WEIGHT_MIN = 0.25;
 const ICE_DOMINANCE_MIN = 0;
+const EDGE_FADE_DISTANCE = 3.2;
 
-const ICE_COLOR = biomeCatalog.get(BiomeId.Ice).color;
-const CRACK_COLOR = new THREE.Color('#ffffff');
-const CRACK_SIDE_COLOR = new THREE.Color('#d8edf3');
+const ICE_COLOR = new THREE.Color('#245a76');
+const EDGE_COLOR = new THREE.Color('#639eb4');
+const CRACK_COLOR = new THREE.Color('#123f59');
+const CRACK_SIDE_COLOR = new THREE.Color('#397e9a');
+const EDGE_SIDE_COLOR = new THREE.Color('#65a8be');
 
 interface CellInfo {
   key: string;
@@ -27,6 +30,14 @@ interface VertexInfo {
   up: THREE.Vector3;
   cell: CellInfo | null;
   liftScale: number;
+  edgeDistance: number;
+  edgeStrength: number;
+}
+
+interface CrackSample {
+  cell: THREE.Vector3;
+  edgeDistance: number;
+  edgeStrength: number;
 }
 
 export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry | null {
@@ -58,6 +69,8 @@ export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.Buffe
     const dominance = ice - competition;
     let cell: CellInfo | null = null;
     let liftScale = 0;
+    let edgeDistance = Number.POSITIVE_INFINITY;
+    let edgeStrength = 0;
     if (
       ice >= ICE_WEIGHT_MIN
       && dominance >= ICE_DOMINANCE_MIN
@@ -67,11 +80,14 @@ export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.Buffe
         + planetSettings.seaLevel
         + planetSettings.icePlateSurfaceOffset,
       );
-      const cellCoords = findNearestCrackCell(scratch);
+      const sample = sampleCrackCell(scratch);
+      const cellCoords = sample.cell;
       const cellKey = `${cellCoords.x},${cellCoords.y},${cellCoords.z}`;
       cell = cellCache.get(cellKey) ?? createCellInfo(cellKey, cellCoords);
       cellCache.set(cellKey, cell);
       liftScale = 1;
+      edgeDistance = sample.edgeDistance;
+      edgeStrength = sample.edgeStrength;
     }
 
     const info: VertexInfo = {
@@ -79,6 +95,8 @@ export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.Buffe
       up: scratch.clone().normalize(),
       cell,
       liftScale,
+      edgeDistance,
+      edgeStrength,
     };
     vertexCache.set(vertexKey, info);
     vertices[index] = info;
@@ -116,14 +134,15 @@ function appendPlateTriangle(
 ): void {
   const sameCell = a.cell?.key === b.cell?.key && a.cell?.key === c.cell?.key;
   if (sameCell && a.cell) {
-    const topColor = ICE_COLOR.clone().multiplyScalar(a.cell.colorScale);
-    pushTriangle(
+    pushTriangleGradient(
       positions,
       colors,
       offsetPlateVertex(a, a.cell.lift),
       offsetPlateVertex(b, a.cell.lift),
       offsetPlateVertex(c, a.cell.lift),
-      topColor,
+      plateVertexColor(a),
+      plateVertexColor(b),
+      plateVertexColor(c),
     );
     return;
   }
@@ -175,10 +194,12 @@ function appendLinearCrack(
   if (!plateA.cell || !opposite.cell) return;
   const boundaryA = findBoundaryPair(plateA, opposite, cellCache);
   const boundaryB = findBoundaryPair(plateB, opposite, cellCache);
-  const plateColor = ICE_COLOR.clone().multiplyScalar(plateA.cell.colorScale);
-  const oppositeColor = ICE_COLOR.clone().multiplyScalar(opposite.cell.colorScale);
+  const plateColor = plateVertexColor(plateA);
+  const oppositeColor = plateVertexColor(opposite);
+  const plateEdgeColor = plateVertexColor(boundaryA.plate);
+  const oppositeEdgeColor = plateVertexColor(boundaryA.opposite);
 
-  pushQuad(
+  pushQuadGradient(
     positions,
     colors,
     offsetPlateVertex(plateA, plateA.cell.lift),
@@ -186,14 +207,17 @@ function appendLinearCrack(
     offsetPlateVertex(boundaryB.plate, plateA.cell.lift),
     offsetPlateVertex(boundaryA.plate, plateA.cell.lift),
     plateColor,
+    plateEdgeColor,
   );
-  pushTriangle(
+  pushTriangleGradient(
     positions,
     colors,
     offsetPlateVertex(opposite, opposite.cell.lift),
     offsetPlateVertex(boundaryA.opposite, opposite.cell.lift),
     offsetPlateVertex(boundaryB.opposite, opposite.cell.lift),
     oppositeColor,
+    oppositeEdgeColor,
+    oppositeEdgeColor,
   );
   pushQuad(
     positions,
@@ -223,7 +247,10 @@ function findBoundaryPair(
   }
 
   const distance = plate.position.distanceTo(opposite.position);
-  const halfWidthT = Math.min(0.4, CRACK_HALF_WIDTH / Math.max(distance, 0.001));
+  const variation = 0.72 + 0.28 * Math.sin(
+    plate.position.x * 0.083 + plate.position.y * 0.057 + plate.position.z * 0.071,
+  );
+  const halfWidthT = Math.min(0.4, CRACK_HALF_WIDTH * variation / Math.max(distance, 0.001));
   const boundaryT = (plateT + oppositeT) * 0.5;
   return {
     plate: createInterpolatedVertex(plate, opposite, Math.max(0, boundaryT - halfWidthT), cellCache),
@@ -242,7 +269,7 @@ function appendVerticalSide(
   const bTop = offsetPlateVertex(b, cell.lift);
   const aBottom = offsetVertex(a, CRACK_BED_LIFT);
   const bBottom = offsetVertex(b, CRACK_BED_LIFT);
-  pushQuad(positions, colors, aTop, bTop, bBottom, aBottom, CRACK_SIDE_COLOR);
+  pushQuadGradient(positions, colors, aTop, bTop, bBottom, aBottom, EDGE_SIDE_COLOR, CRACK_SIDE_COLOR);
 }
 
 function createInterpolatedVertex(
@@ -252,7 +279,8 @@ function createInterpolatedVertex(
   cellCache: Map<string, CellInfo>,
 ): VertexInfo {
   const position = a.position.clone().lerp(b.position, t);
-  const cellCoords = findNearestCrackCell(position);
+  const sample = sampleCrackCell(position);
+  const cellCoords = sample.cell;
   const cellKey = `${cellCoords.x},${cellCoords.y},${cellCoords.z}`;
   const cell = cellCache.get(cellKey) ?? createCellInfo(cellKey, cellCoords);
   cellCache.set(cellKey, cell);
@@ -261,6 +289,8 @@ function createInterpolatedVertex(
     up: position.clone().normalize(),
     cell,
     liftScale: THREE.MathUtils.lerp(a.liftScale, b.liftScale, t),
+    edgeDistance: sample.edgeDistance,
+    edgeStrength: sample.edgeStrength,
   };
 }
 
@@ -270,7 +300,8 @@ function createMidpointVertex(
   cellCache: Map<string, CellInfo>,
 ): VertexInfo {
   const position = a.position.clone().add(b.position).multiplyScalar(0.5);
-  const cellCoords = findNearestCrackCell(position);
+  const sample = sampleCrackCell(position);
+  const cellCoords = sample.cell;
   const cellKey = `${cellCoords.x},${cellCoords.y},${cellCoords.z}`;
   const cell = cellCache.get(cellKey) ?? createCellInfo(cellKey, cellCoords);
   cellCache.set(cellKey, cell);
@@ -279,6 +310,8 @@ function createMidpointVertex(
     up: position.clone().normalize(),
     cell,
     liftScale: (a.liftScale + b.liftScale) * 0.5,
+    edgeDistance: sample.edgeDistance,
+    edgeStrength: sample.edgeStrength,
   };
 }
 
@@ -287,11 +320,11 @@ function createCellInfo(key: string, cell: THREE.Vector3): CellInfo {
   return {
     key,
     lift: PLATE_MIN_LIFT + random * PLATE_LIFT_VARIATION,
-    colorScale: 0.92 + random * 0.1,
+    colorScale: 0.88 + random * 0.16,
   };
 }
 
-function findNearestCrackCell(position: THREE.Vector3): THREE.Vector3 {
+function sampleCrackCell(position: THREE.Vector3): CrackSample {
   const point = position.clone().multiplyScalar(CRACK_SCALE);
   const firstWarp = new THREE.Vector3(point.y, point.z, point.x)
     .multiplyScalar(1.7)
@@ -300,7 +333,7 @@ function findNearestCrackCell(position: THREE.Vector3): THREE.Vector3 {
     Math.sin(firstWarp.x),
     Math.sin(firstWarp.y),
     Math.sin(firstWarp.z),
-  ).multiplyScalar(0.1));
+  ).multiplyScalar(0.19));
 
   const secondWarp = new THREE.Vector3(point.z, point.x, point.y)
     .multiplyScalar(4.3)
@@ -309,7 +342,7 @@ function findNearestCrackCell(position: THREE.Vector3): THREE.Vector3 {
     Math.sin(secondWarp.x),
     Math.sin(secondWarp.y),
     Math.sin(secondWarp.z),
-  ).multiplyScalar(0.025));
+  ).multiplyScalar(0.045));
 
   const cellX = Math.floor(point.x);
   const cellY = Math.floor(point.y);
@@ -318,7 +351,9 @@ function findNearestCrackCell(position: THREE.Vector3): THREE.Vector3 {
   const localY = point.y - cellY;
   const localZ = point.z - cellZ;
   let nearestDistance = Number.POSITIVE_INFINITY;
+  let secondDistance = Number.POSITIVE_INFINITY;
   const nearest = new THREE.Vector3();
+  const second = new THREE.Vector3();
 
   for (let x = -1; x <= 1; x++) {
     for (let y = -1; y <= 1; y++) {
@@ -332,14 +367,34 @@ function findNearestCrackCell(position: THREE.Vector3): THREE.Vector3 {
         const dz = z + random.z - localZ;
         const distance = dx * dx + dy * dy + dz * dz;
         if (distance < nearestDistance) {
+          secondDistance = nearestDistance;
+          second.copy(nearest);
           nearestDistance = distance;
           nearest.set(candidateX, candidateY, candidateZ);
+        } else if (distance < secondDistance) {
+          secondDistance = distance;
+          second.set(candidateX, candidateY, candidateZ);
         }
       }
     }
   }
 
-  return nearest;
+  const pairVariation = hash31(
+    nearest.x + second.x + 23.1,
+    nearest.y + second.y - 11.7,
+    nearest.z + second.z + 47.3,
+  );
+  return {
+    cell: nearest,
+    edgeDistance: (Math.sqrt(secondDistance) - Math.sqrt(nearestDistance)) * 0.5 / CRACK_SCALE,
+    edgeStrength: 0.2 + 0.8 * pairVariation * pairVariation,
+  };
+}
+
+function plateVertexColor(vertex: VertexInfo): THREE.Color {
+  const base = ICE_COLOR.clone().multiplyScalar(vertex.cell?.colorScale ?? 1);
+  const edgeFade = 1 - THREE.MathUtils.smoothstep(vertex.edgeDistance, 0, EDGE_FADE_DISTANCE);
+  return base.lerp(EDGE_COLOR, edgeFade * vertex.edgeStrength * 0.82);
 }
 
 function hash33(x: number, y: number, z: number): THREE.Vector3 {
@@ -393,4 +448,36 @@ function pushQuad(
 ): void {
   pushTriangle(positions, colors, a, b, c, color);
   pushTriangle(positions, colors, a, c, d, color);
+}
+
+function pushTriangleGradient(
+  positions: number[],
+  colors: number[],
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  c: THREE.Vector3,
+  colorA: THREE.Color,
+  colorB: THREE.Color,
+  colorC: THREE.Color,
+): void {
+  positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  colors.push(
+    colorA.r, colorA.g, colorA.b,
+    colorB.r, colorB.g, colorB.b,
+    colorC.r, colorC.g, colorC.b,
+  );
+}
+
+function pushQuadGradient(
+  positions: number[],
+  colors: number[],
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  c: THREE.Vector3,
+  d: THREE.Vector3,
+  nearColor: THREE.Color,
+  farColor: THREE.Color,
+): void {
+  pushTriangleGradient(positions, colors, a, b, c, nearColor, nearColor, farColor);
+  pushTriangleGradient(positions, colors, a, c, d, nearColor, farColor, farColor);
 }
