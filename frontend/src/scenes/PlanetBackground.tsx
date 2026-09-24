@@ -963,6 +963,7 @@ function LobbyReadySignal({
   const shaderStatus = useLoadingStore((state) => state.shaderStatus);
   const sceneProgress = useLoadingStore((state) => state.sceneProgress);
   const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
+  const landingPlanId = useSpawnStore((state) => state.landingPlanId);
   const { gl, scene, camera } = useThree();
   useEffect(() => {
     // The initial pass plans the spawn. The final pass must wait for the
@@ -1025,7 +1026,7 @@ function LobbyReadySignal({
     return () => {
       cancelled = true;
     };
-  }, [camera, gameplayActive, gameplayPrepared, gl, objectCollidersReady, playerSpawnStatus, scene, sceneProgress, setResourcesReady, shaderStatus]);
+  }, [camera, gameplayActive, gameplayPrepared, gl, landingPlanId, objectCollidersReady, playerSpawnStatus, scene, sceneProgress, setResourcesReady, shaderStatus]);
   return null;
 }
 

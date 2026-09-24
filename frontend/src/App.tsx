@@ -180,8 +180,7 @@ function App() {
     scene = <GameCanvas key={currentScene} />;
   }
 
-  const showNetwork =
-    currentScene !== "ENTRY" && currentScene !== "PLANET_SELECT";
+  const showNetwork = currentScene !== "ENTRY";
   const showLobbyScene =
     currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
   // Entry는 이미지 UI만 사용하고 행성 선택·게임 사이에서 Canvas 공유

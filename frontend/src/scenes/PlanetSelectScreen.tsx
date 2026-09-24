@@ -6,9 +6,9 @@ import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import "@/features/ui/styles/planet-select-screen.css";
 import { setEntryPlanetMotionTarget, waitForEntryPlanetMotion } from "@/scenes/entry/entryPlanetTransitionState";
 import { planPlayerSpawn } from "@/features/spawn/playerSpawn";
+import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers';
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
 import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
@@ -49,6 +49,22 @@ const PLANETS: readonly PlanetOption[] = [
   },
 ];
 
+function waitForInitialRoomSync(signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => { window.clearTimeout(timeout); unsubscribe(); signal.removeEventListener('abort', abort); };
+    const abort = () => { cleanup(); reject(new Error('Landing preparation cancelled')); };
+    const check = () => {
+      const network = useNetworkStore.getState();
+      if (signal.aborted) return abort();
+      if (network.roomId && network.initialSyncRoomId === network.roomId) { cleanup(); resolve(); }
+    };
+    const unsubscribe = useNetworkStore.subscribe(check);
+    const timeout = window.setTimeout(() => { cleanup(); reject(new Error('Initial room sync timed out')); }, 20000);
+    signal.addEventListener('abort', abort, { once: true });
+    check();
+  });
+}
+
 export default function PlanetSelectScreen({ active = true }: { active?: boolean }) {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const selectedIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
@@ -59,23 +75,31 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
   const launchAbortRef = useRef<AbortController | null>(null);
+  const plannedRoomIdRef = useRef<string | undefined>(undefined);
+  const plannedSpawnRequestIdRef = useRef<number | undefined>(undefined);
   useEffect(() => () => launchAbortRef.current?.abort(), []);
   const roomId = useNetworkStore((state) => state.roomId);
-  const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
+  const initialSyncRoomId = useNetworkStore((state) => state.initialSyncRoomId);
+  const spawnRequestId = useNetworkStore((state) => state.spawnRequestId);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
   const busy = isLaunching || returning;
   const flightStarted = isLaunching && phase === "launching";
 
   useEffect(() => {
-    if (!active || !previewReady || useSpawnStore.getState().landingPosition) return;
+    if (!active || !previewReady || isLaunching) return;
     // The selection UI is already usable. Start the only available planet's
     // landing preparation now so waiting here actually warms gameplay.
     return scheduleLoadingTask(() => {
-      if (!active || useSpawnStore.getState().landingPosition) return;
-      useSpawnStore.getState().setLandingPlan(planPlayerSpawn(remotePlayers, Boolean(roomId)));
+      const network = useNetworkStore.getState();
+      if (!network.roomId || network.initialSyncRoomId !== network.roomId) return;
+      if (useSpawnStore.getState().landingPosition && plannedRoomIdRef.current === network.roomId && plannedSpawnRequestIdRef.current === network.spawnRequestId) return;
+      useEntryUiStore.getState().setResourcesReady(false);
+      useSpawnStore.getState().setLandingPlan(planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId)));
+      plannedRoomIdRef.current = network.roomId;
+      plannedSpawnRequestIdRef.current = network.spawnRequestId;
     });
-  }, [active, previewReady, remotePlayers, roomId]);
+  }, [active, previewReady, roomId, initialSyncRoomId, spawnRequestId, isLaunching]);
 
   useEffect(() => {
     if (!active) return;
@@ -101,11 +125,21 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
-      if (!useSpawnStore.getState().landingPosition) {
-        const planned = planPlayerSpawn(remotePlayers, Boolean(roomId));
+      // Warm-up plans can be stale after waiting on the selection screen.
+      // Freeze one fresh plan for both the player and the entire camera flight.
+      while (!controller.signal.aborted) {
+        await waitForInitialRoomSync(controller.signal);
+        const network = useNetworkStore.getState();
+        const planned = planPlayerSpawn(getNetworkSpawnPlayers(), true);
+        useEntryUiStore.getState().setResourcesReady(false);
         useSpawnStore.getState().setLandingPlan(planned);
+        plannedRoomIdRef.current = network.roomId;
+        plannedSpawnRequestIdRef.current = network.spawnRequestId;
+        await waitForLandingResources(controller.signal);
+        const current = useNetworkStore.getState();
+        if (current.roomId === network.roomId && current.initialSyncRoomId === current.roomId
+          && current.spawnRequestId === network.spawnRequestId) break;
       }
-      await waitForLandingResources(controller.signal);
       if (controller.signal.aborted) return;
       setPhase("launching");
       const motionVersion = setEntryPlanetMotionTarget("launch");
