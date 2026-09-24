@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "./constants";
-import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "./timeMath";
+import { blendKeyLightDirection, calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "./timeMath";
 import {
   getSharedTimeSeconds,
   getTimeLightState,
@@ -140,7 +140,7 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
     const moonWeight = keyLightIntensity > 0.000001
       ? moonlightIntensity / keyLightIntensity
       : 0;
-    _keyLightDirection.copy(_toSun).lerp(_toMoon, moonWeight).normalize();
+    blendKeyLightDirection(_toSun, _toMoon, _playerNormal, moonWeight, _keyLightDirection);
     light.position.copy(_observerPosition)
       .addScaledVector(_keyLightDirection, config.orbitRadius);
     light.direction.copy(_keyLightDirection).negate();
