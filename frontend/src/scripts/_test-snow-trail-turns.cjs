@@ -15,7 +15,7 @@ function compile(file, resolve) {
     return exports;
 }
 
-function simulate(points, radius, biomeAt = () => 0, slope = [0, 0]) {
+function simulate(points, radius, biomeAt = () => 0, slope = [0, 0], waitSeconds = 0) {
     const groundHeight = slope.some(value => value !== 0) ? 550 : 500;
     let frame, mesh;
     const cleanups = [];
@@ -57,8 +57,9 @@ function simulate(points, radius, biomeAt = () => 0, slope = [0, 0]) {
             }
         } },
         '@/features/planet/constants': { planetSettings: { radius: 500, seaLevel: -7.5 } },
-        './createSnowTrailSurfaceMaterial': { createSnowTrailSurfaceMaterial: map =>
-            new THREE.MeshStandardMaterial({ map, opacity: 0.78 }) },
+        './createSnowTrailSurfaceMaterial': { createSnowTrailSurfaceMaterial: map => ({
+            material: new THREE.MeshStandardMaterial({ map, opacity: 0.78 }), time: { value: 0 },
+        }) },
         './snowTrailCorner': compile(path.join(root, 'features/snowball/snowTrailCorner.ts'), require),
         './clipTrailToTerrain': compile(path.join(root, 'features/snowball/clipTrailToTerrain.ts'), id => {
             if (id === 'three') return THREE;
@@ -75,6 +76,7 @@ function simulate(points, radius, biomeAt = () => 0, slope = [0, 0]) {
         ball.targetPosition.set(x, groundHeight + radius + slope[0] * x + slope[1] * z, z);
         frame({ clock: { elapsedTime: 1 + index / 60 } });
     });
+    if (waitSeconds > 0) frame({ clock: { elapsedTime: 1 + (points.length - 1) / 60 + waitSeconds } });
     const geometry = mesh.geometry;
     const position = geometry.getAttribute('position');
     const indices = geometry.getIndex();
@@ -94,7 +96,7 @@ function simulate(points, radius, biomeAt = () => 0, slope = [0, 0]) {
     }
     const texture = mesh.material.map.image;
     cleanups.forEach(f => f?.());
-    return { folded, triangles, texture };
+    return { folded, triangles, texture, visible: mesh.visible };
 }
 
 function peakCornerAlpha({ triangles, texture }, radius) {
@@ -151,6 +153,9 @@ for (const biome of [1, 2, 3]) {
 }
 assert(simulate(line, 1.5, () => 4).triangles.length > 0,
     'Snow-covered islands must still receive trails');
+const expiredTrail = simulate(line, 1.5, () => 0, [0, 0], 60);
+assert.equal(expiredTrail.triangles.length, 0, 'Expired segments must leave the index buffer');
+assert.equal(expiredTrail.visible, false, 'Expired trail mesh must not render');
 
 const crossing = Array.from({ length: 80 }, (_, i) => [i * 0.25 - 10, 0]);
 const exitingSnow = simulate(crossing, 1.5, x => x < 0 ? 0 : 1);

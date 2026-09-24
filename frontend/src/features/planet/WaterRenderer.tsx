@@ -138,7 +138,7 @@ function Water({
           }
         };
         // Select 공개 후 첫 수심 패스에서 발생하던 shader 생성 비용 사전 분산
-        await withDepthPass(() => prepareSceneInBatches(scene, camera, () => withDepthPass(() => renderer.compileAsync(scene, camera)), () => withDepthPass(() => renderer.render(scene, camera)), () => cancelled));
+        await withDepthPass(() => prepareSceneInBatches(scene, camera, null, () => withDepthPass(() => renderer.render(scene, camera)), () => cancelled));
     };
     const unregisterDepth = registerSceneDepthPreparation(scene, prepare);
     const unregister = registerGpuPreparation?.({

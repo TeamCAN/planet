@@ -61,6 +61,24 @@ for (let index = 0; index < SAMPLE_COUNT; index++) {
 }
 const sampleElapsed = performance.now() - sampleStartedAt;
 
+for (const [x, y, z] of [
+  [0.2034154398448136, 0.45774655523853064, 0.8655],
+  [-0.015300306887281859, 0.047163414943735334, 0.99877],
+]) {
+  direction.set(x, y, z).normalize();
+  origin.copy(direction).multiplyScalar(rayStartRadius);
+  inward.copy(direction).negate();
+  raycaster.set(origin, inward);
+  const expected = raycaster.intersectObjects(meshes, false)[0];
+  const actual = surfaceIndex.sample(direction.x, direction.y, direction.z, rayStartRadius);
+  if (!expected || !actual) {
+    misses++;
+  } else {
+    maxPositionError = Math.max(maxPositionError,
+      sampledPosition.fromArray(actual.position).distanceTo(expected.point));
+  }
+}
+
 let colliderPositionMismatches = 0;
 let renderVertexCount = 0;
 let colliderVertexCount = 0;
