@@ -3,7 +3,7 @@ import alea from 'alea';
 import { sampleIcePatch } from '@/features/biome/iceField';
 import { planetSettings } from './constants';
 
-export const TERRAIN_ALGORITHM_VERSION = 15;
+export const TERRAIN_ALGORITHM_VERSION = 16;
 export const TERRAIN_ISLAND_ATTRIBUTE = 'terrainIsland';
 
 export type TerrainNoise3D = (x: number, y: number, z: number) => number;
@@ -38,27 +38,6 @@ interface IslandShape {
   noiseOffset: number;
 }
 
-const OCEAN_CENTER: Direction = [-0.548, 0.179, 0.817];
-const OCEAN_ISLANDS: readonly IslandShape[] = [
-  {
-    center: normalizeDirection(-0.44, 0.24, 0.865),
-    radius: 0.12,
-    height: planetSettings.oceanIslandHeight * 1.1,
-    noiseOffset: 31.4,
-  },
-  {
-    center: normalizeDirection(-0.65, 0.1, 0.753),
-    radius: 0.105,
-    height: planetSettings.oceanIslandHeight * 0.9,
-    noiseOffset: 67.2,
-  },
-  {
-    center: normalizeDirection(-0.52, 0.32, 0.79),
-    radius: 0.09,
-    height: planetSettings.oceanIslandHeight * 0.8,
-    noiseOffset: 103.8,
-  },
-];
 const LAKE_BASINS = createLakeBasins();
 
 export function createTerrainNoise(): TerrainNoise3D {
@@ -103,24 +82,6 @@ export function sampleTerrainElevation(
     2.03,
     noise3D,
   );
-  const oceanBoundaryNoise = fbm(
-    ux * 3.4 + 14.2,
-    uy * 3.4 - 7.8,
-    uz * 3.4 + 31.6,
-    3,
-    0.5,
-    2,
-    noise3D,
-  ) * 0.04;
-  const oceanMask = sampleBasinMask(
-    ux,
-    uy,
-    uz,
-    OCEAN_CENTER,
-    planetSettings.oceanAngularRadius,
-    planetSettings.oceanShoreWidth,
-    oceanBoundaryNoise,
-  );
   let lakeMask = 0;
   let activeLake: LakeBasin | undefined;
   for (const lake of LAKE_BASINS) {
@@ -130,16 +91,11 @@ export function sampleTerrainElevation(
       activeLake = lake;
     }
   }
-  const waterMask = Math.max(oceanMask, lakeMask);
+  const waterMask = lakeMask;
   const landMask = 1 - waterMask;
   const landElevation = planetSettings.seaLevel
     + planetSettings.coastalHeight
     + continentPrimary * 2.5;
-  const baseWaterDepth = lerp(
-    planetSettings.lakeFloorDepth,
-    planetSettings.oceanFloorDepth,
-    oceanMask,
-  );
   const bathymetryNoise = waterMask > 0.001
     ? fbm(
         ux * planetSettings.bathymetryFrequency + 9.3,
@@ -151,14 +107,13 @@ export function sampleTerrainElevation(
         noise3D,
       )
     : 0;
-  const waterDepth = baseWaterDepth * (
+  const waterDepth = planetSettings.lakeFloorDepth * (
     1 + bathymetryNoise * planetSettings.bathymetryVariation
   ) * planetSettings.underwaterDepthScale;
   const islandUplift = sampleIslandUplift(
     ux,
     uy,
     uz,
-    oceanMask,
     lakeMask,
     activeLake,
     waterDepth,
@@ -288,24 +243,12 @@ function sampleIslandUplift(
   ux: number,
   uy: number,
   uz: number,
-  oceanMask: number,
   lakeMask: number,
   activeLake: LakeBasin | undefined,
   waterDepth: number,
   noise3D: TerrainNoise3D,
 ): number {
   let uplift = 0;
-  if (oceanMask > 0.2) {
-    for (const island of OCEAN_ISLANDS) {
-      const profile = sampleIslandProfile(ux, uy, uz, island, noise3D)
-        * smoothstep(0.5, 0.9, oceanMask);
-      uplift = Math.max(
-        uplift,
-        profile * (waterDepth + island.height * (0.3 + profile * 0.7)),
-      );
-    }
-  }
-
   if (lakeMask > 0.2 && activeLake?.island) {
     const profile = sampleIslandProfile(ux, uy, uz, activeLake.island, noise3D)
       * smoothstep(0.5, 0.9, lakeMask);
@@ -464,9 +407,6 @@ function createLakeBasins(): readonly LakeBasin[] {
       planetSettings.lakeMaxAngularRadius,
       random(),
     );
-    if (dotDirections(center, OCEAN_CENTER) > Math.cos(
-      radius + planetSettings.oceanAngularRadius + 0.09,
-    )) continue;
     if (basins.some((basin) => dotDirections(center, basin.center) > Math.cos(
       radius + basin.radius + 0.055,
     ))) continue;
