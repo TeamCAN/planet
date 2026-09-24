@@ -167,11 +167,16 @@ export function updateCullingSystem(
   camera: THREE.Camera,
   coordinateRoot: THREE.Object3D,
   enabled = true,
+  cameraLocalPosition?: THREE.Vector3,
 ): void {
-  coordinateRoot.updateWorldMatrix(true, true);
-  camera.getWorldPosition(_cameraWorldPosition);
-  _cameraLocalPosition.copy(_cameraWorldPosition);
-  coordinateRoot.worldToLocal(_cameraLocalPosition);
+  if (cameraLocalPosition) {
+    _cameraLocalPosition.copy(cameraLocalPosition);
+  } else {
+    coordinateRoot.updateWorldMatrix(true, false);
+    camera.getWorldPosition(_cameraWorldPosition);
+    _cameraLocalPosition.copy(_cameraWorldPosition);
+    coordinateRoot.worldToLocal(_cameraLocalPosition);
+  }
 
   world.query(Cullable).updateEach(([target]) => {
     if (target.coordinateRoot !== coordinateRoot) return;
@@ -261,6 +266,7 @@ function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: n
 }
 
 function updateTrackedTransform(target: TransformTrackedCullingObjectTarget): void {
+  target.object.updateWorldMatrix(true, false);
   _rootInverseMatrix.copy(target.coordinateRoot.matrixWorld).invert();
   _relativeMatrix.multiplyMatrices(_rootInverseMatrix, target.object.matrixWorld);
   if (target.lastRelativeMatrix.equals(_relativeMatrix)) return;

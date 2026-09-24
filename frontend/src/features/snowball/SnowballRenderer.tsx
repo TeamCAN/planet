@@ -211,7 +211,9 @@ export default function SnowballRenderer() {
 
     return (
         <>
-            <SnowballSkidMarks snowballRef={snowballRef} enabled={!isDead} />
+            {new URLSearchParams(window.location.search).get('skidmarks') !== 'off' && (
+                <SnowballSkidMarks snowballRef={snowballRef} enabled={!isDead} />
+            )}
             {/* 물리 바디 — 충돌 감지 전용 */}
             <RigidBody ref={rbRef} type="kinematicPosition" colliders={false}>
                 <BallCollider args={[snowballSettings.initialRadius]} sensor collisionGroups={COLLISION_GROUPS.SNOWBALL} />
