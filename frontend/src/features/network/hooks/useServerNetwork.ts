@@ -8,6 +8,7 @@ import { auth } from '@/db/firebase/config';
 import { createSocketClient } from '../client/socketClient';
 import { socketEvents } from '../client/socketEvents';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { useNetworkStore } from '../stores/useNetworkStore';
 import { clearRemoteNetworkState } from '../clearRemoteNetworkState';
 import {
@@ -33,6 +34,7 @@ import { useChatStore } from '@/features/social/chat/stores/useChatStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import {
   createSnowImpactHillData,
+  getSnowImpactHillRestoreAreas,
   serializeSnowImpactHill,
   SnowDepthField,
   useSnowImpactHillStore,
@@ -65,13 +67,13 @@ import type {
   SnowImpactHillCarveResult,
   SnowImpactHillCreateRequest,
   SnowImpactHillSyncPayload,
-  SnowTrailSyncPayload,
   WeaponFirePayload,
   WeaponHitscanCandidatePayload,
   WorldStateData,
 } from '../types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
 import type { ChatMessage } from '@/features/social/chat/types';
+import { SnowSyncController, SNOW_ALGORITHM_VERSION, selectSnowChunks, type SnowChunkSnapshot } from '../snowSync';
 
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import type { ProgressionResult, SkillCast } from '@/features/progression/types';
@@ -106,12 +108,6 @@ const applyHillCarveResult = (payload: SnowImpactHillCarveResult, playerId?: str
     useSnowballStore.getState().queueScoreReward(payload.awardedScore);
   }
 };
-const applyTrail = (payload: SnowTrailSyncPayload) => {
-  const from = new THREE.Vector3(payload.from.x, payload.from.y, payload.from.z);
-  const to = new THREE.Vector3(payload.to.x, payload.to.y, payload.to.z);
-  SnowDepthField.update(to); SnowDepthField.stampTrail(from, to, payload.radius);
-};
-
 const addConnectedPlayer = (setConnectedPlayers: Dispatch<SetStateAction<string[]>>, id: string, mine?: string | null) => {
   if (!id || id === mine) return;
   setConnectedPlayers(current => current.includes(id) ? current : [...current, id]);
@@ -144,6 +140,8 @@ const forgetSessionId = () => {
 export const useServerNetwork = () => {
   const socketRef = useRef<Socket | null>(null);
   const roomIdRef = useRef('');
+  const selectedSnowChunksRef = useRef<number[]>([]);
+  const snowSyncRef = useRef<SnowSyncController | null>(null);
   const invitePasswordRef = useRef<string | undefined>(undefined);
   const eventGate = useRef(new SessionEventGate());
   const lastLocalCarveSentAtRef = useRef(0);
@@ -162,6 +160,22 @@ export const useServerNetwork = () => {
   const handleMessage = useCallback((message: NetworkMessage & SessionEnvelope) => {
     if (!eventGate.current.accept(message)) return;
     const mine = auth.currentUser?.uid;
+    if (message.type === 'snowTrailApplied') {
+      snowSyncRef.current?.applyTrail(message.data, message.senderId === mine);
+      return;
+    }
+    if (message.type === 'snowTrailRejected') {
+      snowSyncRef.current?.reject(message.data.id);
+      return;
+    }
+    if (message.type === 'snowRestoreApplied') {
+      snowSyncRef.current?.applyRestore(message.data);
+      return;
+    }
+    if (message.type === 'snowImpactHillRejected') {
+      useSnowImpactHillStore.getState().removeHill(message.data.id);
+      return;
+    }
     if (!message?.senderId || message.senderId === mine) return;
     addConnectedPlayer(setConnectedPlayers, message.senderId, mine);
     if (message.type === 'transform') queueTransform(message.senderId, message.data);
@@ -170,7 +184,6 @@ export const useServerNetwork = () => {
     else if (message.type === 'snowImpactHill') applyHill(message.data);
     else if (message.type === 'snowImpactHillCarveResult') applyHillCarveResult(message.data, mine);
     else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
-    else if (message.type === 'snowTrail') applyTrail(message.data);
     else if (message.type === 'itemPickup') queueItemPickup({ ...message.data, pickedBy: message.senderId });
     else if (message.type === 'itemDebugSpawn') queueItemDebugSpawn(message.data);
     else if (message.type === 'weaponFire') queueWeaponFire(message.data);
@@ -182,6 +195,11 @@ export const useServerNetwork = () => {
   }, []);
   const handleInitial = useCallback((payload: InitialSyncPayload & SessionEnvelope) => {
     if (!eventGate.current.accept(payload)) return;
+    if (payload.snowAlgorithmVersion !== SNOW_ALGORITHM_VERSION) {
+      socketRef.current?.disconnect();
+      window.alert('서버와 클라이언트를 함께 업데이트한 후 다시 접속해 주세요.');
+      return;
+    }
     // Replace world entities without discarding accepted one-shot results or receipt deduplication.
     queueWorldReplacement();
     setConnectedPlayers([]);
@@ -243,10 +261,29 @@ export const useServerNetwork = () => {
   }, []);
 
   useEffect(() => {
+    if (!snowSyncRef.current) {
+      snowSyncRef.current = new SnowSyncController((ids) => {
+        socketRef.current?.emit(socketEvents.snowSubscribe, {
+          chunks: selectedSnowChunksRef.current,
+          force: ids,
+        });
+      });
+    }
     // Firebase auth restores asynchronously; wait until it resolves (playerId set via the
     // onAuthStateChanged listener above) instead of racing it, since this effect never retries.
     if (!playerId) return;
     let disposed = false;
+    const snowSubscriptionTimer = window.setInterval(() => {
+      const socket = socketRef.current;
+      if (!socket?.connected || !roomIdRef.current) return;
+      const selected = useSceneStore.getState().currentScene === 'PLANET'
+        ? selectSnowChunks(usePlayerStatsStore.getState().position)
+        : [];
+      if (selected.join(',') === selectedSnowChunksRef.current.join(',')) return;
+      selectedSnowChunksRef.current = selected;
+      snowSyncRef.current?.setSelected(selected);
+      socket.emit(socketEvents.snowSubscribe, { chunks: selected });
+    }, 500);
     const gate = eventGate.current;
     void createSocketClient().then(socket => {
       if (disposed) { socket.close(); return; }
@@ -264,6 +301,9 @@ export const useServerNetwork = () => {
           return;
         }
         clearRemoteNetworkState();
+        SnowDepthField.resetWorld();
+        snowSyncRef.current?.reset();
+        selectedSnowChunksRef.current = [];
         roomIdRef.current = joined.sessionId;
         rememberSessionId(joined.sessionId);
         eventGate.current.join(joined.sessionId, joined.generation);
@@ -298,6 +338,23 @@ export const useServerNetwork = () => {
         if (eventGate.current.accept(payload) && useSceneStore.getState().currentScene === 'EMBER_PLANET') queueSkillEffect(payload);
       });
       socket.on(socketEvents.networkMessage, handleMessage);
+      socket.on(socketEvents.snowSnapshot, (payload: SnowChunkSnapshot & SessionEnvelope) => {
+        if (!eventGate.current.accept(payload)) return;
+        void snowSyncRef.current?.applySnapshot(payload).catch(error =>
+          console.error('[Snow] snapshot failed', error));
+      });
+      socket.on(socketEvents.snowDeltaBatch, (
+        payload: { messages: NetworkMessage[] } & SessionEnvelope,
+      ) => {
+        if (!eventGate.current.accept(payload)) return;
+        for (const message of payload.messages) {
+          if (message.type === 'snowTrailApplied') {
+            snowSyncRef.current?.applyTrail(message.data, message.senderId === auth.currentUser?.uid);
+          } else if (message.type === 'snowRestoreApplied') {
+            snowSyncRef.current?.applyRestore(message.data);
+          }
+        }
+      });
       socket.on(socketEvents.listSessions, handleSessionList);
       socket.on(socketEvents.sessionsUpdated, handleSessionList);
       socket.on(socketEvents.sessionUpdated, handleSessionUpdated);
@@ -309,7 +366,7 @@ export const useServerNetwork = () => {
       });
       socket.connect();
     }).catch(error => { console.error('[Socket.IO] 연결 실패', error); setConnectionState('disconnected'); });
-    return () => { disposed = true; socketRef.current?.removeAllListeners(); socketRef.current?.close(); socketRef.current = null; invitePasswordRef.current = undefined; gate.clear(); clearRemoteNetworkState(); };
+    return () => { disposed = true; window.clearInterval(snowSubscriptionTimer); socketRef.current?.removeAllListeners(); socketRef.current?.close(); socketRef.current = null; invitePasswordRef.current = undefined; gate.clear(); clearRemoteNetworkState(); };
   }, [handleInitial, handleMessage, handleSessionList, handleSessionUpdated, handleWorld, playerId]);
 
   const refreshSessions = useCallback(() => new Promise<RoomDocument[]>((resolve, reject) => {
@@ -337,6 +394,9 @@ export const useServerNetwork = () => {
     const cleanup = () => { window.clearTimeout(timer); socket.off(socketEvents.joinedSession, joined); socket.off(socketEvents.sessionError, failed); };
     socket.on(socketEvents.joinedSession, joined); socket.on(socketEvents.sessionError, failed);
     clearRemoteNetworkState(); eventGate.current.clear(); roomIdRef.current = ''; setRoomId('');
+    SnowDepthField.resetWorld();
+    snowSyncRef.current?.reset();
+    selectedSnowChunksRef.current = [];
     useNetworkStore.setState({ roomId: '' });
     socket.emit(eventName, payload);
   }), []);
@@ -380,6 +440,9 @@ export const useServerNetwork = () => {
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; eventGate.current.clear(); setRoomId(''); setConnectedPlayers([]);
     useSnowballStore.getState().resetLocalSnowball();
     useNetworkStore.setState({ roomId: '' }); clearRemoteNetworkState();
+    SnowDepthField.resetWorld();
+    snowSyncRef.current?.reset();
+    selectedSnowChunksRef.current = [];
   }, []);
   const disconnectAll = leaveRoom;
 
@@ -425,6 +488,7 @@ export const useServerNetwork = () => {
         sourceScore,
         request.createdAt ?? Date.now(),
       );
+      data.restoreAreas = getSnowImpactHillRestoreAreas(data);
       if (!useSnowImpactHillStore.getState().addHill(data)) return;
       emitMessage({ type: 'snowImpactHill', data });
     };
@@ -454,7 +518,7 @@ export const useServerNetwork = () => {
       syncSnowball: data => emitMessage({type:'snowballSync', data}),
       syncSnowballImpact: data => emitMessage({type:'snowballImpact', data}),
       syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
-      syncSnowTrail: data => emitMessage({type:'snowTrail', data}),
+      syncSnowTrail: data => { snowSyncRef.current?.trackLocal(data); emitMessage({type:'snowTrail', data}); },
       syncItemPickup: (data: ItemPickupPayload) => emitMessage({type:'itemPickup', data}),
       syncItemDebugSpawn: (data: ItemDebugSpawnPayload) => emitMessage({type:'itemDebugSpawn', data}),
       syncWeaponFire, syncHitscanTargetCandidate, requestItemPickup, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,

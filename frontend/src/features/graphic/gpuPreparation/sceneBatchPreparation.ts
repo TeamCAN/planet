@@ -1,10 +1,12 @@
 import { Camera, Object3D, Scene } from 'three';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
+const describePreparationFailure = (error: unknown) => error instanceof Error ? error.message : String(error);
+
 export async function prepareSceneInBatches(
   scene: Scene,
   camera: Camera,
-  compile: () => Promise<unknown>,
+  compile: (() => Promise<unknown>) | null,
   render?: () => void | Promise<unknown>,
   isCancelled: () => boolean = () => false,
   include: (object: Object3D) => boolean = () => true,
@@ -28,9 +30,8 @@ export async function prepareSceneInBatches(
   try {
     let batchSize = 4;
     let failure: unknown;
-    // compileAsync uses mutable renderer state. Finish each batch before the
-    // next one changes visibility, MRT, or render-target bindings.
-    for (let start = 0; start < Math.max(1, eligible.length);) {
+    // compileAsync의 렌더러 상태 공유를 고려해 각 배치 완료 후 다음 배치 준비
+    for (let start = 0; compile && start < Math.max(1, eligible.length);) {
       if (isCancelled()) return;
       const end = start + batchSize;
       // 같은 material도 메시별 버퍼·바인딩 준비가 필요하므로 전체 객체 제출
@@ -40,10 +41,17 @@ export async function prepareSceneInBatches(
       let compilation: Promise<unknown> | undefined;
       try {
         if (representatives.size || eligible.length === 0) compilation = compile();
+      } catch (error) {
+        throw new Error(`GPU preparation batch ${start}-${Math.min(end, eligible.length)}: ${[...representatives].map((object) => object.name || object.type).join(', ')}: ${describePreparationFailure(error)}`, { cause: error });
       } finally {
         restore();
       }
-      if (compilation) await compilation;
+      if (compilation) {
+        try { await compilation; }
+        catch (error) {
+          throw new Error(`GPU preparation batch ${start}-${Math.min(end, eligible.length)}: ${[...representatives].map((object) => object.name || object.type).join(', ')}: ${describePreparationFailure(error)}`, { cause: error });
+        }
+      }
       start = end;
       if (!representatives.size && eligible.length !== 0) continue;
       const compileMs = performance.now() - startedAt;

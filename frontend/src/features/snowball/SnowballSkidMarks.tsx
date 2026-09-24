@@ -74,23 +74,17 @@ function grain(x: number, y: number, columns: number, rows: number): number {
 function createTrail() {
     const terrain = new TerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
     const geometry = new THREE.BufferGeometry();
-    const positions = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3)
-        .setUsage(THREE.DynamicDrawUsage);
-    const normals = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3)
-        .setUsage(THREE.DynamicDrawUsage);
-    const colors = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 4), 4)
-        .setUsage(THREE.DynamicDrawUsage);
-    const uv = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 2), 2)
-        .setUsage(THREE.DynamicDrawUsage);
-    const snowable = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT), 1)
-        .setUsage(THREE.DynamicDrawUsage);
-    const indices = new THREE.BufferAttribute(new Uint32Array(CAPACITY * VERTICES_PER_SEGMENT), 1)
-        .setUsage(THREE.DynamicDrawUsage);
+    const positions = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3);
+    const normals = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3);
+    const colors = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 4), 4);
+    const uv = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 2), 2);
+    const born = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT), 1);
+    const indices = new THREE.BufferAttribute(new Uint32Array(CAPACITY * VERTICES_PER_SEGMENT), 1);
     geometry.setAttribute('position', positions);
     geometry.setAttribute('normal', normals);
     geometry.setAttribute('color', colors);
     geometry.setAttribute('uv', uv);
-    geometry.setAttribute('aSnowable', snowable);
+    geometry.setAttribute('aTrailBorn', born);
     geometry.setIndex(indices);
     geometry.setDrawRange(0, 0);
 
@@ -137,21 +131,24 @@ function createTrail() {
     texture.magFilter = THREE.LinearFilter;
     texture.minFilter = THREE.LinearFilter;
     texture.needsUpdate = true;
-    const material = createSnowTrailSurfaceMaterial(texture);
+    const { material, time } = createSnowTrailSurfaceMaterial(texture, LIFETIME, FADE_SECONDS);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
+    mesh.visible = false;
     mesh.renderOrder = 2;
     mesh.receiveShadow = true;
     mesh.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
     return {
-        mesh, positions, normals, colors, texture, uv, snowable, indices, terrain,
+        mesh, positions, normals, colors, texture, uv, born, indices, terrain, time,
+        dirtyGeometrySlots: new Set<number>(), dirtyColorSlots: new Set<number>(),
         cornerSnowable: new Float32Array(ROW_SIZE * 2),
         cornerHeights: new Float32Array(ROW_SIZE * 2),
         cornerRefs: new Float64Array(ROW_SIZE * 2),
-        born: new Float64Array(CAPACITY * VERTICES_PER_SEGMENT).fill(-Infinity),
         strength: new Float32Array(CAPACITY * VERTICES_PER_SEGMENT),
         longitudinal: new Float32Array(CAPACITY * VERTICES_PER_SEGMENT),
         vertexCounts: new Uint16Array(CAPACITY),
+        expiresAt: new Float64Array(CAPACITY).fill(Infinity),
+        nextExpirationAt: Infinity,
         sectionOpacity: new Float32Array(ROW_SIZE).fill(1),
         previousOpacity: new Float32Array(ROW_SIZE).fill(1),
         segmentLengths: new Float32Array(CAPACITY),
@@ -171,7 +168,22 @@ function createTrail() {
     };
 }
 
-function finishCorner(trail: ReturnType<typeof createTrail>, halfWidth: number, now: number) {
+function refreshIndices(trail: ReturnType<typeof createTrail>) {
+    let indexCount = 0;
+    for (let slot = 0; slot < trail.count; slot++) {
+        for (let vertex = 0; vertex < trail.vertexCounts[slot]; vertex++) {
+            trail.indices.setX(indexCount++, slot * VERTICES_PER_SEGMENT + vertex);
+        }
+    }
+    if (indexCount > 0) {
+        trail.indices.addUpdateRange(0, indexCount);
+        trail.indices.needsUpdate = true;
+    }
+    trail.mesh.geometry.setDrawRange(0, indexCount);
+    trail.mesh.visible = indexCount > 0;
+}
+
+function finishCorner(trail: ReturnType<typeof createTrail>, halfWidth: number) {
     // Fade the outgoing end as well as the incoming start. Only visit the recent,
     // connected stretch; never attenuate an older trail across a water/air gap.
     const fadeLength = Math.max(0.6, halfWidth * 1.5);
@@ -183,11 +195,9 @@ function finishCorner(trail: ReturnType<typeof createTrail>, halfWidth: number, 
             const index = slot * VERTICES_PER_SEGMENT + vertex;
             const distance = behindEnd + (1 - trail.longitudinal[index]) * length;
             trail.strength[index] *= THREE.MathUtils.smoothstep(distance, 0, fadeLength);
-            const age = THREE.MathUtils.smoothstep(
-                LIFETIME - (now - trail.born[index]), 0, FADE_SECONDS,
-            );
-            trail.colors.setW(index, trail.strength[index] * age);
+            trail.colors.setW(index, trail.strength[index]);
         }
+        trail.dirtyColorSlots.add(slot);
         behindEnd += length;
         if (behindEnd >= fadeLength) break;
     }
@@ -221,16 +231,26 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
         const trail = trailRef.current;
         if (!trail) return;
         const now = clock.elapsedTime;
-        for (let slot = 0; slot < trail.count; slot++) {
-            for (let vertex = 0; vertex < trail.vertexCounts[slot]; vertex++) {
-                const index = slot * VERTICES_PER_SEGMENT + vertex;
-                const alpha = THREE.MathUtils.smoothstep(
-                    LIFETIME - (now - trail.born[index]), 0, FADE_SECONDS,
-                );
-                trail.colors.setW(index, alpha * trail.strength[index]);
+        trail.time.value = now;
+        if (now >= trail.nextExpirationAt) {
+            let expired = false;
+            trail.nextExpirationAt = Infinity;
+            for (let slot = 0; slot < trail.count; slot++) {
+                if (trail.vertexCounts[slot] === 0) continue;
+                if (now >= trail.expiresAt[slot]) {
+                    trail.vertexCounts[slot] = 0;
+                    expired = true;
+                } else {
+                    trail.nextExpirationAt = Math.min(trail.nextExpirationAt, trail.expiresAt[slot]);
+                }
+            }
+            if (expired) {
+                trail.connected = false;
+                trail.hasPrevious = false;
+                trail.connectedSegments = 0;
+                refreshIndices(trail);
             }
         }
-        trail.colors.needsUpdate = true;
 
         const ball = snowballRef.current;
         if (!enabled || !ball || ball.isAirborne
@@ -326,7 +346,7 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                 trail.sectionTangent.projectOnPlane(trail.up).normalize();
                 const angle = trail.sectionTangent.angleTo(trail.tangent);
                 if (angle > Math.PI / 3) {
-                    finishCorner(trail, sectionWidth, now);
+                    finishCorner(trail, sectionWidth);
                 } else {
                     // Persist the actual section orientation across frames. A wide
                     // edge must not rotate backward faster than its center advances.
@@ -349,7 +369,7 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
             if (!valid) {
                 // Fade the last snow section before breaking the ribbon at a
                 // biome boundary. The next snow patch starts with its own fade-in.
-                if (trail.connected) finishCorner(trail, sectionWidth, now);
+                if (trail.connected) finishCorner(trail, sectionWidth);
                 else trail.travelled = 0;
                 continue;
             }
@@ -361,7 +381,7 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                     trail.edgeA.subVectors(trail.corners[TRIANGLES[vertex + 1]], a);
                     trail.edgeB.subVectors(trail.corners[TRIANGLES[vertex + 2]], a);
                     if (trail.faceNormal.crossVectors(trail.edgeA, trail.edgeB).dot(trail.up) < -0.000001) {
-                        finishCorner(trail, sectionWidth, now);
+                        finishCorner(trail, sectionWidth);
                         break;
                     }
                 }
@@ -403,11 +423,10 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                     const index = slot * VERTICES_PER_SEGMENT + vertexCount++;
                     trail.positions.setXYZ(index, vertex.position.x, vertex.position.y, vertex.position.z);
                     trail.normals.setXYZ(index, vertex.normal.x, vertex.normal.y, vertex.normal.z);
-                    trail.snowable.setX(index, vertex.snowable);
                     trail.strength[index] = vertex.alpha;
                     trail.colors.setXYZW(index, 1, 1, 1, vertex.alpha);
                     trail.uv.setXY(index, vertex.u, vertex.v);
-                    trail.born[index] = vertex.born;
+                    trail.born.setX(index, vertex.born);
                     trail.longitudinal[index] = vertex.longitudinal;
                 };
                 for (let triangle = 0; triangle < TRIANGLES.length; triangle += 3) {
@@ -429,6 +448,10 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                     trail.strength[index] = 0;
                 }
                 trail.vertexCounts[slot] = vertexCount;
+                trail.expiresAt[slot] = now + LIFETIME;
+                trail.nextExpirationAt = Math.min(trail.nextExpirationAt, trail.expiresAt[slot]);
+                trail.dirtyGeometrySlots.add(slot);
+                trail.dirtyColorSlots.add(slot);
                 trail.travelled = nextDistance;
                 trail.previousStrength = strength;
                 trail.previousTime = now;
@@ -458,19 +481,23 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
         }
         trail.previous.copy(current);
         trail.previousHalfWidth = halfWidth;
-        if (wrote) {
-            trail.positions.needsUpdate = true;
-            trail.normals.needsUpdate = true;
-            trail.uv.needsUpdate = true;
-            trail.snowable.needsUpdate = true;
-            let indexCount = 0;
-            for (let slot = 0; slot < trail.count; slot++) {
-                for (let vertex = 0; vertex < trail.vertexCounts[slot]; vertex++) {
-                    trail.indices.setX(indexCount++, slot * VERTICES_PER_SEGMENT + vertex);
-                }
+        if (trail.dirtyColorSlots.size > 0) {
+            for (const slot of trail.dirtyColorSlots) {
+                trail.colors.addUpdateRange(slot * VERTICES_PER_SEGMENT * 4, VERTICES_PER_SEGMENT * 4);
             }
-            trail.indices.needsUpdate = true;
-            trail.mesh.geometry.setDrawRange(0, indexCount);
+            trail.colors.needsUpdate = true;
+            trail.dirtyColorSlots.clear();
+        }
+        if (wrote) {
+            for (const attribute of [trail.positions, trail.normals, trail.uv, trail.born]) {
+                for (const slot of trail.dirtyGeometrySlots) {
+                    attribute.addUpdateRange(slot * VERTICES_PER_SEGMENT * attribute.itemSize,
+                        VERTICES_PER_SEGMENT * attribute.itemSize);
+                }
+                attribute.needsUpdate = true;
+            }
+            trail.dirtyGeometrySlots.clear();
+            refreshIndices(trail);
         }
     });
 

@@ -147,6 +147,39 @@ class SessionAuthorityTest {
         }
     }
 
+    @Test void snowTrailsReachOnlySubscribedPlayersAndNewSubscribersReceiveSnapshots() throws Exception {
+        SocketIOClient owner = socket("owner", "snow");
+        SocketIOClient viewer = socket("viewer", "snow");
+        SocketIOClient distant = socket("distant", "snow");
+        when(server.getRoomOperations("snow").getClients()).thenReturn(Set.of(owner, viewer, distant));
+        double coordinate = 288.6751345948129;
+        var point = CombatAuthorityTest.JSON.createObjectNode()
+                .put("x", -coordinate).put("y", coordinate).put("z", coordinate);
+        var transform = CombatAuthorityTest.JSON.createObjectNode();
+        transform.set("position", point);
+        transform.set("rotation", CombatAuthorityTest.JSON.createObjectNode()
+                .put("x", 0).put("y", 0).put("z", 0).put("w", 1));
+        transform.put("scene", "PLANET");
+        runtime.apply("snow", "owner", new DedicatedNetworkMessage("transform", transform, "owner"));
+        invoke("subscribeSnow", new Class<?>[] { SocketIOClient.class, com.fasterxml.jackson.databind.JsonNode.class },
+                viewer, CombatAuthorityTest.JSON.createObjectNode()
+                        .set("chunks", CombatAuthorityTest.JSON.createArrayNode().add(0).add(1)));
+        invoke("flushSnowSnapshots", new Class<?>[] {});
+        verify(viewer, times(1)).sendEvent(eq(DedicatedSocketEvents.SNOW_SNAPSHOT), any());
+        invoke("flushSnowSnapshots", new Class<?>[] {});
+        verify(viewer, times(2)).sendEvent(eq(DedicatedSocketEvents.SNOW_SNAPSHOT), any());
+
+        var trail = CombatAuthorityTest.JSON.createObjectNode()
+                .put("id", "owner:one").put("radius", 2.0);
+        trail.set("from", point);
+        trail.set("to", point);
+        message(owner, new DedicatedNetworkMessage("snowTrail", trail, "owner", runtime.generation("snow")));
+        invoke("flushSnowDeltas", new Class<?>[] {});
+        verify(owner).sendEvent(eq(DedicatedSocketEvents.NETWORK_MESSAGE), any());
+        verify(viewer).sendEvent(eq(DedicatedSocketEvents.SNOW_DELTA_BATCH), any());
+        verify(distant, never()).sendEvent(eq(DedicatedSocketEvents.SNOW_DELTA_BATCH), any());
+    }
+
     @Test void initialSyncIsStampedAndOnlyContainsCurrentRoom() throws Exception {
         SocketIOClient socket = socket("p", "a"); runtime.createRoom("b");
         runtime.apply("b", "other", new DedicatedNetworkMessage("transform", CombatAuthorityTest.transform(0, 500, 0), "other"));
@@ -154,6 +187,44 @@ class SessionAuthorityTest {
         verify(socket).sendEvent(eq(DedicatedSocketEvents.SYNC_INITIAL), org.mockito.ArgumentMatchers.<Object>argThat(value ->
                 value instanceof Map<?, ?> map && map.get("sessionId").equals("a")
                 && map.get("generation").equals(runtime.generation("a")) && ((Map<?, ?>) map.get("players")).isEmpty()));
+    }
+
+    @Test void impactHillRestorationIsStoredAndSentToSubscribedPlayers() throws Exception {
+        SocketIOClient owner = socket("owner", "snow-hill");
+        SocketIOClient viewer = socket("viewer", "snow-hill");
+        SocketIOClient distant = socket("distant", "snow-hill");
+        when(server.getRoomOperations("snow-hill").getClients()).thenReturn(Set.of(owner, viewer, distant));
+        double coordinate = 288.6751345948129;
+        var point = CombatAuthorityTest.JSON.createObjectNode()
+                .put("x", -coordinate).put("y", coordinate).put("z", coordinate);
+        var transform = CombatAuthorityTest.JSON.createObjectNode();
+        transform.set("position", point);
+        transform.set("rotation", CombatAuthorityTest.JSON.createObjectNode()
+                .put("x", 0).put("y", 0).put("z", 0).put("w", 1));
+        transform.put("scene", "PLANET");
+        runtime.apply("snow-hill", "owner", new DedicatedNetworkMessage("transform", transform, "owner"));
+        invoke("subscribeSnow", new Class<?>[] { SocketIOClient.class, com.fasterxml.jackson.databind.JsonNode.class },
+                viewer, CombatAuthorityTest.JSON.createObjectNode()
+                        .set("chunks", CombatAuthorityTest.JSON.createArrayNode().add(0)));
+        var trail = CombatAuthorityTest.JSON.createObjectNode().put("id", "before").put("radius", 2.0);
+        trail.set("from", point); trail.set("to", point);
+        message(owner, new DedicatedNetworkMessage("snowTrail", trail, "owner", runtime.generation("snow-hill")));
+        invoke("flushSnowDeltas", new Class<?>[] {});
+        clearInvocations(viewer, distant);
+
+        var hill = CombatAuthorityTest.JSON.createObjectNode().put("id", "hill-one");
+        hill.set("position", point);
+        var areas = hill.putArray("restoreAreas");
+        for (int i = 0; i < 7; i++) {
+            var area = areas.addObject().put("radius", 2.0);
+            area.set("center", point);
+        }
+        message(owner, new DedicatedNetworkMessage("snowImpactHill", hill, "owner", runtime.generation("snow-hill")));
+        assertThat(runtime.snowSnapshot("snow-hill", 0).get("revision")).isEqualTo(2L);
+        invoke("flushSnowDeltas", new Class<?>[] {});
+        verify(viewer).sendEvent(eq(DedicatedSocketEvents.SNOW_DELTA_BATCH), any());
+        verify(distant, never()).sendEvent(eq(DedicatedSocketEvents.SNOW_DELTA_BATCH), any());
+        assertThat(((List<?>) runtime.initialSync("snow-hill").get("snowImpactHills"))).hasSize(1);
     }
 
     @Test void oldRoomDamageDoesNotFollowPlayerAndSendFailureDoesNotBreakNextDelivery() throws Exception {
