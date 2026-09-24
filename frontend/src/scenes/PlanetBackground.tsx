@@ -941,7 +941,7 @@ function PreviewReadySignal() {
         await yieldToLoadingTask();
       }
       if (cancelled || useProgress.getState().active) return;
-      await preparePlanetSelectVisuals(scene, camera, { compileAsync: compileSceneView }, prepareSceneView, () => cancelled);
+      await preparePlanetSelectVisuals(scene, camera, { render: (targetScene, targetCamera) => gl.render(targetScene, targetCamera) }, prepareSceneView, () => cancelled);
       if (cancelled || useProgress.getState().active) return;
       useEntryUiStore.getState().setPreviewReady(true);
     };

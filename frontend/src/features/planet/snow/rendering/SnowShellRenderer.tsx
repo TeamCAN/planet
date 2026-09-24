@@ -15,7 +15,11 @@ import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMat
 import { planetSettings } from '@/features/planet/constants';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
-import { CULLING_PREPARE_FRAME_PRIORITY } from '@/features/planet/culling/PlanetCullingRoot';
+import {
+    CULLING_PREPARE_FRAME_PRIORITY,
+    PLANET_VISIBILITY_MAX_STALE_MS,
+    PLANET_VISIBILITY_MOVE_DISTANCE_SQ,
+} from '@/features/planet/culling/PlanetCullingRoot';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
@@ -204,8 +208,8 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
             snowTexture,
             snowTextureScale: 0.035,
             maxSnowHeight: snowShellSettings.maxSnowHeight,
-            // Push carved vertices below the planet surface so z-test hides them
-            carveDepth: 1.0,
+            // Carve the shell below the terrain to expose bare ground along the trail.
+            carveDepth: snowShellSettings.carveDepth,
             // Show the inner wall too when the camera is inside a trail
             side: THREE.FrontSide,
         }),
@@ -236,10 +240,15 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
     }, [actualSubchunkBounds, impactHills, mainDescriptors.length]);
     const mainRefs = useRef<(THREE.Mesh | null)[]>([]);
     const cullingEnabledRefs = useRef<boolean[]>([]);
+    const lodDirtyRef = useRef(true);
     const setMainRef = useCallback((index: number, mesh: THREE.Mesh | null) => {
         mainRefs.current[index] = mesh;
+        lodDirtyRef.current = true;
     }, []);
     const cameraDirRef = useRef(new THREE.Vector3());
+    const lastCameraPositionRef = useRef(new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0));
+    const lastLodUpdateRef = useRef(0);
+    const cameraDistancesRef = useRef<number[]>([]);
     const activeNearIdsRef = useRef(new Set<string>());
     const nearReadyKeysRef = useRef(new Set<string>());
     const nearPendingKeysRef = useRef(new Set<string>());
@@ -251,6 +260,10 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
     const nearRequestSeqRef = useRef(0);
 
     useEffect(() => {
+        lodDirtyRef.current = true;
+    }, [lodSets, actualSubchunkBounds, impactedDescriptorIndices, meshCount]);
+
+    useEffect(() => {
         if (!prepareCloseLods) return;
         const worker = new Worker(new URL('../geometry/snowSubchunk.worker.ts', import.meta.url), { type: 'module' });
         const inFlightKeys = nearInFlightKeysRef.current;
@@ -258,6 +271,7 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
 
         worker.onmessage = (event: MessageEvent<SnowSubchunkWorkerResponse>) => {
             const response = event.data;
+            lodDirtyRef.current = true;
             nearWorkerBusyRef.current = false;
             inFlightKeys.delete(response.descriptorId);
 
@@ -304,10 +318,17 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
             coordinateRoot.updateWorldMatrix(true, false);
             coordinateRoot.worldToLocal(camDir);
         }
+        const now = performance.now();
+        if (!lodDirtyRef.current
+            && now - lastLodUpdateRef.current < PLANET_VISIBILITY_MAX_STALE_MS
+            && lastCameraPositionRef.current.distanceToSquared(camDir) < PLANET_VISIBILITY_MOVE_DISTANCE_SQ) return;
+        lastCameraPositionRef.current.copy(camDir);
+        lastLodUpdateRef.current = now;
+        lodDirtyRef.current = false;
         const cameraRadius = camDir.length();
         if (cameraRadius > 1e-6) camDir.multiplyScalar(1 / cameraRadius);
 
-        const cameraDistances = new Array<number>(mainDescriptors.length);
+        const cameraDistances = cameraDistancesRef.current;
         const nearCandidates: Array<{ descriptorIndex: number; distance: number }> = [];
         for (let descriptorIndex = 0; descriptorIndex < mainDescriptors.length; descriptorIndex++) {
             const cameraDistance = getSubchunkCameraDistance(

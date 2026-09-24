@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Group, PerspectiveCamera, Scene } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three';
 import { preparePlanetSelectVisuals } from '../features/graphic/gpuPreparation/planetSelectPreparation';
 import { useEntryUiStore } from '../scenes/stores/useEntryUiStore';
 import { waitForLandingResources } from '../scenes/entry/landingReadiness';
@@ -11,19 +11,20 @@ async function main() {
     const group = new Group();
     group.name = name;
     group.visible = index === 1;
+    group.add(new Mesh(new BoxGeometry(), new MeshBasicMaterial()));
     scene.add(group);
     return group;
   });
   const initial = variants.map((v) => v.visible);
-  let compiled = false;
-  const renderer = { compileAsync: async () => {
+  let prepared = false;
+  const renderer = { render: () => {
     assert.equal(variants.filter((v) => v.visible).length, 1);
-    compiled = true;
+    prepared = true;
   } };
   const rendered: string[] = [];
   const camera = new PerspectiveCamera();
   await preparePlanetSelectVisuals(scene, camera, renderer, async () => {
-    assert.equal(compiled, true);
+    assert.equal(prepared, true);
     const visible = variants.filter((v) => v.visible);
     assert.equal(visible.length, 1);
     rendered.push(visible[0].name);
@@ -56,6 +57,6 @@ async function main() {
   controller.abort();
   await cancelled;
   assert.equal(useEntryUiStore.getState().previewReady, false);
-  console.log('PASS: all preview variants compiled/rendered, GPU failure and cancellation restored, independent landing readiness');
+  console.log('PASS: all preview variants rendered, GPU failure and cancellation restored, independent landing readiness');
 }
 void main();

@@ -13,7 +13,7 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useGpuPreparationRegistration } from '../gpuPreparation/GpuPreparationRegistry';
 import { useGraphicsRuntime } from '../settings/GraphicsRuntimeContext';
 import { timeColorGrading } from './TimeColorGradingEffect';
-import { compileSceneView, compileWithoutFrameCopies, registerSceneViewPreparation } from '../gpuPreparation/sceneViewPreparation';
+import { registerSceneViewPreparation } from '../gpuPreparation/sceneViewPreparation';
 import { ColorManagement, NoColorSpace, NoToneMapping, RedFormat, UnsignedByteType } from 'three';
 import { CELESTIAL_DISTANCE, celestialVisualScene } from '@/features/time/celestialScene';
 import { CLOUD_MASK_OUTPUT } from '@/features/cloud/cloudMask';
@@ -97,7 +97,9 @@ export default function PostProcessingManager({
       renderer.setMRT(pipeline.scenePass.getMRT());
       renderer.toneMapping = NoToneMapping;
       renderer.outputColorSpace = ColorManagement.workingColorSpace;
-      return compileWithoutFrameCopies(renderer, () => renderer.compileAsync(scene, camera)).then(() => undefined);
+      // WebGPU compileAsync의 미완성 바인딩을 피하기 위한 실제 렌더 준비
+      renderer.render(scene, camera);
+      return Promise.resolve();
     } finally {
       renderer.setRenderTarget(target);
       renderer.setMRT(mrt);
@@ -182,7 +184,7 @@ export default function PostProcessingManager({
           await yieldToLoadingTask();
           if (pipelineRef.current !== preparedPipeline) return;
         }
-        await prepareSceneInBatches(scene, get().camera, () => compileSceneView(scene, get().camera), () => {
+        await prepareSceneInBatches(scene, get().camera, null, () => {
           if (!runtime.run(() => pipeline?.postProcessing.render())) throw new Error('후처리 준비 실패');
         }, () => pipelineRef.current !== pipeline);
         if (pipelineRef.current === preparedPipeline) {
@@ -206,27 +208,27 @@ export default function PostProcessingManager({
   }, []);
 
   useFrame(({ clock, camera }, delta) => {
-    const dofTarget = enabled && dofEnabled && depthOfFieldActive && camera.name !== 'DebugCamera';
-    // Disable blur immediately on an overview/return, including frames spent
-    // preparing shaders. Fade it in only when the gameplay camera is active.
-    dofBlendRef.current = dofTarget
-      ? dofBlendRef.current + (1 - dofBlendRef.current) * (1 - Math.exp(-Math.min(delta, 0.1) * 3))
-      : 0;
-    depthOfFieldUniforms.enabled.value = dofBlendRef.current;
-    updateDashEffect(clock.elapsedTime, delta, gameplayEffectsActive);
+    if (enabled && dofEnabled && prepareGameplayEffects) {
+      const dofTarget = depthOfFieldActive && camera.name !== 'DebugCamera';
+      // 카메라 전환 중 DOF 강도 보간
+      dofBlendRef.current = dofTarget
+        ? dofBlendRef.current + (1 - dofBlendRef.current) * (1 - Math.exp(-Math.min(delta, 0.1) * 3))
+        : 0;
+      depthOfFieldUniforms.enabled.value = dofBlendRef.current;
+    }
+    if (enabled && prepareGameplayEffects && (radialBlurEnabled || speedLinesEnabled)) {
+      updateDashEffect(clock.elapsedTime, delta, gameplayEffectsActive);
+    }
     // Preparation temporarily replaces renderer bindings and framebuffer-copy
     // behavior. Do not render the previous pipeline during those async passes.
     if (useLoadingStore.getState().shaderStatus === 'compiling') return;
     if (useSceneStore.getState().currentScene === 'PLANET_SELECT' && !useEntryUiStore.getState().previewReady) return;
-    if (!pipelineRef.current) return;
+    if (!visiblePipelineRef.current) return;
     const success = runtime.run(() => {
       const autoClear = gl.autoClear;
-      const toneMapping = renderer.toneMapping;
-      const outputColorSpace = renderer.outputColorSpace;
       const target = renderer.getRenderTarget();
-      const xrEnabled = renderer.xr.enabled;
       try {
-        const pipeline = visiblePipelineRef.current ?? pipelineRef.current;
+        const pipeline = visiblePipelineRef.current;
         if (pipeline) {
           pipeline.scenePass.camera = camera;
           pipeline.celestialPass.camera = camera;
@@ -234,9 +236,6 @@ export default function PostProcessingManager({
         }
       } finally {
         gl.autoClear = autoClear;
-        renderer.toneMapping = toneMapping;
-        renderer.outputColorSpace = outputColorSpace;
-        renderer.xr.enabled = xrEnabled;
         renderer.setRenderTarget(target);
       }
     }, 'scene pass 출력');

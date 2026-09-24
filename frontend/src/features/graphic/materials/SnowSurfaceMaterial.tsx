@@ -56,6 +56,7 @@ export class SnowSurfaceMaterial extends MeshStandardNodeMaterial {
     this.impactHillCenterRadiusValues = shader.impactHillCenterRadiusValues;
     this.impactHillParamsValues = shader.impactHillParamsValues;
     this.positionNode = shader.positionNode;
+    this.normalNode = shader.normalNode;
     this.maskNode = shader.maskNode;
     this.colorNode = shader.colorNode;
     this.depthFunc = 2;
