@@ -37,9 +37,12 @@ function createSession(renderer: WebGPURenderer, id: string, revision: number, e
   const checks: Promise<void>[] = [];
   const device = (renderer.backend as unknown as { device?: ValidationDevice }).device;
   const fail = (error: unknown) => {
+    if (failed) return;
     failed = true;
-    console.error('그래픽 런타임 준비 실패', error);
-    if (active) useGraphicsSettingsStore.getState().failApply(revision, error);
+    if (active) {
+      console.error('[Graphics runtime] Application failed', error);
+      useGraphicsSettingsStore.getState().failApply(revision, error);
+    }
   };
   return {
     effective,

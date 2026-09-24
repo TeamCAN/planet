@@ -79,4 +79,3 @@ for (const rotate of [false, true]) {
     world.free();
 }
 console.log('Snowball slopes, finite steep crests, lateral continuity, buried anchors and filters passed.');
-

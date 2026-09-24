@@ -106,7 +106,8 @@ public class DedicatedSocketHandler {
 					return removed;
 				}).orElseGet(() -> takePendingDeparture(uid));
 				clients.authenticate(client, uid).map(server::getClient).filter(java.util.Objects::nonNull).ifPresent(SocketIOClient::disconnect);
-				resumeSession(client, uid, previous);
+				restoreSession(client, uid, previous,
+						"true".equals(client.getHandshakeData().getSingleUrlParam("freshSession")));
 				sendSessionList(client);
 			} catch (FirebaseAuthException | IllegalArgumentException error) {
 				error(client, "UNAUTHORIZED", "Firebase authentication is required.");
@@ -446,6 +447,20 @@ public class DedicatedSocketHandler {
 			pendingSnowSnapshots.remove(client.getSessionId());
 			pendingSnowSnapshotParts.remove(client.getSessionId());
 			clients.remove(client).ifPresent(this::scheduleDeparture);
+		}
+	}
+
+	private void restoreSession(SocketIOClient client, String playerId, ClientState previous, boolean freshSession) {
+		if (!freshSession) {
+			resumeSession(client, playerId, previous);
+			return;
+		}
+		if (previous == null || previous.sessionId() == null) return;
+		try {
+			leaveCurrentSession(null, previous);
+		} catch (RuntimeException error) {
+			log.warn("Failed to persist departure before fresh session entry.", error);
+			scheduleDeparture(previous);
 		}
 	}
 
