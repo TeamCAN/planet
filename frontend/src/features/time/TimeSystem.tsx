@@ -140,7 +140,10 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
     const moonWeight = keyLightIntensity > 0.000001
       ? moonlightIntensity / keyLightIntensity
       : 0;
-    blendKeyLightDirection(_toSun, _toMoon, _playerNormal, moonWeight, _keyLightDirection);
+    // 그림자 방향은 광량 비율보다 넓은 시간대에 걸쳐 전환
+    const shadowMoonWeight =
+      (1 - THREE.MathUtils.smoothstep(visualElevation, -0.55, 0.25)) * moonAboveHorizon;
+    blendKeyLightDirection(_toSun, _toMoon, _playerNormal, shadowMoonWeight, _keyLightDirection);
     light.position.copy(_observerPosition)
       .addScaledVector(_keyLightDirection, config.orbitRadius);
     light.direction.copy(_keyLightDirection).negate();
