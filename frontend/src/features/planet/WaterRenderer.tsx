@@ -1,6 +1,6 @@
 import { WaterNodeMaterial } from '@/features/graphic/materials/WaterMaterial';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import Geometry from './Geometry';
@@ -79,6 +79,21 @@ function Water({
   const worldScaleRef = useRef(new THREE.Vector3(1, 1, 1));
   const geometry = useMemo(() => new Geometry(), []);
   const chunks = geometry.waterGeometry;
+  const depthScene = useMemo(() => {
+    if (!depthEnabled) return null;
+    const scene = new THREE.Scene();
+    const root = new THREE.Group();
+    root.matrixAutoUpdate = false;
+    for (const terrain of geometry.snowyPlanetGeometry) {
+      root.add(new THREE.Mesh(terrain, DEPTH_ONLY_MATERIAL));
+    }
+    scene.add(root);
+    return { scene, root };
+  }, [depthEnabled, geometry]);
+  const depthRootRef = useRef<THREE.Group | null>(null);
+  useLayoutEffect(() => {
+    depthRootRef.current = depthScene?.root ?? null;
+  }, [depthScene]);
   const meshCount = useProgressiveMeshCount(chunks.length);
   const [depthWidth, depthHeight] = depthEnabled ? runtime.effective.waterSize : [1, 1];
   const { depthTexture, renderTarget, material } = useMemo(() => {
@@ -104,8 +119,18 @@ function Water({
     depthTexture.dispose();
   }, [material, renderTarget, depthTexture]);
 
+  const syncDepthTransform = useCallback(() => {
+    const root = rootRef.current;
+    const depthRoot = depthRootRef.current;
+    if (!root || !depthRoot) return;
+    root.updateWorldMatrix(true, false);
+    depthRoot.matrix.copy(root.matrixWorld);
+    depthRoot.matrixWorldNeedsUpdate = true;
+  }, []);
+
   useLayoutEffect(() => {
-    if (!depthEnabled || !renderTarget) return;
+    if (!depthEnabled || !renderTarget || !depthScene) return;
+    const depth = depthScene;
     let cancelled = false;
     const prepare = async (camera: THREE.Camera) => {
         if (useSceneStore.getState().currentScene === 'PLANET_SELECT') {
@@ -114,31 +139,29 @@ function Water({
           }
         }
         if (cancelled) return;
+        syncDepthTransform();
         const view = camera.clone();
         const renderer = gl as unknown as WebGPURenderer;
         const withDepthPass = <T,>(operation: () => T) => {
           const layers = camera.layers.mask;
           const target = renderer.getRenderTarget();
           const mrt = renderer.getMRT();
-          const override = scene.overrideMaterial;
           const shadowAutoUpdate = gl.shadowMap.autoUpdate;
           try {
             camera.layers.set(0);
             renderer.setRenderTarget(renderTarget);
             renderer.setMRT(null);
-            scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
             gl.shadowMap.autoUpdate = false;
             return withCameraView(camera, view, operation);
           } finally {
             renderer.setRenderTarget(target);
             renderer.setMRT(mrt);
-            scene.overrideMaterial = override;
             gl.shadowMap.autoUpdate = shadowAutoUpdate;
             camera.layers.mask = layers;
           }
         };
         // Select 공개 후 첫 수심 패스에서 발생하던 shader 생성 비용 사전 분산
-        await withDepthPass(() => prepareSceneInBatches(scene, camera, null, () => withDepthPass(() => renderer.render(scene, camera)), () => cancelled));
+        await withDepthPass(() => prepareSceneInBatches(depth.scene, camera, null, () => withDepthPass(() => renderer.render(depth.scene, camera)), () => cancelled));
     };
     const unregisterDepth = registerSceneDepthPreparation(scene, prepare);
     const unregister = registerGpuPreparation?.({
@@ -146,7 +169,7 @@ function Water({
       prepare: () => prepare(get().camera),
     });
     return () => { cancelled = true; unregister?.(); unregisterDepth(); };
-  }, [depthEnabled, renderTarget, registerGpuPreparation, get, gl, scene]);
+  }, [depthEnabled, renderTarget, registerGpuPreparation, get, gl, scene, depthScene, syncDepthTransform]);
 
   useFrame((state) => {
     const renderer = gl as unknown as WebGPURenderer;
@@ -158,28 +181,26 @@ function Water({
       && (useSceneStore.getState().currentScene !== 'PLANET_SELECT' || useEntryUiStore.getState().previewReady)
       && (shouldRenderDepthPrepass?.() ?? true);
 
-    if (depthPrepassActive && renderTarget) runtime.run(() => {
+    if (depthPrepassActive && renderTarget && depthScene) runtime.run(() => {
+      syncDepthTransform();
       const originalLayerMask = camera.layers.mask;
-      const originalOverrideMaterial = scene.overrideMaterial;
       const originalShadowEnabled = gl.shadowMap.enabled;
       const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
       const oldTarget = gl.getRenderTarget();
       const oldMrt = renderer.getMRT();
       try {
         camera.layers.set(0);
-        scene.overrideMaterial = DEPTH_ONLY_MATERIAL;
-        // 정상 렌더의 수심 패스는 최적화 이전처럼 그림자 기능도 비활성화
+        // 수심에 필요한 지형만 렌더링
         gl.shadowMap.enabled = false;
         gl.shadowMap.autoUpdate = false;
         gl.setRenderTarget(renderTarget);
         renderer.setMRT(null);
         gl.clear(true, true, true);
-        gl.render(scene, camera);
+        gl.render(depthScene.scene, camera);
       } finally {
         gl.setRenderTarget(oldTarget);
         renderer.setMRT(oldMrt);
         camera.layers.mask = originalLayerMask;
-        scene.overrideMaterial = originalOverrideMaterial;
         gl.shadowMap.enabled = originalShadowEnabled;
         gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
       }
