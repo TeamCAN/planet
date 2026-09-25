@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { BIOME_WEIGHTS_ATTRIBUTE } from '@/features/biome';
-import { planetSettings } from '@/features/planet/constants';
 
 const CRACK_SCALE = 0.028;
 const PLATE_MIN_LIFT = 0.16;
@@ -18,6 +17,7 @@ const EDGE_COLOR = new THREE.Color('#639eb4');
 const CRACK_COLOR = new THREE.Color('#123f59');
 const CRACK_SIDE_COLOR = new THREE.Color('#397e9a');
 const EDGE_SIDE_COLOR = new THREE.Color('#65a8be');
+const OUTER_SIDE_BOTTOM_OFFSET = -0.08;
 
 interface CellInfo {
   key: string;
@@ -40,6 +40,12 @@ interface CrackSample {
   edgeStrength: number;
 }
 
+interface BoundaryEdge {
+  a: VertexInfo;
+  b: VertexInfo;
+  count: number;
+}
+
 export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry | null {
   const position = source.getAttribute('position') as THREE.BufferAttribute | undefined;
   const weights = source.getAttribute(BIOME_WEIGHTS_ATTRIBUTE) as THREE.BufferAttribute | undefined;
@@ -48,6 +54,7 @@ export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.Buffe
   const vertices = new Array<VertexInfo>(position.count);
   const vertexCache = new Map<string, VertexInfo>();
   const cellCache = new Map<string, CellInfo>();
+  const boundaryEdges = new Map<string, BoundaryEdge>();
   const positions: number[] = [];
   const colors: number[] = [];
   const scratch = new THREE.Vector3();
@@ -75,11 +82,6 @@ export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.Buffe
       ice >= ICE_WEIGHT_MIN
       && dominance >= ICE_DOMINANCE_MIN
     ) {
-      scratch.normalize().multiplyScalar(
-        planetSettings.radius
-        + planetSettings.seaLevel
-        + planetSettings.icePlateSurfaceOffset,
-      );
       const sample = sampleCrackCell(scratch);
       const cellCoords = sample.cell;
       const cellKey = `${cellCoords.x},${cellCoords.y},${cellCoords.z}`;
@@ -111,6 +113,13 @@ export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.Buffe
     if (iceVertexCount === 0) continue;
     if (iceVertexCount < 3) continue;
     appendPlateTriangle(a, b, c, 0, positions, colors, cellCache);
+    collectBoundaryEdge(boundaryEdges, a, b);
+    collectBoundaryEdge(boundaryEdges, b, c);
+    collectBoundaryEdge(boundaryEdges, c, a);
+  }
+
+  for (const edge of boundaryEdges.values()) {
+    if (edge.count === 1) appendOuterSide(edge.a, edge.b, positions, colors, cellCache);
   }
 
   if (positions.length === 0) return null;
@@ -121,6 +130,42 @@ export function buildIcePlateGeometry(source: THREE.BufferGeometry): THREE.Buffe
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
+}
+
+function collectBoundaryEdge(edges: Map<string, BoundaryEdge>, a: VertexInfo, b: VertexInfo): void {
+  const aKey = getVertexKey(a.position);
+  const bKey = getVertexKey(b.position);
+  const key = aKey < bKey ? `${aKey}|${bKey}` : `${bKey}|${aKey}`;
+  const edge = edges.get(key);
+  if (edge) edge.count += 1;
+  else edges.set(key, { a, b, count: 1 });
+}
+
+function appendOuterSide(
+  a: VertexInfo,
+  b: VertexInfo,
+  positions: number[],
+  colors: number[],
+  cellCache: Map<string, CellInfo>,
+): void {
+  const segments = Math.max(1, Math.ceil(a.position.distanceTo(b.position) / 1.5));
+  for (let index = 0; index < segments; index++) {
+    const start = index === 0 ? a : createInterpolatedVertex(a, b, index / segments, cellCache);
+    const end = index + 1 === segments ? b : createInterpolatedVertex(a, b, (index + 1) / segments, cellCache);
+    if (!start.cell || !end.cell) continue;
+    const startTop = offsetPlateVertex(start, start.cell.lift);
+    const endTop = offsetPlateVertex(end, end.cell.lift);
+    const startBottom = offsetVertex(start, OUTER_SIDE_BOTTOM_OFFSET);
+    const endBottom = offsetVertex(end, OUTER_SIDE_BOTTOM_OFFSET);
+    pushTriangleGradient(
+      positions, colors, startTop, startBottom, endBottom,
+      EDGE_SIDE_COLOR, CRACK_SIDE_COLOR, CRACK_SIDE_COLOR,
+    );
+    pushTriangleGradient(
+      positions, colors, startTop, endBottom, endTop,
+      EDGE_SIDE_COLOR, CRACK_SIDE_COLOR, EDGE_SIDE_COLOR,
+    );
+  }
 }
 
 function appendPlateTriangle(
