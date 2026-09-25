@@ -43,6 +43,7 @@ export function NetworkUI({
   const authUser    = useAuthStore(state => state.user);
   const isGuest     = useGamePhaseStore(state => state.isGuest);
   const guestInfo   = useGamePhaseStore(state => state.guestInfo);
+  const setGuestName = useGamePhaseStore(state => state.setGuestName);
   const backToEntry = useGamePhaseStore(state => state.backToEntry);
   const setCurrentScene = useSceneStore(state => state.setCurrentScene);
   const { logout }  = useAuth();
@@ -99,7 +100,8 @@ export function NetworkUI({
           return;
         }
       }
-      setLocalName(trimmed);
+      if (isGuest) setGuestName(trimmed);
+      else setLocalName(trimmed);
       syncNameTag?.(trimmed);
       if (authUser) {
         await userService.updateProfile(authUser.uid, { displayName: trimmed });

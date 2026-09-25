@@ -17,8 +17,27 @@ interface GamePhaseState {
   isGuest: boolean;
   guestInfo: GuestInfo | null;
   enterAsGuest: () => void;
+  restoreGuest: (uid: string) => void;
+  setGuestName: (name: string) => void;
   enterAsUser: () => void;
   backToEntry: () => void;
+}
+
+const guestStorageKey = "planet.guest-identity.v1";
+
+function saveGuestInfo(info: GuestInfo) {
+  if (info.guestId) localStorage.setItem(guestStorageKey, JSON.stringify(info));
+}
+
+function loadGuestInfo(uid: string): GuestInfo | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(guestStorageKey) ?? "null") as Partial<GuestInfo> | null;
+    return saved?.guestId === uid && typeof saved.guestName === "string" && saved.guestName.trim()
+      ? { guestId: uid, guestName: saved.guestName.trim() }
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export function generateGuestInfo(): GuestInfo {
@@ -51,14 +70,39 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
     // 실제 uid를 발급받아야 세션 생성/참가가 동작한다. 발급 전까지는 guestId가 비어있다.
     signInAnonymously(auth)
       .then(({ user }) => {
-        set((state) => state.guestInfo
-          ? { guestInfo: { ...state.guestInfo, guestId: user.uid } }
-          : state);
+        set((state) => {
+          if (!state.isGuest || !state.guestInfo) return state;
+          const updated = { ...state.guestInfo, guestId: user.uid };
+          saveGuestInfo(updated);
+          return { guestInfo: updated };
+        });
       })
       .catch((error) => console.error("[Guest] 익명 로그인 실패", error));
   },
 
-  enterAsUser: () => set({ phase: "playing", isGuest: false, guestInfo: null }),
+  restoreGuest: (uid) => {
+    const current = useGamePhaseStore.getState().guestInfo;
+    const guestInfo = current && (!current.guestId || current.guestId === uid)
+      ? { ...current, guestId: uid }
+      : loadGuestInfo(uid) ?? { ...generateGuestInfo(), guestId: uid };
+    saveGuestInfo(guestInfo);
+    useNameTagStore.getState().setLocalName(guestInfo.guestName);
+    set({ phase: "playing", isGuest: true, guestInfo });
+  },
+
+  setGuestName: (name) => {
+    const guestInfo = useGamePhaseStore.getState().guestInfo;
+    if (!guestInfo) return;
+    const updated = { ...guestInfo, guestName: name.trim() };
+    saveGuestInfo(updated);
+    useNameTagStore.getState().setLocalName(updated.guestName);
+    set({ guestInfo: updated });
+  },
+
+  enterAsUser: () => {
+    localStorage.removeItem(guestStorageKey);
+    set({ phase: "playing", isGuest: false, guestInfo: null });
+  },
 
   backToEntry: () => {
     // 게스트의 익명 로그인 세션을 정리한다. 안 하면 다음 진입화면이 "이미 로그인됨"으로
@@ -66,6 +110,7 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
     if (useGamePhaseStore.getState().isGuest) {
       signOut().catch(console.error);
     }
+    localStorage.removeItem(guestStorageKey);
     set({ phase: "entry", isGuest: false, guestInfo: null });
   },
 }));
