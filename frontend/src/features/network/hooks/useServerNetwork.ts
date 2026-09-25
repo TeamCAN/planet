@@ -340,7 +340,9 @@ export const useServerNetwork = () => {
       socket.on(socketEvents.enemyDeath, (payload: EnemyDeathServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyDeathEvent(payload); });
       socket.on(socketEvents.itemState, (payload: ItemStatePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemServerState(payload.items); });
       socket.on(socketEvents.itemPickupResult, (payload: ItemPickupResultServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemPickupResultEvent(payload); });
-      socket.on(socketEvents.playerDamage, (payload: PlayerDamagePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queuePlayerDamage(payload); });
+      socket.on(socketEvents.playerDamage, (payload: PlayerDamagePayload & SessionEnvelope) => {
+        if (eventGate.current.accept(payload) && payload.playerId === auth.currentUser?.uid) queuePlayerDamage(payload);
+      });
       socket.on(socketEvents.progressionState, (payload: ProgressionResult & SessionEnvelope) => {
         if (eventGate.current.accept(payload)) useProgressionStore.getState().apply(payload);
       });
