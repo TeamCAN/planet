@@ -84,7 +84,6 @@ const SnowyPlanet = ({
     () => new TerrainBiomeMaterial({
       roughness: 1,
       metalness: 0.05,
-      flatShading: true,
     }),
     [],
   );

@@ -9,7 +9,6 @@ import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
 import GraphicsRuntimeBridge from '@/features/graphic/settings/GraphicsRuntimeBridge';
-import GraphicsApplyOverlay from '@/features/graphic/settings/GraphicsApplyOverlay';
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
@@ -206,7 +205,6 @@ function App() {
           <PlayerDeathOverlayHost currentScene="PLANET" />
         </>
       )}
-      <GraphicsApplyOverlay />
       <PlanetReturnOverlay />
     </>
   );
