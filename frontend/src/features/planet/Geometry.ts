@@ -80,6 +80,17 @@ export default class Geometry {
       const radius = planetSettings.radius + planetSettings.seaLevel;
       const detail = planetSettings.detail;
       const sphere = new THREE.IcosahedronGeometry(radius, detail);
+      // 물 청크 사이의 면별 조명 단절 방지
+      const positions = sphere.getAttribute('position');
+      const normals = sphere.getAttribute('normal');
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i);
+        const y = positions.getY(i);
+        const z = positions.getZ(i);
+        const inverseLength = 1 / Math.hypot(x, y, z);
+        normals.setXYZ(i, x * inverseLength, y * inverseLength, z * inverseLength);
+      }
+      normals.needsUpdate = true;
 
       Geometry._waterChunks.push(...splitGeometryIntoSphericalSubchunks(
         sphere,
