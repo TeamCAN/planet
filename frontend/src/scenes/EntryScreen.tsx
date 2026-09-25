@@ -156,6 +156,33 @@ function AlreadyLoggedInCard() {
   );
 }
 
+function GuestLoggedInCard() {
+  const guestName = useGamePhaseStore((state) => state.guestInfo?.guestName);
+  const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
+  const leaveGuest = useGamePhaseStore((state) => state.leaveGuest);
+  const launch = useLaunchToPlanetSelect();
+
+  return (
+    <div className="es__already-logged">
+      <div className="es__avatar-wrap">
+        <div className="es__avatar-placeholder">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3.6 8 7"/>
+          </svg>
+        </div>
+        <p className="es__user-name">{guestName ?? "Guest"}</p>
+      </div>
+
+      <HtmlButton variant="primary" size="md" fullWidth onClick={() => launch(enterAsGuest)}>
+        Continue as Guest
+      </HtmlButton>
+      <HtmlButton variant="text" size="sm" type="button" onClick={() => void leaveGuest().catch(console.error)}>
+        Sign in with another account
+      </HtmlButton>
+    </div>
+  );
+}
+
 /* ── Auth form (tabs) ── */
 function AuthCard() {
   const tab = useEntryUiStore((state) => state.authTab);
@@ -209,6 +236,7 @@ function AuthCard() {
 /* ── Main ── */
 export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
+  const isGuest = useGamePhaseStore((state) => state.isGuest);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
   const launch = useLaunchToPlanetSelect();
@@ -235,7 +263,9 @@ export default function EntryScreen() {
 
           {/* Card */}
           <div className="es__card">
-            {!isLoading && isAuthenticated ? (
+            {!isLoading && isGuest ? (
+              <GuestLoggedInCard />
+            ) : !isLoading && isAuthenticated ? (
               <AlreadyLoggedInCard />
             ) : (
               <AuthCard />
@@ -243,17 +273,18 @@ export default function EntryScreen() {
           </div>
 
           {/* Guest */}
-          <div className="es__guest">
+          {!isGuest && !isAuthenticated && <div className="es__guest">
             <HtmlButton
               variant="ghost"
               size="md"
               fullWidth
               onClick={handleEnterAsGuest}
+              disabled={isLoading}
               style={{ marginTop: "10px" }}
             >
               Enter as Guest
             </HtmlButton>
-          </div>
+          </div>}
         </div>
 
         <span className="es__version">v0.1.0 alpha</span>
