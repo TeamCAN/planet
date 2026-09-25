@@ -3,6 +3,7 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
+import { auth } from "@/db/firebase/config";
 
 /**
  * 인증 상태 변화에 반응해 사용자 프로필을 초기화하고 게임 단계를 갱신.
@@ -14,10 +15,11 @@ export default function AuthManager() {
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || auth.currentUser?.isAnonymous) return;
 
     const initProfile = async () => {
       const profile = await userService.getProfile(user.uid);
+      if (useAuthStore.getState().user?.uid !== user.uid || auth.currentUser?.isAnonymous) return;
       const savedName = profile?.displayName?.trim()
         || user.displayName?.trim()
         || user.email?.split("@")[0]
