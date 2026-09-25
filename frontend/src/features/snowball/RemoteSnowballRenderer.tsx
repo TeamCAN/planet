@@ -203,7 +203,7 @@ function RemoteSnowballRenderer({
                 _invRot.copy(playerRot).conjugate();
                 _localSnowballPos.copy(_worldSnowballPos).sub(playerPos).applyQuaternion(_invRot);
                 visualRef.current.position.copy(_localSnowballPos);
-                visualRef.current.quaternion.identity();
+                visualRef.current.quaternion.copy(_invRot).multiply(_snowballRot);
             } else {
                 visualRef.current.position.copy(_worldSnowballPos);
                 visualRef.current.quaternion.copy(_snowballRot);
