@@ -24,7 +24,7 @@ import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import { beginBasicCameraHandoff, clampCameraOutsideWater } from "@/core/systems/updateBasicCameraPosition";
 import { remapLandingView } from "@/features/camera/landingView";
 import { PlanetGameplaySystems } from "@/scenes/test/PlanetTestScene";
-import { SnowyPlanetTerrainPhysics } from "@/features/planet/snow/rendering/SnowyPlanetRenderer";
+import { SnowyPlanetIcePhysics, SnowyPlanetTerrainPhysics } from "@/features/planet/snow/rendering/SnowyPlanetRenderer";
 import { ENTRY_PLANET_CONTENT_ORIENTATION } from "@/scenes/entry/entryPlanetOrientation";
 import {
   getEntryPlanetMotion,
@@ -973,7 +973,11 @@ function LobbyReadySignal({
     let cancelled = false;
     const prepare = async () => {
       if (cancelled || !gameplayPrepared) return;
-      while (!cancelled && (!isLandingPlayerPrepared(scene) || scene.getObjectByName('snow-shell-meshes')?.userData.closeLodsPrepared !== true)) {
+      while (!cancelled && (
+        !isLandingPlayerPrepared(scene)
+        || scene.getObjectByName('snow-shell-meshes')?.userData.closeLodsPrepared !== true
+        || scene.getObjectByName('ice-plate-colliders')?.userData.prepared !== true
+      )) {
         await yieldToLoadingTask();
       }
       if (cancelled) return;
@@ -1139,6 +1143,9 @@ function Scene() {
         <GameplayBackgroundPreparation />
       </>}
       {gameplayPrepared && <SnowyPlanetTerrainPhysics
+        physicsAnchor={useSpawnStore.getState().physicsAnchor}
+      />}
+      {gameplayPrepared && <SnowyPlanetIcePhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
       />}
       <GamePlanetMiniature physicsPrepared={gameplayPrepared} />

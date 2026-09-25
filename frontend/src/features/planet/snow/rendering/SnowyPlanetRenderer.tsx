@@ -41,6 +41,18 @@ export function SnowyPlanetTerrainPhysics({
   );
 }
 
+export function SnowyPlanetIcePhysics({
+  physicsAnchor,
+}: Pick<SnowyPlanetRendererProps, 'physicsAnchor'>) {
+  const geo = useMemo(() => new Geometry(), []);
+  return <IcePlateRenderer
+    chunks={geo.snowyPlanetGeometry}
+    physics
+    collidersOnly
+    physicsAnchor={physicsAnchor}
+  />;
+}
+
 interface TerrainChunkProps {
   geometry: THREE.BufferGeometry;
   index: number;
