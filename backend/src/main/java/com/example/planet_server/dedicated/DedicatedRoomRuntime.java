@@ -227,7 +227,10 @@ public class DedicatedRoomRuntime {
 					room.transformAt.put(playerId, clock.getAsLong());
 					room.pendingPlayers.put(playerId, room.players.get(playerId));
 				}
-				case "snowballSync" -> { room.snowballs.put(playerId, message.data()); room.pendingSnowballs.put(playerId, message.data()); }
+				case "snowballSync" -> {
+					if (room.playerHealth.getOrDefault(playerId, 0.0) <= 0) return;
+					room.snowballs.put(playerId, message.data()); room.pendingSnowballs.put(playerId, message.data());
+				}
 				case "nameTagSync" -> room.nameTags.put(playerId, message.data());
 				case "snowImpactHillCarveResult" -> {
 					JsonNode hills = message.data() == null ? null : message.data().get("hills");
@@ -722,6 +725,8 @@ public class DedicatedRoomRuntime {
 		if (hp == 0) {
             room.playerDeathAt.put(playerId, clock.getAsLong());
             progression(room, playerId).resetOnDeath();
+			room.snowballs.remove(playerId);
+			room.pendingSnowballs.remove(playerId);
         }
 		room.pendingContactDamage.add(healthEvent(room, playerId, applied));
 		return applied;

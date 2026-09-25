@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import { RigidBody, RapierRigidBody, CapsuleCollider } from '@react-three/rapier';
+import { RigidBody, RapierRigidBody, CapsuleCollider, type RapierCollider } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
 import { useShallow } from 'zustand/react/shallow';
 import * as THREE from 'three';
@@ -23,6 +23,7 @@ import {
 import { getPlayerColor } from '@/features/player/playerColor';
 import type { NetworkTransform } from '@/features/network/types';
 import { StunStars } from '@/features/graphic/effects/StunStars';
+import { useRemotePlayerStore } from './stores/useRemotePlayerStore';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -78,11 +79,17 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
     const { position, rotation } = initialTransform;
     // groupRef 대신 rbRef를 중심으로 제어합니다.
     const rbRef = useRef<RapierRigidBody>(null);
+    const colliderRef = useRef<RapierCollider>(null);
     const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
     const displayName = nameMeta?.displayName ?? peerId.slice(0, 8);
     const isInvulnerable = useRemoteSnowballStore(
         state => state.snowballs[peerId]?.isInvulnerable === true,
     );
+    const isDead = useRemotePlayerStore(state => state.remoteHealth[peerId]?.hp === 0);
+
+    useEffect(() => {
+        colliderRef.current?.setEnabled(!isDead);
+    }, [isDead]);
 
     const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
@@ -219,6 +226,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             userData={{ peerId }}
         >
             <CapsuleCollider
+                ref={colliderRef}
                 args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
                 friction={playerSettings.colliderFriction}
                 collisionGroups={isInvulnerable
@@ -226,9 +234,9 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
                     : COLLISION_GROUPS.REMOTE_PLAYER}
             />
 
-            <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
+            {!isDead && <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
                 <NameTagLabel displayName={displayName} />
-            </group>
+            </group>}
 
             <ProceduralPlayerModel
                 rootRef={meshRef}
@@ -236,9 +244,10 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
                 bodyColor={getPlayerColor(peerId)}
                 sampleGround={false}
                 isInvulnerable={isInvulnerable}
+                isDead={isDead}
             />
             <StunStars playerId={peerId} />
-            <RemoteSnowballSlot peerId={peerId} />
+            {!isDead && <RemoteSnowballSlot peerId={peerId} />}
         </RigidBody>
     );
 }
