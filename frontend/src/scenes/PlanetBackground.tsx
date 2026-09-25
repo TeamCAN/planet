@@ -1145,9 +1145,7 @@ function Scene() {
       {gameplayPrepared && <SnowyPlanetTerrainPhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
       />}
-      {gameplayPrepared && <SnowyPlanetIcePhysics
-        physicsAnchor={useSpawnStore.getState().physicsAnchor}
-      />}
+      {gameplayPrepared && <SnowyPlanetIcePhysics />}
       <GamePlanetMiniature physicsPrepared={gameplayPrepared} />
       <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />
       {!isGameplay && <CameraSound soundName="wind" volume={0.12} loop />}
