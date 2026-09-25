@@ -11,7 +11,8 @@ export class WaterNodeMaterial extends MeshLambertNodeMaterial {
   readonly uniforms;
 
   constructor(depthTexture: DepthTexture = fallbackDepth, depthEnabled = true) {
-    super({ transparent: true, depthWrite: false });
+    // 해안에서 거의 겹치는 지형과 물의 깊이 경쟁 방지
+    super({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 
     const shader = createWaterShader(depthTexture, depthEnabled);
     this.uniforms = shader.uniforms;
