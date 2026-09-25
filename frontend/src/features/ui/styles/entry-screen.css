@@ -2828,3 +2828,46 @@
     transform: translate3d(50%, 0, 0);
   }
 }
+
+/* Keep login, sign-up, and guest entry reachable on short and narrow screens. */
+.es__overlay {
+  box-sizing: border-box;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  justify-content: safe center;
+  padding-block: max(18px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-bottom));
+  scrollbar-width: thin;
+}
+
+.es__brand,
+.es__card,
+.es__guest { flex-shrink: 0; }
+
+@media (max-width: 760px) {
+  .es__overlay {
+    left: 0;
+    right: 0;
+    width: min(430px, calc(100% - 32px));
+    margin-inline: auto;
+    transform: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .es__overlay { width: calc(100% - 24px); gap: 10px; }
+  .es__card { padding: 18px 16px; }
+  .es__brand { gap: 10px; margin: 0 0 4px; }
+  .es__logo-img { width: clamp(36px, 11vw, 44px); }
+  .es__title { font-size: clamp(1.9rem, 9vw, 2.3rem); }
+  .es__card .form-field__input { font-size: 16px; }
+}
+
+@media (max-height: 620px) {
+  .es__overlay { gap: 8px; padding-block: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom)); }
+  .es__brand { margin-bottom: 0; }
+  .es__card { padding-block: 16px; }
+  .es__tabs { margin-bottom: 12px; }
+  .es__card .form-field { margin-bottom: 10px; }
+}
