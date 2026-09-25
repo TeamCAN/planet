@@ -1,5 +1,6 @@
 import { validateGraphicsSettings } from '@/features/graphic/settings/validateGraphicsSettings';
 import type { SettingsChanges, UserSettingsV2 } from './types';
+import { EMBER_CONTROL_IDS, SNOW_CONTROL_IDS } from '@/features/ui/mobileLayout';
 
 function object(value: unknown, keys: string[], partial = false): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('설정 객체가 필요합니다.');
@@ -23,9 +24,20 @@ export function validateSettingsChanges(value: unknown): asserts value is Settin
     for (const value of Object.values(audio)) number(value, 0, 1);
   }
   if ('controls' in root) {
-    const controls = object(root.controls, ['mouseSensitivity', 'invertY'], true);
+    const controls = object(root.controls, ['mouseSensitivity', 'invertY', 'mobileLayout'], true);
     if ('mouseSensitivity' in controls) number(controls.mouseSensitivity, 0.0001, 0.02);
     if ('invertY' in controls && typeof controls.invertY !== 'boolean') throw new Error('invertY는 boolean이어야 합니다.');
+    if ('mobileLayout' in controls) {
+      const layouts = object(controls.mobileLayout, ['snow', 'ember']);
+      for (const [profile, ids] of [['snow', SNOW_CONTROL_IDS], ['ember', EMBER_CONTROL_IDS]] as const) {
+        const layout = object(layouts[profile], [...ids]);
+        for (const id of ids) {
+          const point = object(layout[id], ['x', 'y']);
+          number(point.x, 0, 1);
+          number(point.y, 0, 1);
+        }
+      }
+    }
   }
 }
 export function validateUserSettings(value: unknown): asserts value is UserSettingsV2 {
@@ -36,7 +48,7 @@ export function validateUserSettings(value: unknown): asserts value is UserSetti
     if (!Number.isSafeInteger(root[key])) throw new Error('잘못된 설정 메타데이터입니다.');
   }
   object(root.audio, ['masterVolume', 'sfxVolume', 'musicVolume']);
-  object(root.controls, ['mouseSensitivity', 'invertY']);
+  object(root.controls, ['mouseSensitivity', 'invertY', 'mobileLayout']);
   validateSettingsChanges({ graphics: root.graphics, audio: root.audio, controls: root.controls });
 }
 export function mergeSettings(base: UserSettingsV2, changes: SettingsChanges): UserSettingsV2 {
