@@ -17,10 +17,11 @@ interface GamePhaseState {
   isGuest: boolean;
   guestInfo: GuestInfo | null;
   enterAsGuest: () => void;
-  restoreGuest: (uid: string) => void;
+  restoreGuest: (uid: string, phase?: GamePhase) => void;
   setGuestName: (name: string) => void;
   enterAsUser: () => void;
   backToEntry: () => void;
+  leaveGuest: () => Promise<void>;
 }
 
 const guestStorageKey = "planet.guest-identity.v1";
@@ -54,6 +55,12 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
   guestInfo: null,
 
   enterAsGuest: () => {
+    const anonymousUser = auth.currentUser?.isAnonymous ? auth.currentUser : null;
+    if (anonymousUser) {
+      useGamePhaseStore.getState().restoreGuest(anonymousUser.uid);
+      return;
+    }
+
     const guestInfo = generateGuestInfo();
     useNameTagStore.getState().setLocalName(guestInfo.guestName);
 
@@ -80,14 +87,14 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
       .catch((error) => console.error("[Guest] 익명 로그인 실패", error));
   },
 
-  restoreGuest: (uid) => {
+  restoreGuest: (uid, phase = "playing") => {
     const current = useGamePhaseStore.getState().guestInfo;
     const guestInfo = current && (!current.guestId || current.guestId === uid)
       ? { ...current, guestId: uid }
       : loadGuestInfo(uid) ?? { ...generateGuestInfo(), guestId: uid };
     saveGuestInfo(guestInfo);
     useNameTagStore.getState().setLocalName(guestInfo.guestName);
-    set({ phase: "playing", isGuest: true, guestInfo });
+    set({ phase, isGuest: true, guestInfo });
   },
 
   setGuestName: (name) => {
@@ -105,12 +112,16 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
   },
 
   backToEntry: () => {
-    // 게스트의 익명 로그인 세션을 정리한다. 안 하면 다음 진입화면이 "이미 로그인됨"으로
-    // 잘못 표시될 수 있다(Firebase Auth 관점에서 익명 사용자도 로그인 상태이므로).
-    if (useGamePhaseStore.getState().isGuest) {
-      signOut().catch(console.error);
+    // Returning to Entry keeps the anonymous session available for the next guest entry.
+    set({ phase: "entry" });
+  },
+
+  leaveGuest: async () => {
+    try {
+      await signOut();
+    } finally {
+      localStorage.removeItem(guestStorageKey);
+      set({ phase: "entry", isGuest: false, guestInfo: null });
     }
-    localStorage.removeItem(guestStorageKey);
-    set({ phase: "entry", isGuest: false, guestInfo: null });
   },
 }));
