@@ -21,16 +21,16 @@ export const timeColorGradingUniforms = {
 export function updateTimeColorGrading(daylight: number, twilight: number, isRising: boolean): void {
   const twilightTint = isRising ? DAWN_TINT : DUSK_TINT;
 
-  targetTint.copy(NIGHT_TINT).lerp(DAY_TINT, daylight).lerp(twilightTint, twilight * 0.28);
+  targetTint.copy(NIGHT_TINT).lerp(DAY_TINT, daylight).lerp(twilightTint, twilight * 0.52);
   timeColorGradingUniforms.tint.value.copy(targetTint);
   timeColorGradingUniforms.exposure.value = MathUtils.lerp(1.08, 1.06, daylight)
-    + twilight * 0.08;
+    + twilight * 0.025;
   timeColorGradingUniforms.saturation.value = MathUtils.lerp(1.02, 1.04, daylight)
-    + twilight * 0.04;
-  timeColorGradingUniforms.contrast.value = 1.04 + twilight * 0.03;
+    + twilight * 0.12;
+  timeColorGradingUniforms.contrast.value = 1.04 + twilight * 0.055;
   timeColorGradingUniforms.shadowTint.value = MathUtils.lerp(0.055, 0.004, daylight)
     + twilight * 0.006;
-  const twilightWash = Math.sqrt(twilight) * 0.1;
+  const twilightWash = Math.sqrt(twilight) * 0.035;
   const nightWash = (1 - daylight) * (1 - twilight) * 0.12;
   const dayWash = daylight * (1 - twilight) * 0.015;
   timeColorGradingUniforms.colorWash.value = Math.max(twilightWash, nightWash, dayWash);

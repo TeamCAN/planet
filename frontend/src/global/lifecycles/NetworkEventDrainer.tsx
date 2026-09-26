@@ -127,10 +127,12 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
             remoteNetworkTransforms.set(peerId, transform);
         });
         updateRemotePlayers(pendingRemoteTransforms);
-        pendingRemoteSnowballs.forEach((payload, peerId) => {
+        const remoteHealth = useRemotePlayerStore.getState().remoteHealth;
+        const aliveSnowballs = new Map([...pendingRemoteSnowballs].filter(([peerId]) => remoteHealth[peerId]?.hp !== 0));
+        aliveSnowballs.forEach((payload, peerId) => {
             remoteNetworkSnowballs.set(peerId, payload);
         });
-        updateSnowballs(pendingRemoteSnowballs);
+        updateSnowballs(aliveSnowballs);
         pendingNameTags.forEach((payload) => {
             applySync(payload);
         });

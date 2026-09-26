@@ -201,6 +201,10 @@ export const useServerNetwork = () => {
       addConnectedPlayer(setConnectedPlayers, id, mine);
       queueTransform(id, value);
     });
+    Object.entries(payload.playerHealth ?? {}).forEach(([id, hp]) => {
+      if (id !== mine) queuePlayerDamage({ playerId: id, hp, damage: 0,
+        healthRevision: payload.healthRevisions?.[id] ?? 0, initialSync: true });
+    });
     Object.values(payload.snowballs ?? {}).forEach(value => {
       if (value.ownerPeerId === mine) return;
       addConnectedPlayer(setConnectedPlayers, value.ownerPeerId, mine);

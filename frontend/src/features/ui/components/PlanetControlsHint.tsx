@@ -1,6 +1,8 @@
 import '@/features/ui/styles/planet-controls.css';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 export function PlanetControlsHint() {
+  if (isMobileBrowser()) return null;
   return (
     <aside className="planet-controls" aria-label="키보드 조작 안내">
       <div className="planet-controls__movement">

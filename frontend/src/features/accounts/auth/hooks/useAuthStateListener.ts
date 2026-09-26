@@ -9,7 +9,7 @@ import { onAuthStateChanged } from "firebase/auth";
 // Skip forcing the entry scene in dev builds so hot-reload doesn't kick devs back to the entry flow.
 const shouldUseEntryFlow = !import.meta.env.DEV;
 
-// Restore authentication without overwriting the scene restored from localStorage.
+// Restored accounts must pass through Entry to choose a session nickname.
 export const useAuthStateListener = () => {
   const setUser = useAuthStore((state) => state.setUser);
   const clearUser = useAuthStore((state) => state.clearUser);
@@ -32,6 +32,10 @@ export const useAuthStateListener = () => {
         if (!active || auth.currentUser?.uid !== firebaseUser?.uid) return;
         if (user) {
           setUser(user);
+          if (useSceneStore.getState().currentScene !== "ENTRY") {
+            useGamePhaseStore.getState().backToEntry();
+            useSceneStore.getState().setCurrentScene("ENTRY");
+          }
           return;
         }
         clearUser();
