@@ -1,7 +1,8 @@
 import type { GraphicsPresetId, GraphicsValues } from '@/features/graphic/settings/types';
+import type { MobileLayouts } from '@/features/ui/mobileLayout';
 
 export interface GraphicsPreferences { preset: GraphicsPresetId; values: GraphicsValues }
-export interface ControlSettings { mouseSensitivity: number; invertY: boolean }
+export interface ControlSettings { mouseSensitivity: number; invertY: boolean; mobileLayout: MobileLayouts }
 export interface AudioSettings { masterVolume: number; sfxVolume: number; musicVolume: number }
 export interface UserSettingsV2 {
   schemaVersion: 2;

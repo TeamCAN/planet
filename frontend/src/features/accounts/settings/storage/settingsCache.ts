@@ -1,5 +1,18 @@
 import { validateSettingsChanges, validateUserSettings } from '../validateUserSettings';
 import type { SettingsChanges, UserSettingsV2 } from '../types';
+import { MOBILE_CONTROL_IDS, SNOW_CONTROL_IDS } from '@/features/ui/mobileLayout';
+
+function upgradeMobileLayout(controls: unknown) {
+  if (!controls || typeof controls !== 'object') return;
+  const record = controls as Record<string, unknown>;
+  const layout = record.mobileLayout;
+  if (!layout || typeof layout !== 'object' || !Object.hasOwn(layout, 'stick')) return;
+  const old = layout as Record<string, unknown>;
+  record.mobileLayout = {
+    snow: Object.fromEntries(SNOW_CONTROL_IDS.map(id => [id, old[id]])),
+    ember: Object.fromEntries(MOBILE_CONTROL_IDS.map(id => [id, old[id]])),
+  };
+}
 export interface SettingsCache {
   cacheVersion: 2;
   serverSnapshot: UserSettingsV2;
@@ -13,6 +26,8 @@ export function loadSettingsCache(storage: CacheStorage | null, uid: string | nu
     if (!json) return null;
     const data = JSON.parse(json) as SettingsCache;
     if (data.cacheVersion !== 2) return null;
+    upgradeMobileLayout(data.serverSnapshot?.controls);
+    upgradeMobileLayout(data.pending?.controls);
     validateUserSettings(data.serverSnapshot); validateSettingsChanges(data.pending);
     return data;
   } catch { return null; }
