@@ -205,4 +205,20 @@ class CombatAuthorityTest {
         assertThat(runtime.applyItemPickupRequest("a", "p", pickup)).isPresent();
     }
 
+    @Test void deathRemovesSnowballAndRejectsLateSyncUntilRespawn() {
+        runtime.createRoom("a"); player("a", "p");
+        ObjectNode snowball = JSON.createObjectNode().put("ownerPeerId", "p").put("radius", 1);
+        runtime.apply("a", "p", new DedicatedNetworkMessage("snowballSync", snowball, "p"));
+        assertThat(((Map<?, ?>) runtime.initialSync("a").get("snowballs")).containsKey("p")).isTrue();
+
+        runtime.requestPlayerDeath("a", "p");
+        runtime.apply("a", "p", new DedicatedNetworkMessage("snowballSync", snowball, "p"));
+        assertThat((Map<?, ?>) runtime.initialSync("a").get("snowballs")).isEmpty();
+
+        now.addAndGet(1000);
+        runtime.requestPlayerRespawn("a", "p");
+        runtime.apply("a", "p", new DedicatedNetworkMessage("snowballSync", snowball, "p"));
+        assertThat(((Map<?, ?>) runtime.initialSync("a").get("snowballs")).containsKey("p")).isTrue();
+    }
+
 }
