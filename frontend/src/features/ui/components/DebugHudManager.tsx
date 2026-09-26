@@ -10,8 +10,6 @@ import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore'
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-import { MobileControls } from './MobileControls';
-import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 function MovementControlsHint() {
   return (
@@ -44,6 +42,23 @@ function MovementControlsHint() {
   );
 }
 
+function SnowDebugHud({ showPosition }: { showPosition: boolean }) {
+  return <>{showPosition && <PositionDisplay />}</>;
+}
+
+function EmberHud() {
+  return (
+    <>
+      <PositionDisplay />
+      <MovementControlsHint />
+      <PlayerHealthHud />
+      <ProgressionHud />
+      <WeaponHud />
+      <Crosshair />
+    </>
+  );
+}
+
 export function DebugHudManager() {
   const [container] = useState(() => {
     const element = document.createElement('div');
@@ -60,24 +75,13 @@ export function DebugHudManager() {
     return () => { document.body.removeChild(container); };
   }, [container]);
 
-  const isSnowGameplay = currentScene === 'PLANET' || currentScene === 'GAME';
-  const isTpsGameplay = currentScene === 'EMBER_PLANET';
-  const showDebug = currentScene !== 'PLANET' || planetUiMode === 'development';
-
   return ready && !returning ? createPortal(
     <>
-      {showDebug && (isSnowGameplay || isTpsGameplay) && <PositionDisplay />}
-      {!isMobileBrowser() && (isSnowGameplay || isTpsGameplay) && <MovementControlsHint />}
-      {(isSnowGameplay || isTpsGameplay) && <MobileControls />}
-      {currentScene === 'GAME' && <SnowHud />}
-      {isTpsGameplay && (
-        <>
-          <PlayerHealthHud />
-          <ProgressionHud />
-          <WeaponHud />
-          <Crosshair />
-        </>
+      {(currentScene === 'PLANET' || currentScene === 'GAME') && (
+        <SnowDebugHud showPosition={currentScene === 'GAME' || planetUiMode === 'development'} />
       )}
+      {currentScene === 'GAME' && <SnowHud />}
+      {currentScene === 'EMBER_PLANET' && <EmberHud />}
     </>,
     container,
   ) : null;
