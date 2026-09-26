@@ -2560,6 +2560,7 @@
 
 .es__user-name { color: #293f46; text-shadow: none; }
 .es__user-email { color: #718187; }
+.es__nickname-form { width: 100%; text-align: left; }
 .es__avatar-placeholder { border-color: rgba(65,89,96,.14); background: rgba(255,255,255,.52); color: #5c7f87; }
 .es__card .auth-form__error,
 .es__card .form-field__error { color: #a64747; }

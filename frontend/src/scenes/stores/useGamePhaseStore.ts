@@ -16,7 +16,7 @@ interface GamePhaseState {
   phase: GamePhase;
   isGuest: boolean;
   guestInfo: GuestInfo | null;
-  enterAsGuest: () => void;
+  enterAsGuest: (name?: string) => void;
   restoreGuest: (uid: string, phase?: GamePhase) => void;
   setGuestName: (name: string) => void;
   enterAsUser: () => void;
@@ -54,14 +54,16 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
   isGuest: false,
   guestInfo: null,
 
-  enterAsGuest: () => {
+  enterAsGuest: (name) => {
     const anonymousUser = auth.currentUser?.isAnonymous ? auth.currentUser : null;
     if (anonymousUser) {
       useGamePhaseStore.getState().restoreGuest(anonymousUser.uid);
+      if (name) useGamePhaseStore.getState().setGuestName(name);
       return;
     }
 
     const guestInfo = generateGuestInfo();
+    if (name) guestInfo.guestName = name.trim();
     useNameTagStore.getState().setLocalName(guestInfo.guestName);
 
     // 로그인 상태에서 게스트로 전환하면 백엔드 세션을 함께 해제한다.
