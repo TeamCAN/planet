@@ -37,8 +37,8 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
             return;
         }
 
-        if ((prevSceneNameRef.current === 'PLANET_SELECT' && sceneName === 'PLANET')
-            || (prevSceneNameRef.current === 'PLANET' && sceneName === 'PLANET_SELECT')) {
+        if ((prevSceneNameRef.current === 'PLANET_SELECT' && (sceneName === 'PLANET' || sceneName === 'EMBER_PLANET'))
+            || ((prevSceneNameRef.current === 'PLANET' || prevSceneNameRef.current === 'EMBER_PLANET') && sceneName === 'PLANET_SELECT')) {
             prevSceneNameRef.current = sceneName;
             return;
         }

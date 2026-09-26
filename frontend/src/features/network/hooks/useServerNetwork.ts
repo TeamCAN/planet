@@ -266,7 +266,12 @@ export const useServerNetwork = () => {
     }
     // Firebase auth restores asynchronously; wait until it resolves (playerId set via the
     // onAuthStateChanged listener above) instead of racing it, since this effect never retries.
-    if (!playerId) return;
+    if (!playerId) {
+      useNetworkStore.setState({ connectionCheckComplete: true });
+      return;
+    }
+    useNetworkStore.setState({ connectionCheckComplete: false });
+    setConnectionState('connecting');
     forgetSessionId();
     let disposed = false;
     const snowSubscriptionTimer = window.setInterval(() => {
@@ -285,12 +290,17 @@ export const useServerNetwork = () => {
       if (disposed) { socket.close(); return; }
       socketRef.current = socket; setConnectionState('connecting');
       socket.on('connect', () => {
+        useNetworkStore.setState({ connectionCheckComplete: true });
         setConnectionState('connected');
         const current = roomIdRef.current;
         reconnectSessionRef.current = current;
         if (current) socket.emit(socketEvents.joinSession, { sessionId: current, invitePassword: invitePasswordRef.current });
       });
-      socket.on('disconnect', () => { eventGate.current.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ initialSyncRoomId: '' }); setConnectionState('disconnected'); });
+      socket.on('disconnect', () => { eventGate.current.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ initialSyncRoomId: '', connectionCheckComplete: true }); setConnectionState('disconnected'); });
+      socket.on('connect_error', () => {
+        useNetworkStore.setState({ connectionCheckComplete: true });
+        setConnectionState('disconnected');
+      });
       socket.on(socketEvents.joinedSession, (joined: JoinedSessionPayload) => {
         reconnectSessionRef.current = '';
         if (!joined.generation) {
@@ -379,7 +389,7 @@ export const useServerNetwork = () => {
         setConnectedPlayers(current => current.filter(id => id !== leftId));
       });
       socket.connect();
-    }).catch(error => { console.error('[Socket.IO] 연결 실패', error); setConnectionState('disconnected'); });
+    }).catch(error => { console.error('[Socket.IO] 연결 실패', error); useNetworkStore.setState({ connectionCheckComplete: true }); setConnectionState('disconnected'); });
     return () => { disposed = true; window.clearInterval(snowSubscriptionTimer); socketRef.current?.removeAllListeners(); socketRef.current?.close(); socketRef.current = null; invitePasswordRef.current = undefined; gate.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' }); };
   }, [handleInitial, handleMessage, handleSessionList, handleSessionUpdated, handleWorld, playerId]);
 
