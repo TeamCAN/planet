@@ -40,6 +40,19 @@ interface IslandShape {
 
 const LAKE_BASINS = createLakeBasins();
 
+interface TerrainProfileOptions {
+  readonly lakeBasins?: readonly LakeBasin[];
+  readonly iceEnabled?: boolean;
+}
+
+export function createTerrainProfile(terrainSeed: string, lakeSeed: string, iceEnabled = true) {
+  const noise3D = createNoise3D(alea(terrainSeed));
+  const lakeBasins = createLakeBasins(lakeSeed, `${lakeSeed}-shape`);
+  return (x: number, y: number, z: number) => sampleTerrainElevation(
+    x, y, z, noise3D, undefined, { lakeBasins, iceEnabled },
+  );
+}
+
 export function createTerrainNoise(): TerrainNoise3D {
   return createNoise3D(alea(planetSettings.terrainSeed));
 }
@@ -54,6 +67,7 @@ export function sampleTerrainElevation(
   uz: number,
   noise3D: TerrainNoise3D,
   metadata?: TerrainSampleMetadata,
+  profile: TerrainProfileOptions = {},
 ): number {
   const continentWarpScale = 1.15;
   const warpAmount = 0.28;
@@ -84,7 +98,7 @@ export function sampleTerrainElevation(
   );
   let lakeMask = 0;
   let activeLake: LakeBasin | undefined;
-  for (const lake of LAKE_BASINS) {
+  for (const lake of profile.lakeBasins ?? LAKE_BASINS) {
     const candidateMask = sampleLakeBasinMask(ux, uy, uz, lake, noise3D);
     if (candidateMask > lakeMask) {
       lakeMask = candidateMask;
@@ -201,7 +215,7 @@ export function sampleTerrainElevation(
 
   const icePatch = sampleIcePatch(ux, uy, uz, noise3D);
   const icePlateElevation = planetSettings.seaLevel + planetSettings.icePlateSurfaceOffset;
-  const iceMask = !isIsland
+  const iceMask = profile.iceEnabled !== false && !isIsland
     && elevation >= planetSettings.seaLevel
     && elevation <= icePlateElevation
     ? smoothstep(
@@ -387,8 +401,8 @@ function sampleLakeBoundaryNoise(
     * planetSettings.lakeBoundaryVariation;
 }
 
-function createLakeBasins(): readonly LakeBasin[] {
-  const random = alea('snowy-planet-lakes-v2');
+function createLakeBasins(seed = 'snowy-planet-lakes-v2', shapeSeed = 'snowy-lake-shape'): readonly LakeBasin[] {
+  const random = alea(seed);
   const basins: LakeBasin[] = [];
   let attempts = 0;
 
@@ -421,7 +435,7 @@ function createLakeBasins(): readonly LakeBasin[] {
       center,
       radius,
       boundaryOffset,
-      lobes: createLakeLobes(center, radius, boundaryOffset),
+      lobes: createLakeLobes(center, radius, boundaryOffset, shapeSeed),
       island,
     });
   }
@@ -432,8 +446,9 @@ function createLakeLobes(
   center: Direction,
   radius: number,
   boundaryOffset: number,
+  shapeSeed: string,
 ): readonly BasinLobe[] {
-  const random = alea(`snowy-lake-shape-${boundaryOffset}`);
+  const random = alea(`${shapeSeed}-${boundaryOffset}`);
   const reference: Direction = Math.abs(center[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const tangent = normalizeDirection(
     reference[1] * center[2] - reference[2] * center[1],

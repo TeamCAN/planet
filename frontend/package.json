@@ -14,6 +14,7 @@
     "test:ice-plate": "tsx src/scripts/_test-ice-plate-collision.ts",
     "test:jump-support": "tsx src/scripts/_test-jump-support.ts",
     "export:combat-terrain": "tsx src/scripts/export-combat-colliders.ts",
+    "export:ember-combat-terrain": "tsx src/scripts/export-ember-combat-colliders.ts",
     "test:hitscan-aim": "tsx src/scripts/_test-hitscan-aim.ts",
     "test:weapon-fx": "tsx src/scripts/_test-weapon-fx.ts",
     "test:snowball-score": "tsx src/scripts/_test-snowball-score.ts",

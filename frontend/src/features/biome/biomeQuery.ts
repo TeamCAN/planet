@@ -67,7 +67,7 @@ export function getBiomeAtIntersection(
   const weights = geometry.getAttribute(BIOME_WEIGHTS_ATTRIBUTE);
   const biomeIds = geometry.getAttribute(BIOME_ATTRIBUTE);
   const position = geometry.getAttribute('position');
-  if (!weights || !position) return getBiomeAtFace(geometry, intersection.faceIndex);
+  if (!position) return getBiomeAtFace(geometry, intersection.faceIndex);
 
   const baseIndex = intersection.faceIndex * 3;
   const index = geometry.getIndex();
@@ -91,11 +91,21 @@ export function getBiomeAtIntersection(
   }
 
   if (biomeIds) {
+    if (!weights) {
+      const contributions = new Map<BiomeId, number>();
+      for (const [vertex, weight] of [[a, barycentric.x], [b, barycentric.y], [c, barycentric.z]] as const) {
+        const id = biomeIds.getX(vertex) as BiomeId;
+        contributions.set(id, (contributions.get(id) ?? 0) + weight);
+      }
+      return biomeCatalog.get([...contributions].sort((left, right) => right[1] - left[1])[0][0]);
+    }
     const islandWeight = Number(biomeIds.getX(a) === BiomeId.Island) * barycentric.x
       + Number(biomeIds.getX(b) === BiomeId.Island) * barycentric.y
       + Number(biomeIds.getX(c) === BiomeId.Island) * barycentric.z;
     if (islandWeight >= 0.5) return biomeCatalog.get(BiomeId.Island);
   }
+
+  if (!weights) return getBiomeAtFace(geometry, intersection.faceIndex);
 
   const snow = interpolateWeight(weights, a, b, c, barycentric, 0);
   const rock = interpolateWeight(weights, a, b, c, barycentric, 1);

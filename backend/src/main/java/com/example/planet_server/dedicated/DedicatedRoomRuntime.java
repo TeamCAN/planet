@@ -199,10 +199,10 @@ public class DedicatedRoomRuntime {
 	DedicatedRoomRuntime(LongSupplier clock) { this.clock = clock; }
 	public void createRoom(String sessionId) { rooms.computeIfAbsent(sessionId, ignored -> new RoomState()); }
 	private final Map<String, RoomState> rooms = new ConcurrentHashMap<>();
-    private CombatCollisionWorld terrain = CombatCollisionWorld.terrain();
+    private CombatCollisionWorld terrain = CombatCollisionWorld.emberTerrain();
     void setTerrain(CombatCollisionWorld terrain) { this.terrain = terrain; }
     private CombatCollisionWorld terrain() {
-        if (terrain == null) terrain = CombatCollisionWorld.terrain();
+        if (terrain == null) terrain = CombatCollisionWorld.emberTerrain();
         return terrain;
     }
     Vec3 groundPosition(Vec3 position, boolean elite) {

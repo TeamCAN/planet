@@ -35,6 +35,10 @@ DEPTH_ONLY_MATERIAL.lights = false;
 
 interface WaterRendererProps {
   physics?: boolean;
+  terrainChunks?: readonly THREE.BufferGeometry[];
+  palette?: { water: string; deepWater: string; foam: string };
+  opacity?: number;
+  renderOrder?: number;
   /** Enables depth-based color and shoreline foam independently of physics. */
   depthEffects?: boolean;
   shouldRenderDepthPrepass?: () => boolean;
@@ -45,9 +49,10 @@ interface WaterRendererProps {
 interface WaterChunkProps {
   readonly geometry: THREE.BufferGeometry;
   readonly material: WaterNodeMaterial;
+  readonly renderOrder: number;
 }
 
-function WaterChunk({ geometry, material }: WaterChunkProps) {
+function WaterChunk({ geometry, material, renderOrder }: WaterChunkProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
 
@@ -59,6 +64,7 @@ function WaterChunk({ geometry, material }: WaterChunkProps) {
       }}
       geometry={geometry}
       material={material}
+      renderOrder={renderOrder}
       receiveShadow
     />
   );
@@ -66,15 +72,22 @@ function WaterChunk({ geometry, material }: WaterChunkProps) {
 
 function Water({
   physics = true,
+  terrainChunks,
+  palette,
+  opacity = 0.98,
+  renderOrder = 0,
   depthEffects = physics,
   shouldRenderDepthPrepass,
   animated = true,
 }: WaterRendererProps) {
-  const { gl, scene } = useThree();
+  const { gl, scene, size } = useThree();
   const get = useThree((state) => state.get);
   const registerGpuPreparation = useGpuPreparationRegistration();
   const runtime = useGraphicsRuntime();
-  const depthEnabled = depthEffects && runtime.effective.values.water.depthEnabled;
+  const depthEnabled = depthEffects && (
+    runtime.effective.values.water.depthEnabled
+    || (terrainChunks !== undefined && runtime.effective.backend === 'webgpu')
+  );
   const rootRef = useRef<THREE.Group>(null);
   const worldScaleRef = useRef(new THREE.Vector3(1, 1, 1));
   const geometry = useMemo(() => new Geometry(), []);
@@ -84,18 +97,22 @@ function Water({
     const scene = new THREE.Scene();
     const root = new THREE.Group();
     root.matrixAutoUpdate = false;
-    for (const terrain of geometry.snowyPlanetGeometry) {
+    for (const terrain of terrainChunks ?? geometry.snowyPlanetGeometry) {
       root.add(new THREE.Mesh(terrain, DEPTH_ONLY_MATERIAL));
     }
     scene.add(root);
     return { scene, root };
-  }, [depthEnabled, geometry]);
+  }, [depthEnabled, geometry, terrainChunks]);
   const depthRootRef = useRef<THREE.Group | null>(null);
   useLayoutEffect(() => {
     depthRootRef.current = depthScene?.root ?? null;
   }, [depthScene]);
   const meshCount = useProgressiveMeshCount(chunks.length);
-  const [depthWidth, depthHeight] = depthEnabled ? runtime.effective.waterSize : [1, 1];
+  const [depthWidth, depthHeight] = depthEnabled
+    ? runtime.effective.values.water.depthEnabled
+      ? runtime.effective.waterSize
+      : [Math.max(1, Math.min(2048, Math.floor(size.width * 0.5))), Math.max(1, Math.min(2048, Math.floor(size.height * 0.5)))]
+    : [1, 1];
   const { depthTexture, renderTarget, material } = useMemo(() => {
     const depthTexture = new THREE.DepthTexture(depthWidth, depthHeight, THREE.UnsignedIntType);
     depthTexture.minFilter = THREE.NearestFilter;
@@ -104,9 +121,17 @@ function Water({
     const renderTarget = depthEnabled ? new THREE.WebGLRenderTarget(depthWidth, depthHeight, {
       depthBuffer: true, depthTexture,
     }) : null;
-    const material = new WaterNodeMaterial(depthTexture, depthEnabled);
+    const material = new WaterNodeMaterial(depthTexture, depthEnabled, terrainChunks !== undefined, opacity);
+    if (palette) {
+      material.uniforms.uColor.value.set(palette.water);
+      material.uniforms.uDeepColor.value.set(palette.deepWater);
+      material.uniforms.uFoamColor.value.set(palette.foam);
+      material.uniforms.uDepthColorDistance.value = 5;
+      material.uniforms.uFoamThickness.value = 0.035;
+      material.uniforms.uFoamReach.value = 1.6;
+    }
     return { depthTexture, renderTarget, material };
-  }, [depthWidth, depthHeight, depthEnabled]);
+  }, [depthWidth, depthHeight, depthEnabled, opacity, palette, terrainChunks]);
   const materialRef = useRef<WaterNodeMaterial | null>(null);
   useLayoutEffect(() => {
     materialRef.current = material;
@@ -226,6 +251,7 @@ function Water({
           key={index}
           geometry={chunkGeometry}
           material={material}
+          renderOrder={renderOrder}
         />
       ))}
     </group>
