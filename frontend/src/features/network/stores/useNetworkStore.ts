@@ -21,6 +21,7 @@ import type {
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 export const useNetworkStore = create<{
   playerId: string; roomId: string; connectionState: ConnectionState; connectionCheckComplete: boolean; spawnRequestId: number; initialSyncRoomId: string;
+  playerColors: Record<string, string>;
   syncTransform: ((p: NetworkTransform['position'], q: NetworkTransform['rotation'], isProne?: boolean) => void) | null;
   syncChat: ((m: ChatMessage) => void) | null; syncNameTag: ((name: string) => void) | null;
   syncSnowball: ((p: SnowballSyncPayload) => void) | null;
@@ -41,7 +42,7 @@ export const useNetworkStore = create<{
   requestSnowImpactHillCarve: ((p: SnowImpactHillCarveRequest) => void) | null;
   requestPlayerRespawn: (() => void) | null;
   broadcastPlayerLeave: (() => void) | null; disconnectAll: (() => Promise<void>) | null;
-}>(() => ({ playerId: '', roomId: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '',
+}>(() => ({ playerId: '', roomId: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '', playerColors: {},
   syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null, syncSnowballImpact: null,
   syncSnowImpactHill: null, syncSnowTrail: null, syncItemPickup: null, syncItemDebugSpawn: null, syncWeaponFire: null,
   syncHitscanTargetCandidate: null, requestItemPickup: null,

@@ -14,6 +14,7 @@ export default function SnowballScoreboard() {
     const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
     const peerId = useNetworkStore((state) => state.playerId);
     const roomId = useNetworkStore((state) => state.roomId);
+    const playerColors = useNetworkStore((state) => state.playerColors);
     const localName = useNameTagStore((state) => state.localName);
     const nameTags = useNameTagStore((state) => state.nameTags);
 
@@ -26,7 +27,7 @@ export default function SnowballScoreboard() {
                 name: localName || "Player",
                 radius,
                 score,
-                color: roomId && peerId ? getPlayerColor(peerId) : DEFAULT_PLAYER_COLOR,
+                color: roomId && peerId ? getPlayerColor(peerId, playerColors) : DEFAULT_PLAYER_COLOR,
                 isLocal: true,
             },
             ...Object.entries(remoteSnowballs)
@@ -36,7 +37,7 @@ export default function SnowballScoreboard() {
                     name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
                     radius: snowball.radius,
                     syncedTotalScore: snowball.totalScore,
-                    color: getPlayerColor(ownerPeerId),
+                    color: getPlayerColor(ownerPeerId, playerColors),
                     isLocal: false,
                 })),
         ];
@@ -50,7 +51,7 @@ export default function SnowballScoreboard() {
                     : 'score' in player ? player.score : calculateSnowballScoreValue(player.radius),
             }))
             .sort((a, b) => b.scoreValue - a.scoreValue);
-    }, [localName, nameTags, peerId, radius, remoteSnowballs, roomId, score]);
+    }, [localName, nameTags, peerId, playerColors, radius, remoteSnowballs, roomId, score]);
 
     // Keep the playfield clear: show the leaders and always preserve the local player's context.
     const visibleRankings = useMemo(() => {
