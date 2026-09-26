@@ -135,7 +135,7 @@ function RuntimeCameraRig() {
       <BasicCameraRenderer
         makeDefault={!debugCamera}
         inputEnabled={!debugCamera}
-        far={currentScene === 'PLANET' ? 4000 : 1000}
+        far={currentScene === 'PLANET' || currentScene === 'EMBER_PLANET' ? 4000 : 1000}
         initialPosition={landingCamera?.position}
         initialLookAt={landingCamera?.lookAt}
         initialUp={landingCamera?.up}
