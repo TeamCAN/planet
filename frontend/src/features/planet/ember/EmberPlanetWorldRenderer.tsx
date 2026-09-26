@@ -5,7 +5,9 @@ import * as THREE from "three";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
-import Geometry from "@/features/planet/Geometry";
+import { emberTerrainPalette, getEmberTerrainChunks, sampleEmberElevation } from "./emberTerrain";
+import EmberVegetation from './EmberVegetation';
+import EmberGrass from './EmberGrass';
 import { PlanetCullingRoot } from "@/features/planet/culling/PlanetCullingRoot";
 import { useCullableGeometry } from "@/features/planet/hooks/useCullableObject";
 import { planetSettings } from "@/features/planet/constants";
@@ -13,9 +15,12 @@ import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
-import { TerrainBiomeMaterial } from "@/features/graphic/materials/TerrainBiomeMaterial";
 import { MeshStandardNodeMaterial } from "three/webgpu";
+import { attribute, color, max } from 'three/tsl';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import WaterRenderer from '@/features/planet/WaterRenderer';
+
+const EMBER_WATER_PALETTE = { water: '#508b86', deepWater: '#254f61', foam: '#c3bea3' };
 
 interface SurfaceBoxProps {
   x: number;
@@ -28,7 +33,9 @@ const surfaceYAt = (x: number, z: number, heightOffset = 0) => {
   const radius = planetSettings.radius;
   const horizontalDistanceSq = x * x + z * z;
   const surfaceY = Math.sqrt(Math.max(radius * radius - horizontalDistanceSq, 0));
-  return surfaceY + heightOffset;
+  const length = Math.hypot(x, surfaceY, z);
+  const elevation = sampleEmberElevation(x / length, surfaceY / length, z / length);
+  return surfaceY * (radius + elevation) / radius + heightOffset;
 };
 
 function EmberTerrainChunkMesh({
@@ -102,15 +109,21 @@ function EmberTerrainChunk({
 }
 
 function EmberTerrainRenderer() {
-  const geo = useMemo(() => new Geometry(), []);
-  const chunks = geo.snowyPlanetGeometry;
-  const terrainMaterial = useMemo(
-    () => new TerrainBiomeMaterial({
+  const chunks = useMemo(() => getEmberTerrainChunks(), []);
+  const terrainMaterial = useMemo(() => {
+    const material = new MeshStandardNodeMaterial({
       roughness: 1,
-      metalness: 0.05,
-    }),
-    [],
-  );
+      metalness: 0,
+    });
+    const weights = attribute('emberBiomeWeights', 'vec4');
+    const underwater = attribute('emberUnderwaterWeight', 'float');
+    const strongest = max(max(weights.x, weights.y), max(weights.z, max(weights.w, underwater)));
+    material.colorNode = weights.x.greaterThanEqual(strongest).select(color(emberTerrainPalette.forest),
+      weights.y.greaterThanEqual(strongest).select(color(emberTerrainPalette.meadow),
+        weights.z.greaterThanEqual(strongest).select(color(emberTerrainPalette.rock),
+          weights.w.greaterThanEqual(strongest).select(color(emberTerrainPalette.shore), color(emberTerrainPalette.underwater)))));
+    return material;
+  }, []);
   const [visibleChunkCount, setVisibleChunkCount] = useState(1);
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const confirmedChunkCount = useRef(0);
@@ -119,7 +132,9 @@ function EmberTerrainRenderer() {
     chunkRefs.current[index] = element;
   }, []);
 
-  useEffect(() => () => terrainMaterial.dispose(), [terrainMaterial]);
+  useEffect(() => () => {
+    terrainMaterial.dispose();
+  }, [terrainMaterial, chunks]);
 
   useEffect(() => {
     confirmedChunkCount.current = 0;
@@ -274,6 +289,9 @@ export default function EmberPlanetWorldRenderer() {
     <>
       <PlanetCullingRoot occluderRadius={planetSettings.radius + planetSettings.seaLevel}>
         <EmberTerrainRenderer />
+        <WaterRenderer physics={false} depthEffects opacity={0.62} renderOrder={1} terrainChunks={getEmberTerrainChunks()} palette={EMBER_WATER_PALETTE} />
+        <EmberVegetation />
+        <EmberGrass />
       </PlanetCullingRoot>
 
       {(JSON.parse(structureJson) as SurfaceBoxProps[]).map((box, index) => <SurfaceBox key={index} {...box} />)}

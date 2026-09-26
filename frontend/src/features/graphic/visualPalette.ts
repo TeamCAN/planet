@@ -41,3 +41,26 @@ export const snowGlobePalette = {
     duskTint: '#ff8c69',
   },
 } as const;
+
+export const emberPalette = {
+  timeGrading: {
+    nightTint: '#b7a9bd',
+    dayTint: '#f4e3c1',
+    dawnTint: '#efbc82',
+    duskTint: '#dc936d',
+  },
+  skyNight: '#676580',
+  skyDay: '#d1c6a2',
+  skyDawn: '#e6ae78',
+  skyDusk: '#c78065',
+  groundNight: '#52494f',
+  groundDay: '#aa8962',
+  backgroundNight: '#20213e',
+  backgroundDay: '#a5a089',
+  backgroundDawn: '#ad735e',
+  backgroundDusk: '#80576a',
+  fogNight: '#5a5263',
+  fogDay: '#c0b398',
+  fogDawn: '#ce9a75',
+  fogDusk: '#a36d66',
+} as const;

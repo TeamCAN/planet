@@ -23,7 +23,7 @@ import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import { beginBasicCameraHandoff, clampCameraOutsideWater } from "@/core/systems/updateBasicCameraPosition";
 import { remapLandingView } from "@/features/camera/landingView";
-import { PlanetGameplaySystems } from "@/scenes/test/PlanetTestScene";
+import { SnowPlanetGameplaySystems } from "@/scenes/SnowPlanetScene";
 import { SnowyPlanetIcePhysics, SnowyPlanetTerrainPhysics } from "@/features/planet/snow/rendering/SnowyPlanetRenderer";
 import { ENTRY_PLANET_CONTENT_ORIENTATION } from "@/scenes/entry/entryPlanetOrientation";
 import {
@@ -1170,7 +1170,7 @@ function Scene() {
             <DebugCameraRenderer active far={20000} />
           )}
           {isGameplay && debugCamera && <SunPositionGizmo />}
-          <PlanetGameplaySystems
+          <SnowPlanetGameplaySystems
             key={landingPlanId}
             active={isGameplay}
             renderPlanet={false}

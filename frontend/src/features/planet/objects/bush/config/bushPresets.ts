@@ -5,6 +5,7 @@ export interface BushPreset {
   readonly weight: number;
   readonly scale: number;
   readonly geometry: ProceduralBushOptions;
+  readonly snowCoverage?: number;
 }
 
 export const BUSH_PRESETS = [
@@ -52,6 +53,21 @@ export const BUSH_PRESETS = [
   },
 ] as const satisfies readonly BushPreset[];
 
+export const AUTUMN_BUSH_PRESETS: readonly BushPreset[] = BUSH_PRESETS.map((preset, index) => ({
+  ...preset,
+  key: `autumn-${preset.key}`,
+  snowCoverage: 0,
+  geometry: {
+    ...preset.geometry,
+    seed: preset.geometry.seed ^ 0x77662211,
+    paletteColors: index === 0
+      ? ['#ac5b32', '#d07835', '#e69d42']
+      : index === 1
+        ? ['#c18539', '#dca445', '#ebbf57']
+        : ['#8e4934', '#ad5b39', '#c67242'],
+  },
+}));
+
 export function findBushPreset(key: string | undefined) {
-  return BUSH_PRESETS.find((preset) => preset.key === key) ?? BUSH_PRESETS[0];
+  return [...BUSH_PRESETS, ...AUTUMN_BUSH_PRESETS].find((preset) => preset.key === key) ?? BUSH_PRESETS[0];
 }

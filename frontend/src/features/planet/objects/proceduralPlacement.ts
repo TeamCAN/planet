@@ -14,6 +14,7 @@ export interface PlanetObjectPlacement {
 }
 
 export interface PlanetPlacementOptions {
+  readonly terrainCacheKey?: string;
   readonly sampleCount: number;
   readonly seed: number;
   readonly rayStartRadius: number;
@@ -33,7 +34,7 @@ const placementCache = new Map<string, PlanetObjectPlacement[]>();
 export function getPlanetPlacementCacheKey(options: PlanetPlacementOptions): string {
   return [
     'v5-biome-placement-occupancy',
-    getTerrainSettingsCacheKey(),
+    options.terrainCacheKey ?? getTerrainSettingsCacheKey(),
     options.sampleCount,
     options.seed,
     options.placementChance ?? 1,
