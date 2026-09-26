@@ -9,6 +9,7 @@ import { createSocketClient } from '../client/socketClient';
 import { socketEvents } from '../client/socketEvents';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { assignPlayerColors } from '@/features/player/playerColor';
 import { useNetworkStore } from '../stores/useNetworkStore';
 import { clearRemoteNetworkState } from '../clearRemoteNetworkState';
 import {
@@ -252,6 +253,7 @@ export const useServerNetwork = () => {
     if (next.sessionId === roomIdRef.current) {
       const uid = auth.currentUser?.uid;
       setConnectedPlayers(next.members.filter(id => id !== uid));
+      useNetworkStore.setState({ playerColors: assignPlayerColors(next.members) });
     }
   }, []);
 
@@ -296,7 +298,7 @@ export const useServerNetwork = () => {
         reconnectSessionRef.current = current;
         if (current) socket.emit(socketEvents.joinSession, { sessionId: current, invitePassword: invitePasswordRef.current });
       });
-      socket.on('disconnect', () => { eventGate.current.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ initialSyncRoomId: '', connectionCheckComplete: true }); setConnectionState('disconnected'); });
+      socket.on('disconnect', () => { eventGate.current.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ initialSyncRoomId: '', connectionCheckComplete: true, playerColors: {} }); setConnectionState('disconnected'); });
       socket.on('connect_error', () => {
         useNetworkStore.setState({ connectionCheckComplete: true });
         setConnectionState('disconnected');
@@ -317,7 +319,7 @@ export const useServerNetwork = () => {
         setRoomId(joined.sessionId);
         const members = joined.session?.members ?? [];
         setConnectedPlayers(members.filter(id => id !== playerId));
-        useNetworkStore.setState({ roomId: joined.sessionId, initialSyncRoomId: '' });
+        useNetworkStore.setState({ roomId: joined.sessionId, initialSyncRoomId: '', playerColors: assignPlayerColors(members) });
       });
       socket.on(socketEvents.hitscanResult, (payload: HitscanResult & SessionEnvelope) => {
         if (!eventGate.current.accept(payload)) return;
@@ -340,7 +342,7 @@ export const useServerNetwork = () => {
           selectedSnowChunksRef.current = [];
           setRoomId('');
           setConnectedPlayers([]);
-          useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' });
+          useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', playerColors: {} });
         }
         if (payload.code === 'PROTOCOL_MISMATCH') {
           console.error(payload.message); socket.disconnect();
@@ -387,10 +389,13 @@ export const useServerNetwork = () => {
         const leftId = payload.playerId;
         pendingPeerRemovals.add(leftId);
         setConnectedPlayers(current => current.filter(id => id !== leftId));
+        useNetworkStore.setState(state => ({
+          playerColors: assignPlayerColors(Object.keys(state.playerColors).filter(id => id !== leftId)),
+        }));
       });
       socket.connect();
     }).catch(error => { console.error('[Socket.IO] 연결 실패', error); useNetworkStore.setState({ connectionCheckComplete: true }); setConnectionState('disconnected'); });
-    return () => { disposed = true; window.clearInterval(snowSubscriptionTimer); socketRef.current?.removeAllListeners(); socketRef.current?.close(); socketRef.current = null; invitePasswordRef.current = undefined; gate.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' }); };
+    return () => { disposed = true; window.clearInterval(snowSubscriptionTimer); socketRef.current?.removeAllListeners(); socketRef.current?.close(); socketRef.current = null; invitePasswordRef.current = undefined; gate.clear(); clearRemoteNetworkState(); useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', playerColors: {} }); };
   }, [handleInitial, handleMessage, handleSessionList, handleSessionUpdated, handleWorld, playerId]);
 
   const refreshSessions = useCallback(() => new Promise<RoomDocument[]>((resolve, reject) => {
@@ -422,7 +427,7 @@ export const useServerNetwork = () => {
     SnowDepthField.resetWorld();
     snowSyncRef.current?.reset();
     selectedSnowChunksRef.current = [];
-    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' });
+    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', playerColors: {} });
     socket.emit(eventName, payload);
   }), []);
 
@@ -435,7 +440,7 @@ export const useServerNetwork = () => {
     if (uid && localName) emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName: localName, updatedAt: Date.now() } });
     setConnectedPlayers(members.filter(id => id !== uid));
     useSnowballStore.getState().resetLocalSnowball();
-    useNetworkStore.setState({ roomId: targetRoomId });
+    useNetworkStore.setState({ roomId: targetRoomId, playerColors: assignPlayerColors(members) });
   }, [emitMessage]);
 
   const createRoom = useCallback(async (name: string, options: RoomOptions = {}) => {
@@ -465,7 +470,7 @@ export const useServerNetwork = () => {
     invitePasswordRef.current = undefined;
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; eventGate.current.clear(); setRoomId(''); setConnectedPlayers([]);
     useSnowballStore.getState().resetLocalSnowball();
-    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' }); clearRemoteNetworkState();
+    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', playerColors: {} }); clearRemoteNetworkState();
     SnowDepthField.resetWorld();
     snowSyncRef.current?.reset();
     selectedSnowChunksRef.current = [];
