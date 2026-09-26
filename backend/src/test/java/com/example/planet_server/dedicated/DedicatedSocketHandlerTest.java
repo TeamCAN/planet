@@ -98,8 +98,8 @@ class DedicatedSocketHandlerTest {
 	}
 
 	@Test
-	void playerDamageIsOnlyDeliveredWhenTargetSocketIsStillInThatSession() throws Exception {
-		SocketIOServer server = mock(SocketIOServer.class);
+	void playerDamageIsBroadcastToItsSessionWithoutFollowingTheTargetSocket() throws Exception {
+		SocketIOServer server = mock(SocketIOServer.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
 		DedicatedClientRegistry clients = new DedicatedClientRegistry();
 		DedicatedRoomRuntime runtime = new DedicatedRoomRuntime();
         runtime.createRoom("session-A");
@@ -120,9 +120,10 @@ class DedicatedSocketHandlerTest {
 		// still resolves player-1 -> this exact socket.
 		invokeSendPlayerDamage(handler, "session-B", damage);
 		verify(client, never()).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
+		verify(server.getRoomOperations("session-B")).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
 
 		invokeSendPlayerDamage(handler, "session-A", damage);
-		verify(client).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
+		verify(server.getRoomOperations("session-A")).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
                 && map.get("damage").equals(12.0) && map.get("sessionId").equals("session-A")));
 	}
 
