@@ -40,6 +40,7 @@ public class UserProfileService {
 			profile.put("uid", user.getUid());
 			profile.put("email", valueOrEmpty(user.getEmail()));
 			profile.put("displayName", valueOrEmpty(user.getDisplayName()));
+			profile.put("lastEntryNickname", "");
 			profile.put("photoURL", valueOrEmpty(user.getPhotoUrl()));
 			profile.put("createdAt", now);
 			profile.put("lastLoginAt", now);
@@ -79,6 +80,9 @@ public class UserProfileService {
 		}
 		if (request.photoURL() != null) {
 			updates.put("photoURL", request.photoURL());
+		}
+		if (request.lastEntryNickname() != null) {
+			updates.put("lastEntryNickname", request.lastEntryNickname());
 		}
 		if (!updates.isEmpty()) {
 			update(uid, updates);
@@ -146,6 +150,7 @@ public class UserProfileService {
 				valueOrEmpty(document.getString("uid")),
 				valueOrEmpty(document.getString("email")),
 				valueOrEmpty(document.getString("displayName")),
+				valueOrEmpty(document.getString("lastEntryNickname")),
 				valueOrEmpty(document.getString("photoURL")),
 				longValue(document, "createdAt"),
 				longValue(document, "lastLoginAt"));
