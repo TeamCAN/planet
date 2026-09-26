@@ -8,28 +8,13 @@ export const PLAYER_COLORS = [
   '#e98d95', '#6a9edf', '#c0a64c', '#a77bdb', '#70bfa0',
 ] as const;
 
-function preferredColorIndex(playerId: string): number {
-  let hash = 2166136261;
-  for (let index = 0; index < playerId.length; index += 1) {
-    hash ^= playerId.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  return (hash >>> 0) % PLAYER_COLORS.length;
-}
-
-/** All clients derive the same collision-free assignment from the session member list. */
-export function assignPlayerColors(memberIds: readonly string[]): Record<string, string> {
+/** Convert the server's stable session slots to display colors. */
+export function resolvePlayerColors(slots: Readonly<Record<string, number>>): Record<string, string> {
   const assignments: Record<string, string> = {};
-  const occupied = new Set<number>();
-  for (const playerId of [...new Set(memberIds.filter(Boolean))].sort()) {
-    const preferred = preferredColorIndex(playerId);
-    let index = preferred;
-    while (occupied.has(index) && occupied.size < PLAYER_COLORS.length) {
-      index = (index + 1) % PLAYER_COLORS.length;
+  for (const [playerId, slot] of Object.entries(slots)) {
+    if (Number.isInteger(slot) && slot >= 0) {
+      assignments[playerId] = PLAYER_COLORS[slot % PLAYER_COLORS.length];
     }
-    assignments[playerId] = PLAYER_COLORS[index];
-    occupied.add(index);
   }
   return assignments;
 }
