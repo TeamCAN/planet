@@ -34,10 +34,10 @@ const PLANETS: readonly PlanetOption[] = [
   {
     scene: "EMBER_PLANET",
     name: "Ember Planet",
-    subtitle: "Coming Soon",
-    description: "This destination is still being formed in orbit.",
+    subtitle: "Open World",
+    description: "Explore an autumn planet of golden forests and drifting leaves.",
     theme: "ember",
-    locked: true,
+    locked: false,
   },
   {
     scene: "VIOLET_PLANET",
@@ -49,17 +49,22 @@ const PLANETS: readonly PlanetOption[] = [
   },
 ];
 
-function waitForInitialRoomSync(signal: AbortSignal): Promise<void> {
+function waitForPlanetAccess(signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const cleanup = () => { window.clearTimeout(timeout); unsubscribe(); signal.removeEventListener('abort', abort); };
-    const abort = () => { cleanup(); reject(new Error('Landing preparation cancelled')); };
+    const abort = () => { cleanup(); reject(new Error('Planet entry cancelled')); };
     const check = () => {
       const network = useNetworkStore.getState();
       if (signal.aborted) return abort();
-      if (network.roomId && network.initialSyncRoomId === network.roomId) { cleanup(); resolve(); }
+      if (!network.connectionCheckComplete || network.connectionState === 'connecting') return;
+      if (network.connectionState === 'disconnected'
+        || (network.roomId && network.initialSyncRoomId === network.roomId)) {
+        cleanup();
+        resolve();
+      }
     };
     const unsubscribe = useNetworkStore.subscribe(check);
-    const timeout = window.setTimeout(() => { cleanup(); reject(new Error('Initial room sync timed out')); }, 20000);
+    const timeout = window.setTimeout(() => { cleanup(); reject(new Error('Session connection timed out')); }, 20000);
     signal.addEventListener('abort', abort, { once: true });
     check();
   });
@@ -74,6 +79,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const previewReady = useEntryUiStore((state) => state.previewReady);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const launchAbortRef = useRef<AbortController | null>(null);
   const plannedRoomIdRef = useRef<string | undefined>(undefined);
   const plannedSpawnRequestIdRef = useRef<number | undefined>(undefined);
@@ -88,14 +94,11 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
 
   useEffect(() => {
     if (!active || !previewReady || isLaunching) return;
-    // The selection UI is already usable. Start the only available planet's
-    // landing preparation now so waiting here actually warms gameplay.
     return scheduleLoadingTask(() => {
       const network = useNetworkStore.getState();
-      if (!network.roomId || network.initialSyncRoomId !== network.roomId) return;
       if (useSpawnStore.getState().landingPosition && plannedRoomIdRef.current === network.roomId && plannedSpawnRequestIdRef.current === network.spawnRequestId) return;
       useEntryUiStore.getState().setResourcesReady(false);
-      useSpawnStore.getState().setLandingPlan(planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId)));
+      useSpawnStore.getState().setLandingPlan(planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId)));
       plannedRoomIdRef.current = network.roomId;
       plannedSpawnRequestIdRef.current = network.spawnRequestId;
     });
@@ -118,6 +121,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const handleSelect = async () => {
     if (selectedPlanet.locked || busy) return;
     setIsLaunching(true);
+    setLaunchError(null);
     const controller = new AbortController();
     launchAbortRef.current = controller;
     try {
@@ -125,28 +129,44 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
-      // Warm-up plans can be stale after waiting on the selection screen.
-      // Freeze one fresh plan for both the player and the entire camera flight.
+      await waitForPlanetAccess(controller.signal);
+      if (selectedPlanet.scene === 'EMBER_PLANET') {
+        useSpawnStore.getState().clearLandingPlan();
+        if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
+        return;
+      }
       while (!controller.signal.aborted) {
-        await waitForInitialRoomSync(controller.signal);
+        await waitForPlanetAccess(controller.signal);
         const network = useNetworkStore.getState();
-        const planned = planPlayerSpawn(getNetworkSpawnPlayers(), true);
-        useEntryUiStore.getState().setResourcesReady(false);
-        useSpawnStore.getState().setLandingPlan(planned);
-        plannedRoomIdRef.current = network.roomId;
-        plannedSpawnRequestIdRef.current = network.spawnRequestId;
+        if (!useSpawnStore.getState().landingPosition || plannedRoomIdRef.current !== network.roomId
+          || plannedSpawnRequestIdRef.current !== network.spawnRequestId) {
+          const planned = planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
+          useEntryUiStore.getState().setResourcesReady(false);
+          useSpawnStore.getState().setLandingPlan(planned);
+          plannedRoomIdRef.current = network.roomId;
+          plannedSpawnRequestIdRef.current = network.spawnRequestId;
+        }
         await waitForLandingResources(controller.signal);
         const current = useNetworkStore.getState();
-        if (current.roomId === network.roomId && current.initialSyncRoomId === current.roomId
-          && current.spawnRequestId === network.spawnRequestId) break;
+        if (current.roomId === network.roomId && current.spawnRequestId === network.spawnRequestId
+          && (current.connectionState === 'disconnected'
+            || (current.connectionState === 'connected' && current.roomId && current.initialSyncRoomId === current.roomId))) break;
       }
       if (controller.signal.aborted) return;
       setPhase("launching");
       const motionVersion = setEntryPlanetMotionTarget("launch");
       await waitForEntryPlanetMotion(motionVersion, controller.signal);
+      await waitForPlanetAccess(controller.signal);
       if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
-    } catch {
-      if (!controller.signal.aborted) { setIsLaunching(false); setPhase("idle"); }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error('행성 입장 준비 실패', error);
+        setLaunchError(error instanceof Error && error.message === 'Session connection timed out'
+          ? 'Could not join a session. Please try again.'
+          : 'Planet entry failed. Please try again.');
+        setIsLaunching(false);
+        setPhase("idle");
+      }
     }
   };
 
@@ -235,6 +255,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             Back to Entry
           </HtmlButton>
         </div>
+        {launchError && <p className="ps__error" role="alert">{launchError}</p>}
       </main>
 
       {selectedPlanet.locked && <span className="ps__lock">LOCKED</span>}

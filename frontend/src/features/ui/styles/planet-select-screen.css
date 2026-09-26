@@ -417,6 +417,15 @@
   color: var(--ps-white);
 }
 
+.ps__error {
+  max-width: 320px;
+  margin: 0;
+  color: #ffd2be;
+  font-family: var(--ps-font);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 .ps__lock {
   position: absolute;
   left: 50%;
