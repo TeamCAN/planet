@@ -26,7 +26,7 @@ export default function EmberPlanetScene() {
   return (
     <>
       <color attach="background" args={["#120906"]} />
-      <CameraSound soundName="wind" volume={0.8} />
+      <CameraSound soundName="frozen" volume={0.8} />
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
       <PhysicsTick />
