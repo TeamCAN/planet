@@ -3,7 +3,7 @@ import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
-import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
+import { getLastGuestNickname, useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
@@ -219,6 +219,7 @@ function AlreadyLoggedInCard() {
 }
 
 function GuestLoggedInCard() {
+  const guestName = useGamePhaseStore((state) => state.guestInfo?.guestName);
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
   const leaveGuest = useGamePhaseStore((state) => state.leaveGuest);
   const launch = useLaunchToPlanetSelect();
@@ -234,7 +235,7 @@ function GuestLoggedInCard() {
         <p className="es__user-name">Guest</p>
       </div>
 
-      <EntryNicknameForm defaultName="Geust_0000" onEnter={(name) => launch(() => enterAsGuest(name))} />
+      <EntryNicknameForm defaultName={guestName || getLastGuestNickname()} onEnter={(name) => launch(() => enterAsGuest(name))} />
       <HtmlButton variant="text" size="sm" type="button" onClick={() => void leaveGuest().catch(console.error)}>
         Sign in with another account
       </HtmlButton>
@@ -318,7 +319,7 @@ export default function EntryScreen() {
               <AlreadyLoggedInCard />
             ) : guestNicknameOpen ? (
               <div className="es__already-logged">
-                <EntryNicknameForm defaultName="Geust_0000" onEnter={(name) => launch(() => enterAsGuest(name))} />
+                <EntryNicknameForm defaultName={getLastGuestNickname()} onEnter={(name) => launch(() => enterAsGuest(name))} />
                 <HtmlButton variant="text" size="sm" type="button" onClick={() => setGuestNicknameOpen(false)}>뒤로</HtmlButton>
               </div>
             ) : (

@@ -25,6 +25,15 @@ interface GamePhaseState {
 }
 
 const guestStorageKey = "planet.guest-identity.v1";
+const lastGuestNameKey = "planet.last-guest-nickname.v1";
+
+export function getLastGuestNickname(): string {
+  return localStorage.getItem(lastGuestNameKey)?.trim() || "Geust_0000";
+}
+
+function saveLastGuestNickname(name: string) {
+  if (name.trim()) localStorage.setItem(lastGuestNameKey, name.trim());
+}
 
 function saveGuestInfo(info: GuestInfo) {
   if (info.guestId) localStorage.setItem(guestStorageKey, JSON.stringify(info));
@@ -64,6 +73,7 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
 
     const guestInfo = generateGuestInfo();
     if (name) guestInfo.guestName = name.trim();
+    saveLastGuestNickname(guestInfo.guestName);
     useNameTagStore.getState().setLocalName(guestInfo.guestName);
 
     // 로그인 상태에서 게스트로 전환하면 백엔드 세션을 함께 해제한다.
@@ -104,6 +114,7 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
     if (!guestInfo) return;
     const updated = { ...guestInfo, guestName: name.trim() };
     saveGuestInfo(updated);
+    saveLastGuestNickname(updated.guestName);
     useNameTagStore.getState().setLocalName(updated.guestName);
     set({ guestInfo: updated });
   },
@@ -119,6 +130,8 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
   },
 
   leaveGuest: async () => {
+    const guestName = useGamePhaseStore.getState().guestInfo?.guestName;
+    if (guestName) saveLastGuestNickname(guestName);
     try {
       await signOut();
     } finally {
