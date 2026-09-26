@@ -53,8 +53,34 @@ class UserSettingsServiceTest {
         @SuppressWarnings("unchecked") var graphics = new HashMap<>((Map<String, Object>) defaults.get("graphics"));
         graphics.put("preset", "ultra");
         assertThrows(SettingsApiException.class, () -> patch(0, Map.of("graphics", graphics)));
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("controls", Map.of("mobileLayout", Map.of("stick", Map.of("x", 2, "y", .5))))));
         var bad = new HashMap<>(defaults); bad.put("graphics", null);
         assertThrows(SettingsApiException.class, () -> UserSettingsMigration.normalize(bad, 10));
+    }
+    @Test void savesMobileLayoutAndUpgradesExistingV2Document() {
+        var repo = new MemoryRepository();
+        var old = new LinkedHashMap<>(UserSettingsDefaults.create());
+        old.put("controls", Map.of("mouseSensitivity", .004, "invertY", true));
+        repo.documents.put("a", old);
+        var service = new UserSettingsService(repo);
+        @SuppressWarnings("unchecked") var controls = (Map<String, Object>) service.get("a").get("controls");
+        assertEquals(UserSettingsDefaults.mobileLayout(), controls.get("mobileLayout"));
+        var layout = new LinkedHashMap<>(UserSettingsDefaults.mobileLayout());
+        @SuppressWarnings("unchecked") var snow = new LinkedHashMap<>((Map<String, Object>) layout.get("snow"));
+        snow.put("jump", Map.of("x", .6, "y", .5));
+        layout.put("snow", snow);
+        var saved = service.patch("a", patch(0, Map.of("controls", Map.of("mobileLayout", layout))));
+        @SuppressWarnings("unchecked") var savedControls = (Map<String, Object>) saved.get("controls");
+        assertEquals(layout, savedControls.get("mobileLayout"));
+        assertEquals(1L, saved.get("revision"));
+        var legacy = new LinkedHashMap<>(UserSettingsDefaults.create());
+        @SuppressWarnings("unchecked") var legacyControls = new LinkedHashMap<>((Map<String, Object>) legacy.get("controls"));
+        @SuppressWarnings("unchecked") var oldLayout = (Map<String, Object>) UserSettingsDefaults.mobileLayout().get("ember");
+        legacyControls.put("mobileLayout", oldLayout);
+        legacy.put("controls", legacyControls);
+        repo.documents.put("b", legacy);
+        @SuppressWarnings("unchecked") var upgradedControls = (Map<String, Object>) service.get("b").get("controls");
+        assertEquals(UserSettingsDefaults.mobileLayout(), upgradedControls.get("mobileLayout"));
     }
     @Test void concurrentCompareAndSwapAndConflictBody() throws Exception {
         var repo = new MemoryRepository(); var service = new UserSettingsService(repo);
@@ -80,7 +106,7 @@ class UserSettingsServiceTest {
         var migrated = service.get("a");
         assertEquals(1L, migrated.get("revision"));
         assertEquals(Map.of("masterVolume", .7, "musicVolume", .5, "sfxVolume", 1.0), migrated.get("audio"));
-        assertEquals(Map.of("mouseSensitivity", .004, "invertY", true), migrated.get("controls"));
+        assertEquals(Map.of("mouseSensitivity", .004, "invertY", true, "mobileLayout", UserSettingsDefaults.mobileLayout()), migrated.get("controls"));
         assertEquals(migrated, service.get("a"));
     }
     @Test void protectsFutureAndCorruptDocumentsAndDeletedProfile() {

@@ -8,8 +8,8 @@ export const DEFAULT_TIME_CONFIG: TimeSystemConfig = {
   initialAngle: -Math.PI / 2,
   moonOrbitAxis: [0.087, 0, 0.996],
   moonInitialAngle: Math.PI / 2,
-  dawnStartAngle: -9,
-  dayStartAngle: 15,
+  dawnStartAngle: -8,
+  dayStartAngle: 12,
 };
 
 export const TIME_LIGHT_COLORS = {
@@ -20,12 +20,14 @@ export const TIME_LIGHT_COLORS = {
   ambientNight: snowGlobePalette.timeLighting.ambientNight,
   skyNight: snowGlobePalette.timeLighting.skyNight,
   skyDawn: snowGlobePalette.timeLighting.skyDawn,
+  skyDusk: snowGlobePalette.timeLighting.skyDusk,
   skyDay: snowGlobePalette.timeLighting.skyDay,
   groundNight: snowGlobePalette.timeLighting.groundNight,
   groundHorizon: snowGlobePalette.timeLighting.groundHorizon,
   groundDay: snowGlobePalette.timeLighting.groundDay,
   backgroundNight: snowGlobePalette.timeLighting.backgroundNight,
   backgroundDawn: snowGlobePalette.timeLighting.backgroundDawn,
+  backgroundDusk: snowGlobePalette.timeLighting.backgroundDusk,
   backgroundDay: snowGlobePalette.timeLighting.backgroundDay,
 } as const;
 

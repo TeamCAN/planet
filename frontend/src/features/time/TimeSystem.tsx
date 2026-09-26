@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "./constants";
-import { blendKeyLightDirection, calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "./timeMath";
+import { blendKeyLightDirection, calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress, getSolarColorWeights } from "./timeMath";
 import {
   getSharedTimeSeconds,
   getTimeLightState,
@@ -38,12 +38,14 @@ const _sunLight = new THREE.Color();
 const _ambientNight = new THREE.Color(TIME_LIGHT_COLORS.ambientNight);
 const _skyNight = new THREE.Color(TIME_LIGHT_COLORS.skyNight);
 const _skyDawn = new THREE.Color(TIME_LIGHT_COLORS.skyDawn);
+const _skyDusk = new THREE.Color(TIME_LIGHT_COLORS.skyDusk);
 const _skyDay = new THREE.Color(TIME_LIGHT_COLORS.skyDay);
 const _groundNight = new THREE.Color(TIME_LIGHT_COLORS.groundNight);
 const _groundHorizon = new THREE.Color(TIME_LIGHT_COLORS.groundHorizon);
 const _groundDay = new THREE.Color(TIME_LIGHT_COLORS.groundDay);
 const _backgroundNight = new THREE.Color(TIME_LIGHT_COLORS.backgroundNight);
 const _backgroundDawn = new THREE.Color(TIME_LIGHT_COLORS.backgroundDawn);
+const _backgroundDusk = new THREE.Color(TIME_LIGHT_COLORS.backgroundDusk);
 const _backgroundDay = new THREE.Color(TIME_LIGHT_COLORS.backgroundDay);
 const _fogNight = new THREE.Color(TIME_FOG_COLORS.night);
 const _fogDawn = new THREE.Color(TIME_FOG_COLORS.dawn);
@@ -119,8 +121,7 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
         maxVisualStep,
       );
     visualElevationRef.current = visualElevation;
-    const daylight = THREE.MathUtils.smoothstep(visualElevation, -0.2, 0.32);
-    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(visualElevation), 0.25, 0.58);
+    const { daylight, twilight: horizon } = getSolarColorWeights(visualElevation);
     _toMoon.copy(light.moonPosition).sub(light.target).normalize();
     const moonElevation = _playerNormal.dot(_toMoon);
     const darkness = 1 - THREE.MathUtils.smoothstep(visualElevation, -0.42, -0.08);
@@ -128,7 +129,7 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
     const moonlight = darkness * moonAboveHorizon;
     updateTimeColorGrading(daylight, horizon, isRising);
 
-    _sunLight.copy(_nightLight).lerp(_dayLight, daylight).lerp(_horizonLight, horizon * 0.72);
+    _sunLight.copy(_nightLight).lerp(_dayLight, daylight).lerp(_horizonLight, horizon * 0.86);
     const sunlightIntensity = daylight * 2.2 + horizon * 0.9;
     const moonlightIntensity = moonlight * 1.55;
 
@@ -155,7 +156,8 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
       ambientRef.current.intensity = THREE.MathUtils.lerp(0.4, 0, daylight)
         + horizon * 0.45;
     }
-    _skyColor.copy(_skyNight).lerp(_skyDay, daylight).lerp(_skyDawn, horizon * 0.7);
+    _skyColor.copy(_skyNight).lerp(_skyDay, daylight)
+      .lerp(isRising ? _skyDawn : _skyDusk, horizon * 0.84);
     _groundColor.copy(_groundNight).lerp(_groundDay, daylight).lerp(_groundHorizon, horizon * 0.75);
     const skyIntensity = THREE.MathUtils.lerp(0.54, 1, daylight) + horizon * 0.45;
     if (hemisphereRef.current) {
@@ -175,14 +177,14 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
       _backgroundColor
         .copy(_backgroundNight)
         .lerp(_backgroundDay, daylight)
-        .lerp(_backgroundDawn, horizon * 0.68);
+        .lerp(isRising ? _backgroundDawn : _backgroundDusk, horizon * 0.84);
       state.scene.background.copy(_backgroundColor);
     }
     if (state.scene.fog instanceof THREE.Fog) {
       _fogColor
         .copy(_fogNight)
         .lerp(_fogDay, daylight)
-        .lerp(isRising ? _fogDawn : _fogDusk, horizon * 0.68);
+        .lerp(isRising ? _fogDawn : _fogDusk, horizon * 0.84);
       state.scene.fog.color.copy(_fogColor);
     }
 

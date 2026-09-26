@@ -42,7 +42,25 @@
     },
     "controls": {
       "mouseSensitivity": 0.002,
-      "invertY": false
+      "invertY": false,
+      "mobileLayout": {
+        "snow": {
+          "stick": { "x": 0.16, "y": 0.79 },
+          "jump": { "x": 0.86, "y": 0.58 },
+          "boost": { "x": 0.72, "y": 0.71 },
+          "prone": { "x": 0.86, "y": 0.71 }
+        },
+        "ember": {
+          "stick": { "x": 0.16, "y": 0.79 },
+          "jump": { "x": 0.86, "y": 0.58 },
+          "boost": { "x": 0.72, "y": 0.71 },
+          "prone": { "x": 0.86, "y": 0.71 },
+          "switch": { "x": 0.72, "y": 0.58 },
+          "reload": { "x": 0.58, "y": 0.71 },
+          "aim": { "x": 0.72, "y": 0.84 },
+          "fire": { "x": 0.86, "y": 0.84 }
+        }
+      }
     }
   },
   "validPatches": [
@@ -76,6 +94,11 @@
     {
       "controls": {
         "mouseSensitivity": "0.002"
+      }
+    },
+    {
+      "controls": {
+        "mobileLayout": { "stick": { "x": 2, "y": 0.5 } }
       }
     },
     {

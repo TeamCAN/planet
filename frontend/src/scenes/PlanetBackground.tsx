@@ -36,7 +36,7 @@ import {
 import { CameraSound } from "@/features/audio/CameraSound";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "@/features/time/constants";
-import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress } from "@/features/time/timeMath";
+import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress, getSolarColorWeights } from "@/features/time/timeMath";
 import { getSharedTimeSeconds, getTimeScale, setTimeScale } from "@/features/time/timeRuntime";
 import { useTimeStore } from "@/features/time/stores/useTimeStore";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
@@ -104,6 +104,7 @@ const _lobbyMoonColor = new THREE.Color(TIME_LIGHT_COLORS.moon);
 const _lobbyMoonPosition = new THREE.Vector3();
 const _lobbyBackgroundNight = new THREE.Color(TIME_LIGHT_COLORS.backgroundNight);
 const _lobbyBackgroundDawn = new THREE.Color(TIME_LIGHT_COLORS.backgroundDawn);
+const _lobbyBackgroundDusk = new THREE.Color(TIME_LIGHT_COLORS.backgroundDusk);
 const _lobbyBackgroundDay = new THREE.Color(TIME_LIGHT_COLORS.backgroundDay);
 const _lobbyGroundNight = new THREE.Color(TIME_LIGHT_COLORS.groundNight);
 const _lobbyGroundHorizon = new THREE.Color(TIME_LIGHT_COLORS.groundHorizon);
@@ -170,8 +171,7 @@ function LobbyTimeSky({ active = true }: { active?: boolean }) {
     const isRising = previousElevation === null || elevation >= previousElevation;
     previousElevationRef.current = elevation;
 
-    const daylight = THREE.MathUtils.smoothstep(elevation, -0.2, 0.32);
-    const horizon = 1 - THREE.MathUtils.smoothstep(Math.abs(elevation), 0.25, 0.58);
+    const { daylight, twilight: horizon } = getSolarColorWeights(elevation);
     const moonlight = 1 - THREE.MathUtils.smoothstep(elevation, -0.42, -0.08);
     const blend = 1 - Math.exp(-delta * 1.8);
     lobbyDaylight.current = daylight;
@@ -179,7 +179,7 @@ function LobbyTimeSky({ active = true }: { active?: boolean }) {
     _lobbySunColor
       .copy(_lobbySunNight)
       .lerp(_lobbySunDay, daylight)
-      .lerp(_lobbySunHorizon, horizon * 0.8);
+      .lerp(_lobbySunHorizon, horizon * 0.86);
     const entry = useEntryUiStore.getState();
     const shadowsReady = currentScene === "PLANET" && entry.phase === "idle";
     lobbySunLightState.shadowIntensity = THREE.MathUtils.damp(
@@ -241,7 +241,7 @@ function LobbyTimeSky({ active = true }: { active?: boolean }) {
     _lobbyTargetBackground
       .copy(_lobbyBackgroundNight)
       .lerp(_lobbyBackgroundDay, daylight)
-      .lerp(_lobbyBackgroundDawn, horizon * 0.68);
+      .lerp(isRising ? _lobbyBackgroundDawn : _lobbyBackgroundDusk, horizon * 0.84);
     if (state.scene.background instanceof THREE.Color) {
       state.scene.background.lerp(_lobbyTargetBackground, blend);
     }
@@ -249,7 +249,7 @@ function LobbyTimeSky({ active = true }: { active?: boolean }) {
     _lobbyTargetFog
       .copy(_lobbyFogNight)
       .lerp(_lobbyFogDay, daylight)
-      .lerp(isRising ? _lobbyFogDawn : _lobbyFogDusk, horizon * 0.68);
+      .lerp(isRising ? _lobbyFogDawn : _lobbyFogDusk, horizon * 0.84);
     if (state.scene.fog instanceof THREE.Fog) {
       state.scene.fog.color.lerp(_lobbyTargetFog, blend);
     }

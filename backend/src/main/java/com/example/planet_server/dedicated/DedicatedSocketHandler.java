@@ -230,7 +230,7 @@ public class DedicatedSocketHandler {
 		}
 		if ("playerRespawnRequest".equals(message.type())) {
 			runtime.requestPlayerRespawn(state.sessionId(), state.playerId()).ifPresent(result ->
-				client.sendEvent(DedicatedSocketEvents.PLAYER_DAMAGE, wire(state.sessionId(), result)));
+				server.getRoomOperations(state.sessionId()).sendEvent(DedicatedSocketEvents.PLAYER_DAMAGE, wire(state.sessionId(), result)));
 			return;
 		}
 		if ("weaponFire".equals(message.type()) && !runtime.applyWeaponFire(state.sessionId(), state.playerId(), trusted.data())) return;
@@ -553,12 +553,12 @@ public class DedicatedSocketHandler {
 	// player who left and rejoined a different session could otherwise receive a stale room's damage.
 	private synchronized void sendPlayerDamage(String sessionId, DedicatedRoomRuntime.ContactDamageEvent damage) {
 		try {
+			server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.PLAYER_DAMAGE, wire(sessionId, damage));
 			clients.socketIdOf(damage.playerId())
 					.map(server::getClient)
 					.filter(client -> clients.get(client).map(state -> sessionId.equals(state.sessionId())).orElse(false))
 					.ifPresent(client -> {
-                        client.sendEvent(DedicatedSocketEvents.PLAYER_DAMAGE, wire(sessionId, damage));
-                        if (damage.hp() == 0) runtime.progressionState(sessionId, damage.playerId()).ifPresent(progress ->
+						if (damage.hp() == 0) runtime.progressionState(sessionId, damage.playerId()).ifPresent(progress ->
                             client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(sessionId, progress)));
                     });
 		} catch (RuntimeException error) {

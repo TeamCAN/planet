@@ -1,5 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap');
 
+.mobile-layout-open { min-height: 42px; padding: 9px 15px; border: 1px solid rgba(65,89,96,.15); border-radius: 9px; background: #668a92; color: #f6faf9; font: 700 13px 'Manrope', 'Noto Sans KR', system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+
 .escape-menu {
   --menu-text:#213238; --menu-muted:#5f7177; --menu-line:rgba(52,75,83,.12); --menu-accent:#557f89;
   position:fixed; inset:0; z-index:2000; display:grid; place-items:center; box-sizing:border-box; padding:38px;
