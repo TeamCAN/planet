@@ -104,7 +104,7 @@ export function NetworkUI({
       else setLocalName(trimmed);
       syncNameTag?.(trimmed);
       if (authUser) {
-        await userService.updateProfile(authUser.uid, { displayName: trimmed });
+        await userService.updateProfile(authUser.uid, { displayName: trimmed, lastEntryNickname: trimmed });
       }
     } catch {
       setNameError("닉네임 변경 중 오류가 발생했습니다");
