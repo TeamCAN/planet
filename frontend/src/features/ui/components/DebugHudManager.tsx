@@ -10,6 +10,8 @@ import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore'
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { MobileControls } from './MobileControls';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 function MovementControlsHint() {
   return (
@@ -65,7 +67,8 @@ export function DebugHudManager() {
   return ready && !returning ? createPortal(
     <>
       {showDebug && (isSnowGameplay || isTpsGameplay) && <PositionDisplay />}
-      {(isSnowGameplay || isTpsGameplay) && <MovementControlsHint />}
+      {!isMobileBrowser() && (isSnowGameplay || isTpsGameplay) && <MovementControlsHint />}
+      {(isSnowGameplay || isTpsGameplay) && <MobileControls />}
       {currentScene === 'GAME' && <SnowHud />}
       {isTpsGameplay && (
         <>
