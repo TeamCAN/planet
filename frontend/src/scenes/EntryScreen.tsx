@@ -3,12 +3,15 @@ import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
 import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
-import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
+import { getLastGuestNickname, useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import { supportedProviders } from "@/features/accounts/auth/constants";
 import HtmlButton from "@/features/ui/components/HtmlButton";
+import FormField from "@/global/components/formField";
+import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
+import * as userService from "@/features/accounts/user/services/userService";
 import { setEntryPlanetMotionTarget } from "@/scenes/entry/entryPlanetTransitionState";
 import "@/features/ui/styles/entry-screen.css";
 import { useTimeStore } from "@/features/time";
@@ -111,17 +114,77 @@ function useLaunchToPlanetSelect() {
 }
 
 /* ── Already logged in ── */
+function EntryNicknameForm({ defaultName = "", onEnter, busy = false, error = "" }: {
+  defaultName?: string;
+  onEnter: (name: string) => void;
+  busy?: boolean;
+  error?: string;
+}) {
+  const [nickname, setNickname] = useState(defaultName);
+  const name = nickname.trim();
+
+  return (
+    <form className="es__nickname-form" onSubmit={(event) => { event.preventDefault(); if (name) onEnter(name); }}>
+      <FormField
+        id="entry-nickname"
+        label="이번 입장에 사용할 닉네임"
+        type="text"
+        value={nickname}
+        onChange={(event) => setNickname(event.target.value)}
+        placeholder="닉네임을 입력하세요"
+        maxLength={40}
+        autoComplete="off"
+        autoFocus
+      />
+      {error && <p className="auth-form__error">{error}</p>}
+      <HtmlButton variant="primary" size="md" fullWidth type="submit" disabled={!name || busy}>
+        닉네임 설정
+      </HtmlButton>
+    </form>
+  );
+}
+
 function AlreadyLoggedInCard() {
   const user = useAuthStore((state) => state.user);
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
   const launch = useLaunchToPlanetSelect();
   const { logout } = useAuth();
+  const [lastNickname, setLastNickname] = useState("");
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const uid = user?.uid;
+
+  useEffect(() => {
+    if (!uid) return;
+    let active = true;
+    userService.getProfile(uid)
+      .then((profile) => {
+        if (active) setLastNickname(
+          profile?.lastEntryNickname?.trim()
+          || localStorage.getItem(`planet.last-entry-nickname.${uid}`)?.trim()
+          || "",
+        );
+      })
+      .catch(() => { if (active) setError("마지막 닉네임을 불러오지 못했습니다."); })
+      .finally(() => { if (active) setProfileLoading(false); });
+    return () => { active = false; };
+  }, [uid]);
 
   if (!user) return null;
 
   // Trigger the enter-to-select transition for an already authenticated user.
-  const handleEnter = () => {
-    launch(enterAsUser);
+  const handleEnter = (name: string) => {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    userService.updateProfile(user.uid, { lastEntryNickname: name })
+      .then(() => {
+        useNameTagStore.getState().setLocalName(name);
+        launch(enterAsUser);
+      })
+      .catch(() => setError("닉네임을 저장하지 못했습니다. 다시 시도해 주세요."))
+      .finally(() => setSaving(false));
   };
 
   return (
@@ -145,9 +208,8 @@ function AlreadyLoggedInCard() {
         <p className="es__user-email">{user.email}</p>
       </div>
 
-      <HtmlButton variant="primary" size="md" fullWidth onClick={handleEnter}>
-        Enter Game
-      </HtmlButton>
+      {profileLoading ? <div className="es__loading">Loading</div> :
+        <EntryNicknameForm defaultName={lastNickname} onEnter={handleEnter} busy={saving} error={error} />}
 
       <HtmlButton variant="text" size="sm" type="button" onClick={() => logout()}>
         Sign in with another account
@@ -170,12 +232,10 @@ function GuestLoggedInCard() {
             <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3.6 8 7"/>
           </svg>
         </div>
-        <p className="es__user-name">{guestName ?? "Guest"}</p>
+        <p className="es__user-name">Guest</p>
       </div>
 
-      <HtmlButton variant="primary" size="md" fullWidth onClick={() => launch(enterAsGuest)}>
-        Continue as Guest
-      </HtmlButton>
+      <EntryNicknameForm defaultName={guestName || getLastGuestNickname()} onEnter={(name) => launch(() => enterAsGuest(name))} />
       <HtmlButton variant="text" size="sm" type="button" onClick={() => void leaveGuest().catch(console.error)}>
         Sign in with another account
       </HtmlButton>
@@ -188,17 +248,6 @@ function AuthCard() {
   const tab = useEntryUiStore((state) => state.authTab);
   const setTab = useEntryUiStore((state) => state.setAuthTab);
   const isLoading = useAuthStore((state) => state.isLoading);
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
-  const launch = useLaunchToPlanetSelect();
-
-  // Automatically proceed to the planet select screen once auth completes (e.g. social login redirect).
-  useEffect(() => {
-    if (isAuthenticated) {
-      launch(enterAsUser);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
 
   if (isLoading) {
     return <div className="es__loading">Loading</div>;
@@ -236,6 +285,7 @@ function AuthCard() {
 /* ── Main ── */
 export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
+  const [guestNicknameOpen, setGuestNicknameOpen] = useState(false);
   const isGuest = useGamePhaseStore((state) => state.isGuest);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isLoading = useAuthStore((state) => state.isLoading);
@@ -244,7 +294,7 @@ export default function EntryScreen() {
 
   // Trigger the enter-to-select transition for a guest (no auth) session.
   const handleEnterAsGuest = () => {
-    launch(enterAsGuest);
+    setGuestNicknameOpen(true);
   };
 
   return (
@@ -267,13 +317,18 @@ export default function EntryScreen() {
               <GuestLoggedInCard />
             ) : !isLoading && isAuthenticated ? (
               <AlreadyLoggedInCard />
+            ) : guestNicknameOpen ? (
+              <div className="es__already-logged">
+                <EntryNicknameForm defaultName={getLastGuestNickname()} onEnter={(name) => launch(() => enterAsGuest(name))} />
+                <HtmlButton variant="text" size="sm" type="button" onClick={() => setGuestNicknameOpen(false)}>뒤로</HtmlButton>
+              </div>
             ) : (
               <AuthCard />
             )}
           </div>
 
           {/* Guest */}
-          {!isGuest && !isAuthenticated && <div className="es__guest">
+          {!isGuest && !isAuthenticated && !guestNicknameOpen && <div className="es__guest">
             <HtmlButton
               variant="ghost"
               size="md"
