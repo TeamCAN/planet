@@ -16,12 +16,12 @@ sound.setListener({ context } as THREE.AudioListener);
 console.warn = () => undefined;
 try {
   globalThis.fetch = async () => new Response('<html>app shell</html>', { headers: { 'content-type': 'text/html' } });
-  assert.equal(await sound.play('wind'), null);
+  assert.equal(await sound.play('frozen'), null);
   assert.equal(decoded, 0);
   globalThis.fetch = async () => new Response(new Uint8Array([1, 2]), { headers: { 'content-type': 'audio/mpeg' } });
-  assert.equal(await sound.play('wind'), null);
+  assert.equal(await sound.play('frozen'), null);
   assert.equal(decoded, 1);
-  assert.equal(await sound.play('wind'), null);
+  assert.equal(await sound.play('frozen'), null);
   assert.equal(decoded, 2);
   assert.equal(resumed, 0);
 } finally {
