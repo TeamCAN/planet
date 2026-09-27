@@ -13,11 +13,11 @@ const MAX_COOLDOWN = playerSettings.dash.cooldown;
 // HUD widget showing dash cooldown/readiness and any currently active item effects (speed boost,
 // snowball growth flash, free turn) with their remaining durations.
 export function SnowHud() {
-  const speedBonus      = useItemEffectStore(s => s.speedBonus);
+  const speedBoost      = useItemEffectStore(s => s.speedBoostMultiplier);
   const speedBonusTimer = useItemEffectStore(s => s.speedBonusTimer);
   const snowballGrowFlash = useItemEffectStore(s => s.snowballGrowFlashTimer);
-  const freeTurnActive  = useItemEffectStore(s => s.freeTurnActive);
-  const freeTurnTimer   = useItemEffectStore(s => s.freeTurnTimer);
+  const handlingActive  = useItemEffectStore(s => s.handlingActive);
+  const handlingTimer   = useItemEffectStore(s => s.handlingTimer);
 
   const isDashing      = usePlayerStatsStore(s => s.isDashing);
   const cooldownLeft   = usePlayerStatsStore(s => s.dashCooldownRemaining);
@@ -33,7 +33,7 @@ export function SnowHud() {
     : dashReady ? '준비됨'
     : `${cooldownLeft.toFixed(1)}s`;
 
-  const hasEffect = speedBonus > 0 || snowballGrowFlash > 0 || freeTurnActive;
+  const hasEffect = speedBoost > 1 || snowballGrowFlash > 0 || handlingActive;
 
   return (
     <section className="snow-hud" aria-label="플레이어 상태">
@@ -61,10 +61,10 @@ export function SnowHud() {
       {/* 활성 아이템 효과 */}
       {hasEffect && (
         <div className="snow-hud__effects">
-          {speedBonus > 0 && (
+          {speedBoost > 1 && (
             <div className="snow-hud__effect-row">
               <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.SPEED_BOOST }}>⚡</span>
-              <span className="snow-hud__effect-name">속도 +{speedBonus}</span>
+              <span className="snow-hud__effect-name">속도 +{Math.round((speedBoost - 1) * 100)}%</span>
               <span className="snow-hud__effect-timer">{Math.ceil(speedBonusTimer)}s</span>
               <div className="snow-hud__mini-bar-bg">
                 <div
@@ -81,22 +81,22 @@ export function SnowHud() {
           {snowballGrowFlash > 0 && (
             <div className="snow-hud__effect-row">
               <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.SNOWBALL_GROW }}>❄</span>
-              <span className="snow-hud__effect-name">눈덩이 +{ITEM_EFFECTS.SNOWBALL_GROW}</span>
+              <span className="snow-hud__effect-name">눈덩이 점수 +{ITEM_EFFECTS.SNOWBALL_GROW}</span>
               <span className="snow-hud__effect-timer">영구</span>
             </div>
           )}
 
-          {freeTurnActive && (
+          {handlingActive && (
             <div className="snow-hud__effect-row">
-              <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.FREE_TURN }}>🔄</span>
-              <span className="snow-hud__effect-name">자유 회전</span>
-              <span className="snow-hud__effect-timer">{Math.ceil(freeTurnTimer)}s</span>
+              <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.HANDLING }}>🔄</span>
+              <span className="snow-hud__effect-name">핸들링</span>
+              <span className="snow-hud__effect-timer">{Math.ceil(handlingTimer)}s</span>
               <div className="snow-hud__mini-bar-bg">
                 <div
                   className="snow-hud__mini-bar-fill"
                   style={{
-                    width: `${(freeTurnTimer / ITEM_DURATION.FREE_TURN) * 100}%`,
-                    background: ITEM_COLORS.FREE_TURN,
+                    width: `${(handlingTimer / ITEM_DURATION.HANDLING) * 100}%`,
+                    background: ITEM_COLORS.HANDLING,
                   }}
                 />
               </div>
