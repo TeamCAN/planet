@@ -45,7 +45,7 @@ export const getProfile = async (uid: string): Promise<UserProfile | null> => {
   return request<UserProfile | null>(`/api/users/${encodeURIComponent(uid)}`);
 };
 
-// Updates the current user's display name/photo (uid is implicit from the session on the backend).
+// Updates the current user's profile (uid is implicit from the session on the backend).
 export const updateProfile = async (
   _uid: string,
   data: Partial<UserProfile>,
@@ -55,6 +55,7 @@ export const updateProfile = async (
     body: JSON.stringify({
       displayName: data.displayName,
       photoURL: data.photoURL,
+      lastEntryNickname: data.lastEntryNickname,
     }),
   });
 };

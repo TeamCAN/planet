@@ -1,11 +1,28 @@
 import { pendingPlayerDamages } from "@/features/network/networkEventQueue";
 import { usePlayerDeathStore } from "@/features/player/death/stores/usePlayerDeathStore";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
+import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
+import { pendingRemoteSnowballs } from "@/features/network/networkEventQueue";
 
 // The dedicated server owns contact damage and resulting health.
 export function processPlayerDamageSystem() {
   const events = pendingPlayerDamages.splice(0);
-  for (const { hp, damage, initialSync, maxHealth = 100, healthRevision } of events) {
+  for (const { playerId, hp, damage, initialSync, maxHealth = 100, healthRevision } of events) {
+    if (playerId && playerId !== useNetworkStore.getState().playerId) {
+      if (!Number.isFinite(hp) || hp < 0 || hp > 200) continue;
+      const previousRevision = useRemotePlayerStore.getState().remoteHealth[playerId]?.revision ?? -1;
+      if (healthRevision !== undefined && healthRevision < previousRevision) continue;
+      useRemotePlayerStore.getState().updateRemoteHealth(playerId, hp, healthRevision ?? 0);
+      if (hp === 0) {
+        useRemoteSnowballStore.getState().removeSnowball(playerId);
+        remoteNetworkSnowballs.delete(playerId);
+        pendingRemoteSnowballs.delete(playerId);
+      }
+      continue;
+    }
     if (!Number.isFinite(maxHealth) || maxHealth < 100 || maxHealth > 200 || !Number.isFinite(hp) || hp < 0 || hp > maxHealth) continue;
     const previousRevision = usePlayerStatsStore.getState().serverHealthRevision;
     if (healthRevision !== undefined && healthRevision >= 0 && healthRevision < previousRevision) continue;

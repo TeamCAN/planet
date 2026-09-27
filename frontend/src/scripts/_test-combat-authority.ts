@@ -82,6 +82,9 @@ console.log('Combat protocol, scene snapshots, pickup application and weapon con
 const { useNetworkStore } = await import('../features/network/stores/useNetworkStore');
 const { usePlayerDeathStore } = await import('../features/player/death/stores/usePlayerDeathStore');
 const { usePlayerStatsStore } = await import('../features/player/stores/usePlayerStatsStore');
+const { useRemotePlayerStore } = await import('../features/player/stores/useRemotePlayerStore');
+const { useRemoteSnowballStore } = await import('../features/snowball/stores/useRemoteSnowballStore');
+const { remoteNetworkSnowballs } = await import('../features/player/remotePlayerRegistry');
 const { processPlayerDamageSystem } = await import('../features/player/systems/processPlayerDamageSystem');
 let requests = 0;
 let respawns = 0;
@@ -107,6 +110,25 @@ processPlayerDamageSystem();
 assert.equal(respawns, 1);
 useNetworkStore.setState({ roomId: '', requestPlayerRespawn: null });
 usePlayerDeathStore.getState().setRespawnHandler(null);
+useNetworkStore.setState({ playerId: 'local' });
+const remoteSnowball = { ownerPeerId: 'remote', snowballId: 'ball', radius: 1 };
+useRemoteSnowballStore.getState().updateSnowball(remoteSnowball);
+remoteNetworkSnowballs.set('remote', remoteSnowball);
+queue.pendingRemoteSnowballs.set('remote', remoteSnowball);
+queue.queuePlayerDamage({ playerId: 'remote', hp: 0, damage: 100, healthRevision: 2 });
+processPlayerDamageSystem();
+assert.equal(useRemotePlayerStore.getState().remoteHealth.remote.hp, 0);
+assert.equal(useRemoteSnowballStore.getState().snowballs.remote, undefined);
+assert.equal(remoteNetworkSnowballs.has('remote'), false);
+assert.equal(queue.pendingRemoteSnowballs.has('remote'), false);
+assert.equal(usePlayerDeathStore.getState().status, 'alive');
+queue.queuePlayerDamage({ playerId: 'remote', hp: 100, damage: 0, healthRevision: 1 });
+processPlayerDamageSystem();
+assert.equal(useRemotePlayerStore.getState().remoteHealth.remote.hp, 0);
+queue.queuePlayerDamage({ playerId: 'remote', hp: 100, damage: 0, healthRevision: 3 });
+processPlayerDamageSystem();
+assert.equal(useRemotePlayerStore.getState().remoteHealth.remote.hp, 100);
+useRemotePlayerStore.getState().clearRemoteHealth();
 console.log('Server contact health and approved respawn passed.');
 
 // Burst hits must remain distinct even when a single world snapshot covers them all.

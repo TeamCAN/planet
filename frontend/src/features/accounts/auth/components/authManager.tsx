@@ -17,17 +17,15 @@ export default function AuthManager() {
   useEffect(() => {
     if (!user || auth.currentUser?.isAnonymous) return;
 
-    const initProfile = async () => {
-      const profile = await userService.getProfile(user.uid);
-      if (useAuthStore.getState().user?.uid !== user.uid || auth.currentUser?.isAnonymous) return;
-      const savedName = profile?.displayName?.trim()
-        || user.displayName?.trim()
-        || user.email?.split("@")[0]
-        || "Player";
-      useNameTagStore.getState().setLocalName(savedName);
-    };
-
-    initProfile().catch(console.error);
+    // A restored gameplay scene has no entry form; keep its profile fallback.
+    if (useGamePhaseStore.getState().phase === "entry") {
+      userService.getProfile(user.uid).then((profile) => {
+        if (useAuthStore.getState().user?.uid !== user.uid || auth.currentUser?.isAnonymous) return;
+        useNameTagStore.getState().setLocalName(
+          profile?.lastEntryNickname?.trim() || profile?.displayName?.trim() || user.displayName?.trim() || user.email?.split("@")[0] || "Player",
+        );
+      }).catch(console.error);
+    }
     // 게스트 상태에서 로그인 성공 시 자동으로 user 상태 전환
     enterAsUser();
   }, [user, enterAsUser]);

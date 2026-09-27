@@ -250,18 +250,15 @@ class SessionAuthorityTest {
         assertThat(((List<?>) runtime.initialSync("snow-hill").get("snowImpactHills"))).hasSize(1);
     }
 
-    @Test void oldRoomDamageDoesNotFollowPlayerAndSendFailureDoesNotBreakNextDelivery() throws Exception {
+    @Test void playerDamageIsBroadcastOnlyToItsRoom() throws Exception {
         SocketIOClient socket = socket("p", "b"); runtime.createRoom("a");
         invoke("sendPlayerDamage", new Class<?>[] { String.class, DedicatedRoomRuntime.ContactDamageEvent.class },
                 "a", new DedicatedRoomRuntime.ContactDamageEvent("p", 12));
         verify(socket, never()).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
-        doThrow(new IllegalStateException("disconnected")).when(socket).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
+        verify(server.getRoomOperations("a")).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
         invoke("sendPlayerDamage", new Class<?>[] { String.class, DedicatedRoomRuntime.ContactDamageEvent.class },
                 "b", new DedicatedRoomRuntime.ContactDamageEvent("p", 12));
-        SocketIOClient healthy = socket("other", "b");
-        invoke("sendPlayerDamage", new Class<?>[] { String.class, DedicatedRoomRuntime.ContactDamageEvent.class },
-                "b", new DedicatedRoomRuntime.ContactDamageEvent("other", 12));
-        verify(healthy).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
+        verify(server.getRoomOperations("b")).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
     }
 
     @Test void slowSessionPersistenceDoesNotBlockOtherRoomTicks() throws Exception {
