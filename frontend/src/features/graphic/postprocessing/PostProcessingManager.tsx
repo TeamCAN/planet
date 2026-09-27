@@ -17,7 +17,6 @@ import { ColorManagement, NoColorSpace, NoToneMapping, RedFormat, UnsignedByteTy
 import { withPreparationOutput } from '../gpuPreparation/preparationOutput';
 import { CELESTIAL_DISTANCE, celestialVisualScene } from '@/features/time/celestialScene';
 import { CLOUD_MASK_OUTPUT } from '@/features/cloud/cloudMask';
-import { prepareSceneInBatches } from '../gpuPreparation/sceneBatchPreparation';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
@@ -54,6 +53,7 @@ export default function PostProcessingManager({
   const celestialPassRef = useRef<ReturnType<typeof pass> | null>(null);
   const dofBlendRef = useRef(0);
   const preparationOutputRef = useRef<RenderTarget | null>(null);
+  const scenePreparationTargetRef = useRef<RenderTarget | null>(null);
   const renderPreparation = useCallback((pipeline: Pipeline) => {
     const size = renderer.getDrawingBufferSize(new Vector2());
     const target = preparationOutputRef.current ??= new RenderTarget(size.x, size.y, { depthBuffer: false });
@@ -64,39 +64,41 @@ export default function PostProcessingManager({
   useLayoutEffect(() => () => {
     preparationOutputRef.current?.dispose();
     preparationOutputRef.current = null;
+    scenePreparationTargetRef.current?.dispose();
+    scenePreparationTargetRef.current = null;
   }, []);
 
   useLayoutEffect(() => registerSceneViewPreparation(scene, async (camera) => {
     const pipeline = pipelineRef.current;
     if (!pipeline) throw new Error('Landing render pipeline is not ready');
     const previousCamera = pipeline.scenePass.camera;
-    const previousCelestialCamera = pipeline.celestialPass.camera;
-    const previousDof = depthOfFieldUniforms.enabled.value;
     const target = renderer.getRenderTarget();
+    const mrtState = renderer.getMRT();
     const autoClear = renderer.autoClear;
     const toneMapping = renderer.toneMapping;
     const outputColorSpace = renderer.outputColorSpace;
-    const xrEnabled = renderer.xr.enabled;
+    const size = renderer.getDrawingBufferSize(new Vector2());
+    const preparationTarget = scenePreparationTargetRef.current
+      ??= pipeline.scenePass.renderTarget.clone();
+    preparationTarget.setSize(size.x, size.y);
     try {
       pipeline.scenePass.camera = camera;
-      pipeline.celestialPass.camera = camera;
-      depthOfFieldUniforms.enabled.value = enabled && dofEnabled ? 1 : 0;
-      if (!runtime.run(() => renderPreparation(pipeline))) {
+      renderer.setRenderTarget(preparationTarget);
+      renderer.setMRT(pipeline.scenePass.getMRT());
+      renderer.toneMapping = NoToneMapping;
+      renderer.outputColorSpace = ColorManagement.workingColorSpace;
+      if (!runtime.run(() => renderer.render(scene, camera))) {
         throw new Error(`Landing render preparation failed: ${useGraphicsSettingsStore.getState().error || 'runtime unavailable'}`);
       }
     } finally {
       pipeline.scenePass.camera = previousCamera;
-      pipeline.celestialPass.camera = previousCelestialCamera;
-      depthOfFieldUniforms.enabled.value = previousDof;
       renderer.autoClear = autoClear;
       renderer.toneMapping = toneMapping;
       renderer.outputColorSpace = outputColorSpace;
-      renderer.xr.enabled = xrEnabled;
       renderer.setRenderTarget(target);
+      renderer.setMRT(mrtState);
     }
-    // A one-pixel readback waits for submitted GPU work, not just JS/rAF.
-    // Keep the same scene-pass target so gameplay reuses its transmission caches.
-    await renderer.readRenderTargetPixelsAsync(pipeline.scenePass.renderTarget, 0, 0, 1, 1);
+    await renderer.readRenderTargetPixelsAsync(preparationTarget, 0, 0, 1, 1);
   }, (camera) => {
     const pipeline = pipelineRef.current;
     if (!pipeline) throw new Error('Scene compile pipeline is not ready');
@@ -104,21 +106,25 @@ export default function PostProcessingManager({
     const mrt = renderer.getMRT();
     const toneMapping = renderer.toneMapping;
     const outputColorSpace = renderer.outputColorSpace;
+    const size = renderer.getDrawingBufferSize(new Vector2());
+    const preparationTarget = scenePreparationTargetRef.current
+      ??= pipeline.scenePass.renderTarget.clone();
+    preparationTarget.setSize(size.x, size.y);
     try {
-      renderer.setRenderTarget(pipeline.scenePass.renderTarget);
+      renderer.setRenderTarget(preparationTarget);
       renderer.setMRT(pipeline.scenePass.getMRT());
       renderer.toneMapping = NoToneMapping;
       renderer.outputColorSpace = ColorManagement.workingColorSpace;
       // WebGPU compileAsync의 미완성 바인딩을 피하기 위한 실제 렌더 준비
       renderer.render(scene, camera);
-      return renderer.readRenderTargetPixelsAsync(pipeline.scenePass.renderTarget, 0, 0, 1, 1).then(() => undefined);
+      return Promise.resolve();
     } finally {
       renderer.setRenderTarget(target);
       renderer.setMRT(mrt);
       renderer.toneMapping = toneMapping;
       renderer.outputColorSpace = outputColorSpace;
     }
-  }), [scene, renderer, enabled, dofEnabled, runtime, renderPreparation]);
+  }), [scene, renderer, runtime]);
 
   useLayoutEffect(() => {
     // transmission의 render target별 복사 텍스처 캐시를 재사용하도록 pass 식별자 유지
@@ -196,10 +202,9 @@ export default function PostProcessingManager({
           await yieldToLoadingTask();
           if (pipelineRef.current !== preparedPipeline) return;
         }
-        await prepareSceneInBatches(scene, get().camera, null, async () => {
-          if (!runtime.run(() => renderPreparation(preparedPipeline))) throw new Error('후처리 준비 실패');
-          await renderer.readRenderTargetPixelsAsync(preparedPipeline.scenePass.renderTarget, 0, 0, 1, 1);
-        }, () => pipelineRef.current !== pipeline);
+        // 전체 후처리 그래프는 메시 수와 무관하므로 한 번만 준비
+        if (!runtime.run(() => renderPreparation(preparedPipeline))) throw new Error('후처리 준비 실패');
+        await renderer.readRenderTargetPixelsAsync(preparedPipeline.scenePass.renderTarget, 0, 0, 1, 1);
         if (pipelineRef.current === preparedPipeline) {
           const previous = visiblePipelineRef.current;
           visiblePipelineRef.current = preparedPipeline;

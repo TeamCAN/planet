@@ -2441,8 +2441,6 @@
   scrollbar-width: thin;
 }
 
-.es__brand,
-.es__card,
 @media (max-width: 760px) {
   .es__overlay {
     left: 0;

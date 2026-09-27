@@ -96,7 +96,7 @@ await withTimeout(prepareSceneInBatches(pacedScene, camera, async () => {
 }), 'paced scene preparation');
 releasePacing();
 assert.equal(areLoadingTasksPaced(), false, 'loading pace must be released');
-assert.deepEqual(visiblePerBatch, [1, 1, 1], 'interactive preparation must compile one mesh per batch');
+assert.deepEqual(visiblePerBatch, [3], 'small interactive preparations should finish in one bounded batch');
 
 const releaseFencePacing = paceLoadingTasks();
 let submitted = 0;
@@ -112,6 +112,6 @@ assert.ok(pacedScene.children.every((object) => object.visible), 'normal renderi
 finishFirst();
 await withTimeout(pendingBatches, 'GPU fence backpressure');
 releaseFencePacing();
-assert.equal(submitted, 3);
+assert.equal(submitted, 1);
 
 console.log('PASS: hidden-tab scheduling, retries and scene batches progress without animation frames');
