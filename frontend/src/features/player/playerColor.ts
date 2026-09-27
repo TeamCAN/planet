@@ -8,7 +8,7 @@ export const PLAYER_COLORS = [
   '#e98d95', '#6a9edf', '#c0a64c', '#a77bdb', '#70bfa0',
 ] as const;
 
-/** Convert the server's stable session slots to display colors. */
+/** Convert the server's session slots to display colors. */
 export function resolvePlayerColors(slots: Readonly<Record<string, number>>): Record<string, string> {
   const assignments: Record<string, string> = {};
   for (const [playerId, slot] of Object.entries(slots)) {

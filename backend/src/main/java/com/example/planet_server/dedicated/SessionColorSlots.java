@@ -10,14 +10,14 @@ final class SessionColorSlots {
 	// Keep in sync with frontend PLAYER_COLORS when changing the palette size.
 	private static final int PALETTE_SIZE = 20;
 	private final Map<String, LinkedHashMap<String, Integer>> sessions = new HashMap<>();
+	private int nextSlot;
 
 	synchronized Map<String, Integer> sync(String sessionId, List<String> members) {
 		LinkedHashMap<String, Integer> slots = sessions.computeIfAbsent(sessionId, ignored -> new LinkedHashMap<>());
 		slots.keySet().removeIf(id -> !members.contains(id));
 		for (String id : members) {
 			if (slots.containsKey(id)) continue;
-			int preferred = Math.floorMod(id.hashCode(), PALETTE_SIZE);
-			int slot = preferred;
+			int slot = Math.floorMod(nextSlot++, PALETTE_SIZE);
 			while (slots.containsValue(slot) && slots.size() < PALETTE_SIZE) {
 				slot = (slot + 1) % PALETTE_SIZE;
 			}
