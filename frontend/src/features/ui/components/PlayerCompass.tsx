@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { getPlayerColor } from '@/features/player/playerColor';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { remoteInterpolatedPositions } from '@/features/player/remotePlayerRegistry';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
@@ -101,7 +102,7 @@ export default function PlayerCompass() {
         visibleMarkers.push({
           id,
           name: names[id]?.displayName ?? id.slice(0, 8),
-          color: getPlayerColor(id),
+          color: getPlayerColor(id, useNetworkStore.getState().playerColors),
           distance,
           offset: THREE.MathUtils.clamp(relativeBearing / HALF_VIEW_DEGREES, -1, 1),
           edge,

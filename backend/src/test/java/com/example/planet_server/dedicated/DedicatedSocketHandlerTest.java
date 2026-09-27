@@ -27,6 +27,23 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 class DedicatedSocketHandlerTest {
 	private static final ObjectMapper mapper = new ObjectMapper();
 
+	@Test void activityExpiryMarksTemporaryRemoval() throws Exception {
+		var fixture = new ActivityFixture();
+		try {
+			String lease = fixture.leases.issue(fixture.client.getSessionId());
+			fixture.send("transform", CombatAuthorityTest.transform(0, 500, 0), lease);
+			fixture.now.addAndGet(5000);
+			var flush = DedicatedSocketHandler.class.getDeclaredMethod("flushWorldStates");
+			flush.setAccessible(true);
+			flush.invoke(fixture.handler);
+			verify(fixture.server.getRoomOperations("room")).sendEvent(eq(DedicatedSocketEvents.PLAYER_LEFT),
+					org.mockito.ArgumentMatchers.argThat((Object payload) -> payload instanceof Map<?, ?> values
+							&& "player".equals(values.get("playerId")) && Boolean.TRUE.equals(values.get("inactive"))));
+		} finally {
+			fixture.handler.shutdown();
+		}
+	}
+
 	@Test void outageBurstCannotMoveAttackOrChangeSharedWorldEvenWithFreshClientTimestamps() throws Exception {
 		var fixture = new ActivityFixture();
 		String lease = fixture.leases.issue(fixture.client.getSessionId());
