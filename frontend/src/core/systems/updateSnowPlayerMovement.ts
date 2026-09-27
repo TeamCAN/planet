@@ -11,6 +11,7 @@ import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
+import { sound } from "@/features/audio/sound";
 import {
   resolveSnowPushRigMovement,
   resolveSnowPushRigYaw,
@@ -86,6 +87,7 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   const canDash = dashTimer <= 0 && dashCooldownTimer <= 0;
 
   if (dashJustPressed && canDash) {
+    void sound.play("dashBoost", { volume: 0.7 });
     dashTimer = playerSettings.dash.duration;
     // 대시 시작 전 속도 저장
     preDashVelocity = currentVelocity;
@@ -301,7 +303,13 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
+    const wasGrounded = ctrl.isGrounded;
+    const verticalVelocityBeforeJump = ctrl.verticalVelocity;
     ctrl.tryJump(inputs.up, playerSettings.jumpVelocity);
+    if (inputs.up && wasGrounded && ctrl.verticalVelocity === playerSettings.jumpVelocity
+      && ctrl.verticalVelocity !== verticalVelocityBeforeJump) {
+      void sound.play("jump", { volume: 0.65 });
+    }
     ctrl.move(targetVelocity, delta, _targetQuat);
   });
 
