@@ -16,6 +16,7 @@ export function blendKeyLightDirection(
   surfaceNormal: THREE.Vector3,
   moonWeight: number,
   target: THREE.Vector3,
+  angleState: { current: number | null },
 ) {
   const sunElevation = sunDirection.dot(surfaceNormal);
   const moonElevation = moonDirection.dot(surfaceNormal);
@@ -32,10 +33,15 @@ export function blendKeyLightDirection(
   _moonHorizonDirection.normalize();
 
   // 반대편 광원으로 수평 회전해 정오 수준의 순간 밝기 상승 방지
-  const angle = Math.atan2(
+  const wrappedAngle = Math.atan2(
     surfaceNormal.dot(_horizonCross.crossVectors(_sunHorizonDirection, _moonHorizonDirection)),
     _sunHorizonDirection.dot(_moonHorizonDirection),
   );
+  // 반대편 광원의 회전각이 ±π 경계를 넘을 때 이전 방향으로 이어서 회전
+  const angle = angleState.current === null
+    ? wrappedAngle
+    : wrappedAngle + Math.PI * 2 * Math.round((angleState.current - wrappedAngle) / (Math.PI * 2));
+  angleState.current = angle;
   const elevation = THREE.MathUtils.clamp(
     THREE.MathUtils.lerp(sunElevation, moonElevation, moonWeight),
     MIN_SHADOW_ELEVATION,
@@ -51,6 +57,17 @@ export function blendKeyLightDirection(
 export function getOrbitProgress(elapsedSeconds: number, dayDuration: number) {
   const progress = (elapsedSeconds / dayDuration) % 1;
   return progress < 0 ? progress + 1 : progress;
+}
+
+export function isSolarElevationRising(
+  sunPosition: THREE.Vector3,
+  surfaceNormal: THREE.Vector3,
+  orbitAxis: readonly [number, number, number],
+  previousRising: boolean,
+) {
+  _orbitAxis.fromArray(orbitAxis).normalize();
+  const elevationVelocity = _reference.crossVectors(_orbitAxis, sunPosition).dot(surfaceNormal);
+  return Math.abs(elevationVelocity) < 0.000001 ? previousRising : elevationVelocity > 0;
 }
 
 export function calculateOrbitPoint(

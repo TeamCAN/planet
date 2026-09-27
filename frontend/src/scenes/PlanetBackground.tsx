@@ -37,7 +37,7 @@ import {
 import { CameraSound } from "@/features/audio/CameraSound";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "@/features/time/constants";
-import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress, getSolarColorWeights } from "@/features/time/timeMath";
+import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress, getSolarColorWeights, isSolarElevationRising } from "@/features/time/timeMath";
 import { getSharedTimeSeconds, getTimeScale, setTimeScale } from "@/features/time/timeRuntime";
 import { useTimeStore } from "@/features/time/stores/useTimeStore";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
@@ -157,7 +157,6 @@ const getLobbySunLightState = () => lobbySunLightState;
 
 /** Keeps the lobby sky on the same shared solar clock and palette as Planet. */
 function LobbyTimeSky({ active = true }: { active?: boolean }) {
-  const previousElevationRef = useRef<number | null>(null);
   const moonlightRef = useRef<THREE.DirectionalLight>(null);
   const ambientRef = useRef<THREE.AmbientLight>(null);
   const hemisphereRef = useRef<THREE.HemisphereLight>(null);
@@ -193,13 +192,16 @@ function LobbyTimeSky({ active = true }: { active?: boolean }) {
 
     _lobbySunPosition.normalize();
     const elevation = _lobbyObserverNormal.dot(_lobbySunPosition);
+    const isRising = isSolarElevationRising(
+      _lobbySunPosition,
+      _lobbyObserverNormal,
+      DEFAULT_TIME_CONFIG.orbitAxis,
+      useTimeStore.getState().isRising,
+    );
     // Local solar elevation stays constant while the miniature is rotated into
     // the final world frame. Direct and environment light follow that frame.
     _lobbySunPosition.applyQuaternion(lobbyPlanetOrientation);
     state.scene.environmentRotation.setFromQuaternion(lobbyPlanetOrientation);
-    const previousElevation = previousElevationRef.current;
-    const isRising = previousElevation === null || elevation >= previousElevation;
-    previousElevationRef.current = elevation;
 
     const { daylight, twilight: horizon } = getSolarColorWeights(elevation);
     const moonlight = 1 - THREE.MathUtils.smoothstep(elevation, -0.42, -0.08);
