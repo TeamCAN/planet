@@ -46,6 +46,7 @@ export default function SnowballRenderer() {
     const lastPosRef = useRef<THREE.Vector3 | null>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const trailSeqRef = useRef(0);
+    const trailInstanceRef = useRef(`${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`);
     const peerId = useNetworkStore((state) => state.playerId);
     const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
     const requestSnowImpactHillCarve = useNetworkStore((state) => state.requestSnowImpactHillCarve);
@@ -133,16 +134,14 @@ export default function SnowballRenderer() {
                     });
                 }
 
-                if (SnowDepthField.hasSnowAt(currentPos)) {
-                    SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
-                    syncSnowTrail?.({
-                        id: `${peerId || 'local'}:${trailSeqRef.current++}`,
-                        from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
-                        to: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
-                        radius: snowball.radius,
-                        sourcePeerId: peerId,
-                    });
-                }
+                SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
+                syncSnowTrail?.({
+                    id: `${trailInstanceRef.current}:${trailSeqRef.current++}`,
+                    from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
+                    to: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
+                    radius: snowball.radius,
+                    sourcePeerId: peerId,
+                });
                 snowLastPosRef.current.copy(currentPos);
                 snowLastStampTimeRef.current = clock.elapsedTime;
             }

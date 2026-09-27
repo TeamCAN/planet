@@ -681,7 +681,9 @@ export const useServerNetwork = () => {
       syncSnowballImpact: data => emitMessage({type:'snowballImpact', data}),
       syncObstacleBreak: data => emitMessage({type:'obstacleBreak', data}),
       syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
-      syncSnowTrail: data => { snowSyncRef.current?.trackLocal(data); emitMessage({type:'snowTrail', data}); },
+      syncSnowTrail: data => {
+        if (emitMessage({ type: 'snowTrail', data })) snowSyncRef.current?.trackLocal(data);
+      },
       syncItemPickup: (data: ItemPickupPayload) => emitMessage({type:'itemPickup', data}),
       syncItemDebugSpawn: (data: ItemDebugSpawnPayload) => emitMessage({type:'itemDebugSpawn', data}),
       syncWeaponFire, syncHitscanTargetCandidate, requestItemPickup, syncGrenadeThrow, syncGrenadeExplode, requestSnowImpactHillCreate,

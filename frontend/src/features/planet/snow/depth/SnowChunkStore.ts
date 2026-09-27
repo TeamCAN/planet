@@ -24,6 +24,7 @@ class SnowChunkStoreImpl {
 
     // scratch
     private _baryScratch = new Float32Array(3);
+    private _lastSampleChunkId = -1;
 
     constructor() {
         for (let i = 0; i < ICOSAHEDRON_FACE_COUNT; i++) {
@@ -235,11 +236,15 @@ class SnowChunkStoreImpl {
 
     // 월드 좌표의 snow 잔량 샘플 (0~1, bilinear)
     sample(wx: number, wy: number, wz: number): number {
-        const invLen = 1 / Math.hypot(wx, wy, wz);
-        const sx = wx * invLen, sy = wy * invLen, sz = wz * invLen;
-
-        const chunkId = findChunkForSphereUp(sx, sy, sz, this._baryScratch);
+        if (wx * wx + wy * wy + wz * wz < 1e-16) return 1;
+        let chunkId = this._lastSampleChunkId;
+        if (chunkId < 0 || !getSphereBarycentricForFace(chunkId, wx, wy, wz, this._baryScratch)
+            || this._baryScratch[0] <= 1e-5 || this._baryScratch[1] <= 1e-5
+            || this._baryScratch[2] <= 1e-5) {
+            chunkId = findChunkForSphereUp(wx, wy, wz, this._baryScratch);
+        }
         if (chunkId < 0) return 1;
+        this._lastSampleChunkId = chunkId;
 
         const j = this._baryScratch[1];
         const k = this._baryScratch[2];
