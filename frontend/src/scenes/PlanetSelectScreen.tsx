@@ -151,7 +151,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       setPhase("launching");
       const motionVersion = setEntryPlanetMotionTarget("launch");
       await waitForEntryPlanetMotion(motionVersion, controller.signal);
-      await waitForPlanetAccess(controller.signal);
+      // 네트워크·착륙 준비는 Please Wait에서 완료
       if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
     } catch (error) {
       if (!controller.signal.aborted) {

@@ -79,7 +79,7 @@ const LOBBY_SKYBOX_FILES = [
 ];
 const IDENTITY_QUATERNION = new THREE.Quaternion();
 const UNIT_PLANET_SCALE = new THREE.Vector3(1, 1, 1);
-const LANDING_HANDOFF_MS = 1000;
+const LANDING_HANDOFF_MS = 1;
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 const shortestAngleDelta = (from: number, to: number) =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
