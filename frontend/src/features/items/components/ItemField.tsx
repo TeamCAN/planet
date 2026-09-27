@@ -8,9 +8,8 @@ import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballRef } from '@/core/traits/SnowballRef';
 import { planetSettings } from '@/features/planet/constants';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
-import { applySnowballRadiusDelta } from '@/features/snowball/utils/applySnowballRadiusDelta';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import {
-  ITEM_EFFECTS,
   ITEM_FLOAT_AMPLITUDE,
   ITEM_FLOAT_SPEED,
   ITEM_PICKUP_CHECK_INTERVAL,
@@ -44,7 +43,6 @@ interface PickupContext {
   playerPosition: THREE.Vector3;
   // 몸과 눈덩이는 한 세트로 판정한다. 눈덩이가 여러 개여도 전부 본다.
   snowballs: SnowballProbe[];
-  world: World;
 }
 
 interface PreparedSlot extends ItemSlot {
@@ -97,7 +95,7 @@ function useBaseItemSlots(): ItemSlot[] {
  * 슬롯 위치는 모든 클라이언트가 같은 절차 배치에서 계산하므로 네트워크로는 획득 사실만 오간다.
  * 렌더링은 타입별 인스턴스 배치 하나씩이고, 픽업 판정은 고정 주기로만 수행한다.
  */
-export function ItemField() {
+export function ItemField({ active = true }: { active?: boolean }) {
   const world = useWorld();
   const camera = useThree(state => state.camera);
   const baseSlots = useBaseItemSlots();
@@ -125,6 +123,7 @@ export function ItemField() {
   }, []);
   const elapsedRef = useRef(0);
   const checkAccRef = useRef(0);
+  const preparedSlotsRef = useRef<PreparedSlot[] | null>(null);
 
   // 씬을 떠날 때 획득 기록과 진행 중인 효과를 비운다.
   useEffect(() => () => {
@@ -133,20 +132,25 @@ export function ItemField() {
   }, []);
 
   useFrame((_, delta) => {
-    useItemEffectStore.getState().tick(delta);
+    if (!active && (preparedSlotsRef.current === slots || !ITEM_TYPES.every((type) => bodyRefs.current.get(type) && glowRefs.current.get(type)))) return;
+    if (active) useItemEffectStore.getState().tick(delta);
     if (slots.length === 0) return;
+
+    const landingPosition = active ? null : useSpawnStore.getState().landingPosition;
+    if (!active && !landingPosition) return;
 
     elapsedRef.current += delta;
     const elapsed = elapsedRef.current;
     const now = Date.now() / 1000;
     const { pickups } = useItemSpawnStore.getState();
 
-    checkAccRef.current += delta;
-    const shouldCheckPickup = checkAccRef.current >= ITEM_PICKUP_CHECK_INTERVAL;
+    if (active) checkAccRef.current += delta;
+    const shouldCheckPickup = active && checkAccRef.current >= ITEM_PICKUP_CHECK_INTERVAL;
     if (shouldCheckPickup) checkAccRef.current = 0;
     const pickupContext = shouldCheckPickup ? readPickupContext(world) : null;
 
-    camera.getWorldPosition(_cameraDirection);
+    if (landingPosition) _cameraDirection.fromArray(landingPosition);
+    else camera.getWorldPosition(_cameraDirection);
     const cameraLength = Math.max(_cameraDirection.length(), 0.0001);
     const cameraSin = Math.min(1, OCCLUDER_RADIUS / cameraLength);
     const cameraCos = Math.sqrt(Math.max(0, 1 - cameraSin * cameraSin));
@@ -185,10 +189,11 @@ export function ItemField() {
       body.instanceMatrix.needsUpdate = true;
       glow.instanceMatrix.needsUpdate = true;
     }
+    if (!active) preparedSlotsRef.current = slots;
   });
 
   return (
-    <group name="item-field">
+    <group name="item-field" visible={active}>
       {ITEM_TYPES.map(type => (
         <ItemTypeBatch
           key={type}
@@ -204,7 +209,6 @@ export function ItemField() {
 const _pickupContext: PickupContext = {
   playerPosition: _playerPosition,
   snowballs: [],
-  world: null as unknown as World,
 };
 
 // 픽업 판정에 필요한 로컬 플레이어/눈덩이 상태를 한 번만 모은다.
@@ -223,7 +227,6 @@ function readPickupContext(world: World): PickupContext | null {
       radius: snowball.radius,
     });
   });
-  _pickupContext.world = world;
 
   return _pickupContext;
 }
@@ -246,13 +249,8 @@ function tryPickup(slot: PreparedSlot, context: PickupContext, now: number): voi
   }
   if (!picked) return;
 
+  // 타입별 처리는 전부 applyEffect 안에 있다(SNOWBALL_GROW의 점수 보상 포함).
   useItemEffectStore.getState().applyEffect(slot.type);
-  if (slot.type === 'SNOWBALL_GROW') {
-    // 반지름과 rollingTime을 함께 갱신해야 즉시 반영된다.
-    context.world.query(SnowballRef).updateEach(([snowball]) => {
-      applySnowballRadiusDelta(snowball, ITEM_EFFECTS.SNOWBALL_GROW);
-    });
-  }
 
   // 디버그 아이템도 스폰 자체가 공유되므로(debugSlots.ts) 획득도 똑같이 알린다.
   const { playerId, syncItemPickup } = useNetworkStore.getState();
