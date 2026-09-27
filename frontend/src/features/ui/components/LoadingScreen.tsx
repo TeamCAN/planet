@@ -19,13 +19,13 @@ const SETTLE_MS = 250;
 const MIN_VISIBLE_MS = 600;
 export const LOADING_ENTRANCE_MS = 1100;
 
-const _PHASE_LABEL: Record<LoadingPhase, string> = {
-  resources: 'INITIALIZING ORBIT',
-  terrain: 'FORMING TERRAIN',
-  physics: 'CALIBRATING WORLD',
-  shaders: 'PREPARING ATMOSPHERE',
-  finalizing: 'ARRIVAL READY',
-};
+// const PHASE_LABEL: Record<LoadingPhase, string> = {
+//   resources: 'INITIALIZING ORBIT',
+//   terrain: 'FORMING TERRAIN',
+//   physics: 'CALIBRATING WORLD',
+//   shaders: 'PREPARING ATMOSPHERE',
+//   finalizing: 'ARRIVAL READY',
+// };
 
 export default function LoadingScreen({
   lobby = false,
