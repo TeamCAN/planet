@@ -15,6 +15,8 @@ import * as userService from "@/features/accounts/user/services/userService";
 import { setEntryPlanetMotionTarget } from "@/scenes/entry/entryPlanetTransitionState";
 import "@/features/ui/styles/entry-screen.css";
 import { useTimeStore } from "@/features/time";
+import LoadingScreen, { LOADING_ENTRANCE_MS } from '@/features/ui/components/LoadingScreen';
+import { pauseLoadingTasks, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
 function EntryPlanetHero() {
   const heroRef = useRef<HTMLDivElement>(null);
@@ -91,25 +93,45 @@ function EntryPlanetHero() {
   );
 }
 
-/**
- * Entry의 2D 아트에서 3D 선택 씬으로 즉시 전환한다. 선택 씬이 마운트되면
- * 자체 로더가 GPU 리소스 준비가 끝날 때까지 화면을 가린다.
- */
+// 로딩창이 화면을 덮은 뒤 선택 씬과 세션 작업 시작
 function useLaunchToPlanetSelect() {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
+  const timerRef = useRef<number | undefined>(undefined);
+  const resumeLoadingRef = useRef<(() => void) | undefined>(undefined);
+
+  useEffect(() => () => {
+    if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
+    resumeLoadingRef.current?.();
+    resumeLoadingRef.current = undefined;
+    if (timerRef.current !== undefined) useEntryUiStore.getState().resetTransition();
+  }, []);
 
   return (enter: () => void) => {
     if (useEntryUiStore.getState().transition !== "idle") return;
-    setEntryPlanetMotionTarget("select");
-    useEntryUiStore.getState().resetTransition();
-    setCurrentScene("PLANET_SELECT");
+    resumeLoadingRef.current = pauseLoadingTasks();
+    useEntryUiStore.getState().beginTransition("enterToSelect");
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = undefined;
+      if (useSceneStore.getState().currentScene !== 'ENTRY') {
+        resumeLoadingRef.current?.();
+        resumeLoadingRef.current = undefined;
+        useEntryUiStore.getState().resetTransition();
+        return;
+      }
+      setEntryPlanetMotionTarget("select");
+      useEntryUiStore.getState().resetTransition();
+      setCurrentScene("PLANET_SELECT");
+      resumeLoadingRef.current?.();
+      resumeLoadingRef.current = undefined;
 
-    const runSessionWork = () => enter();
-    if ("requestIdleCallback" in window) {
-      window.requestIdleCallback(runSessionWork, { timeout: 700 });
-    } else {
-      globalThis.setTimeout(runSessionWork, 0);
-    }
+      const runSessionWork = () => scheduleLoadingTask(enter);
+      if ("requestIdleCallback" in window) {
+        window.requestIdleCallback(runSessionWork, { timeout: 700 });
+      } else {
+        globalThis.setTimeout(runSessionWork, 0);
+      }
+    }, reducedMotion ? 0 : LOADING_ENTRANCE_MS);
   };
 }
 
@@ -127,7 +149,7 @@ function EntryNicknameForm({ defaultName = "", onEnter, busy = false, error = ""
     <form className="es__nickname-form" onSubmit={(event) => { event.preventDefault(); if (name) onEnter(name); }}>
       <FormField
         id="entry-nickname"
-        label="이번 입장에 사용할 닉네임"
+        label=""
         type="text"
         value={nickname}
         onChange={(event) => setNickname(event.target.value)}
@@ -291,6 +313,7 @@ export default function EntryScreen() {
   const isLoading = useAuthStore((state) => state.isLoading);
   const launch = useLaunchToPlanetSelect();
   const timePhase = useTimeStore((state) => state.phase);
+  const entering = useEntryUiStore((state) => state.transition === 'enterToSelect');
 
   // Trigger the enter-to-select transition for a guest (no auth) session.
   const handleEnterAsGuest = () => {
@@ -298,7 +321,11 @@ export default function EntryScreen() {
   };
 
   return (
-    <div className={`es es--time-${timePhase}`}>
+    <>
+    <div
+      className={`es es--time-${timePhase}${entering ? ' es--entering' : ''}`}
+      inert={entering}
+    >
         <EntryPlanetHero />
         {/* ── Gradient overlay (readability) ── */}
         <div className="es__vignette" />
@@ -344,5 +371,7 @@ export default function EntryScreen() {
 
         <span className="es__version">v0.1.0 alpha</span>
     </div>
+    {entering && <LoadingScreen presentationOnly entrance />}
+    </>
   );
 }

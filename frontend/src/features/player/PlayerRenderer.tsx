@@ -39,7 +39,6 @@ const _playerFrameUp = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
-const PLAYER_ENTRY_FREEZE_MS = 1000;
 
 const Player = ({
   position = DEFAULT_PLAYER_POSITION,
@@ -154,8 +153,7 @@ const Player = ({
 
   useEffect(() => {
     if (!active || !isTransitionComplete) return;
-    const releaseTimer = window.setTimeout(releasePlayerPhysics, PLAYER_ENTRY_FREEZE_MS);
-    return () => window.clearTimeout(releaseTimer);
+    releasePlayerPhysics();
   }, [active, isTransitionComplete, releasePlayerPhysics]);
 
   useEffect(() => {
