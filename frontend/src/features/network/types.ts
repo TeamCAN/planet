@@ -201,6 +201,7 @@ export interface ItemDebugSpawnPayload {
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
+    inactivePlayerIds?: string[];
     snowAlgorithmVersion?: number;
     healthRevisions?: Record<string, number>;
     progression?: ProgressionSnapshot;

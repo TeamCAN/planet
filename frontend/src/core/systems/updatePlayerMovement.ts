@@ -12,7 +12,7 @@ import { CharacterRef } from "@/core/traits/CharacterRef";
 import * as THREE from "three";
 import type { World as RapierWorld } from "@dimforge/rapier3d-compat";
 import { isPlayerStunned } from "@/features/player/playerStun";
-import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { canPerformNetworkActivity, useNetworkStore } from "@/features/network/stores/useNetworkStore";
 
 const _frozenForward = new THREE.Vector3();
 const _frozenZero = new THREE.Vector3();
@@ -24,6 +24,11 @@ const _stunnedRotation = new THREE.Quaternion();
 // Dispatches player movement to the scene-appropriate system: skip entirely while
 // the debug camera is active (no player control), otherwise pick snow/planet vs default movement.
 export const updatePlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
+  if (!canPerformNetworkActivity()) {
+    cancelSnowDashForStun();
+    world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => controller.holdPosition());
+    return;
+  }
   if (isPlayerStunned(useNetworkStore.getState().playerId)) {
     cancelSnowDashForStun();
     world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {

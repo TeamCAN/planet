@@ -333,6 +333,8 @@ public class DedicatedRoomRuntime {
 			if (room.closed) return Map.of();
 			Map<String, Object> snapshot = new HashMap<>();
 			snapshot.put("players", Map.copyOf(room.players));
+			snapshot.put("inactivePlayerIds", room.players.keySet().stream()
+					.filter(id -> requesterPosition(room, id) == null).toList());
 			snapshot.put("snowballs", Map.copyOf(room.snowballs));
 			snapshot.put("nameTags", Map.copyOf(room.nameTags));
 			snapshot.put("snowImpactHills", List.copyOf(room.snowHills.values()));
@@ -1081,6 +1083,31 @@ public class DedicatedRoomRuntime {
 		}
 		if (count == 0) return Optional.empty();
 		return Optional.of(new Vec3(sx / count, sy / count, sz / count));
+	}
+
+	/** Hide expired actors and colliders, retaining their accepted pose for reconnection. */
+	public List<String> expirePlayerActivity(String sessionId) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null) return List.of();
+		synchronized (room) {
+			if (room.closed) return List.of();
+			long now = clock.getAsLong();
+			List<String> expired = room.transformAt.entrySet().stream()
+					.filter(entry -> now - entry.getValue() >= MAX_TRANSFORM_AGE_MS)
+					.map(Map.Entry::getKey).toList();
+			for (String playerId : expired) {
+				room.transformAt.remove(playerId);
+				room.pendingPlayers.remove(playerId);
+				room.pendingSnowballs.remove(playerId);
+				if (room.snowballs.get(playerId) instanceof com.fasterxml.jackson.databind.node.ObjectNode previous) {
+					var stopped = previous.deepCopy();
+					stopped.put("velocity", 0).put("isDashing", false).put("isInvulnerable", false);
+					stopped.remove("impact");
+					room.snowballs.put(playerId, stopped);
+				}
+			}
+			return expired;
+		}
 	}
 
 	public Map<String, Object> drainWorldState(String sessionId) {
