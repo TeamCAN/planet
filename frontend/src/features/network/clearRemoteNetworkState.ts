@@ -45,6 +45,7 @@ export const clearRemoteNetworkState = () => {
     pendingHits.clear(); resetServerSnapshots();
     const { remotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
     Object.keys(remotePlayers).forEach(removeRemotePlayer);
+    useRemotePlayerStore.getState().clearRemoteHealth();
 
     const { snowballs, removeSnowball } = useRemoteSnowballStore.getState();
     Object.keys(snowballs).forEach(removeSnowball);

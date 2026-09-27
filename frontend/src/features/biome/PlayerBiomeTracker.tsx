@@ -15,14 +15,14 @@ const rayDirection = new THREE.Vector3();
 
 // Tracks the biome beneath the local player: throttled raycast against the terrain mesh
 // classifies which biome is underfoot, and BiomeManager runs onEnter/onStay/onExit for it.
-export default function PlayerBiomeTracker() {
+export default function PlayerBiomeTracker({ terrain }: { terrain?: readonly THREE.BufferGeometry[] }) {
   const world = useWorld();
   const lastCheckedAt = useRef(0);
 
   const terrainMeshes = useMemo(() => {
-    const geometry = new Geometry();
-    return geometry.snowyPlanetGeometry.map((chunk) => new THREE.Mesh(chunk));
-  }, []);
+    const chunks = terrain ?? new Geometry().snowyPlanetGeometry;
+    return chunks.map((chunk) => new THREE.Mesh(chunk));
+  }, [terrain]);
 
   useFrame(({ clock }, delta) => {
     const now = clock.elapsedTime;

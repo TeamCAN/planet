@@ -47,7 +47,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		cleanupPreviousOwnerSessions(leaseState.previousServerId(), loadedSessions);
 		sessions.clear();
 		loadedSessions.entrySet().stream()
-				.filter(entry -> shouldHydrate(entry.getValue(), leaseState.previousServerId()))
+				.filter(entry -> isCurrentOwner(entry.getValue()))
 				.forEach(entry -> sessions.put(entry.getKey(), entry.getValue()));
 		serverLease.startHeartbeat();
 		ready = true;
@@ -156,7 +156,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	private DedicatedSessionRecord joinRecord(DedicatedSessionRecord record, String playerId, String invitePassword) {
-		if (record == null) throw sessionError(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
+		if (record == null || !isCurrentOwner(record)) throw sessionError(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
 		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
 		if (!record.memberIds().contains(playerId)) {
 			if (record.isInviteOnly() && !passwordEncoder.matches(normalizePassword(invitePassword), record.getPasswordHash())) {
@@ -185,10 +185,11 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		}
 	}
 
-	private boolean shouldHydrate(DedicatedSessionRecord record, String previousServerId) {
-		return previousServerId == null
-				|| previousServerId.isBlank()
-				|| !previousServerId.equals(record.getOwnerServerId());
+	private boolean isCurrentOwner(DedicatedSessionRecord record) {
+		// The exclusive lease owns one runtime. Persisted membership from any
+		// earlier runtime is not evidence of connected players, even if cleanup
+		// failed several restarts ago or the previous lease no longer exists.
+		return leaseState.serverId().equals(record.getOwnerServerId());
 	}
 
 	private void verifyLease() {

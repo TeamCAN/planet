@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRapier } from "@react-three/rapier";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers';
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import {
   getRandomPlanetDirection,
@@ -12,21 +12,11 @@ import {
 } from "@/features/spawn/playerSpawn";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
-import { pendingRemoteTransforms } from '@/features/network/networkEventQueue';
-import type { NetworkTransform } from '@/features/network/types';
 import * as THREE from 'three';
 
 const RESOLVE_RETRY_MS = 8000;
 
-function getNetworkSpawnPlayers(): Record<string, NetworkTransform> {
-  const players = { ...useRemotePlayerStore.getState().remotePlayers };
-  pendingRemoteTransforms.forEach((transform, playerId) => {
-    players[playerId] = transform;
-  });
-  return players;
-}
-
-export function useLocalPlayerSpawn(): {
+export function useLocalPlayerSpawn(active = true): {
   position: PlayerSpawnPosition | null;
   key: string | undefined;
 } {
@@ -39,7 +29,6 @@ export function useLocalPlayerSpawn(): {
     const state = useSpawnStore.getState();
     return { position: state.landingPosition, direction: state.landingDirection };
   });
-  const plannedLandingPositionRef = useRef(initialLandingPlan.position);
   const plannedLandingDirectionRef = useRef(initialLandingPlan.position ? null : initialLandingPlan.direction);
   const [position, setPosition] = useState<PlayerSpawnPosition | null>(
     initialLandingPlan.position,
@@ -75,9 +64,9 @@ export function useLocalPlayerSpawn(): {
     if (previousSpawnRequestIdRef.current === spawnRequestId) return;
 
     previousSpawnRequestIdRef.current = spawnRequestId;
-    // 착륙 후 세션 참가 시 기존 플레이어 위치 유지
-    if (plannedLandingPositionRef.current && position) {
-      plannedLandingPositionRef.current = null;
+    // Selection owns the prepared position throughout the camera flight.
+    // Later syncs during gameplay must still use normal network spawning.
+    if (!active && initialLandingPlan.position) {
       networkSpawnPendingRef.current = false;
       return;
     }
@@ -86,13 +75,12 @@ export function useLocalPlayerSpawn(): {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [position, spawnRequestId]);
+  }, [active, initialLandingPlan.position, spawnRequestId]);
 
   useEffect(() => {
     if (previousRespawnRequestIdRef.current === respawnRequestId) return;
 
     previousRespawnRequestIdRef.current = respawnRequestId;
-    plannedLandingPositionRef.current = null;
     plannedLandingDirectionRef.current = null;
     networkSpawnPendingRef.current = Boolean(roomId);
     queueMicrotask(() => {

@@ -17,8 +17,8 @@ import CloudField from '@/features/cloud/CloudField';
 import { ItemField } from '@/features/items/components/ItemField';
 import { planetSettings } from '@/features/planet/constants';
 
-// Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
-export function PlanetGameplaySystems({
+// 눈 행성 플레이 시스템과 멀티플레이어 렌더링 구성
+export function SnowPlanetGameplaySystems({
   renderPlanet = true,
   renderBackground = true,
   renderWeather = true,
@@ -31,7 +31,7 @@ export function PlanetGameplaySystems({
   deferWeather?: boolean;
   active?: boolean;
 }) {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
+  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active);
   const [coreActive, setCoreActive] = useState(active);
   const [networkActive, setNetworkActive] = useState(active);
 
@@ -71,7 +71,7 @@ export function PlanetGameplaySystems({
       </PlayerRenderer>
     )}
     {renderPlanet && <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />}
-    {active && <ItemField />}
+    <ItemField active={active} />
     {renderWeather && active && <DeferredWeather deferred={deferWeather} />}
     {renderWeather && <CloudField radius={planetSettings.radius + 680} opacity={0.23} />}
     {networkActive && <RemotePlayersRenderer />}
@@ -99,6 +99,6 @@ function DeferredWeather({ deferred }: { deferred: boolean }) {
   return !deferred || ready ? <LowPolyWeather /> : null;
 }
 
-export default function PlanetTestScene() {
-  return <PlanetGameplaySystems />;
+export default function SnowPlanetScene() {
+  return <SnowPlanetGameplaySystems />;
 }

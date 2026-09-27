@@ -1,7 +1,6 @@
 import { useMemo, type CSSProperties } from "react";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { calculateSnowballScoreValue } from "@/features/snowball/score";
@@ -63,6 +62,8 @@ export default function SnowballScoreboard() {
         return leaders;
     }, [rankings]);
 
+    const leaderScore = rankings[0]?.scoreValue ?? 0;
+
     return (
         <section className="snowball-scoreboard" aria-label="눈덩이 순위">
             <header className="snowball-scoreboard__header">
@@ -71,8 +72,10 @@ export default function SnowballScoreboard() {
 
             <div className="snowball-scoreboard__list">
                 {visibleRankings.map(({ player, rank }) => {
-                    // Progress bar fill percentage relative to the maximum allowed snowball radius
-                    const progress = Math.min(player.radius / snowballSettings.maxRadius, 1) * 100;
+                    // Use the leader's score as the full gauge for every player.
+                    const progress = leaderScore > 0
+                        ? Math.max(0, Math.min(player.scoreValue / leaderScore, 1)) * 100
+                        : 100;
 
                     return (
                         <div

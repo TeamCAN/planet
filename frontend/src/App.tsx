@@ -9,7 +9,6 @@ import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import PostProcessingManager from "@/features/graphic/postprocessing/PostProcessingManager";
 import GraphicsRuntimeBridge from '@/features/graphic/settings/GraphicsRuntimeBridge';
-import GraphicsApplyOverlay from '@/features/graphic/settings/GraphicsApplyOverlay';
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { NetworkManager } from "@/features/network/NetworkManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
@@ -40,6 +39,7 @@ import BrowserTab from '@/features/ui/components/BrowserTab';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
 import { SnowHud } from '@/features/ui/components/SnowHud';
+import { PlanetControlsHint } from '@/features/ui/components/PlanetControlsHint';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import PlayerCompass from '@/features/ui/components/PlayerCompass';
@@ -101,6 +101,7 @@ function GameCanvas() {
         {currentScene === "PLANET" && <SnowballScoreboard />}
         {currentScene === "PLANET" && <PlayerCompass />}
         {currentScene === "PLANET" && <SnowHud />}
+        {currentScene === "PLANET" && <PlanetControlsHint />}
         {currentScene === "PLANET" && <PlanetUiModeSwitch />}
         {currentScene === "PLANET" && <WeatherScreenOverlay />}
       </div>
@@ -134,7 +135,7 @@ function RuntimeCameraRig() {
       <BasicCameraRenderer
         makeDefault={!debugCamera}
         inputEnabled={!debugCamera}
-        far={currentScene === 'PLANET' ? 4000 : 1000}
+        far={currentScene === 'PLANET' || currentScene === 'EMBER_PLANET' ? 4000 : 1000}
         initialPosition={landingCamera?.position}
         initialLookAt={landingCamera?.lookAt}
         initialUp={landingCamera?.up}
@@ -178,8 +179,7 @@ function App() {
     scene = <GameCanvas key={currentScene} />;
   }
 
-  const showNetwork =
-    currentScene !== "ENTRY" && currentScene !== "PLANET_SELECT";
+  const showNetwork = currentScene !== "ENTRY";
   const showLobbyScene =
     currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
   // Entry는 이미지 UI만 사용하고 행성 선택·게임 사이에서 Canvas 공유
@@ -205,7 +205,6 @@ function App() {
           <PlayerDeathOverlayHost currentScene="PLANET" />
         </>
       )}
-      <GraphicsApplyOverlay />
       <PlanetReturnOverlay />
     </>
   );
@@ -228,6 +227,7 @@ function PlanetGameplayOverlay() {
         <SnowballScoreboard />
         <PlayerCompass />
         <SnowHud />
+        <PlanetControlsHint />
         <PlanetUiModeSwitch />
         <WeatherScreenOverlay />
       </div>
