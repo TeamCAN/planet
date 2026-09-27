@@ -13,6 +13,8 @@ import { probeSnowballGround } from "@/features/snowball/utils/probeSnowballGrou
 import { COLLISION_GROUPS } from "@/global/constants";
 import { stunPlayer } from "@/features/player/playerStun";
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
+import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
+import { getObstacleIdByColliderHandle } from "@/features/planet/objects/rendering/obstacleColliderRegistry";
 import {
     calculateSnowballScoreValue,
     INITIAL_SNOWBALL_SCORE,
@@ -68,7 +70,10 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
     world.query(SnowballRef).updateEach(([snowball]) => {
         const rigidBody = snowball.rigidBody;
-        if (!rigidBody) return;
+        if (!rigidBody) {
+            snowball.obstacleHitHandles.clear();
+            return;
+        }
 
         const snowballStore = useSnowballStore.getState();
         const scoreReward = snowballStore.consumeScoreReward();
@@ -161,6 +166,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             if (membership & OBSTACLE_MEMBERSHIP) {
                 isCollidingObstacle = true;
                 isDamageCollision = true;
+                snowball.obstacleHitHandles.add(collider.handle);
             }
             if (membership & (REMOTE_PLAYER_MEMBERSHIP | REMOTE_SNOWBALL_MEMBERSHIP)) {
                 const peerId = (collider.parent()?.userData as { peerId?: unknown } | undefined)?.peerId;
@@ -249,6 +255,17 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             kineticEnergy = 0;
         }
 
+        // 충돌 효과(이동 차단·자해·대시 종료)는 그대로 적용한 뒤, 큰 눈덩이면 부딪힌 장애물을 부순다
+        if (currentScore >= snowballSettings.obstacleBreakMinScore && snowball.obstacleHitHandles.size > 0) {
+            const hitIds: string[] = [];
+            for (const handle of snowball.obstacleHitHandles) {
+                const obstacleId = getObstacleIdByColliderHandle(handle);
+                if (obstacleId != null) hitIds.push(obstacleId);
+            }
+            const brokenIds = useBrokenObstacleStore.getState().breakObstacles(hitIds);
+            if (brokenIds.length > 0) useNetworkStore.getState().syncObstacleBreak?.({ ids: brokenIds });
+        }
+
         rigidBody.setNextKinematicTranslation(_targetPos);
         rigidBody.setNextKinematicRotation(_upAlignRotation);
         snowball.targetPosition.copy(_targetPos);
@@ -276,6 +293,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         snowball.rigCollisionThisFrame = false;
         snowball.rigDamageCollisionThisFrame = false;
         snowball.rigImpactSpeed = 0;
+        snowball.obstacleHitHandles.clear();
 
         if (updatedScore !== currentScore) {
             snowball.setScore(updatedScore);

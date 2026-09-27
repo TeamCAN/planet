@@ -40,6 +40,7 @@ import {
   useSnowImpactHillStore,
 } from '@/features/planet/snow';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { useBrokenObstacleStore } from '@/features/planet/objects/stores/useBrokenObstacleStore';
 import { snowballSettings } from '@/features/snowball/constants';
 import { calcImpactHillDropScore, calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
 import { stunPlayer } from '@/features/player/playerStun';
@@ -62,6 +63,7 @@ import type {
   ItemStatePayload,
   NetworkMessage,
   NetworkTransform,
+  ObstacleBreakPayload,
   PlayerDamagePayload,
   RoomDocument,
   RoomOptions,
@@ -100,6 +102,14 @@ const queueSnowball = (payload: SnowballSyncPayload) => {
   pendingRemoteSnowballs.set(payload.ownerPeerId, normalized);
 };
 const queueNameTag = (payload: NameTagSyncPayload) => pendingNameTags.set(payload.peerId, payload);
+const MAX_OBSTACLE_BREAK_IDS = 32;
+const receiveObstacleBreak = (payload: ObstacleBreakPayload) => {
+  if (!Array.isArray(payload?.ids)) return;
+  const ids = payload.ids
+    .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 64)
+    .slice(0, MAX_OBSTACLE_BREAK_IDS);
+  if (ids.length > 0) useBrokenObstacleStore.getState().breakObstacles(ids);
+};
 const applyHill = (payload: SnowImpactHillSyncPayload) => useSnowImpactHillStore.getState().applyHill(payload);
 const applyHillCarveResult = (payload: SnowImpactHillCarveResult, playerId?: string | null) => {
   payload.hills.forEach(hill => useSnowImpactHillStore.getState().applyHill(hill));
@@ -226,6 +236,7 @@ export const useServerNetwork = () => {
       if (message.data.impact) receiveImpact(message.data.impact, message.senderId);
     }
     else if (message.type === 'snowballImpact') receiveImpact(message.data, message.senderId);
+    else if (message.type === 'obstacleBreak') receiveObstacleBreak(message.data);
     else if (message.type === 'snowImpactHill') applyHill(message.data);
     else if (message.type === 'snowImpactHillCarveResult') applyHillCarveResult(message.data, mine);
     else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
@@ -588,6 +599,7 @@ export const useServerNetwork = () => {
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
       syncSnowball: data => { lastLocalSnowballRef.current = data; emitMessage({type:'snowballSync', data}); },
       syncSnowballImpact: data => emitMessage({type:'snowballImpact', data}),
+      syncObstacleBreak: data => emitMessage({type:'obstacleBreak', data}),
       syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
       syncSnowTrail: data => { snowSyncRef.current?.trackLocal(data); emitMessage({type:'snowTrail', data}); },
       syncItemPickup: (data: ItemPickupPayload) => emitMessage({type:'itemPickup', data}),
