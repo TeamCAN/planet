@@ -1,4 +1,5 @@
 import { SlimeFragmentRenderer } from "@/features/enemy/SlimeFragmentRenderer";
+import { useLayoutEffect } from 'react';
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import { CameraSound } from "@/features/audio/CameraSound";
@@ -15,18 +16,46 @@ import { GrenadeExplosionFxRenderer } from "@/features/weapon/GrenadeExplosionFx
 import { GrenadeRenderer } from "@/features/weapon/GrenadeRenderer";
 import { GrenadeTrajectoryPreview } from "@/features/weapon/components/GrenadeTrajectoryPreview";
 import PlayerHeldWeaponRenderer from "@/features/weapon/PlayerHeldWeaponRenderer";
-import { getDefaultPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
 import { EnemySpawner } from "@/features/enemy/EnemySpawner";
 import { EnemyGameplayTick } from "@/features/enemy/lifecycles/EnemyGameplayTick";
 import { EnemyDropItemBridge } from "@/features/enemy/lifecycles/EnemyDropItemBridge";
+import { sampleEmberElevation } from '@/features/planet/ember/emberTerrain';
+import EmberWind from '@/features/planet/ember/EmberWind';
+import EmberLeafWeather from '@/features/planet/ember/EmberLeafWeather';
+import { planetSettings } from '@/features/planet/constants';
+import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
+import { getEmberTerrainChunks } from '@/features/planet/ember/emberTerrain';
+import { getEmberBounceMap } from '@/features/planet/ember/emberTerrain';
+import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTexture';
+import Geometry from '@/features/planet/Geometry';
+import CloudField from '@/features/cloud/CloudField';
 
-const EMBER_PLAYER_SPAWN = getDefaultPlayerSpawnPosition();
+const EMBER_PLAYER_SPAWN = (() => {
+  for (let index = 0; index < 256; index++) {
+    const y = 1 - 2 * (index + 0.5) / 256;
+    const horizontal = Math.sqrt(1 - y * y);
+    const angle = index * Math.PI * (3 - Math.sqrt(5));
+    const direction: [number, number, number] = [Math.cos(angle) * horizontal, y, Math.sin(angle) * horizontal];
+    const elevation = sampleEmberElevation(...direction);
+    if (elevation <= planetSettings.seaLevel + 6) continue;
+    const surfaceRadius = planetSettings.radius + elevation + 2;
+    return direction.map((coordinate) => coordinate * surfaceRadius) as [number, number, number];
+  }
+  throw new Error('Ember planet has no valid land spawn');
+})();
 
 export default function EmberPlanetScene() {
+  useLayoutEffect(() => {
+    updatePlanetBounceTexture(getEmberBounceMap());
+    return () => updatePlanetBounceTexture(new Geometry().planetBounceMapData);
+  }, []);
   return (
     <>
-      <color attach="background" args={["#120906"]} />
+      <color attach="background" args={["#29313b"]} />
+      <fog attach="fog" args={["#c0b398", 70, 380]} />
       <CameraSound soundName="wind" volume={0.8} />
+      <EmberWind />
+      <EmberLeafWeather />
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
       <PhysicsTick />
@@ -35,19 +64,10 @@ export default function EmberPlanetScene() {
       <EnemyGameplayTick />
       <NetworkTick />
       <NetworkEventDrainer />
-      <ambientLight intensity={0.7} color="#ffd1a1" />
-      <directionalLight
-        position={[700, 900, 500]}
-        intensity={2.5}
-        color="#ffb36b"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.00008}
-        shadow-normalBias={0.04}
-      />
-      <pointLight position={[-280, 180, -320]} intensity={2} color="#ff5d2c" />
       <PlayerRenderer position={EMBER_PLAYER_SPAWN} />
       <EmberPlanetWorldRenderer />
+      <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
+      <PlayerBiomeTracker terrain={getEmberTerrainChunks()} />
       <EnemySpawner />
       <EnemyDropItemBridge />
       <SlimeFragmentRenderer />

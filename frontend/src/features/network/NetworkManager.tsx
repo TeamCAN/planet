@@ -20,7 +20,7 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     });
     const [showSessionSelect, setShowSessionSelect] = useState(false);
     const prevSceneNameRef = useRef(sceneName);
-    const showDevelopmentUi = sceneName !== 'PLANET' || planetUiMode === 'development';
+    const showDevelopmentUi = (sceneName !== 'PLANET' && sceneName !== 'PLANET_SELECT') || planetUiMode === 'development';
 
     useEffect(() => {
         document.body.appendChild(container);
@@ -37,6 +37,12 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
             return;
         }
 
+        if ((prevSceneNameRef.current === 'PLANET_SELECT' && (sceneName === 'PLANET' || sceneName === 'EMBER_PLANET'))
+            || ((prevSceneNameRef.current === 'PLANET' || prevSceneNameRef.current === 'EMBER_PLANET') && sceneName === 'PLANET_SELECT')) {
+            prevSceneNameRef.current = sceneName;
+            return;
+        }
+
         void disconnectAll();
         prevSceneNameRef.current = sceneName;
     }, [disconnectAll, sceneName]);
@@ -44,7 +50,7 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     useEffect(() => {
         if (!playerId || roomId) return;
         if (connectionState !== 'connected') return;
-        if (sceneName === 'ENTRY' || sceneName === 'PLANET_SELECT' || sceneName === 'SESSION_SELECT') return;
+        if (sceneName === 'ENTRY' || sceneName === 'SESSION_SELECT') return;
         // 세션 선택 모달이 열려 있는 동안(예: 나가기 → 새 세션 생성/참가 흐름)은 사용자가
         // 직접 세션을 고르는 중이므로 백그라운드 자동매칭이 끼어들면 안 된다. 이걸 막지 않으면
         // leaveRoom() 직후 roomId가 비는 순간 이 effect가 먼저 자동 방에 재참가시켜버려서,

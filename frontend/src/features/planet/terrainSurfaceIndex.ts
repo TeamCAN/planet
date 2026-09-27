@@ -21,6 +21,7 @@ interface TerrainChunkData {
 export interface TerrainSurfaceSample {
   position: [number, number, number];
   normal: [number, number, number];
+  triangleRef: number;
   biomeId: BiomeId;
   biomeWeights: [number, number, number, number];
 }
@@ -36,7 +37,6 @@ export class TerrainSurfaceIndex {
   private readonly chunks: TerrainChunkData[];
   private readonly bins = new Map<number, number[]>();
   private readonly faceTriangles = Array.from({ length: 20 }, () => [] as number[]);
-  private readonly allTriangles: number[] = [];
   private readonly resolution: number;
   private readonly queryBarycentric = new Float32Array(3);
 
@@ -51,6 +51,17 @@ export class TerrainSurfaceIndex {
       biomeWeights: geometry.getAttribute(BIOME_WEIGHTS_ATTRIBUTE) as THREE.BufferAttribute | undefined,
     }));
     this.buildIndex();
+  }
+
+  getTriangle(ref: number): [[number, number, number], [number, number, number], [number, number, number]] | null {
+    const chunkIndex = Math.floor(ref / TRIANGLE_REF_STRIDE);
+    const faceIndex = ref - chunkIndex * TRIANGLE_REF_STRIDE;
+    const position = this.chunks[chunkIndex]?.position;
+    if (!position || faceIndex < 0 || faceIndex * 3 + 2 >= position.count) return null;
+    return [0, 1, 2].map((corner) => {
+      const index = faceIndex * 3 + corner;
+      return [position.getX(index), position.getY(index), position.getZ(index)];
+    }) as [[number, number, number], [number, number, number], [number, number, number]];
   }
 
   sample(
@@ -93,47 +104,54 @@ export class TerrainSurfaceIndex {
       // 청크 경계와 강한 정점 jitter에서만 사용하는 정확성 우선 fallback
       hit = this.findNearestHit(this.faceTriangles[faceId], dx, dy, dz, rayStartRadius);
     }
-    if (!hit) {
-      // base face 경계를 넘긴 jitter 삼각형을 위한 최종 fallback
-      hit = this.findNearestHit(this.allTriangles, dx, dy, dz, rayStartRadius);
-    }
     return hit ? this.createSample(hit, dx, dy, dz, rayStartRadius) : null;
   }
 
   private buildIndex(): void {
     const barycentric = new Float32Array(3);
+    const indexedFaces: number[] = [];
+    const indexedBins: number[] = [];
+    let ref = 0;
+    const indexPoint = (x: number, y: number, z: number) => {
+      const inverseLength = 1 / Math.hypot(x, y, z);
+      const faceId = findChunkForSphereUp(
+        x * inverseLength, y * inverseLength, z * inverseLength, barycentric,
+      );
+      if (faceId < 0) return;
+      if (!indexedFaces.includes(faceId)) {
+        this.faceTriangles[faceId].push(ref);
+        indexedFaces.push(faceId);
+      }
+      const j = Math.min(this.resolution - 1, Math.max(0, Math.floor(barycentric[1] * this.resolution)));
+      const k = Math.min(this.resolution - 1, Math.max(0, Math.floor(barycentric[2] * this.resolution)));
+      const key = this.getBinKey(faceId, j, k);
+      if (indexedBins.includes(key)) return;
+      const bin = this.bins.get(key);
+      if (bin) bin.push(ref);
+      else this.bins.set(key, [ref]);
+      indexedBins.push(key);
+    };
     for (let chunkIndex = 0; chunkIndex < this.chunks.length; chunkIndex++) {
       const position = this.chunks[chunkIndex].position;
       const triangleCount = Math.floor(position.count / 3);
       for (let faceIndex = 0; faceIndex < triangleCount; faceIndex++) {
         const base = faceIndex * 3;
-        const cx = position.getX(base) + position.getX(base + 1) + position.getX(base + 2);
-        const cy = position.getY(base) + position.getY(base + 1) + position.getY(base + 2);
-        const cz = position.getZ(base) + position.getZ(base + 1) + position.getZ(base + 2);
-        const invLength = 1 / Math.hypot(cx, cy, cz);
-        const faceId = findChunkForSphereUp(
-          cx * invLength,
-          cy * invLength,
-          cz * invLength,
-          barycentric,
-        );
-        if (faceId < 0) continue;
-
-        const j = Math.min(
-          this.resolution - 1,
-          Math.max(0, Math.floor(barycentric[1] * this.resolution)),
-        );
-        const k = Math.min(
-          this.resolution - 1,
-          Math.max(0, Math.floor(barycentric[2] * this.resolution)),
-        );
-        const ref = chunkIndex * TRIANGLE_REF_STRIDE + faceIndex;
-        const key = this.getBinKey(faceId, j, k);
-        const bin = this.bins.get(key);
-        if (bin) bin.push(ref);
-        else this.bins.set(key, [ref]);
-        this.faceTriangles[faceId].push(ref);
-        this.allTriangles.push(ref);
+        ref = chunkIndex * TRIANGLE_REF_STRIDE + faceIndex;
+        indexedFaces.length = 0;
+        indexedBins.length = 0;
+        const ax = position.getX(base);
+        const ay = position.getY(base);
+        const az = position.getZ(base);
+        const bx = position.getX(base + 1);
+        const by = position.getY(base + 1);
+        const bz = position.getZ(base + 1);
+        const cx = position.getX(base + 2);
+        const cy = position.getY(base + 2);
+        const cz = position.getZ(base + 2);
+        indexPoint(ax + bx + cx, ay + by + cy, az + bz + cz);
+        indexPoint(ax, ay, az);
+        indexPoint(bx, by, bz);
+        indexPoint(cx, cy, cz);
       }
     }
   }
@@ -243,6 +261,7 @@ export class TerrainSurfaceIndex {
     return {
       position: [dx * radius, dy * radius, dz * radius],
       normal: [nx, ny, nz],
+      triangleRef: hit.ref,
       biomeId: this.getBiomeId(chunk, base, hit.barycentric),
       biomeWeights: this.getBiomeWeights(chunk, base, hit.barycentric),
     };
@@ -254,6 +273,15 @@ export class TerrainSurfaceIndex {
     barycentric: [number, number, number],
   ): BiomeId {
     const biomeIds = chunk.biomeIds;
+    if (biomeIds && !chunk.biomeWeights) {
+      const [wa, wb, wc] = barycentric;
+      const contributions = new Map<BiomeId, number>();
+      for (const [vertex, weight] of [[base, wa], [base + 1, wb], [base + 2, wc]] as const) {
+        const id = biomeIds.getX(vertex) as BiomeId;
+        contributions.set(id, (contributions.get(id) ?? 0) + weight);
+      }
+      return [...contributions].sort((left, right) => right[1] - left[1])[0][0];
+    }
     if (biomeIds) {
       const [wa, wb, wc] = barycentric;
       const islandWeight = Number(biomeIds.getX(base) === BiomeId.Island) * wa

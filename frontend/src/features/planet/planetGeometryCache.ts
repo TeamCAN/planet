@@ -4,7 +4,7 @@ import type { PlanetGeometryCompleteResponse } from './planetGeometry.worker';
 const DATABASE_NAME = 'planet-geometry-cache';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'geometry';
-const CACHE_SCHEMA_VERSION = 5;
+const CACHE_SCHEMA_VERSION = 6;
 
 const CACHE_KEY = [
   'snowy-planet',

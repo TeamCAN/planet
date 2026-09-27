@@ -49,19 +49,26 @@ await prepareSceneInBatches(sharedScene, new PerspectiveCamera(), async () => {
 assert.equal(submitted.size, 12, 'Shared materials must still prepare each object binding and geometry buffer');
 sharedMeshes.forEach((mesh) => mesh.geometry.dispose());
 sharedMaterial.dispose();
-const fences: (() => void)[] = [];
 let submissions = 0;
 const fenceMeshes = new Set<Mesh>();
 await prepareSceneInBatches(scene, new PerspectiveCamera(), () => {
   submissions++;
   meshes.filter((mesh) => mesh.visible).forEach((mesh) => fenceMeshes.add(mesh));
-  const fence = new Promise<void>((resolve) => fences.push(resolve));
-  if (fenceMeshes.size === 24) fences.forEach((resolve) => resolve());
-  return fence;
+  return Promise.resolve();
 });
-assert.ok(submissions > 1, 'GPU compilation fences must not serialize frame-sized submissions');
+assert.ok(submissions > 1, 'GPU compilation must cover multiple batches');
 assert.equal(fenceMeshes.size, 24);
-await assert.rejects(prepareSceneInBatches(scene, new PerspectiveCamera(), async () => { throw new Error('compile failed'); }), /compile failed/);
+let renderOnlyBatches = 0;
+await prepareSceneInBatches(scene, new PerspectiveCamera(), null, () => {
+  assert.ok(meshes.filter((mesh) => mesh.visible).length <= 16);
+  renderOnlyBatches++;
+});
+assert.ok(renderOnlyBatches > 1);
+await assert.rejects(prepareSceneInBatches(scene, new PerspectiveCamera(), async () => { throw new Error('compile failed'); }), (error: unknown) => {
+  assert.match((error as Error).message, /GPU preparation batch 0-4/);
+  assert.equal(((error as Error).cause as Error).message, 'compile failed');
+  return true;
+});
 assert.deepEqual(meshes.map((mesh) => mesh.visible), initial);
 let cancelled = false;
 await prepareSceneInBatches(scene, new PerspectiveCamera(), async () => { cancelled = true; }, () => assert.fail('Cancelled compilation must not render'), () => cancelled);

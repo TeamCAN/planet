@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import SnowyPlanetObjects from "./SnowyPlanetObjects";
+import { SnowGrass } from '@/features/planet/objects/grass/SnowGrass';
 import SnowyPlanetRenderer from "./SnowyPlanetRenderer";
 import { Environment } from "@react-three/drei";
 import { planetSettings } from '@/features/planet/constants';
@@ -76,18 +77,21 @@ function SnowyPlanetWorldRenderer({
         physicsAnchor={physicsAnchor}
       />
       {objects && (
-        <SnowyPlanetObjects
-          treeScaleMultiplier={treeScaleMultiplier}
-          treeDensity={treeDensity}
-          treeClusterStrength={treeClusterStrength}
-          treeVariantMix={treeVariantMix}
-          bushScaleMultiplier={bushScaleMultiplier}
-          bushDensity={bushDensity}
-          rockScaleMultiplier={rockScaleMultiplier}
-          rockDensity={rockDensity}
-          objectZoneStrength={objectZoneStrength}
-          colliders={objectColliders}
-        />
+        <>
+          <SnowyPlanetObjects
+            treeScaleMultiplier={treeScaleMultiplier}
+            treeDensity={treeDensity}
+            treeClusterStrength={treeClusterStrength}
+            treeVariantMix={treeVariantMix}
+            bushScaleMultiplier={bushScaleMultiplier}
+            bushDensity={bushDensity}
+            rockScaleMultiplier={rockScaleMultiplier}
+            rockDensity={rockDensity}
+            objectZoneStrength={objectZoneStrength}
+            colliders={objectColliders}
+          />
+          <SnowGrass />
+        </>
       )}
     </>
   );

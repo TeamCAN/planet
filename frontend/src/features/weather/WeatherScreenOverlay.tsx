@@ -147,7 +147,7 @@ function moveTowards(current: number, target: number, maximumDelta: number) {
 }
 
 function getWeatherFrostStrength(weather: WeatherKind) {
-  return weather === WeatherType.Clear ? 0 : WEATHER_EDGE_FROST_STRENGTH;
+  return weather === WeatherType.Blizzard ? WEATHER_EDGE_FROST_STRENGTH : 0;
 }
 
 export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOverlayProps) {

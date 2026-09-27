@@ -49,8 +49,24 @@ const _zero = new THREE.Vector3(0, 0, 0);
 const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
 const _playerPosition = new THREE.Vector3();
+const _iceMoveDirection = new THREE.Vector3();
+
+const NORMAL_TURN_RATIO = 1;
+const ICE_TURN_SLOWDOWN_RATIO = 0.3;
+const ICE_TURN_SPEED_BONUS_RATIO = 0.3;
+const ICE_INITIAL_TURN_RATIO = NORMAL_TURN_RATIO - ICE_TURN_SLOWDOWN_RATIO;
+const ICE_MAX_TURN_RATIO = NORMAL_TURN_RATIO + ICE_TURN_SPEED_BONUS_RATIO;
+const ICE_TURN_ACCELERATION_SECONDS = 1;
+const ICE_TURN_COAST_SECONDS = 2;
+const BASE_DIRECTION_RESPONSE = 8;
 
 let currentVelocity = 0;
+let iceTurnHeldSeconds = 0;
+let iceYawVelocity = 0;
+let iceReverseDirection = 0;
+let previousTurnInput = 0;
+let wasOnIce = false;
+let hasIceMoveDirection = false;
 let dashTimer = 0;
 let dashCooldownTimer = 0;
 let preDashVelocity = 0;
@@ -65,6 +81,11 @@ export const cancelSnowDashForStun = () => {
   dashImpactPending = false;
   currentVelocity = 0;
   preDashVelocity = 0;
+  hasIceMoveDirection = false;
+  iceTurnHeldSeconds = 0;
+  iceYawVelocity = 0;
+  iceReverseDirection = 0;
+  previousTurnInput = 0;
   usePlayerStatsStore.getState().setDashState(false, false, Math.max(0, dashCooldownTimer));
 };
 
@@ -134,7 +155,7 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   const isBlocked = isCollidingObstacle || isCollidingRemotePlayer;
 
   const { speedBoostMultiplier, handlingActive } = useItemEffectStore.getState();
-  const { speedMultiplier, frictionMultiplier } = useBiomeStore.getState();
+  const { speedMultiplier, frictionMultiplier, isIce } = useBiomeStore.getState();
 
   // 기준 크기 대비 성장 비율. 1을 넘을 수 있고, 넘겨야 한다(상한이 없는 값이다).
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
@@ -150,11 +171,14 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   const speedTurnPenaltyFloor = TURN_SPEED_PENALTY_FLOOR + (relief?.speedPenaltyFloor ?? 0);
 
   let turnMultiplier = radiusHandlingMultiplier(growthRatio, radiusTurnPenalty);
-  turnMultiplier *= Math.max(
-    speedTurnPenaltyFloor,
-    1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * speedTurnPenalty,
-  );
-  turnMultiplier *= frictionMultiplier;
+  // 얼음에서는 별도 회전 관성을 사용하고 이동·제동에 바이옴 마찰 적용
+  if (!isIce) {
+    turnMultiplier *= Math.max(
+      speedTurnPenaltyFloor,
+      1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * speedTurnPenalty,
+    );
+    turnMultiplier *= frictionMultiplier;
+  }
 
   // 크기가 붙는 만큼 가속은 굼떠지고 제동 거리는 길어진다.
   const accelMultiplier = radiusHandlingMultiplier(growthRatio, radiusAccelPenalty);
@@ -166,11 +190,51 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
+    if (!isIce || !turnInput || turnInput !== previousTurnInput || !wasOnIce) {
+      iceTurnHeldSeconds = 0;
+    }
+    if (!isIce || !turnInput) {
+      iceReverseDirection = 0;
+    } else if (turnInput !== previousTurnInput || !wasOnIce) {
+      iceReverseDirection = iceYawVelocity * turnInput < 0 ? turnInput : 0;
+    }
+    let requestedYaw = turnInput * playerSettings.turnSpeed * turnMultiplier * delta;
+    if (isIce) {
+      const turnBaseSpeed = playerSettings.turnSpeed * turnMultiplier;
+      const maxTurnSpeed = turnBaseSpeed * ICE_MAX_TURN_RATIO;
+      const coastDeceleration = maxTurnSpeed / ICE_TURN_COAST_SECONDS;
+      if (turnInput && iceReverseDirection === turnInput) {
+        const reverseAcceleration = maxTurnSpeed / ICE_TURN_ACCELERATION_SECONDS;
+        const opposingDeceleration = coastDeceleration + reverseAcceleration;
+        if (iceYawVelocity * turnInput < 0) {
+          const timeToZero = Math.abs(iceYawVelocity) / opposingDeceleration;
+          iceYawVelocity = delta < timeToZero
+            ? iceYawVelocity + turnInput * opposingDeceleration * delta
+            : turnInput * Math.min(maxTurnSpeed, reverseAcceleration * (delta - timeToZero));
+        } else {
+          iceYawVelocity = turnInput * Math.min(maxTurnSpeed, Math.abs(iceYawVelocity) + reverseAcceleration * delta);
+        }
+      } else if (turnInput) {
+        const turnProgress = Math.min(1, iceTurnHeldSeconds / ICE_TURN_ACCELERATION_SECONDS);
+        const turnRatio = ICE_INITIAL_TURN_RATIO + (ICE_MAX_TURN_RATIO - ICE_INITIAL_TURN_RATIO) * turnProgress;
+        iceYawVelocity = turnInput * Math.min(
+          maxTurnSpeed,
+          Math.max(Math.abs(iceYawVelocity), turnBaseSpeed * turnRatio),
+        );
+        iceTurnHeldSeconds = Math.min(ICE_TURN_ACCELERATION_SECONDS, iceTurnHeldSeconds + delta);
+      } else {
+        iceYawVelocity -= Math.sign(iceYawVelocity) * Math.min(Math.abs(iceYawVelocity), coastDeceleration * delta);
+      }
+      requestedYaw = iceYawVelocity * delta;
+    } else {
+      iceYawVelocity = 0;
+    }
+    previousTurnInput = turnInput;
+    wasOnIce = isIce;
     ctrl.tryToggleProne(inputs.prone);
     const playerTranslation = ctrl.position;
     _playerPosition.set(playerTranslation.x, playerTranslation.y, playerTranslation.z);
 
-    const requestedYaw = turnInput * playerSettings.turnSpeed * turnMultiplier * delta;
     const allowedYaw = activeSnowball
       ? resolveSnowPushRigYaw(
         rapierWorld,
@@ -181,6 +245,7 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
         requestedYaw,
       )
       : requestedYaw;
+    if (isIce && !turnInput && delta > 0) iceYawVelocity = allowedYaw / delta;
     ctrl.planarForward.applyAxisAngle(ctrl.up, allowedYaw).normalize();
 
     ctrl.planarForward.projectOnPlane(ctrl.up).normalize();
@@ -238,7 +303,20 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     frameIsAccelerating = isAccelerating;
     frameIsDecelerating = isDecelerating && currentVelocity > 0.5;
 
-    _moveVec.copy(ctrl.planarForward);
+    if (isIce) {
+      if (!hasIceMoveDirection || currentVelocity === 0) {
+        _iceMoveDirection.copy(ctrl.planarForward);
+        hasIceMoveDirection = true;
+      } else if ((moveInput > 0 && !isBlocked) || (isDashing && !isBlocked)) {
+        // ICE 이동 중에는 진행 방향이 회전 방향을 뒤따르도록 보간
+        const response = 1 - Math.exp(-BASE_DIRECTION_RESPONSE * frictionMultiplier * delta);
+        _iceMoveDirection.lerp(ctrl.planarForward, response).projectOnPlane(ctrl.up).normalize();
+      }
+      _moveVec.copy(_iceMoveDirection).projectOnPlane(ctrl.up).normalize();
+    } else {
+      hasIceMoveDirection = false;
+      _moveVec.copy(ctrl.planarForward);
+    }
 
     let targetVelocity = _moveVec.multiplyScalar(currentVelocity * delta);
     if (activeSnowball) {

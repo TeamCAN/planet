@@ -20,7 +20,7 @@ import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 class DedicatedSessionRegistryTest {
 
 	@Test
-	void afterPropertiesSetHydratesCacheFromStore() {
+	void afterPropertiesSetDoesNotRestoreLegacyMembership() {
 		FakeStore store = new FakeStore();
 		store.records.put("session-1", record("Hydrated", "player-a", 1000L));
 		DedicatedSessionRegistry registry = registry(store);
@@ -30,7 +30,7 @@ class DedicatedSessionRegistryTest {
 		registry.afterPropertiesSet();
 
 		assertThat(registry.isReady()).isTrue();
-		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("session-1");
+		assertThat(registry.list()).isEmpty();
 	}
 
 	@Test
@@ -239,7 +239,7 @@ class DedicatedSessionRegistryTest {
 		registry.afterPropertiesSet();
 
 		assertThat(store.deletedOwners).containsExactly("previous-server");
-		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("active");
+		assertThat(registry.list()).isEmpty();
 		assertThat(lease.heartbeatStarted).isTrue();
 	}
 
@@ -265,7 +265,27 @@ class DedicatedSessionRegistryTest {
 		registry.afterPropertiesSet();
 
 		assertThat(store.records).containsKeys("stale", "active");
-		assertThat(registry.list()).extracting(DedicatedSessionView::sessionId).containsExactly("active");
+		assertThat(registry.list()).isEmpty();
+	}
+
+	@Test
+	void olderFiveMemberSessionCannotAppearOrBeJoinedAfterRestart() {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRecord stale = autoMatchRecord("자동 세션", 8, 1000L, "a", "b", "c", "d", "e");
+		stale.setOwnerServerId("two-restarts-ago");
+		store.records.put("ghost-session", stale);
+		DedicatedSessionRegistry registry = registry(store, new FakeLease("server-current", "previous-server"));
+		registry.afterPropertiesSet();
+
+		assertThat(registry.list()).isEmpty();
+		assertThat(registry.exists("ghost-session")).isFalse();
+		assertThatThrownBy(() -> registry.join("new-player", "ghost-session", null))
+				.isInstanceOfSatisfying(DedicatedSessionException.class,
+						error -> assertThat(error.getCode()).isEqualTo(DedicatedSessionErrorCodes.SESSION_NOT_FOUND));
+		DedicatedSessionView joined = registry.autoJoin("new-player");
+		assertThat(joined.sessionId()).isNotEqualTo("ghost-session");
+		assertThat(joined.members()).containsExactly("new-player");
+		assertThat(registry.list()).hasSize(1);
 	}
 
 	@Test
@@ -298,7 +318,7 @@ class DedicatedSessionRegistryTest {
 	private static DedicatedSessionRecord autoMatchRecord(String sessionName, int maxPlayers, long createdAt, String... playerIds) {
 		Map<String, Boolean> members = new LinkedHashMap<>();
 		for (String playerId : playerIds) members.put(playerId, true);
-		return new DedicatedSessionRecord(sessionName, null, maxPlayers, true, false, createdAt, createdAt, null, members);
+		return new DedicatedSessionRecord(sessionName, null, maxPlayers, true, false, createdAt, createdAt, "server-current", members);
 	}
 
 	private static DedicatedSessionRecord ownedRecord(String sessionName, String ownerServerId) {
