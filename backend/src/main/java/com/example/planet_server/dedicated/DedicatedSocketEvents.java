@@ -12,6 +12,7 @@ public final class DedicatedSocketEvents {
 	public static final String SESSIONS_UPDATED = "sessions:updated";
 	public static final String SESSION_ERROR = "session:error";
 	public static final String NETWORK_MESSAGE = "network:message";
+	public static final String ACTIVITY_PROBE = "network:activityProbe";
 	public static final String SNOW_SUBSCRIBE = "snow:subscribe";
 	public static final String SNOW_SNAPSHOT = "snow:snapshot";
 	public static final String SNOW_DELTA_BATCH = "snow:deltaBatch";
