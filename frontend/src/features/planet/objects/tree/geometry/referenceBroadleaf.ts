@@ -16,6 +16,7 @@ export interface ReferenceBroadleafOptions {
   readonly canopyVerticalScale: number;
   readonly leafDensity: number;
   readonly trunkRadiusScale: number;
+  readonly canopyPalettes?: readonly (readonly [string, string, string])[];
 }
 
 export type BroadleafArchitecture = 'spiral' | 'tiered' | 'columnar' | 'alternate';
@@ -123,7 +124,8 @@ function createCanopyClusters(
           * (0.94 + random() * 0.12),
         horizontalRadius * (0.94 + random() * 0.12),
       ],
-      colors: BROADLEAF_CANOPY_PALETTES[blueprint.palette],
+      colors: (options.canopyPalettes ?? BROADLEAF_CANOPY_PALETTES)[blueprint.palette
+        % (options.canopyPalettes ?? BROADLEAF_CANOPY_PALETTES).length],
       attachHeight: (
         blueprint.attachHeight + (random() - 0.5) * 2
       ) * options.heightScale,

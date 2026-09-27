@@ -42,6 +42,23 @@ function MovementControlsHint() {
   );
 }
 
+function SnowDebugHud({ showPosition }: { showPosition: boolean }) {
+  return <>{showPosition && <PositionDisplay />}</>;
+}
+
+function EmberHud() {
+  return (
+    <>
+      <PositionDisplay />
+      <MovementControlsHint />
+      <PlayerHealthHud />
+      <ProgressionHud />
+      <WeaponHud />
+      <Crosshair />
+    </>
+  );
+}
+
 export function DebugHudManager() {
   const [container] = useState(() => {
     const element = document.createElement('div');
@@ -58,23 +75,13 @@ export function DebugHudManager() {
     return () => { document.body.removeChild(container); };
   }, [container]);
 
-  const isSnowGameplay = currentScene === 'PLANET' || currentScene === 'GAME';
-  const isTpsGameplay = currentScene === 'EMBER_PLANET';
-  const showDebug = currentScene !== 'PLANET' || planetUiMode === 'development';
-
   return ready && !returning ? createPortal(
     <>
-      {showDebug && (isSnowGameplay || isTpsGameplay) && <PositionDisplay />}
-      {(isSnowGameplay || isTpsGameplay) && <MovementControlsHint />}
-      {currentScene === 'GAME' && <SnowHud />}
-      {isTpsGameplay && (
-        <>
-          <PlayerHealthHud />
-          <ProgressionHud />
-          <WeaponHud />
-          <Crosshair />
-        </>
+      {(currentScene === 'PLANET' || currentScene === 'GAME') && (
+        <SnowDebugHud showPosition={currentScene === 'GAME' || planetUiMode === 'development'} />
       )}
+      {currentScene === 'GAME' && <SnowHud />}
+      {currentScene === 'EMBER_PLANET' && <EmberHud />}
     </>,
     container,
   ) : null;

@@ -10,6 +10,7 @@ import { TerrainBiomeMaterial } from '@/features/graphic/materials/TerrainBiomeM
 import { IcePlateRenderer } from '@/features/planet/ice/IcePlateRenderer';
 import TerrainColliderStreamer from './TerrainColliderStreamer';
 import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 
 interface SnowyPlanetRendererProps {
   /** trimesh collider로 RigidBody에 청크를 감쌀지. 배경용으로 쓸 땐 false */
@@ -39,6 +40,17 @@ export function SnowyPlanetTerrainPhysics({
       />
     </>
   );
+}
+
+export function SnowyPlanetIcePhysics() {
+  const geo = useMemo(() => new Geometry(), []);
+  const physicsAnchor = useSpawnStore((state) => state.physicsAnchor);
+  return <IcePlateRenderer
+    chunks={geo.snowyPlanetGeometry}
+    physics
+    collidersOnly
+    physicsAnchor={physicsAnchor}
+  />;
 }
 
 interface TerrainChunkProps {
@@ -84,7 +96,6 @@ const SnowyPlanet = ({
     () => new TerrainBiomeMaterial({
       roughness: 1,
       metalness: 0.05,
-      flatShading: true,
     }),
     [],
   );

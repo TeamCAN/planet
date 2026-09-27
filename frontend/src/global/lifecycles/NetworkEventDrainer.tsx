@@ -21,7 +21,6 @@ import {
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import { processPlayerDamageSystem } from '@/features/player/systems/processPlayerDamageSystem';
 import { useRemoteSnowballStore } from '@/features/snowball/stores/useRemoteSnowballStore';
-import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 import { useItemSpawnStore } from '@/features/items/stores/useItemSpawnStore';
 import { ITEM_SPAWN, ITEM_TYPES } from '@/features/items/constants';
@@ -58,6 +57,9 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
             clearPlayerStuns();
         }
         for (const impact of pendingSnowballImpacts.splice(0)) {
+            // Background tabs can stop rendering for minutes. The score and invulnerability
+            // were applied in the socket callback; old impulses must not fire on resume.
+            if (Date.now() - impact.receivedAt > 1000) continue;
             if (typeof impact.targetPeerId !== 'string' || !impact.targetPeerId ||
                 typeof impact.id !== 'string' || !impact.hitPosition ||
                 !impact.direction || !Object.values(impact.direction).every(Number.isFinite) ||
@@ -67,18 +69,10 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
             const key = `${impact.senderId}:${impact.id}`;
             if (processedImpacts.has(key)) continue;
             const localTarget = impact.targetPeerId === useNetworkStore.getState().playerId;
-            if (localTarget && useSnowballStore.getState().invulnerableUntil > Date.now()) {
-                processedImpacts.add(key);
-                continue;
-            }
             const scene = useSceneStore.getState().currentScene;
             let player: Entity | null = null;
             if (localTarget && (scene === 'SNOW' || scene === 'PLANET')) {
                 world.query(IsPlayer, CharacterRef).updateEach((_, entity) => { player = entity; });
-                if (!player) {
-                    pendingSnowballImpacts.push(impact);
-                    continue;
-                }
             }
             processedImpacts.add(key);
             if (processedImpacts.size > 256) processedImpacts.delete(processedImpacts.values().next().value!);
@@ -127,10 +121,12 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
             remoteNetworkTransforms.set(peerId, transform);
         });
         updateRemotePlayers(pendingRemoteTransforms);
-        pendingRemoteSnowballs.forEach((payload, peerId) => {
+        const remoteHealth = useRemotePlayerStore.getState().remoteHealth;
+        const aliveSnowballs = new Map([...pendingRemoteSnowballs].filter(([peerId]) => remoteHealth[peerId]?.hp !== 0));
+        aliveSnowballs.forEach((payload, peerId) => {
             remoteNetworkSnowballs.set(peerId, payload);
         });
-        updateSnowballs(pendingRemoteSnowballs);
+        updateSnowballs(aliveSnowballs);
         pendingNameTags.forEach((payload) => {
             applySync(payload);
         });

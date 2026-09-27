@@ -147,6 +147,7 @@ export interface ItemPickupResultServerEvent {
 // 서버 authoritative enemy contact damage 이벤트 (DedicatedRoomRuntime.ContactDamageEvent와 계약 일치).
 // 요청을 보낸 소켓이 아니라 피해 대상의 소켓에만 direct send되므로, 수신 자체가 곧 "나에게 온 피해"다.
 export interface PlayerDamagePayload {
+    playerId?: string;
     healthRevision?: number;
     maxHealth?: number;
     initialSync?: boolean;
@@ -200,6 +201,7 @@ export interface ItemDebugSpawnPayload {
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
+    snowAlgorithmVersion?: number;
     healthRevisions?: Record<string, number>;
     progression?: ProgressionSnapshot;
     playerHealth?: Record<string, number>;
@@ -254,6 +256,10 @@ export type NetworkMessage =
     | { type: "snowImpactHillCarveResult"; data: SnowImpactHillCarveResult; senderId?: string }
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
+    | { type: "snowTrailApplied"; data: SnowTrailSyncPayload & { revisions: Record<string, number> }; senderId?: string }
+    | { type: "snowTrailRejected"; data: { id: string }; senderId?: string }
+    | { type: "snowRestoreApplied"; data: { id: string; areas: Array<{ center: { x: number; y: number; z: number }; radius: number }>; revisions: Record<string, number> }; senderId?: string }
+    | { type: "snowImpactHillRejected"; data: { id: string }; senderId?: string }
     | { type: "itemPickup"; data: ItemPickupPayload; senderId?: string }
     | { type: "itemDebugSpawn"; data: ItemDebugSpawnPayload; senderId?: string }
     | { type: "weaponFire"; data: WeaponFirePayload; senderId?: string }

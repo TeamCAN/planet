@@ -5,12 +5,18 @@ import { processDefensiveHit } from "@/features/snowball/systems/processDefensiv
 import { processOffensiveHit } from "@/features/snowball/systems/processOffensiveHit";
 import { updateSnowballSystem } from "@/core/systems/updateSnowballSystem";
 import { MAX_FRAME_DELTA } from "@/global/constants";
+import { SnowballRef } from '@/core/traits/SnowballRef';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 
 export default function SnowGameplayTick() {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
 
   useFrame((_, rawDelta) => {
+    const score = useSnowballStore.getState().score;
+    world.query(SnowballRef).updateEach(([snowball]) => {
+      if (snowball.score !== score) snowball.setScore(score);
+    });
     const delta = Math.min(rawDelta, MAX_FRAME_DELTA);
     updateSnowballSystem(world, rapierWorld, delta);
     processOffensiveHit(world);

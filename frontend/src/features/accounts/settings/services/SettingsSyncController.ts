@@ -6,8 +6,8 @@ import type { GraphicsPreferences, SettingsChanges, UpdateSettingsRequest, UserS
 import type { SyncStatus } from '../stores/useSettingsSyncStore';
 import { ApiError } from '@/global/services/ApiError';
 
-type Field = 'graphics' | 'audio.masterVolume' | 'audio.sfxVolume' | 'audio.musicVolume' | 'controls.mouseSensitivity' | 'controls.invertY';
-const fields: Field[] = ['graphics', 'audio.masterVolume', 'audio.sfxVolume', 'audio.musicVolume', 'controls.mouseSensitivity', 'controls.invertY'];
+type Field = 'graphics' | 'audio.masterVolume' | 'audio.sfxVolume' | 'audio.musicVolume' | 'controls.mouseSensitivity' | 'controls.invertY' | 'controls.mobileLayout';
+const fields: Field[] = ['graphics', 'audio.masterVolume', 'audio.sfxVolume', 'audio.musicVolume', 'controls.mouseSensitivity', 'controls.invertY', 'controls.mobileLayout'];
 function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;

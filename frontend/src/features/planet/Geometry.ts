@@ -80,6 +80,17 @@ export default class Geometry {
       const radius = planetSettings.radius + planetSettings.seaLevel;
       const detail = planetSettings.detail;
       const sphere = new THREE.IcosahedronGeometry(radius, detail);
+      // 물 청크 사이의 면별 조명 단절 방지
+      const positions = sphere.getAttribute('position');
+      const normals = sphere.getAttribute('normal');
+      for (let i = 0; i < positions.count; i++) {
+        const x = positions.getX(i);
+        const y = positions.getY(i);
+        const z = positions.getZ(i);
+        const inverseLength = 1 / Math.hypot(x, y, z);
+        normals.setXYZ(i, x * inverseLength, y * inverseLength, z * inverseLength);
+      }
+      normals.needsUpdate = true;
 
       Geometry._waterChunks.push(...splitGeometryIntoSphericalSubchunks(
         sphere,
@@ -120,6 +131,7 @@ export default class Geometry {
         this.onProgress?.('terrain', 0.6 + progress * 0.25);
       });
       Geometry._bounceMapData = bakePlanetBounceMap(geo);
+      smoothTerrainNormals(geo, vertexIds, posToId.size);
 
       Geometry._planetChunks.push(...splitGeometryIntoSphericalSubchunks(
         geo,
@@ -203,6 +215,32 @@ export default class Geometry {
       onProgress,
     );
   }
+}
+
+function smoothTerrainNormals(
+  geo: THREE.BufferGeometry,
+  vertexIds: Uint32Array,
+  uniqueCount: number,
+) {
+  const normals = geo.getAttribute('normal');
+  const sums = new Float32Array(uniqueCount * 3);
+
+  for (let vertex = 0; vertex < normals.count; vertex++) {
+    const offset = vertexIds[vertex] * 3;
+    sums[offset] += normals.getX(vertex);
+    sums[offset + 1] += normals.getY(vertex);
+    sums[offset + 2] += normals.getZ(vertex);
+  }
+
+  for (let vertex = 0; vertex < normals.count; vertex++) {
+    const offset = vertexIds[vertex] * 3;
+    const x = sums[offset];
+    const y = sums[offset + 1];
+    const z = sums[offset + 2];
+    const length = Math.hypot(x, y, z) || 1;
+    normals.setXYZ(vertex, x / length, y / length, z / length);
+  }
+  normals.needsUpdate = true;
 }
 
 const _jitterBasisVecYZ = new THREE.Vector3();

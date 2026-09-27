@@ -20,6 +20,7 @@ export interface ProceduralRockOptions {
   readonly detail: number;
   readonly pieceCount: number;
   readonly palette: number;
+  readonly paletteColors?: { readonly low: string; readonly high: string };
 }
 
 function createRandom(seed: number) {
@@ -192,7 +193,7 @@ function createRockPiece(
 
   position.needsUpdate = true;
   geometry.computeVertexNormals();
-  const palette = ROCK_PALETTES[
+  const palette = options.paletteColors ?? ROCK_PALETTES[
     THREE.MathUtils.clamp(options.palette, 0, ROCK_PALETTES.length - 1)
   ];
   colorSurface(geometry, palette, seed);

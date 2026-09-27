@@ -33,9 +33,10 @@ public final class UserSettingsValidator {
             audio.forEach((key, value) -> number(value, 0, 1, "audio." + key));
         }
         if (changes.containsKey("controls")) {
-            var controls = object(changes.get("controls"), "controls", true, "mouseSensitivity", "invertY");
+            var controls = object(changes.get("controls"), "controls", true, "mouseSensitivity", "invertY", "mobileLayout");
             if (controls.containsKey("mouseSensitivity")) number(controls.get("mouseSensitivity"), .0001, .02, "controls.mouseSensitivity");
             if (controls.containsKey("invertY")) bool(controls.get("invertY"), "controls.invertY");
+            if (controls.containsKey("mobileLayout")) mobileLayout(controls.get("mobileLayout"));
         }
     }
     public static void document(Map<String, Object> doc) {
@@ -43,10 +44,25 @@ public final class UserSettingsValidator {
         if (integer(doc.get("schemaVersion"), "schemaVersion") != 2) throw SettingsApiException.invalid("schemaVersion");
         integer(doc.get("revision"), "revision"); integer(doc.get("updatedAt"), "updatedAt");
         object(doc.get("audio"), "audio", false, "masterVolume", "sfxVolume", "musicVolume");
-        object(doc.get("controls"), "controls", false, "mouseSensitivity", "invertY");
+        object(doc.get("controls"), "controls", false, "mouseSensitivity", "invertY", "mobileLayout");
         var changes = new HashMap<String, Object>();
         for (String key : List.of("graphics", "audio", "controls")) changes.put(key, doc.get(key));
         changes(changes);
+    }
+    private static void mobileLayout(Object value) {
+        var profiles = object(value, "controls.mobileLayout", false, "snow", "ember");
+        for (String profile : List.of("snow", "ember")) {
+            var ids = profile.equals("snow")
+                ? new String[]{"stick", "jump", "boost", "prone"}
+                : new String[]{"stick", "jump", "boost", "prone", "switch", "reload", "aim", "fire"};
+            var layout = object(profiles.get(profile), "controls.mobileLayout." + profile, false, ids);
+            for (var entry : layout.entrySet()) {
+                var path = "controls.mobileLayout." + profile + "." + entry.getKey();
+                var point = object(entry.getValue(), path, false, "x", "y");
+                number(point.get("x"), 0, 1, path + ".x");
+                number(point.get("y"), 0, 1, path + ".y");
+            }
+        }
     }
     private static void graphics(Object value) {
         var g = object(value, "graphics", false, "preset", "values");
