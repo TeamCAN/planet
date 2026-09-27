@@ -6,6 +6,15 @@ interface PreviewRenderer {
   render: (scene: Scene, camera: Camera) => void;
 }
 
+export function arePlanetSelectPreviewMeshesReady(scene: Scene): boolean {
+  return [
+    'preview-terrain-meshes',
+    'snow-shell-meshes',
+    'preview-water-meshes',
+    'preview-ice-plates',
+  ].every((name) => scene.getObjectByName(name)?.userData.prepared === true);
+}
+
 export async function preparePlanetSelectVisuals(
   scene: Scene,
   camera: Camera,

@@ -71,7 +71,7 @@ export function SnowPlanetGameplaySystems({
       </PlayerRenderer>
     )}
     {renderPlanet && <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />}
-    {active && <ItemField />}
+    <ItemField active={active} />
     {renderWeather && active && <DeferredWeather deferred={deferWeather} />}
     {renderWeather && <CloudField radius={planetSettings.radius + 680} opacity={0.23} />}
     {networkActive && <RemotePlayersRenderer />}
