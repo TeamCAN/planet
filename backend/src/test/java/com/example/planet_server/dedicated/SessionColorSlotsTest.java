@@ -10,6 +10,17 @@ import org.junit.jupiter.api.Test;
 
 class SessionColorSlotsTest {
 	@Test
+	void assignsNewColorAfterLeavingAndRejoining() {
+		SessionColorSlots slots = new SessionColorSlots();
+		int first = slots.sync("room", List.of("player")).get("player");
+
+		slots.remove("room", "player");
+
+		int rejoined = slots.sync("room", List.of("player")).get("player");
+		assertThat(rejoined).isNotEqualTo(first);
+	}
+
+	@Test
 	void keepsExistingSlotsAndReusesVacatedSlots() {
 		SessionColorSlots slots = new SessionColorSlots();
 		List<String> members = new ArrayList<>();
