@@ -1141,7 +1141,7 @@ function Scene() {
       {gameplayPrepared && <SnowyPlanetIcePhysics />}
       <GamePlanetMiniature physicsPrepared={gameplayPrepared} />
       <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />
-      {!isGameplay && <CameraSound soundName="wind" volume={0.12} loop />}
+      {!isGameplay && <CameraSound soundName="frozen" volume={0.12} loop />}
       {!previewReady && <PreviewReadySignal />}
       {gameplayPrepared && (!isGameplay || !resourcesReady) && (
         <LobbyReadySignal

@@ -57,7 +57,7 @@ export function SnowPlanetGameplaySystems({
 
   return <>
     {renderBackground && <color attach="background" args={[snowGlobePalette.space]} />}
-    {active && <CameraSound soundName="wind" volume={1} />}
+    {active && <CameraSound soundName="frozen" volume={1} />}
     <SphericalGravitySystem gravityStrength={9.81} active={coreActive} />
     {coreActive && <GlobalWindSystem />}
     <WorldTick active={coreActive} />
