@@ -76,6 +76,13 @@ class DedicatedSocketHandlerTest {
 	}
 
 	@Test
+	void obstacleBreakEventsAreRelayed() throws Exception {
+		DedicatedSocketHandler handler = new DedicatedSocketHandler(null, null, null, null, null);
+
+		assertThat(invokeSupported(handler, "obstacleBreak")).isTrue();
+	}
+
+	@Test
 	void grenadeEventsAreSupportedAndOwnerPeerIdIsTrustedFromServerPlayer() throws Exception {
 		DedicatedSocketHandler handler = new DedicatedSocketHandler(null, null, null, null, null);
 

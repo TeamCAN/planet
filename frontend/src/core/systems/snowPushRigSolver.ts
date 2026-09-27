@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Ball, World as RapierWorld } from "@dimforge/rapier3d-compat";
+import { Ball, World as RapierWorld, type Collider } from "@dimforge/rapier3d-compat";
 import type { Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { COLLISION_GROUPS } from "@/global/constants";
@@ -96,8 +96,16 @@ function getCurrentBallPosition(
     );
 }
 
-function registerRigCollision(snowball: Snowball, impactSpeed: number, canDamage: boolean): void {
+function registerRigCollision(
+    snowball: Snowball,
+    collider: Collider,
+    impactSpeed: number,
+    canDamage: boolean,
+): void {
     snowball.rigCollisionThisFrame = true;
+    if (((collider.collisionGroups() >>> 16) & OBSTACLE_MEMBERSHIP) !== 0) {
+        snowball.obstacleHitHandles.add(collider.handle);
+    }
     if (!canDamage) return;
     snowball.rigDamageCollisionThisFrame = true;
     snowball.rigImpactSpeed = Math.max(snowball.rigImpactSpeed, impactSpeed);
@@ -149,6 +157,7 @@ export function resolveSnowPushRigYaw(
             const allowedYaw = THREE.MathUtils.lerp(previousYaw, segmentEndYaw, safeFraction);
             registerRigCollision(
                 snowball,
+                hit.collider,
                 0,
                 false,
             );
@@ -229,6 +238,9 @@ export function resolveSnowPushRigMovement(
         );
 
         if (slideHit) {
+            if (((slideHit.collider.collisionGroups() >>> 16) & OBSTACLE_MEMBERSHIP) !== 0) {
+                snowball.obstacleHitHandles.add(slideHit.collider.handle);
+            }
             const slideDistance = _slideStart.distanceTo(_slideEnd);
             const slideFraction = slideDistance > MIN_DISTANCE
                 ? THREE.MathUtils.clamp((slideHit.time_of_impact - CAST_MARGIN) / slideDistance, 0, 1)
@@ -240,6 +252,6 @@ export function resolveSnowPushRigMovement(
     }
 
     const rejectedDistance = requestedMovement.distanceTo(_allowedMovement);
-    registerRigCollision(snowball, rejectedDistance / Math.max(delta, 0.001), true);
+    registerRigCollision(snowball, hit.collider, rejectedDistance / Math.max(delta, 0.001), true);
     return _allowedMovement;
 }
