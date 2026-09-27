@@ -11,6 +11,7 @@ import { createSocketClient } from '../client/socketClient';
 import { socketEvents } from '../client/socketEvents';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { resolvePlayerColors } from '@/features/player/playerColor';
 import { useNetworkStore } from '../stores/useNetworkStore';
 import { clearRemoteNetworkState } from '../clearRemoteNetworkState';
 import {
@@ -121,6 +122,7 @@ interface JoinedSessionPayload {
   generation: string;
   activityProtocolVersion: number;
   session?: RoomDocument;
+  playerColorSlots?: Record<string, number>;
 }
 
 const LAST_SESSION_ID_KEY = 'planet:last-session-id';
@@ -321,7 +323,7 @@ export const useServerNetwork = () => {
     setSessions(payload.sessions ?? []);
   }, []);
 
-  const handleSessionUpdated = useCallback((payload: { session?: RoomDocument }) => {
+  const handleSessionUpdated = useCallback((payload: { session?: RoomDocument; playerColorSlots?: Record<string, number> }) => {
     if (!payload.session) return;
     const next = payload.session;
     setSessions(current => {
@@ -331,6 +333,9 @@ export const useServerNetwork = () => {
     if (next.sessionId === roomIdRef.current) {
       const uid = auth.currentUser?.uid;
       setConnectedPlayers(next.members.filter(id => id !== uid));
+      if (payload.playerColorSlots) {
+        useNetworkStore.setState({ playerColors: resolvePlayerColors(payload.playerColorSlots) });
+      }
     }
   }, []);
 
@@ -403,7 +408,7 @@ export const useServerNetwork = () => {
       });
       socket.on('disconnect', () => {
         activityConnection.current.clear(); eventGate.current.clear(); clearRemoteNetworkState();
-        useNetworkStore.setState({ initialSyncRoomId: '', pendingLocalRecovery: null, connectionCheckComplete: true });
+        useNetworkStore.setState({ initialSyncRoomId: '', pendingLocalRecovery: null, connectionCheckComplete: true, playerColors: {} });
         setConnectionState('disconnected');
       });
       socket.on('connect_error', () => {
@@ -429,7 +434,7 @@ export const useServerNetwork = () => {
         setRoomId(joined.sessionId);
         const members = joined.session?.members ?? [];
         setConnectedPlayers(members.filter(id => id !== playerId));
-        useNetworkStore.setState({ roomId: joined.sessionId, initialSyncRoomId: '', pendingLocalRecovery: null });
+        useNetworkStore.setState({ roomId: joined.sessionId, initialSyncRoomId: '', pendingLocalRecovery: null, playerColors: resolvePlayerColors(joined.playerColorSlots ?? {}) });
       });
       socket.on(socketEvents.hitscanResult, (payload: HitscanResult & SessionEnvelope) => {
         if (!eventGate.current.accept(payload)) return;
@@ -452,7 +457,7 @@ export const useServerNetwork = () => {
           selectedSnowChunksRef.current = [];
           setRoomId('');
           setConnectedPlayers([]);
-          useNetworkStore.setState({ roomId: '', initialSyncRoomId: '' });
+          useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', playerColors: {} });
         }
         if (payload.code === 'PROTOCOL_MISMATCH') {
           console.error(payload.message); socket.disconnect();
@@ -494,11 +499,18 @@ export const useServerNetwork = () => {
       socket.on(socketEvents.listSessions, handleSessionList);
       socket.on(socketEvents.sessionsUpdated, handleSessionList);
       socket.on(socketEvents.sessionUpdated, handleSessionUpdated);
-      socket.on(socketEvents.playerLeave, (payload: { playerId: string } & SessionEnvelope) => {
+      socket.on(socketEvents.playerLeave, (payload: { playerId: string; inactive?: boolean } & SessionEnvelope) => {
         if (!eventGate.current.accept(payload)) return;
         const leftId = payload.playerId;
         pendingPeerRemovals.add(leftId);
         setConnectedPlayers(current => current.filter(id => id !== leftId));
+        // 일시 비활성화 시 서버가 유지하는 색상 슬롯 보존
+        if (payload.inactive) return;
+        useNetworkStore.setState(state => {
+          const playerColors = { ...state.playerColors };
+          delete playerColors[leftId];
+          return { playerColors };
+        });
       });
       socket.connect();
     }).catch(error => { console.error('[Socket.IO] 연결 실패', error); useNetworkStore.setState({ connectionCheckComplete: true }); setConnectionState('disconnected'); });
@@ -507,7 +519,7 @@ export const useServerNetwork = () => {
       socketRef.current?.offAny(); socketRef.current?.removeAllListeners(); socketRef.current?.close();
       socketRef.current = null; restartConnectionRef.current = () => {};
       invitePasswordRef.current = undefined; activityConnection.current.clear(); gate.clear();
-      clearRemoteNetworkState(); useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null });
+      clearRemoteNetworkState(); useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null, playerColors: {} });
     };
   }, [handleInitial, handleMessage, handleSessionList, handleSessionUpdated, handleWorld, playerId]);
 
@@ -541,7 +553,7 @@ export const useServerNetwork = () => {
     SnowDepthField.resetWorld();
     snowSyncRef.current?.reset();
     selectedSnowChunksRef.current = [];
-    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null });
+    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null, playerColors: {} });
     socket.emit(eventName, payload);
   }), []);
 
@@ -556,7 +568,7 @@ export const useServerNetwork = () => {
     if (uid && localName) emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName: localName, updatedAt: Date.now() } });
     setConnectedPlayers(members.filter(id => id !== uid));
     useSnowballStore.getState().resetLocalSnowball();
-    useNetworkStore.setState({ roomId: targetRoomId });
+    useNetworkStore.setState({ roomId: targetRoomId, playerColors: resolvePlayerColors(joined.playerColorSlots ?? {}) });
   }, [emitMessage]);
 
   const createRoom = useCallback(async (name: string, options: RoomOptions = {}) => {
@@ -587,7 +599,7 @@ export const useServerNetwork = () => {
     activityConnection.current.clear();
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; eventGate.current.clear(); setRoomId(''); setConnectedPlayers([]);
     useSnowballStore.getState().resetLocalSnowball();
-    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null }); clearRemoteNetworkState();
+    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null, playerColors: {} }); clearRemoteNetworkState();
     SnowDepthField.resetWorld();
     snowSyncRef.current?.reset();
     selectedSnowChunksRef.current = [];

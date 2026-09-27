@@ -53,6 +53,7 @@ public class DedicatedSocketHandler {
 	private final DedicatedClientRegistry clients;
 	private final DedicatedSessionRegistry sessions;
 	private final DedicatedRoomRuntime runtime;
+	private final SessionColorSlots colorSlots = new SessionColorSlots();
 	private final ScheduledExecutorService broadcaster = Executors.newSingleThreadScheduledExecutor();
 	private final Map<String, ClientState> pendingDepartures = new ConcurrentHashMap<>();
 	private final Map<String, ScheduledFuture<?>> pendingDepartureTasks = new ConcurrentHashMap<>();
@@ -209,14 +210,17 @@ public class DedicatedSocketHandler {
 			runtime.createRoom(session.sessionId());
 			client.joinRoom(session.sessionId());
 			clients.join(client, session.sessionId());
+			Map<String, Integer> playerColorSlots = colorSlots.sync(session.sessionId(), session.members());
 			client.sendEvent(DedicatedSocketEvents.SESSION_JOINED, Map.of(
 					"sessionId", session.sessionId(),
 					"playerId", playerId,
 					"activityProtocolVersion", ActivityLeases.PROTOCOL_VERSION,
 					"generation", runtime.generation(session.sessionId()),
-					"session", session));
+					"session", session,
+					"playerColorSlots", playerColorSlots));
 			client.sendEvent(DedicatedSocketEvents.SYNC_INITIAL, wire(session.sessionId(), runtime.initialSync(session.sessionId())));
-			server.getRoomOperations(session.sessionId()).sendEvent(DedicatedSocketEvents.SESSION_UPDATED, Map.of("session", session));
+			server.getRoomOperations(session.sessionId()).sendEvent(DedicatedSocketEvents.SESSION_UPDATED,
+					Map.of("session", session, "playerColorSlots", playerColorSlots));
 		}
 		broadcastSessionList();
 	}
@@ -556,7 +560,8 @@ public class DedicatedSocketHandler {
 			clients.leave(client);
 			client.leaveRoom(sessionId);
 		}
-		runtime.removePlayer(sessionId, state.playerId());
+			runtime.removePlayer(sessionId, state.playerId());
+			colorSlots.remove(sessionId, state.playerId());
 		server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.PLAYER_LEFT, wire(sessionId, Map.of("playerId", state.playerId())));
 		}
 		try {
@@ -612,7 +617,7 @@ public class DedicatedSocketHandler {
 			try {
 				for (String playerId : runtime.expirePlayerActivity(sessionId)) {
 					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.PLAYER_LEFT,
-							wire(sessionId, Map.of("playerId", playerId)));
+							wire(sessionId, Map.of("playerId", playerId, "inactive", true)));
 				}
 				Map<String, Object> state = runtime.drainWorldState(sessionId);
 				if (state != null) server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.WORLD_STATE, wire(sessionId, state));

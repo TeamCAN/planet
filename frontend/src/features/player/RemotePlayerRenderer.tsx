@@ -21,6 +21,7 @@ import {
     ProceduralPlayerModel,
 } from '@/features/player/components/ProceduralPlayerModel';
 import { getPlayerColor } from '@/features/player/playerColor';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import type { NetworkTransform } from '@/features/network/types';
 import { StunStars } from '@/features/graphic/effects/StunStars';
 import { useRemotePlayerStore } from './stores/useRemotePlayerStore';
@@ -76,6 +77,7 @@ function RemoteSnowballSlot({ peerId }: { peerId: string }) {
 // Renders a remote player's kinematic rigid body, smoothly interpolating toward the latest
 // network transform each frame and exposing the interpolated pose via the shared registry.
 export default function RemotePlayerRenderer({ peerId, initialTransform }: RemotePlayerProps) {
+    const playerColors = useNetworkStore(state => state.playerColors);
     const { position, rotation } = initialTransform;
     // groupRef 대신 rbRef를 중심으로 제어합니다.
     const rbRef = useRef<RapierRigidBody>(null);
@@ -241,7 +243,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             <ProceduralPlayerModel
                 rootRef={meshRef}
                 motionSpeedRef={motionSpeedRef}
-                bodyColor={getPlayerColor(peerId)}
+                bodyColor={getPlayerColor(peerId, playerColors)}
                 sampleGround={false}
                 isInvulnerable={isInvulnerable}
                 isDead={isDead}
