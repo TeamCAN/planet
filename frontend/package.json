@@ -20,6 +20,7 @@
     "test:snowball-score": "tsx src/scripts/_test-snowball-score.ts",
     "test:snowball-ground": "tsx src/scripts/_test-snowball-ground.ts",
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
+    "test:network-activity": "tsx src/scripts/_test-network-activity.mjs",
     "test:progression": "tsx src/scripts/_test-progression.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
     "test:cloud-webgpu": "node scripts/test-cloud-mask-webgpu.mjs",

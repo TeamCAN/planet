@@ -5,6 +5,7 @@ export const socketEvents = {
   autoJoinSession: 'session:autoJoin',
   leaveSession: 'session:leave',
   networkMessage: 'network:message',
+  activityProbe: 'network:activityProbe',
   snowSubscribe: 'snow:subscribe',
   snowSnapshot: 'snow:snapshot',
   snowDeltaBatch: 'snow:deltaBatch',

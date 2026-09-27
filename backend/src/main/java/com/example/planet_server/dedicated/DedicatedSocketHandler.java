@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import com.corundumstudio.socketio.SocketIOClient;
 import com.corundumstudio.socketio.SocketIOServer;
@@ -46,6 +47,7 @@ public class DedicatedSocketHandler {
 
 	private final ObjectMapper mapper = new ObjectMapper();
 	private final Object sessionOperations = new Object();
+	private final ActivityLeases activityLeases;
 	private final SocketIOServer server;
 	private final FirebaseAdminProvider firebase;
 	private final DedicatedClientRegistry clients;
@@ -60,13 +62,20 @@ public class DedicatedSocketHandler {
 	private final Map<UUID, LinkedHashSet<Integer>> pendingSnowSnapshots = new ConcurrentHashMap<>();
 	private final Map<UUID, ArrayDeque<Map<String, Object>>> pendingSnowSnapshotParts = new ConcurrentHashMap<>();
 
+	@Autowired
 	public DedicatedSocketHandler(SocketIOServer server, FirebaseAdminProvider firebase, DedicatedClientRegistry clients,
 			DedicatedSessionRegistry sessions, DedicatedRoomRuntime runtime) {
+		this(server, firebase, clients, sessions, runtime, new ActivityLeases());
+	}
+
+	DedicatedSocketHandler(SocketIOServer server, FirebaseAdminProvider firebase, DedicatedClientRegistry clients,
+			DedicatedSessionRegistry sessions, DedicatedRoomRuntime runtime, ActivityLeases activityLeases) {
 		this.server = server;
 		this.firebase = firebase;
 		this.clients = clients;
 		this.sessions = sessions;
 		this.runtime = runtime;
+		this.activityLeases = activityLeases;
 	}
 
 	@PostConstruct
@@ -80,6 +89,15 @@ public class DedicatedSocketHandler {
 		server.addEventListener(DedicatedSocketEvents.SESSION_LEAVE, Object.class, (client, ignored, ack) -> leave(client));
 		server.addEventListener(DedicatedSocketEvents.SYNC_INITIAL_REQUEST, Object.class, (client, ignored, ack) -> sendInitialSync(client));
 		server.addEventListener(DedicatedSocketEvents.NETWORK_MESSAGE, DedicatedNetworkMessage.class, (client, message, ack) -> message(client, message));
+		server.addEventListener(DedicatedSocketEvents.ACTIVITY_PROBE, JsonNode.class, (client, payload, ack) -> {
+			synchronized (this) {
+				ClientState state = clients.get(client).orElse(null);
+				if (state == null || state.sessionId() == null || payload == null || !ack.isAckRequested()
+						|| !runtime.generation(state.sessionId()).equals(payload.path("generation").asText())) return;
+				ack.sendAckData(Map.of("generation", runtime.generation(state.sessionId()),
+						"activityLease", activityLeases.issue(client.getSessionId())));
+			}
+		});
 		server.addEventListener(DedicatedSocketEvents.SNOW_SUBSCRIBE, JsonNode.class, (client, payload, ack) -> subscribeSnow(client, payload));
 		broadcaster.scheduleAtFixedRate(
 				this::flushWorldStates,
@@ -95,7 +113,9 @@ public class DedicatedSocketHandler {
 				if (token == null || token.isBlank()) throw new IllegalArgumentException();
 				String uid = firebase.getAuth().verifyIdToken(token).getUid();
 				if (!String.valueOf(SnowWorldState.ALGORITHM_VERSION).equals(
-						client.getHandshakeData().getSingleUrlParam("snowProtocolVersion"))) {
+						client.getHandshakeData().getSingleUrlParam("snowProtocolVersion"))
+						|| !String.valueOf(ActivityLeases.PROTOCOL_VERSION).equals(
+						client.getHandshakeData().getSingleUrlParam("activityProtocolVersion"))) {
 					error(client, "PROTOCOL_MISMATCH", "Please update the client and reconnect.");
 					client.disconnect();
 					return;
@@ -182,6 +202,7 @@ public class DedicatedSocketHandler {
 
 	private void enterSession(SocketIOClient client, String playerId, DedicatedSessionView session) {
 		synchronized (this) {
+			activityLeases.clear(client.getSessionId());
 			snowSubscriptions.remove(client.getSessionId());
 			pendingSnowDeltas.remove(client.getSessionId());
 			pendingSnowSnapshots.remove(client.getSessionId());
@@ -193,6 +214,7 @@ public class DedicatedSocketHandler {
 			client.sendEvent(DedicatedSocketEvents.SESSION_JOINED, Map.of(
 					"sessionId", session.sessionId(),
 					"playerId", playerId,
+					"activityProtocolVersion", ActivityLeases.PROTOCOL_VERSION,
 					"generation", runtime.generation(session.sessionId()),
 					"session", session,
 					"playerColorSlots", playerColorSlots));
@@ -220,6 +242,8 @@ public class DedicatedSocketHandler {
 		if (!runtime.generation(state.sessionId()).equals(message.generation()) || message.generation() == null) {
 			error(client, "PROTOCOL_MISMATCH", "Please update the client and reconnect."); return;
 		}
+		if (isTransientActivity(message.type())
+				&& !activityLeases.accepts(client.getSessionId(), message.activityLease())) return;
 		DedicatedNetworkMessage trusted = sanitize(message, state.playerId());
 		if ("snowTrail".equals(message.type())) {
 			handleSnowTrail(client, state, trusted);
@@ -417,6 +441,13 @@ public class DedicatedSocketHandler {
 		};
 	}
 
+	private boolean isTransientActivity(String type) {
+		return switch (type) {
+			case "chat", "nameTagSync", "progressionSelectRequest", "progressionSyncRequest" -> false;
+			default -> true;
+		};
+	}
+
 	private synchronized void sendInitialSync(SocketIOClient client) {
 		clients.get(client)
 				.filter(state -> state.sessionId() != null)
@@ -446,6 +477,7 @@ public class DedicatedSocketHandler {
 
 	private void disconnect(SocketIOClient client) {
 		synchronized (sessionOperations) {
+			activityLeases.clear(client.getSessionId());
 			snowSubscriptions.remove(client.getSessionId());
 			pendingSnowDeltas.remove(client.getSessionId());
 			pendingSnowSnapshots.remove(client.getSessionId());
@@ -518,6 +550,7 @@ public class DedicatedSocketHandler {
 		if (state.sessionId() == null) return;
 		String sessionId = state.sessionId();
 		synchronized (this) {
+		activityLeases.clear(state.socketId());
 		// Clear socket membership even if persistence fails; this socket must not keep writing to the old room.
 		if (client != null) {
 			snowSubscriptions.remove(client.getSessionId());
@@ -582,6 +615,10 @@ public class DedicatedSocketHandler {
 		flushSnowDeltas();
 		for (String sessionId : runtime.sessionIds()) {
 			try {
+				for (String playerId : runtime.expirePlayerActivity(sessionId)) {
+					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.PLAYER_LEFT,
+							wire(sessionId, Map.of("playerId", playerId, "inactive", true)));
+				}
 				Map<String, Object> state = runtime.drainWorldState(sessionId);
 				if (state != null) server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.WORLD_STATE, wire(sessionId, state));
 
