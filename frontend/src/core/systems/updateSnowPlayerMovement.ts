@@ -10,7 +10,7 @@ import { playerSettings } from "@/features/player/constants";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { snowballSettings } from "@/features/snowball/constants";
 import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
-import { FREE_TURN_HANDLING_RELIEF } from "@/features/items/constants";
+import { HANDLING_RELIEF } from "@/features/items/constants";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import {
   resolveSnowPushRigMovement,
@@ -24,7 +24,7 @@ import {
 // 상한 클램프가 없어서 성장한 눈덩이는 3.0을 한참 넘어간다. 그래서 진행도를 0~1로
 // 자르지 않고, 기준 크기에서 아래 비율만큼 깎이되 그 이후로도 계속 무거워지는
 // 쌍곡선을 쓴다(radiusHandlingMultiplier). 아무리 커져도 0이 되지는 않는다.
-// FREE_TURN 아이템은 이 값들을 끄는 게 아니라 FREE_TURN_HANDLING_RELIEF만큼 완화한다.
+// HANDLING 아이템은 이 값들을 끄는 게 아니라 HANDLING_RELIEF만큼 완화한다.
 const TURN_RADIUS_PENALTY = 0.5; // 기준 크기에서 회전 -50%
 const ACCEL_RADIUS_PENALTY = 0.45; // 기준 크기에서 가속 -45% (속도가 늦게 붙는다)
 const BRAKE_RADIUS_PENALTY = 0.4; // 기준 크기에서 제동 -40% (관성이 커서 잘 안 멈춘다)
@@ -133,26 +133,26 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   // 장애물과 원격 플레이어 충돌 모두 이동 차단
   const isBlocked = isCollidingObstacle || isCollidingRemotePlayer;
 
-  const { speedBoostMultiplier, freeTurnActive } = useItemEffectStore.getState();
+  const { speedBoostMultiplier, handlingActive } = useItemEffectStore.getState();
   const { speedMultiplier, frictionMultiplier } = useBiomeStore.getState();
 
   // 기준 크기 대비 성장 비율. 1을 넘을 수 있고, 넘겨야 한다(상한이 없는 값이다).
   const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
   const growthRatio = Math.max(0, (currentRadius - snowballSettings.initialRadius) / radiusRange);
 
-  // FREE_TURN은 페널티를 무효화하지 않고 계수만 완화한다. 분기가 없으므로 바이옴 마찰은
-  // 아이템 사용 중에도 그대로 적용된다.
-  // 아이템은 크기 기반 계수에서만 더하고 뺀다. 속도 페널티/마찰은 건드리지 않으므로
-  // 아이템을 들어도 "더 작은 눈덩이보다 민첩해지는" 역전이 일어날 수 없다.
-  const relief = freeTurnActive ? FREE_TURN_HANDLING_RELIEF : null;
+  // HANDLING 아이템은 크기 축과 속도 축을 모두 완화한다. 아이템을 든 큰 눈덩이가 맨몸 작은
+  // 눈덩이보다 잘 도는 것은 의도된 동작이다(그게 이 아이템의 목적). 마찰은 건드리지 않는다.
+  const relief = handlingActive ? HANDLING_RELIEF : null;
   const radiusTurnPenalty = TURN_RADIUS_PENALTY + (relief?.radiusPenalty ?? 0);
   const radiusAccelPenalty = ACCEL_RADIUS_PENALTY + (relief?.accelPenalty ?? 0);
   const radiusBrakePenalty = BRAKE_RADIUS_PENALTY + (relief?.brakePenalty ?? 0);
+  const speedTurnPenalty = TURN_SPEED_PENALTY + (relief?.speedPenalty ?? 0);
+  const speedTurnPenaltyFloor = TURN_SPEED_PENALTY_FLOOR + (relief?.speedPenaltyFloor ?? 0);
 
   let turnMultiplier = radiusHandlingMultiplier(growthRatio, radiusTurnPenalty);
   turnMultiplier *= Math.max(
-    TURN_SPEED_PENALTY_FLOOR,
-    1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * TURN_SPEED_PENALTY,
+    speedTurnPenaltyFloor,
+    1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * speedTurnPenalty,
   );
   turnMultiplier *= frictionMultiplier;
 

@@ -13,8 +13,8 @@ export function SnowHud() {
   const speedBoost      = useItemEffectStore(s => s.speedBoostMultiplier);
   const speedBonusTimer = useItemEffectStore(s => s.speedBonusTimer);
   const snowballGrowFlash = useItemEffectStore(s => s.snowballGrowFlashTimer);
-  const freeTurnActive  = useItemEffectStore(s => s.freeTurnActive);
-  const freeTurnTimer   = useItemEffectStore(s => s.freeTurnTimer);
+  const handlingActive  = useItemEffectStore(s => s.handlingActive);
+  const handlingTimer   = useItemEffectStore(s => s.handlingTimer);
 
   const isDashing      = usePlayerStatsStore(s => s.isDashing);
   const cooldownLeft   = usePlayerStatsStore(s => s.dashCooldownRemaining);
@@ -30,7 +30,7 @@ export function SnowHud() {
     : dashReady ? '준비됨'
     : `${cooldownLeft.toFixed(1)}s`;
 
-  const hasEffect = speedBoost > 1 || snowballGrowFlash > 0 || freeTurnActive;
+  const hasEffect = speedBoost > 1 || snowballGrowFlash > 0 || handlingActive;
 
   return (
     <section className="snow-hud" aria-label="플레이어 상태">
@@ -76,17 +76,17 @@ export function SnowHud() {
             </div>
           )}
 
-          {freeTurnActive && (
+          {handlingActive && (
             <div className="snow-hud__effect-row">
-              <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.FREE_TURN }}>🔄</span>
-              <span className="snow-hud__effect-name">자유 회전</span>
-              <span className="snow-hud__effect-timer">{Math.ceil(freeTurnTimer)}s</span>
+              <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.HANDLING }}>🔄</span>
+              <span className="snow-hud__effect-name">핸들링</span>
+              <span className="snow-hud__effect-timer">{Math.ceil(handlingTimer)}s</span>
               <div className="snow-hud__mini-bar-bg">
                 <div
                   className="snow-hud__mini-bar-fill"
                   style={{
-                    width: `${(freeTurnTimer / ITEM_DURATION.FREE_TURN) * 100}%`,
-                    background: ITEM_COLORS.FREE_TURN,
+                    width: `${(handlingTimer / ITEM_DURATION.HANDLING) * 100}%`,
+                    background: ITEM_COLORS.HANDLING,
                   }}
                 />
               </div>

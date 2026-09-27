@@ -14,8 +14,9 @@ export const ITEM_AVOID_RADIUS = 14;
 // 나무가 차지하는 비율. 배치 개수에 곱하면 대략적인 나무 그루 수가 된다.
 const TREE_SHARE_OF_OBJECTS = 65 / (65 + 15 + 24);
 
-// 요청 사양: 나무 그루 수의 2/3
-const ITEM_COUNT_RATIO_TO_TREES = 2 / 3;
+// 나무 그루 수 대비 아이템 수. 최초 사양은 2/3였고, 밀도가 높다는 판단으로 그 60%인
+// 2/5로 낮췄다(2/3 × 0.6 = 0.4).
+const ITEM_COUNT_RATIO_TO_TREES = 2 / 5;
 
 // 장식 배치 개수로부터 목표 슬롯 수를 뽑는다.
 export function getItemSlotCount(objectPlacementCount: number): number {
