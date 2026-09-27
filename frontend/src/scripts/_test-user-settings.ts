@@ -78,6 +78,31 @@ function harness() {
   assert.equal(h.server.audio.masterVolume, .4); assert.equal(h.server.audio.musicVolume, .5);
   assert.equal(h.status, 'synced'); h.controller.stop(); assert.equal(h.timers.size, 0);
 }
+// A mobile layout change is sent as one settings field and persisted by the server.
+{
+  const h = harness(); h.controller.start('mobile'); await tick();
+  const layout = structuredClone(createDefaultSettings().controls.mobileLayout);
+  layout.snow.jump = { x: .62, y: .42 };
+  h.controller.change({ controls: { mobileLayout: layout } });
+  await h.advance(500);
+  assert.deepEqual(h.requests[0].request.changes.controls?.mobileLayout, layout);
+  assert.deepEqual(h.server.controls.mobileLayout, layout);
+  h.controller.stop();
+}
+
+// Cached layouts from the earlier shared-button format keep their positions.
+{
+  const h = harness();
+  const old = createDefaultSettings();
+  const legacy = structuredClone(old.controls.mobileLayout.ember);
+  legacy.jump = { x: .61, y: .43 };
+  (old.controls as unknown as { mobileLayout: unknown }).mobileLayout = legacy;
+  h.storage.set(cacheKey('mobile'), JSON.stringify({ cacheVersion: 2, serverSnapshot: old, pending: {} }));
+  const restored = loadSettingsCache(h.adapter, 'mobile');
+  assert.deepEqual(restored?.serverSnapshot.controls.mobileLayout.snow.jump, legacy.jump);
+  assert.deepEqual(restored?.serverSnapshot.controls.mobileLayout.ember.jump, legacy.jump);
+}
+
 // In-flight acknowledgement cannot erase a later edit.
 {
   const h = harness(); h.controller.start('a'); await tick();

@@ -12,6 +12,7 @@ export interface ProceduralBushOptions {
   readonly branchCount: number;
   readonly leafDensity: number;
   readonly palette: number;
+  readonly paletteColors?: readonly string[];
 }
 
 export interface ProceduralBushGeometry {
@@ -236,7 +237,7 @@ export function createProceduralBushGeometry(
   const colors: number[] = [];
   const indices: number[] = [];
   const leavesPerCluster = Math.round(LEAVES_PER_CLUSTER * options.leafDensity);
-  const palette = BUSH_FOLIAGE_PALETTES[
+  const palette = options.paletteColors ?? BUSH_FOLIAGE_PALETTES[
     THREE.MathUtils.clamp(options.palette, 0, BUSH_FOLIAGE_PALETTES.length - 1)
   ];
 

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useProgress } from '@react-three/drei';
 import '@/features/ui/styles/loading-screen.css';
 import { useLoadingStore } from '../stores/useLoadingStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
-import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { pauseLoadingTasks, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
 type LoadingPhase = 'resources' | 'terrain' | 'physics' | 'shaders' | 'finalizing';
 
@@ -16,28 +16,36 @@ const PHASE_ORDER: Record<LoadingPhase, number> = {
 };
 
 const SETTLE_MS = 250;
-const FADE_MS = 3000;
 const MIN_VISIBLE_MS = 600;
+export const LOADING_ENTRANCE_MS = 1100;
 
-const PHASE_LABEL: Record<LoadingPhase, string> = {
-  resources: 'INITIALIZING ORBIT',
-  terrain: 'FORMING TERRAIN',
-  physics: 'CALIBRATING WORLD',
-  shaders: 'PREPARING ATMOSPHERE',
-  finalizing: 'ARRIVAL READY',
-};
+// const PHASE_LABEL: Record<LoadingPhase, string> = {
+//   resources: 'INITIALIZING ORBIT',
+//   terrain: 'FORMING TERRAIN',
+//   physics: 'CALIBRATING WORLD',
+//   shaders: 'PREPARING ATMOSPHERE',
+//   finalizing: 'ARRIVAL READY',
+// };
 
 export default function LoadingScreen({
   lobby = false,
   headless = false,
   presentationOnly = false,
+  presentationReady = false,
+  onComplete,
+  entrance = false,
+  entered = false,
   worldReady = true,
   waitForPlayer = false,
 }: {
   lobby?: boolean;
   headless?: boolean;
-  /** 기존 로딩 화면을 전환 오버레이로만 표시하고 월드 로딩 상태는 변경하지 않습니다. */
+  /** 월드 로딩 상태 변경 없이 기존 로딩 화면을 전환 오버레이로 사용 */
   presentationOnly?: boolean;
+  presentationReady?: boolean;
+  onComplete?: () => void;
+  entrance?: boolean;
+  entered?: boolean;
   worldReady?: boolean;
   waitForPlayer?: boolean;
 }) {
@@ -50,8 +58,8 @@ export default function LoadingScreen({
   const setWorldRevealActive = useLoadingStore((state) => state.setWorldRevealActive);
   const lobbyResourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const [visible, setVisible] = useState(() => !(lobby && lobbyResourcesReady));
-  const [fading, setFading] = useState(false);
-  const [displayedPhase, setDisplayedPhase] = useState<LoadingPhase>('resources');
+  const [exiting, setExiting] = useState(false);
+  const [_displayedPhase, setDisplayedPhase] = useState<LoadingPhase>('resources');
   const mountedAt = useRef(0);
 
   const resourceProgress = total === 0
@@ -61,11 +69,13 @@ export default function LoadingScreen({
   const geometryComplete = geometryProgress >= 100;
   const sceneComplete = sceneProgress >= 100;
   const shadersComplete = shaderStatus === 'complete';
-  const isLoading = lobby
-    ? !lobbyResourcesReady
-    : !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete
-      || playerSpawnStatus === 'resolving'
-      || !worldReady || (waitForPlayer && playerSpawnStatus !== 'ready');
+  const isLoading = presentationOnly
+    ? !presentationReady
+    : lobby
+      ? !lobbyResourcesReady
+      : !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete
+        || playerSpawnStatus === 'resolving'
+        || !worldReady || (waitForPlayer && playerSpawnStatus !== 'ready');
 
   const nextPhase: LoadingPhase = shadersComplete
     ? 'finalizing'
@@ -78,19 +88,20 @@ export default function LoadingScreen({
           : 'physics';
 
   useEffect(() => {
-    if (presentationOnly) return;
     if (mountedAt.current === 0) mountedAt.current = performance.now();
 
     if (isLoading) {
       // 이미 입장이 끝난 뒤 시작된 지연 로딩은 플레이어 물리를 다시 동결하지 않음
       if (!visible) return;
-      if (!lobby) setWorldRevealActive(false);
-      setTransitionComplete(false);
-      return scheduleLoadingTask(() => setFading(false));
+      if (!presentationOnly) {
+        if (!lobby) setWorldRevealActive(false);
+        setTransitionComplete(false);
+      }
+      return scheduleLoadingTask(() => setExiting(false));
     }
 
     if (headless) {
-      setTransitionComplete(true);
+      if (!presentationOnly) setTransitionComplete(true);
       return scheduleLoadingTask(() => setVisible(false));
     }
 
@@ -99,20 +110,26 @@ export default function LoadingScreen({
     const elapsed = performance.now() - mountedAt.current;
     const closeDelay = SETTLE_MS + Math.max(0, MIN_VISIBLE_MS - elapsed);
     let removeTimer = 0;
+    let resumeLoading: (() => void) | undefined;
     const settleTimer = window.setTimeout(() => {
-      if (!lobby) setWorldRevealActive(true);
-      setFading(true);
+      resumeLoading = pauseLoadingTasks();
+      if (!presentationOnly && !lobby) setWorldRevealActive(true);
+      setExiting(true);
       removeTimer = window.setTimeout(() => {
-        setTransitionComplete(true);
+        if (!presentationOnly) setTransitionComplete(true);
         setVisible(false);
-      }, FADE_MS);
+        onComplete?.();
+        resumeLoading?.();
+        resumeLoading = undefined;
+      }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : LOADING_ENTRANCE_MS);
     }, closeDelay);
 
     return () => {
       window.clearTimeout(settleTimer);
       window.clearTimeout(removeTimer);
+      resumeLoading?.();
     };
-  }, [headless, isLoading, lobby, presentationOnly, setTransitionComplete, setWorldRevealActive, visible]);
+  }, [headless, isLoading, lobby, onComplete, presentationOnly, setTransitionComplete, setWorldRevealActive, visible]);
 
   useEffect(() => {
     return scheduleLoadingTask(() => {
@@ -123,10 +140,15 @@ export default function LoadingScreen({
     });
   }, [nextPhase]);
 
-  if (headless || (!presentationOnly && !visible)) return null;
+  if (headless || !visible) return null;
 
   return (
-    <div className={`planet-loader${fading && !isLoading ? ' planet-loader--fade' : ''}`} role="status" aria-live="polite">
+    <div
+      className={`planet-loader${exiting && !isLoading ? ' planet-loader--exit' : ''}${entrance ? ' planet-loader--enter' : ''}${entered ? ' planet-loader--entered' : ''}`}
+      style={{ '--loader-entrance-duration': `${LOADING_ENTRANCE_MS}ms` } as CSSProperties}
+      role="status"
+      aria-live="polite"
+    >
       <div className="planet-loader__backdrop" aria-hidden="true" />
       <main className="planet-loader__content">
         <img className="planet-loader__logo" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
@@ -136,7 +158,7 @@ export default function LoadingScreen({
           <strong>LOADING</strong>
           <span className="planet-loader__dots" aria-hidden="true"><i /><i /><i /></span>
         </div>
-        <span className="planet-loader__phase">{PHASE_LABEL[displayedPhase]}</span>
+        {/* <span className="planet-loader__phase">{PHASE_LABEL[displayedPhase]}</span> */}
       </main>
     </div>
   );

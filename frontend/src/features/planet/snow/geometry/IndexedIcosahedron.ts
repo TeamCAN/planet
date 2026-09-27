@@ -300,6 +300,22 @@ export function findChunkForSphereUp(
     return -1;
 }
 
+export function getSphereBarycentricForFace(
+    faceId: number, sx: number, sy: number, sz: number,
+    outBary: Float32Array | number[],
+): boolean {
+    const offset = faceId * 9;
+    const a = _faceInverseM[offset] * sx + _faceInverseM[offset + 1] * sy + _faceInverseM[offset + 2] * sz;
+    const b = _faceInverseM[offset + 3] * sx + _faceInverseM[offset + 4] * sy + _faceInverseM[offset + 5] * sz;
+    const c = _faceInverseM[offset + 6] * sx + _faceInverseM[offset + 7] * sy + _faceInverseM[offset + 8] * sz;
+    const sum = a + b + c;
+    if (sum <= 0) return false;
+    outBary[0] = a / sum;
+    outBary[1] = b / sum;
+    outBary[2] = c / sum;
+    return true;
+}
+
 // Builds an indexed BufferGeometry for a single base face
 export function buildIndexedIcosphereChunk(
     radius: number,

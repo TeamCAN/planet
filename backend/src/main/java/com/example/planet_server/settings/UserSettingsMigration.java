@@ -7,14 +7,23 @@ public final class UserSettingsMigration {
         if (raw.containsKey("schemaVersion")) {
             if (!(raw.get("schemaVersion") instanceof Number n) || n.doubleValue() != 2)
                 throw new SettingsApiException(409, "SETTINGS_SCHEMA_UNSUPPORTED", "Unsupported stored settings version.");
-            try { UserSettingsValidator.document(raw); }
+            var normalized = new LinkedHashMap<>(raw);
+            if (raw.get("controls") instanceof Map<?, ?> controls) {
+                var updatedControls = new LinkedHashMap<String, Object>();
+                controls.forEach((key, value) -> updatedControls.put((String) key, value));
+                if (!controls.containsKey("mobileLayout")) updatedControls.put("mobileLayout", UserSettingsDefaults.mobileLayout());
+                else if (controls.get("mobileLayout") instanceof Map<?, ?> legacy && legacy.containsKey("stick"))
+                    updatedControls.put("mobileLayout", UserSettingsDefaults.splitMobileLayout(legacy));
+                normalized.put("controls", updatedControls);
+            }
+            try { UserSettingsValidator.document(normalized); }
             catch (RuntimeException error) { throw new SettingsApiException(503, "SETTINGS_DATA_INVALID", "Stored settings require repair."); }
-            return raw;
+            return normalized;
         }
         var result = UserSettingsDefaults.create();
         for (String section : List.of("audio", "controls")) {
             var defaults = new LinkedHashMap<>(UserSettingsValidator.object(result.get(section), section, true,
-                section.equals("audio") ? new String[]{"masterVolume", "sfxVolume", "musicVolume"} : new String[]{"mouseSensitivity", "invertY"}));
+                section.equals("audio") ? new String[]{"masterVolume", "sfxVolume", "musicVolume"} : new String[]{"mouseSensitivity", "invertY", "mobileLayout"}));
             if (raw.get(section) instanceof Map<?, ?> old) {
                 for (String key : defaults.keySet()) {
                     if (!old.containsKey(key) || old.get(key) == null) continue;

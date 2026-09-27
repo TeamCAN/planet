@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { create } from 'zustand';
-import { SnowDepthField } from '../depth/SnowDepthField';
 
 export const IMPACT_HILL_CLUSTER_COUNT = 7;
 export const IMPACT_HILL_ANGULAR_SEGMENTS = 20;
@@ -50,6 +49,7 @@ export interface SnowImpactHillData {
   carvedCells: number[];
   revision: number;
   createdAt: number;
+  restoreAreas?: Array<{ center: { x: number; y: number; z: number }; radius: number }>;
 }
 
 export interface SnowImpactHillCarveResult {
@@ -203,12 +203,16 @@ export function getSnowImpactHillClusterWorldPosition(
     .multiplyScalar(hill.position.length());
 }
 
-function restoreSnowUnderClusters(hill: SnowImpactHill): void {
-  const areas = getSnowImpactHillClusters(hill).map((cluster) => {
+export function getSnowImpactHillRestoreAreas(data: SnowImpactHillData) {
+  const hill = fromData(data);
+  if (!hill) return [];
+  return getSnowImpactHillClusters(hill).map((cluster) => {
     const center = getSnowImpactHillClusterWorldPosition(hill, cluster);
-    return { centerWorld: center, radius: Math.max(cluster.radiusX, cluster.radiusY) * 0.75 };
+    return {
+      center: { x: center.x, y: center.y, z: center.z },
+      radius: Math.max(cluster.radiusX, cluster.radiusY) * 0.75 * 1.35,
+    };
   });
-  SnowDepthField.clearSnowAreas(areas);
 }
 
 function distanceToSegmentSquared(point: THREE.Vector2, from: THREE.Vector2, to: THREE.Vector2): number {
@@ -337,7 +341,6 @@ export const useSnowImpactHillStore = create<State>((set, get) => ({
   addHill: (data) => {
     const hill = fromData(data);
     if (!hill || get().hills.some((entry) => entry.id === hill.id)) return false;
-    restoreSnowUnderClusters(hill);
     set((state) => ({ hills: [...state.hills, hill].sort((a, b) => a.createdAt - b.createdAt).slice(-MAX_IMPACT_HILLS) }));
     return true;
   },
@@ -346,7 +349,6 @@ export const useSnowImpactHillStore = create<State>((set, get) => ({
     if (!hill) return false;
     const existing = get().hills.find((entry) => entry.id === hill.id);
     if (existing && existing.revision >= hill.revision) return false;
-    if (!existing) restoreSnowUnderClusters(hill);
     set((state) => ({
       hills: [...state.hills.filter((entry) => entry.id !== hill.id), hill]
         .sort((a, b) => a.createdAt - b.createdAt)

@@ -3,7 +3,16 @@ import { prepareSceneInBatches } from './sceneBatchPreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 interface PreviewRenderer {
-  compileAsync: (scene: Scene, camera: Camera) => Promise<unknown>;
+  render: (scene: Scene, camera: Camera) => void;
+}
+
+export function arePlanetSelectPreviewMeshesReady(scene: Scene): boolean {
+  return [
+    'preview-terrain-meshes',
+    'snow-shell-meshes',
+    'preview-water-meshes',
+    'preview-ice-plates',
+  ].every((name) => scene.getObjectByName(name)?.userData.prepared === true);
 }
 
 export async function preparePlanetSelectVisuals(
@@ -24,7 +33,8 @@ export async function preparePlanetSelectVisuals(
     for (const variant of variants) {
       if (isCancelled()) return;
       variants.forEach((object) => { object.visible = object === variant; });
-      await prepareSceneInBatches(scene, camera, () => renderer.compileAsync(scene, camera), undefined, isCancelled);
+      // 선택지별 GPU 바인딩을 작은 실제 렌더 배치로 준비
+      await prepareSceneInBatches(scene, camera, null, () => renderer.render(scene, camera), isCancelled);
       if (isCancelled()) return;
       await prepareView(scene, camera);
       variants.forEach((object, index) => { object.visible = visibility[index]; });

@@ -9,6 +9,8 @@ import {
   Loop,
   mix,
   modelWorldMatrix,
+  normalFlat,
+  normalViewGeometry,
   positionLocal,
   step,
   texture,
@@ -18,7 +20,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
+import { createSnowTrailDepthNode } from './snowTrailDepth';
 import { snowShellSettings } from '@/features/planet/snow/config/constants';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 
@@ -35,26 +37,11 @@ export const MAX_IMPACT_CLUSTERS = 128;
 
 export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const snowable = attribute('aSnowable', 'float');
-  const impactHeightNode = params.impactHeightAttribute
-    ? attribute('aImpactHeight', 'float')
-    : float(0);
-  const impactHeightVarying = impactHeightNode.toVarying('vSnowImpactHeight');
-  const snowCamVP = uniform(SnowDepthField.snowCamVPUniform.value);
   const maxHeight = uniform(params.maxSnowHeight ?? snowShellSettings.maxSnowHeight);
-  const carve = uniform(params.carveDepth ?? 1);
+  const carve = uniform(params.carveDepth ?? snowShellSettings.carveDepth);
+  const trailDepth = createSnowTrailDepthNode();
   const colorNode = color(new Color(params.snowColor ?? snowGlobePalette.snow));
-  const trailAmountNode = Fn(() => {
-    const worldPosition = modelWorldMatrix.mul(vec4(positionLocal, 1)).xyz;
-    const snowClip = snowCamVP.mul(vec4(worldPosition, 1));
-    const snowUv = snowClip.xy.div(snowClip.w).mul(0.5).add(0.5);
-    const inside = step(0, snowUv.x)
-      .mul(step(snowUv.x, 1))
-      .mul(step(0, snowUv.y))
-      .mul(step(snowUv.y, 1));
-    const sampledDepth = SnowDepthField.snowDepthNode.sample(snowUv).r;
-    return inside.mix(1, sampledDepth).clamp(0, 1);
-  })();
-  const trailAmountVarying = trailAmountNode.toVarying('vSnowTrailAmount');
+  const trailAmountVarying = trailDepth.toVarying('vSnowTrailAmount');
   const snowTextureColorNode = params.snowTexture
     ? triplanarTexture(
       texture(params.snowTexture),
@@ -144,17 +131,21 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
 
   const positionNode = Fn(() => {
     const sphereUp = positionLocal.normalize();
-    const height = effectiveSnowableNode.mul(
-      trailAmountNode.mul(maxHeight).sub(trailAmountNode.oneMinus().mul(carve)),
-    ).add(impactDataVarying.x.mul(trailAmountNode))
-      .sub(impactHeightNode.mul(trailAmountNode.oneMinus()));
+    const trailAmount = trailDepth;
+    const effectiveSnowable = snowable.max(impactDataVarying.y);
+    const height = effectiveSnowable.mul(
+      trailAmount.mul(maxHeight).sub(trailAmount.oneMinus().mul(carve)),
+    ).add(impactDataVarying.x.mul(trailAmount));
     return positionLocal.add(sphereUp.mul(height));
   })();
 
   return {
     positionNode,
-    maskNode: effectiveSnowableNode.greaterThanEqual(0.05)
-      .or(impactHeightVarying.greaterThan(0.01)),
+    // Derivatives include vertex displacement, so groove walls catch the light.
+    normalNode: mix(normalViewGeometry, normalFlat,
+      trailDepth.oneMinus().mul(0.8).toVarying()).normalize(),
+    maskNode: snowable.greaterThanEqual(0.05)
+      .or(impactDataVarying.y.greaterThan(0)),
     colorNode: surfaceColorNode,
     snowColorNode: colorNode,
     impactHillCountNode,

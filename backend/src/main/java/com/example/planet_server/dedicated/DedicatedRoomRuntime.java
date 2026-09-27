@@ -159,6 +159,8 @@ public class DedicatedRoomRuntime {
 	private static final class RoomState {
 		boolean closed;
 		final String generation = UUID.randomUUID().toString();
+		final SnowWorldState snow = new SnowWorldState();
+		final Map<String, Long> snowTrailAt = new HashMap<>();
 		long sequence;
 		final Map<String, Long> transformAt = new ConcurrentHashMap<>();
 		final Map<String, Double> playerHealth = new HashMap<>();
@@ -197,10 +199,10 @@ public class DedicatedRoomRuntime {
 	DedicatedRoomRuntime(LongSupplier clock) { this.clock = clock; }
 	public void createRoom(String sessionId) { rooms.computeIfAbsent(sessionId, ignored -> new RoomState()); }
 	private final Map<String, RoomState> rooms = new ConcurrentHashMap<>();
-    private CombatCollisionWorld terrain = CombatCollisionWorld.terrain();
+    private CombatCollisionWorld terrain = CombatCollisionWorld.emberTerrain();
     void setTerrain(CombatCollisionWorld terrain) { this.terrain = terrain; }
     private CombatCollisionWorld terrain() {
-        if (terrain == null) terrain = CombatCollisionWorld.terrain();
+        if (terrain == null) terrain = CombatCollisionWorld.emberTerrain();
         return terrain;
     }
     Vec3 groundPosition(Vec3 position, boolean elite) {
@@ -225,12 +227,11 @@ public class DedicatedRoomRuntime {
 					room.transformAt.put(playerId, clock.getAsLong());
 					room.pendingPlayers.put(playerId, room.players.get(playerId));
 				}
-				case "snowballSync" -> { room.snowballs.put(playerId, message.data()); room.pendingSnowballs.put(playerId, message.data()); }
-				case "nameTagSync" -> room.nameTags.put(playerId, message.data());
-				case "snowImpactHill" -> {
-					JsonNode id = message.data() == null ? null : message.data().get("id");
-					if (id != null) room.snowHills.put(id.asText(), message.data());
+				case "snowballSync" -> {
+					if (room.playerHealth.getOrDefault(playerId, 0.0) <= 0) return;
+					room.snowballs.put(playerId, message.data()); room.pendingSnowballs.put(playerId, message.data());
 				}
+				case "nameTagSync" -> room.nameTags.put(playerId, message.data());
 				case "snowImpactHillCarveResult" -> {
 					JsonNode hills = message.data() == null ? null : message.data().get("hills");
 					if (hills != null && hills.isArray()) {
@@ -261,6 +262,70 @@ public class DedicatedRoomRuntime {
 		}
 	}
 
+	public SnowWorldState.Applied applySnowTrail(String sessionId, String playerId, JsonNode data) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null) return null;
+		synchronized (room) {
+			if (room.closed) return null;
+			JsonNode transform = room.players.get(playerId);
+			if (transform == null || !"PLANET".equals(transform.path("scene").asText())) return null;
+			JsonNode snowball = room.snowballs.get(playerId);
+			if (snowball != null) {
+				double currentRadius = snowball.path("radius").asDouble(Double.NaN);
+				double requestedRadius = data == null ? Double.NaN : data.path("radius").asDouble(Double.NaN);
+				if (!Double.isFinite(currentRadius) || !Double.isFinite(requestedRadius)
+						|| Math.abs(currentRadius - requestedRadius) > Math.max(0.3, currentRadius * 0.1)) return null;
+			}
+			long now = clock.getAsLong();
+			String eventId = data == null ? "" : data.path("id").asText("");
+			if (!room.snow.alreadyApplied(playerId, eventId)
+					&& now - room.snowTrailAt.getOrDefault(playerId, Long.MIN_VALUE / 2) < 45) return null;
+			SnowWorldState.Point position = SnowWorldState.point(transform.path("position"));
+			SnowWorldState.Applied applied = room.snow.apply(playerId, data, position);
+			if (applied != null && !applied.duplicate()) room.snowTrailAt.put(playerId, now);
+			return applied;
+		}
+	}
+
+	public record SnowHillApplied(String id, List<SnowWorldState.RestoreArea> areas,
+			Map<Integer, Long> revisions, boolean duplicate) {}
+
+	public SnowHillApplied applySnowImpactHill(String sessionId, String playerId, JsonNode data) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null || data == null) return null;
+		synchronized (room) {
+			if (room.closed || !"PLANET".equals(room.players.getOrDefault(playerId,
+					com.fasterxml.jackson.databind.node.NullNode.getInstance()).path("scene").asText())) return null;
+			String id = data.path("id").asText("");
+			if (id.isBlank() || id.length() > 100) return null;
+			if (room.snowHills.containsKey(id)) return new SnowHillApplied(id, List.of(), Map.of(), true);
+			SnowWorldState.Point position = SnowWorldState.point(data.path("position"));
+			JsonNode areaNodes = data.path("restoreAreas");
+			if (position == null || position.length() < 400 || position.length() > 600
+					|| !areaNodes.isArray() || areaNodes.size() != 7) return null;
+			List<SnowWorldState.RestoreArea> areas = new ArrayList<>();
+			for (JsonNode areaNode : areaNodes) {
+				SnowWorldState.Point center = SnowWorldState.point(areaNode.path("center"));
+				double radius = areaNode.path("radius").asDouble(Double.NaN);
+				if (center == null || center.length() < 400 || center.length() > 600
+						|| center.distance(position) > 65 || !Double.isFinite(radius)
+						|| radius <= 0 || radius > 13) return null;
+				areas.add(new SnowWorldState.RestoreArea(center, radius));
+			}
+			Map<Integer, Long> revisions = room.snow.restoreAreas(areas);
+			room.snowHills.put(id, data);
+			return new SnowHillApplied(id, List.copyOf(areas), revisions, false);
+		}
+	}
+
+	public Map<String, Object> snowSnapshot(String sessionId, int chunkId) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null) return Map.of();
+		synchronized (room) {
+			return room.closed ? Map.of() : room.snow.snapshot(chunkId);
+		}
+	}
+
 	public Map<String, Object> initialSync(String sessionId) {
 		RoomState room = rooms.get(sessionId);
 		if (room == null) return Map.of();
@@ -271,6 +336,7 @@ public class DedicatedRoomRuntime {
 			snapshot.put("snowballs", Map.copyOf(room.snowballs));
 			snapshot.put("nameTags", Map.copyOf(room.nameTags));
 			snapshot.put("snowImpactHills", List.copyOf(room.snowHills.values()));
+			snapshot.put("snowAlgorithmVersion", SnowWorldState.ALGORITHM_VERSION);
 			snapshot.put("enemies", enemySnapshots(room));
 			snapshot.put("items", itemSnapshots(room));
 			snapshot.put("itemPickups", fixedItemPickupSnapshot(room));
@@ -659,6 +725,8 @@ public class DedicatedRoomRuntime {
 		if (hp == 0) {
             room.playerDeathAt.put(playerId, clock.getAsLong());
             progression(room, playerId).resetOnDeath();
+			room.snowballs.remove(playerId);
+			room.pendingSnowballs.remove(playerId);
         }
 		room.pendingContactDamage.add(healthEvent(room, playerId, applied));
 		return applied;
