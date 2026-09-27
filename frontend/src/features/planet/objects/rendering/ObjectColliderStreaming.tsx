@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import type { Collider } from '@dimforge/rapier3d-compat';
@@ -13,23 +13,81 @@ import {
   type RegisterObjectColliders,
 } from './ObjectColliderStreamingContext';
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
+import { useBrokenObstacleStore } from '../stores/useBrokenObstacleStore';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { snowballSettings } from '@/features/snowball/constants';
+import { registerObstacleCollider, unregisterObstacleCollider } from './obstacleColliderRegistry';
+import { ObstacleBreakVFX } from './ObstacleBreakVFX';
+
+// 재생성 위치에 로컬 플레이어/눈덩이가 겹쳐 있으면 이만큼 미룬 뒤 다시 확인한다
+const RESPAWN_RETRY_MS = 2000;
+const RESPAWN_CHECK_INTERVAL_MS = 500;
 
 /** Owns fixed colliders in final world coordinates, independent of lobby visuals. */
 export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
   const { world } = useRapier();
   const [ready, setReady] = useState(false);
   const stream = useMemo(() => new ObjectColliderStream<Collider>(
-    (collider) => { if (collider.isValid()) world.removeCollider(collider, true); },
+    (collider) => {
+      unregisterObstacleCollider(collider.handle);
+      if (collider.isValid()) world.removeCollider(collider, true);
+    },
   ), [world]);
   const register = useCallback<RegisterObjectColliders>((definitions) => stream.register(
     definitions.map((definition) => ({
+      id: definition.id,
       position: definition.position,
       radius: definition.radius,
-      create: () => world.createCollider(
-        definition.descriptor().setCollisionGroups(COLLISION_GROUPS.OBSTACLE),
-      ),
+      create: () => {
+        const collider = world.createCollider(
+          definition.descriptor().setCollisionGroups(COLLISION_GROUPS.OBSTACLE),
+        );
+        if (definition.id != null) registerObstacleCollider(collider.handle, definition.id);
+        return collider;
+      },
     })),
   ), [stream, world]);
+
+  // 부서진 장애물 id를 스트림에 반영: 부서지면 콜라이더 제거, 복구되면 다시 로드 대상
+  useEffect(() => {
+    let previous: Readonly<Record<string, number>> = {};
+    const apply = (brokenUntil: Readonly<Record<string, number>>) => {
+      for (const id in brokenUntil) if (!(id in previous)) stream.setSuppressed(id, true);
+      for (const id in previous) if (!(id in brokenUntil)) stream.setSuppressed(id, false);
+      previous = brokenUntil;
+    };
+    apply(useBrokenObstacleStore.getState().brokenUntil);
+    const unsubscribe = useBrokenObstacleStore.subscribe((state) => apply(state.brokenUntil));
+    return () => {
+      unsubscribe();
+      for (const id in previous) stream.setSuppressed(id, false);
+    };
+  }, [stream]);
+
+  const getObstacleBounds = useCallback((id: string) => stream.getBounds(id), [stream]);
+
+  const lastRespawnCheckRef = useRef(0);
+  const updateRespawns = useCallback(() => {
+    const now = Date.now();
+    if (now - lastRespawnCheckRef.current < RESPAWN_CHECK_INTERVAL_MS) return;
+    lastRespawnCheckRef.current = now;
+    const { brokenUntil, restoreObstacle, postponeRestore } = useBrokenObstacleStore.getState();
+    const playerPosition = usePlayerStatsStore.getState().position;
+    const snowballRadius = useSnowballStore.getState().radius;
+    // 눈덩이는 플레이어 앞 (pushOffset + radius) 지점에 있으므로 그 범위까지 포함
+    const clearance = snowballSettings.pushOffset + snowballRadius * 2 + 1;
+    for (const id in brokenUntil) {
+      if (brokenUntil[id] > now) continue;
+      const bounds = stream.getBounds(id);
+      const blocked = bounds != null && Math.hypot(
+        bounds.position[0] - playerPosition[0],
+        bounds.position[1] - playerPosition[1],
+        bounds.position[2] - playerPosition[2],
+      ) < bounds.radius + clearance;
+      if (blocked) postponeRestore(id, now + RESPAWN_RETRY_MS);
+      else restoreObstacle(id);
+    }
+  }, [stream]);
 
   const updateStream = useCallback(() => {
     const spawn = useSpawnStore.getState();
@@ -51,12 +109,14 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
   useEffect(() => scheduleLoadingRetry(updateStream), [updateStream]);
 
   useFrame(() => {
+    updateRespawns();
     updateStream();
   }, -110);
 
   return (
     <ObjectColliderRegistrationContext.Provider value={register}>
       <ObjectCollidersReadyContext.Provider value={ready}>{children}</ObjectCollidersReadyContext.Provider>
+      <ObstacleBreakVFX getBounds={getObstacleBounds} />
     </ObjectColliderRegistrationContext.Provider>
   );
 }

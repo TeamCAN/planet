@@ -8,6 +8,7 @@ import type {
   ItemPickupPayload,
   ItemPickupRequestPayload,
   NetworkTransform,
+  ObstacleBreakPayload,
   SnowballSyncPayload,
   SnowballImpactPayload,
   SnowImpactHillCarveRequest,
@@ -28,6 +29,7 @@ export const useNetworkStore = create<{
   syncChat: ((m: ChatMessage) => void) | null; syncNameTag: ((name: string) => void) | null;
   syncSnowball: ((p: SnowballSyncPayload) => void) | null;
   syncSnowballImpact: ((p: SnowballImpactPayload) => void) | null;
+  syncObstacleBreak: ((p: ObstacleBreakPayload) => void) | null;
   syncSnowImpactHill: ((p: SnowImpactHillSyncPayload) => void) | null;
   syncSnowTrail: ((p: SnowTrailSyncPayload) => void) | null;
   syncItemPickup: ((p: ItemPickupPayload) => void) | null;
@@ -47,7 +49,7 @@ export const useNetworkStore = create<{
 }>(() => ({ playerId: '', roomId: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '', playerColors: {},
   pendingLocalRecovery: null,
   canSendActivity: null,
-  syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null, syncSnowballImpact: null,
+  syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null, syncSnowballImpact: null, syncObstacleBreak: null,
   syncSnowImpactHill: null, syncSnowTrail: null, syncItemPickup: null, syncItemDebugSpawn: null, syncWeaponFire: null,
   syncHitscanTargetCandidate: null, requestItemPickup: null,
   selectProgression: null, syncProgression: null, activateSkill: null,
