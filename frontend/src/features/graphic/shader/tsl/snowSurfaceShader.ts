@@ -40,6 +40,7 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
   const maxHeight = uniform(params.maxSnowHeight ?? snowShellSettings.maxSnowHeight);
   const carve = uniform(params.carveDepth ?? snowShellSettings.carveDepth);
   const trailDepth = createSnowTrailDepthNode();
+  const fragmentTrailDepth = createSnowTrailDepthNode();
   const colorNode = color(new Color(params.snowColor ?? snowGlobePalette.snow));
   const trailAmountVarying = trailDepth.toVarying('vSnowTrailAmount');
   const snowTextureColorNode = params.snowTexture
@@ -145,7 +146,8 @@ export function createSnowSurfaceShader(params: SnowSurfaceShaderParams = {}) {
     normalNode: mix(normalViewGeometry, normalFlat,
       trailDepth.oneMinus().mul(0.8).toVarying()).normalize(),
     maskNode: snowable.greaterThanEqual(0.05)
-      .or(impactDataVarying.y.greaterThan(0)),
+      .or(impactDataVarying.y.greaterThan(0))
+      .and(fragmentTrailDepth.greaterThan(0.05)),
     colorNode: surfaceColorNode,
     snowColorNode: colorNode,
     impactHillCountNode,
