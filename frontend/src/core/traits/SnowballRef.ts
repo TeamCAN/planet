@@ -25,6 +25,8 @@ export class Snowball {
     rigCollisionThisFrame = false;
     rigDamageCollisionThisFrame = false;
     rigImpactSpeed = 0;
+    // 이번 프레임에 부딪힌 장애물 콜라이더 handle (큰 눈덩이의 장애물 파괴 판정용)
+    obstacleHitHandles = new Set<number>();
     latestImpact: SnowballImpactPayload | null = null;
     latestImpactExpiresAt = 0;
     // 시스템이 매 프레임 기록 → 렌더러가 직접 읽어 interpolation 우회

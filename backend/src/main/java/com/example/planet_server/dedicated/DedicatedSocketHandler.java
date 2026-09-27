@@ -432,7 +432,7 @@ public class DedicatedSocketHandler {
 
 	private boolean isSupportedMessage(String type) {
 		return switch (type) {
-			case "transform", "snowballSync", "snowballImpact", "snowImpactHill", "snowImpactHillCarveResult",
+			case "transform", "snowballSync", "snowballImpact", "obstacleBreak", "snowImpactHill", "snowImpactHillCarveResult",
 					"snowImpactHillRemove", "snowTrail", "weaponFire", "grenadeThrow", "grenadeExplode",
 					"itemPickup", "itemDebugSpawn",
 					"chat", "nameTagSync", "playerDeathRequest", "playerRespawnRequest", "weaponHitscanCandidate", "itemPickupRequest",

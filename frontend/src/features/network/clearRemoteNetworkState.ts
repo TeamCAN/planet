@@ -17,6 +17,7 @@ import {
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
+import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
@@ -54,6 +55,7 @@ export const clearRemoteNetworkState = () => {
     Object.keys(nameTags).forEach(removeNameTag);
 
     useSnowImpactHillStore.getState().clear();
+    useBrokenObstacleStore.getState().reset();
     useEnemySpawnStore.getState().reset();
     useItemSpawnStore.getState().reset();
 

@@ -43,6 +43,11 @@ export interface SnowballImpactPayload {
     direction: { x: number; y: number; z: number };
 }
 
+// 큰 눈덩이에 부서진 소형 장애물(나무/돌)의 배치 id 목록
+export interface ObstacleBreakPayload {
+    ids: string[];
+}
+
 export type SnowImpactHillSyncPayload = SnowImpactHillData;
 
 export interface SnowImpactHillCreateRequest {
@@ -251,6 +256,7 @@ export type NetworkMessage =
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
     | { type: "snowballImpact"; data: SnowballImpactPayload; senderId?: string }
+    | { type: "obstacleBreak"; data: ObstacleBreakPayload; senderId?: string }
     | { type: "snowImpactHill"; data: SnowImpactHillSyncPayload; senderId?: string }
     | { type: "snowImpactHillCreateRequest"; data: SnowImpactHillCreateRequest; senderId?: string }
     | { type: "snowImpactHillCarveRequest"; data: SnowImpactHillCarveRequest; senderId?: string }
