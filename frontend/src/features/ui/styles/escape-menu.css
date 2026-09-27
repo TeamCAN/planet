@@ -106,6 +106,9 @@
 .settings-resume { display:flex; align-items:center; justify-content:center; gap:20px; flex-shrink:0; padding:14px 18px; border:0; border-radius:10px; background:#668a92; color:#f6faf9; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; transition:background 160ms ease; }
 .settings-resume:hover { background:#557b84; }
 .settings-resume span { font-size:20px; }
+.general-settings__unstuck { margin-bottom:32px; }
+.general-settings__unstuck button { flex-shrink:0; padding:11px 18px; border:1px solid rgba(150,83,78,.25); border-radius:10px; background:rgba(169,91,84,.1); color:#8b4a45; font-family:inherit; font-size:13px; font-weight:700; cursor:pointer; transition:background 160ms ease; }
+.general-settings__unstuck button:hover { background:rgba(169,91,84,.2); }
 .settings-section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
 .settings-section-heading h3 { margin:0; font-size:14px; font-weight:700; }
 .settings-section-heading>span { color:var(--menu-muted); font-size:9px; letter-spacing:.15em; }
