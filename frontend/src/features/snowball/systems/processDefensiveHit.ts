@@ -14,6 +14,7 @@ import {
 import { consumePredictedKnockback, markConfirmedKnockback } from '@/features/snowball/systems/predictedKnockback';
 import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
+import { sound } from '@/features/audio/sound';
 
 const _hitPos = new THREE.Vector3();
 const _knockbackDir = new THREE.Vector3();
@@ -44,6 +45,7 @@ export function processDefensiveHit(world: World) {
                 `| 위치:`, hit.hitPosition,
             );
         } else if (hit.targetEntity?.has(IsPlayer)) {
+            void sound.play('snowballHit', { volume: 0.7 });
             // ② 상대방 눈덩이가 로컬 플레이어를 타격
             const snowballStore = useSnowballStore.getState();
             if (hit.wasDashing && snowballStore.invulnerableUntil <= Date.now()) {

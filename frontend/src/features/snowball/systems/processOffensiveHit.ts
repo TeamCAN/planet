@@ -2,6 +2,7 @@ import type { World } from 'koota';
 import { SnowballHit } from '@/core/events/SnowballHit';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
+import { sound } from '@/features/audio/sound';
 
 /**
  * 눈덩이 충돌 — 공격자(owner) 측 처리 시스템
@@ -17,6 +18,7 @@ export function processOffensiveHit(world: World) {
         if (hit.ownerProcessed) return;
 
         if (hit.ownerEntity?.has(IsPlayer)) {
+            void sound.play('snowballHit', { volume: 0.7 });
             if (hit.targetEntity) {
                 // TODO: 점수 계산, 피격 피드백(카메라 흔들림 등) 적용
                 console.log(

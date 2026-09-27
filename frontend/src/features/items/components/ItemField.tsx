@@ -8,6 +8,7 @@ import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballRef } from '@/core/traits/SnowballRef';
 import { planetSettings } from '@/features/planet/constants';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
+import { sound } from '@/features/audio/sound';
 import { applySnowballRadiusDelta } from '@/features/snowball/utils/applySnowballRadiusDelta';
 import {
   ITEM_EFFECTS,
@@ -247,6 +248,7 @@ function tryPickup(slot: PreparedSlot, context: PickupContext, now: number): voi
   if (!picked) return;
 
   useItemEffectStore.getState().applyEffect(slot.type);
+  void sound.play('itemGet', { volume: 0.65 });
   if (slot.type === 'SNOWBALL_GROW') {
     // 반지름과 rollingTime을 함께 갱신해야 즉시 반영된다.
     context.world.query(SnowballRef).updateEach(([snowball]) => {

@@ -18,6 +18,7 @@ import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial'
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { usePlayerDeathStore } from "@/features/player/death";
 import SnowballSkidMarks from './SnowballSkidMarks';
+import { sound } from '@/features/audio/sound';
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -45,6 +46,9 @@ export default function SnowballRenderer() {
     const meshRef = useRef<THREE.Mesh>(null);
     const lastPosRef = useRef<THREE.Vector3 | null>(null);
     const rollQuat = useRef(new THREE.Quaternion());
+    const rollingAudioRef = useRef<THREE.Audio | null>(null);
+    const rollingRequestRef = useRef(false);
+    const rollingWantedRef = useRef(false);
     const trailSeqRef = useRef(0);
     const peerId = useNetworkStore((state) => state.playerId);
     const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
@@ -58,7 +62,12 @@ export default function SnowballRenderer() {
 
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
-        if (isDead) return;
+        if (isDead) {
+            rollingWantedRef.current = false;
+            if (rollingAudioRef.current?.isPlaying) rollingAudioRef.current.stop();
+            rollingAudioRef.current = null;
+            return;
+        }
         const snowball = snowballRef.current;
         if (!snowball || !meshRef.current) return;
 
@@ -72,6 +81,21 @@ export default function SnowballRenderer() {
         _rDelta.subVectors(currentPos, lastPosRef.current);
         const dist = _rDelta.length();
         lastPosRef.current.copy(currentPos);
+
+        const rolling = !snowball.isAirborne && dist > 0.015 && dist < 2;
+        rollingWantedRef.current = rolling;
+        if (rolling && !rollingAudioRef.current && !rollingRequestRef.current) {
+            rollingRequestRef.current = true;
+            void sound.play('snowballRoll', { volume: 0.3, loop: true }).then((audio) => {
+                rollingRequestRef.current = false;
+                if (!rollingWantedRef.current) {
+                    if (audio?.isPlaying) audio.stop();
+                } else rollingAudioRef.current = audio;
+            });
+        } else if (!rolling && rollingAudioRef.current) {
+            if (rollingAudioRef.current.isPlaying) rollingAudioRef.current.stop();
+            rollingAudioRef.current = null;
+        }
 
         if (dist < 0.001) return;
 
@@ -179,8 +203,16 @@ export default function SnowballRenderer() {
     }, -100);
 
     useEffect(() => {
+        return () => {
+            if (rollingAudioRef.current?.isPlaying) rollingAudioRef.current.stop();
+            rollingAudioRef.current = null;
+        };
+    }, []);
+
+    useEffect(() => {
         rbRef.current?.collider(0)?.setEnabled(!isDead && !isInvulnerable);
         if (isDead) {
+            rollingWantedRef.current = false;
             lastPosRef.current = null;
             snowLastPosRef.current = null;
         }
@@ -204,6 +236,7 @@ export default function SnowballRenderer() {
         );
 
         return () => {
+            rollingWantedRef.current = false;
             entity.destroy();
             snowballRef.current = null;
         };
