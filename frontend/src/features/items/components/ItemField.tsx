@@ -9,9 +9,7 @@ import { SnowballRef } from '@/core/traits/SnowballRef';
 import { planetSettings } from '@/features/planet/constants';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
-import { applySnowballRadiusDelta } from '@/features/snowball/utils/applySnowballRadiusDelta';
 import {
-  ITEM_EFFECTS,
   ITEM_FLOAT_AMPLITUDE,
   ITEM_FLOAT_SPEED,
   ITEM_PICKUP_CHECK_INTERVAL,
@@ -45,7 +43,6 @@ interface PickupContext {
   playerPosition: THREE.Vector3;
   // 몸과 눈덩이는 한 세트로 판정한다. 눈덩이가 여러 개여도 전부 본다.
   snowballs: SnowballProbe[];
-  world: World;
 }
 
 interface PreparedSlot extends ItemSlot {
@@ -212,7 +209,6 @@ export function ItemField({ active = true }: { active?: boolean }) {
 const _pickupContext: PickupContext = {
   playerPosition: _playerPosition,
   snowballs: [],
-  world: null as unknown as World,
 };
 
 // 픽업 판정에 필요한 로컬 플레이어/눈덩이 상태를 한 번만 모은다.
@@ -231,7 +227,6 @@ function readPickupContext(world: World): PickupContext | null {
       radius: snowball.radius,
     });
   });
-  _pickupContext.world = world;
 
   return _pickupContext;
 }
@@ -254,13 +249,8 @@ function tryPickup(slot: PreparedSlot, context: PickupContext, now: number): voi
   }
   if (!picked) return;
 
+  // 타입별 처리는 전부 applyEffect 안에 있다(SNOWBALL_GROW의 점수 보상 포함).
   useItemEffectStore.getState().applyEffect(slot.type);
-  if (slot.type === 'SNOWBALL_GROW') {
-    // 반지름과 rollingTime을 함께 갱신해야 즉시 반영된다.
-    context.world.query(SnowballRef).updateEach(([snowball]) => {
-      applySnowballRadiusDelta(snowball, ITEM_EFFECTS.SNOWBALL_GROW);
-    });
-  }
 
   // 디버그 아이템도 스폰 자체가 공유되므로(debugSlots.ts) 획득도 똑같이 알린다.
   const { playerId, syncItemPickup } = useNetworkStore.getState();

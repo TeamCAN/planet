@@ -68,7 +68,8 @@ const Player = ({
   const [spawnRevealReady, setSpawnRevealReady] = useState(false);
   const playerId = useNetworkStore(state => state.playerId);
   const roomId = useNetworkStore(state => state.roomId);
-  const playerColor = roomId && playerId ? getPlayerColor(playerId) : DEFAULT_PLAYER_COLOR;
+  const playerColors = useNetworkStore(state => state.playerColors);
+  const playerColor = roomId && playerId ? getPlayerColor(playerId, playerColors) : DEFAULT_PLAYER_COLOR;
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const isInvulnerable = useSnowballStore(state => state.invulnerableUntil > Date.now());

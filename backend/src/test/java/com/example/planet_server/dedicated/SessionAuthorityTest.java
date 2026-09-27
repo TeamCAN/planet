@@ -15,7 +15,8 @@ class SessionAuthorityTest {
     final DedicatedClientRegistry clients = new DedicatedClientRegistry();
     final DedicatedSessionRegistry sessions = mock(DedicatedSessionRegistry.class);
     final DedicatedRoomRuntime runtime = new DedicatedRoomRuntime();
-    final DedicatedSocketHandler handler = new DedicatedSocketHandler(server, null, clients, sessions, runtime);
+    final ActivityLeases leases = new ActivityLeases();
+    final DedicatedSocketHandler handler = new DedicatedSocketHandler(server, null, clients, sessions, runtime, leases);
 
     SocketIOClient socket(String player, String room) {
         SocketIOClient socket = mock(SocketIOClient.class);
@@ -30,7 +31,9 @@ class SessionAuthorityTest {
         method.setAccessible(true); method.invoke(handler, args);
     }
     void message(SocketIOClient socket, DedicatedNetworkMessage message) throws Exception {
-        invoke("message", new Class<?>[] { SocketIOClient.class, DedicatedNetworkMessage.class }, socket, message);
+        var liveMessage = new DedicatedNetworkMessage(message.type(), message.data(), message.senderId(),
+                message.generation(), leases.issue(socket.getSessionId()));
+        invoke("message", new Class<?>[] { SocketIOClient.class, DedicatedNetworkMessage.class }, socket, liveMessage);
     }
 
     @Test void obsoleteSocketCannotWriteOrRemoveReplacementMembership() throws Exception {
