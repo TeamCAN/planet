@@ -1,5 +1,5 @@
 import { Camera, Object3D, Scene } from 'three';
-import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { areLoadingTasksPaced, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const describePreparationFailure = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -28,8 +28,7 @@ export async function prepareSceneInBatches(
     objects.forEach((object) => { object.visible = selected.has(object); });
   };
   try {
-    let batchSize = 4;
-    let failure: unknown;
+    let batchSize = areLoadingTasksPaced() ? 1 : 4;
     // compileAsync의 렌더러 상태 공유를 고려해 각 배치 완료 후 다음 배치 준비
     for (let start = 0; compile && start < Math.max(1, eligible.length);) {
       if (isCancelled()) return;
@@ -55,13 +54,12 @@ export async function prepareSceneInBatches(
       start = end;
       if (!representatives.size && eligible.length !== 0) continue;
       const compileMs = performance.now() - startedAt;
-      if (compileMs > 15) batchSize = 1;
+      if (areLoadingTasksPaced() || compileMs > 15) batchSize = 1;
       else if (compileMs < 8) batchSize = Math.min(16, batchSize + 1);
       await yieldToLoadingTask();
     }
     if (!render) return;
-    batchSize = 4;
-    const renderFences: Promise<unknown>[] = [];
+    batchSize = areLoadingTasksPaced() ? 1 : 4;
     // GPU 프로그램 준비 완료 후 실제 렌더와 버퍼 업로드를 프레임별 분산
     for (let start = 0; start < eligible.length;) {
       if (isCancelled()) return;
@@ -69,17 +67,16 @@ export async function prepareSceneInBatches(
       select(start, end);
       const startedAt = performance.now();
       const fence = render();
-      if (fence) renderFences.push(fence.catch((error: unknown) => { failure = error; }));
       const renderMs = performance.now() - startedAt;
       restore();
+      // 이전 GPU 제출 완료 후 다음 배치 진행으로 준비 작업 누적 방지
+      if (fence) await fence;
       start = end;
-      if (renderMs > 20) batchSize = 1;
+      if (areLoadingTasksPaced() || renderMs > 20) batchSize = 1;
       else if (renderMs < 8) batchSize = Math.min(16, batchSize + 1);
       await yieldToLoadingTask();
       await yieldToLoadingTask();
     }
-    await Promise.all(renderFences);
-    if (failure) throw failure;
   } finally {
     restore();
   }
