@@ -84,3 +84,10 @@ export function classifyTimeOfDay(
   if (solarElevation <= dawnStart) return "night";
   return isRising ? "dawn" : "dusk";
 }
+
+export function getSolarColorWeights(solarElevation: number) {
+  const daylight = THREE.MathUtils.smoothstep(solarElevation, -0.14, 0.24);
+  const twilight = THREE.MathUtils.smoothstep(solarElevation, -0.16, -0.03)
+    * (1 - THREE.MathUtils.smoothstep(solarElevation, 0.06, 0.22));
+  return { daylight, twilight };
+}

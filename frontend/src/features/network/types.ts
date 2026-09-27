@@ -147,6 +147,7 @@ export interface ItemPickupResultServerEvent {
 // 서버 authoritative enemy contact damage 이벤트 (DedicatedRoomRuntime.ContactDamageEvent와 계약 일치).
 // 요청을 보낸 소켓이 아니라 피해 대상의 소켓에만 direct send되므로, 수신 자체가 곧 "나에게 온 피해"다.
 export interface PlayerDamagePayload {
+    playerId?: string;
     healthRevision?: number;
     maxHealth?: number;
     initialSync?: boolean;

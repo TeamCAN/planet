@@ -42,6 +42,9 @@ import {
   useSnowImpactHillStore,
 } from '@/features/planet/snow';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { snowballSettings } from '@/features/snowball/constants';
+import { calcImpactHillDropScore, calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
+import { stunPlayer } from '@/features/player/playerStun';
 import {
   calculateSnowballRadius,
   calculateSnowballScoreValue,
@@ -65,6 +68,7 @@ import type {
   RoomDocument,
   RoomOptions,
   SnowballSyncPayload,
+  SnowballImpactPayload,
   SnowImpactHillCarveRequest,
   SnowImpactHillCarveResult,
   SnowImpactHillCreateRequest,
@@ -82,7 +86,7 @@ import type { ProgressionResult, SkillCast } from '@/features/progression/types'
 import { queueSkillEffect } from '@/features/progression/skillEffectQueue';
 
 const queueTransform = (id: string, transform: NetworkTransform) => { pendingPeerRemovals.delete(id); pendingRemoteTransforms.set(id, transform); };
-const queueSnowball = (payload: SnowballSyncPayload, includeImpact = true) => {
+const queueSnowball = (payload: SnowballSyncPayload) => {
   const score = Math.max(
     INITIAL_SNOWBALL_SCORE,
     Number.isFinite(payload.totalScore)
@@ -96,10 +100,6 @@ const queueSnowball = (payload: SnowballSyncPayload, includeImpact = true) => {
     radius: calculateSnowballRadius(score),
   };
   pendingRemoteSnowballs.set(payload.ownerPeerId, normalized);
-  if (includeImpact && normalized.impact) {
-    pendingSnowballImpacts.push({ ...normalized.impact, senderId: normalized.ownerPeerId });
-    if (pendingSnowballImpacts.length > 128) pendingSnowballImpacts.shift();
-  }
 };
 const queueNameTag = (payload: NameTagSyncPayload) => pendingNameTags.set(payload.peerId, payload);
 const applyHill = (payload: SnowImpactHillSyncPayload) => useSnowImpactHillStore.getState().applyHill(payload);
@@ -141,6 +141,8 @@ export const useServerNetwork = () => {
   const activityConnection = useRef(new ActivityConnection());
   const restartConnectionRef = useRef<() => void>(() => {});
   const lastLocalCarveSentAtRef = useRef(0);
+  const lastLocalSnowballRef = useRef<SnowballSyncPayload | null>(null);
+  const receivedImpactsRef = useRef(new Set<string>());
   const [playerId, setPlayerId] = useState(() => auth.currentUser?.uid ?? '');
 
   useEffect(() => onAuthStateChanged(auth, (user) => setPlayerId(user?.uid ?? '')), []);
@@ -165,6 +167,55 @@ export const useServerNetwork = () => {
     return sendNetworkMessage(socket, message, eventGate.current.generation, activityConnection.current,
       network.initialSyncRoomId === roomIdRef.current && !network.pendingLocalRecovery, now);
   }, []);
+  const receiveImpact = useCallback((impact: SnowballImpactPayload, senderId: string) => {
+    if (!impact || typeof impact.id !== 'string' || !impact.id ||
+      impact.targetPeerId !== auth.currentUser?.uid || impact.wasDashing !== true ||
+      !impact.hitPosition || !impact.direction ||
+      !Object.values(impact.hitPosition).every(Number.isFinite) ||
+      !Object.values(impact.direction).every(Number.isFinite) ||
+      !Number.isFinite(impact.impactRadius) || impact.impactRadius <= 0 ||
+      !Number.isFinite(impact.impactSpeed) || impact.impactSpeed < 0) return;
+    const key = `${senderId}:${impact.id}`;
+    const received = receivedImpactsRef.current;
+    if (received.has(key)) return;
+    received.add(key);
+    if (received.size > 256) received.delete(received.values().next().value!);
+    const scene = useSceneStore.getState().currentScene;
+    if (scene !== 'SNOW' && scene !== 'PLANET') return;
+    const state = useSnowballStore.getState();
+    if (state.invulnerableUntil > Date.now()) return;
+    const nextScore = Math.max(INITIAL_SNOWBALL_SCORE, state.score - calcRemoteHitDamage(state.score));
+    const actualDamage = state.score - nextScore;
+    state.startInvulnerability();
+    state.setScore(nextScore);
+    stunPlayer(impact.targetPeerId);
+    const snapshot = lastLocalSnowballRef.current;
+    if (snapshot) emitMessage({ type: 'snowballSync', data: {
+      ...snapshot, totalScore: nextScore, radius: calculateSnowballRadius(nextScore),
+      isInvulnerable: true, impact: undefined,
+    } });
+    const generation = eventGate.current.generation;
+    window.setTimeout(() => {
+      if (eventGate.current.generation !== generation) return;
+      const current = useSnowballStore.getState();
+      const latest = lastLocalSnowballRef.current;
+      if (!latest || current.invulnerableUntil > Date.now()) return;
+      emitMessage({ type: 'snowballSync', data: {
+        ...latest, totalScore: current.score, radius: calculateSnowballRadius(current.score),
+        isInvulnerable: false, impact: undefined,
+      } });
+    }, snowballSettings.invulnerabilityDuration * 1000 + 20);
+    if (actualDamage > 0) {
+      const createdAt = Date.now();
+      useNetworkStore.getState().requestSnowImpactHillCreate?.({
+        id: `${auth.currentUser?.uid || 'local'}:player-hit:${createdAt}:${Math.random().toString(36).slice(2)}`,
+        position: impact.hitPosition,
+        sourceScore: calcImpactHillDropScore(actualDamage), createdAt,
+      });
+    }
+    pendingSnowballImpacts.push({ ...impact, senderId, receivedAt: Date.now() });
+    if (pendingSnowballImpacts.length > 128) pendingSnowballImpacts.shift();
+  }, [emitMessage]);
   const handleMessage = useCallback((message: NetworkMessage & SessionEnvelope) => {
     if (!eventGate.current.accept(message)) return;
     const mine = auth.currentUser?.uid;
@@ -187,8 +238,11 @@ export const useServerNetwork = () => {
     if (!message?.senderId || message.senderId === mine) return;
     addConnectedPlayer(setConnectedPlayers, message.senderId, mine);
     if (message.type === 'transform') queueTransform(message.senderId, message.data);
-    else if (message.type === 'snowballSync') queueSnowball(message.data);
-    else if (message.type === 'snowballImpact') pendingSnowballImpacts.push({ ...message.data, senderId: message.senderId });
+    else if (message.type === 'snowballSync') {
+      queueSnowball(message.data);
+      if (message.data.impact) receiveImpact(message.data.impact, message.senderId);
+    }
+    else if (message.type === 'snowballImpact') receiveImpact(message.data, message.senderId);
     else if (message.type === 'snowImpactHill') applyHill(message.data);
     else if (message.type === 'snowImpactHillCarveResult') applyHillCarveResult(message.data, mine);
     else if (message.type === 'snowImpactHillRemove') useSnowImpactHillStore.getState().removeHill(message.data.id);
@@ -200,7 +254,7 @@ export const useServerNetwork = () => {
     else if (message.type === 'chat') useChatStore.getState().addMessage(message.data);
     else if (message.type === 'nameTagSync') queueNameTag({ ...message.data, peerId: message.senderId });
     else if (message.type === 'playerLeave') pendingPeerRemovals.add(message.senderId);
-  }, []);
+  }, [receiveImpact]);
   const handleInitial = useCallback((payload: InitialSyncPayload & SessionEnvelope) => {
     if (!eventGate.current.accept(payload)) return;
     if (payload.snowAlgorithmVersion !== SNOW_ALGORITHM_VERSION) {
@@ -219,10 +273,14 @@ export const useServerNetwork = () => {
       addConnectedPlayer(setConnectedPlayers, id, mine);
       queueTransform(id, value);
     });
+    Object.entries(payload.playerHealth ?? {}).forEach(([id, hp]) => {
+      if (id !== mine) queuePlayerDamage({ playerId: id, hp, damage: 0,
+        healthRevision: payload.healthRevisions?.[id] ?? 0, initialSync: true });
+    });
     Object.values(payload.snowballs ?? {}).forEach(value => {
       if (value.ownerPeerId === mine || inactivePlayers.has(value.ownerPeerId)) return;
       addConnectedPlayer(setConnectedPlayers, value.ownerPeerId, mine);
-      queueSnowball(value, false);
+      queueSnowball(value);
     });
     Object.values(payload.nameTags ?? {}).forEach(value => {
       addConnectedPlayer(setConnectedPlayers, value.peerId, mine);
@@ -287,7 +345,12 @@ export const useServerNetwork = () => {
     }
     // Firebase auth restores asynchronously; wait until it resolves (playerId set via the
     // onAuthStateChanged listener above) instead of racing it, since this effect never retries.
-    if (!playerId) return;
+    if (!playerId) {
+      useNetworkStore.setState({ connectionCheckComplete: true });
+      return;
+    }
+    useNetworkStore.setState({ connectionCheckComplete: false });
+    setConnectionState('connecting');
     forgetSessionId();
     let disposed = false;
     const activityTimer = window.setInterval(() => {
@@ -332,6 +395,7 @@ export const useServerNetwork = () => {
         if (activityConnection.current.expired(performance.now())) restartConnectionRef.current();
       });
       socket.on('connect', () => {
+        useNetworkStore.setState({ connectionCheckComplete: true });
         setConnectionState('connected');
         const current = roomIdRef.current;
         reconnectSessionRef.current = current;
@@ -339,7 +403,11 @@ export const useServerNetwork = () => {
       });
       socket.on('disconnect', () => {
         activityConnection.current.clear(); eventGate.current.clear(); clearRemoteNetworkState();
-        useNetworkStore.setState({ initialSyncRoomId: '', pendingLocalRecovery: null });
+        useNetworkStore.setState({ initialSyncRoomId: '', pendingLocalRecovery: null, connectionCheckComplete: true });
+        setConnectionState('disconnected');
+      });
+      socket.on('connect_error', () => {
+        useNetworkStore.setState({ connectionCheckComplete: true });
         setConnectionState('disconnected');
       });
       socket.on(socketEvents.joinedSession, (joined: JoinedSessionPayload) => {
@@ -433,7 +501,7 @@ export const useServerNetwork = () => {
         setConnectedPlayers(current => current.filter(id => id !== leftId));
       });
       socket.connect();
-    }).catch(error => { console.error('[Socket.IO] 연결 실패', error); setConnectionState('disconnected'); });
+    }).catch(error => { console.error('[Socket.IO] 연결 실패', error); useNetworkStore.setState({ connectionCheckComplete: true }); setConnectionState('disconnected'); });
     return () => {
       disposed = true; window.clearInterval(activityTimer); window.clearInterval(snowSubscriptionTimer);
       socketRef.current?.offAny(); socketRef.current?.removeAllListeners(); socketRef.current?.close();
@@ -478,6 +546,8 @@ export const useServerNetwork = () => {
   }), []);
 
   const activateRoom = useCallback((joined: JoinedSessionPayload) => {
+    receivedImpactsRef.current.clear();
+    lastLocalSnowballRef.current = null;
     const targetRoomId = joined.sessionId;
     roomIdRef.current = targetRoomId; setRoomId(targetRoomId);
     const localName = useNameTagStore.getState().localName;
@@ -584,7 +654,7 @@ export const useServerNetwork = () => {
     };
     useNetworkStore.setState({ playerId: uid, connectionState, canSendActivity, syncTransform,
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
-      syncSnowball: data => emitMessage({type:'snowballSync', data}),
+      syncSnowball: data => { lastLocalSnowballRef.current = data; emitMessage({type:'snowballSync', data}); },
       syncSnowballImpact: data => emitMessage({type:'snowballImpact', data}),
       syncSnowImpactHill: data => emitMessage({type:'snowImpactHill', data}),
       syncSnowTrail: data => { snowSyncRef.current?.trackLocal(data); emitMessage({type:'snowTrail', data}); },

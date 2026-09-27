@@ -273,6 +273,15 @@ export class TerrainSurfaceIndex {
     barycentric: [number, number, number],
   ): BiomeId {
     const biomeIds = chunk.biomeIds;
+    if (biomeIds && !chunk.biomeWeights) {
+      const [wa, wb, wc] = barycentric;
+      const contributions = new Map<BiomeId, number>();
+      for (const [vertex, weight] of [[base, wa], [base + 1, wb], [base + 2, wc]] as const) {
+        const id = biomeIds.getX(vertex) as BiomeId;
+        contributions.set(id, (contributions.get(id) ?? 0) + weight);
+      }
+      return [...contributions].sort((left, right) => right[1] - left[1])[0][0];
+    }
     if (biomeIds) {
       const [wa, wb, wc] = barycentric;
       const islandWeight = Number(biomeIds.getX(base) === BiomeId.Island) * wa

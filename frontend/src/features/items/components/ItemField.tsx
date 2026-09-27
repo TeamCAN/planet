@@ -8,6 +8,7 @@ import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballRef } from '@/core/traits/SnowballRef';
 import { planetSettings } from '@/features/planet/constants';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
+import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { applySnowballRadiusDelta } from '@/features/snowball/utils/applySnowballRadiusDelta';
 import {
   ITEM_EFFECTS,
@@ -97,7 +98,7 @@ function useBaseItemSlots(): ItemSlot[] {
  * 슬롯 위치는 모든 클라이언트가 같은 절차 배치에서 계산하므로 네트워크로는 획득 사실만 오간다.
  * 렌더링은 타입별 인스턴스 배치 하나씩이고, 픽업 판정은 고정 주기로만 수행한다.
  */
-export function ItemField() {
+export function ItemField({ active = true }: { active?: boolean }) {
   const world = useWorld();
   const camera = useThree(state => state.camera);
   const baseSlots = useBaseItemSlots();
@@ -125,6 +126,7 @@ export function ItemField() {
   }, []);
   const elapsedRef = useRef(0);
   const checkAccRef = useRef(0);
+  const preparedSlotsRef = useRef<PreparedSlot[] | null>(null);
 
   // 씬을 떠날 때 획득 기록과 진행 중인 효과를 비운다.
   useEffect(() => () => {
@@ -133,20 +135,25 @@ export function ItemField() {
   }, []);
 
   useFrame((_, delta) => {
-    useItemEffectStore.getState().tick(delta);
+    if (!active && (preparedSlotsRef.current === slots || !ITEM_TYPES.every((type) => bodyRefs.current.get(type) && glowRefs.current.get(type)))) return;
+    if (active) useItemEffectStore.getState().tick(delta);
     if (slots.length === 0) return;
+
+    const landingPosition = active ? null : useSpawnStore.getState().landingPosition;
+    if (!active && !landingPosition) return;
 
     elapsedRef.current += delta;
     const elapsed = elapsedRef.current;
     const now = Date.now() / 1000;
     const { pickups } = useItemSpawnStore.getState();
 
-    checkAccRef.current += delta;
-    const shouldCheckPickup = checkAccRef.current >= ITEM_PICKUP_CHECK_INTERVAL;
+    if (active) checkAccRef.current += delta;
+    const shouldCheckPickup = active && checkAccRef.current >= ITEM_PICKUP_CHECK_INTERVAL;
     if (shouldCheckPickup) checkAccRef.current = 0;
     const pickupContext = shouldCheckPickup ? readPickupContext(world) : null;
 
-    camera.getWorldPosition(_cameraDirection);
+    if (landingPosition) _cameraDirection.fromArray(landingPosition);
+    else camera.getWorldPosition(_cameraDirection);
     const cameraLength = Math.max(_cameraDirection.length(), 0.0001);
     const cameraSin = Math.min(1, OCCLUDER_RADIUS / cameraLength);
     const cameraCos = Math.sqrt(Math.max(0, 1 - cameraSin * cameraSin));
@@ -185,10 +192,11 @@ export function ItemField() {
       body.instanceMatrix.needsUpdate = true;
       glow.instanceMatrix.needsUpdate = true;
     }
+    if (!active) preparedSlotsRef.current = slots;
   });
 
   return (
-    <group name="item-field">
+    <group name="item-field" visible={active}>
       {ITEM_TYPES.map(type => (
         <ItemTypeBatch
           key={type}

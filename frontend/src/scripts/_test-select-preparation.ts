@@ -1,12 +1,30 @@
 import assert from 'node:assert/strict';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three';
-import { preparePlanetSelectVisuals } from '../features/graphic/gpuPreparation/planetSelectPreparation';
+import { arePlanetSelectPreviewMeshesReady, preparePlanetSelectVisuals } from '../features/graphic/gpuPreparation/planetSelectPreparation';
 import { useEntryUiStore } from '../scenes/stores/useEntryUiStore';
 import { waitForLandingResources } from '../scenes/entry/landingReadiness';
+import { useSpawnStore } from '../features/spawn/stores/useSpawnStore';
 
 async function main() {
   globalThis.requestAnimationFrame = ((callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0)) as unknown as typeof requestAnimationFrame;
   const scene = new Scene();
+  const previewMeshGroups = [
+    'preview-terrain-meshes',
+    'snow-shell-meshes',
+    'preview-water-meshes',
+    'preview-ice-plates',
+  ].map((name) => {
+    const group = new Group();
+    group.name = name;
+    group.userData.prepared = false;
+    scene.add(group);
+    return group;
+  });
+  assert.equal(arePlanetSelectPreviewMeshesReady(scene), false);
+  for (const group of previewMeshGroups) {
+    group.userData.prepared = true;
+    assert.equal(arePlanetSelectPreviewMeshesReady(scene), group === previewMeshGroups.at(-1));
+  }
   const variants = ['landing-planet-content', 'planet-select-ember', 'planet-select-violet'].map((name, index) => {
     const group = new Group();
     group.name = name;
@@ -49,9 +67,15 @@ async function main() {
   await Promise.resolve();
   assert.equal(released, false, 'Preview readiness cannot release a landing transition');
   entry.setResourcesReady(true);
+  await Promise.resolve();
+  assert.equal(released, false, 'The landing camera must be ready before launch');
+  useSpawnStore.getState().setLandingCamera({
+    position: [0, 510, 10], lookAt: [0, 500, 0], up: [0, 1, 0],
+  });
   await landing;
   assert.equal(released, true);
   entry.resetResources();
+  useSpawnStore.getState().setLandingCamera(null);
   const controller = new AbortController();
   const cancelled = assert.rejects(waitForLandingResources(controller.signal), /cancelled/);
   controller.abort();

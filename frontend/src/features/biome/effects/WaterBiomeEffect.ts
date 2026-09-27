@@ -5,6 +5,7 @@ import { BiomeEffect, type BiomeEffectContext } from './BiomeEffect';
 import { usePlayerDeathStore } from '@/features/player/death';
 import { sound } from '@/features/audio/sound';
 import { WATER_DROWN_TIME_SECONDS } from '../waterTiming';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 const WATER_SPEED_MULTIPLIER = 0.5;
 
@@ -29,6 +30,7 @@ export class WaterBiomeEffect extends BiomeEffect {
   }
 
   onStay(ctx: BiomeEffectContext): void {
+    if (useSceneStore.getState().currentScene === 'EMBER_PLANET') return;
     const deathStore = usePlayerDeathStore.getState();
     if (deathStore.status === 'dead') return;
 
