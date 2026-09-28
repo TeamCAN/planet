@@ -66,6 +66,7 @@ function TerrainChunkMesh({ geometry, index, material, setChunkRef }: TerrainChu
 
   return (
     <mesh
+      matrixAutoUpdate={false}
       ref={(element) => {
         meshRef.current = element;
         setChunkRef(index, element);

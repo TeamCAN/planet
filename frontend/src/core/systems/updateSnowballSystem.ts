@@ -15,6 +15,7 @@ import { stunPlayer } from "@/features/player/playerStun";
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { getObstacleIdByColliderHandle } from "@/features/planet/objects/rendering/obstacleColliderRegistry";
+import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 import {
     calculateSnowballScoreValue,
     INITIAL_SNOWBALL_SCORE,
@@ -158,6 +159,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         const contactedPeers = new Set<string>();
         const frontalPeers = new Map<string, { x: number; y: number; z: number }>();
         _upAlignRotation.setFromUnitVectors(_worldUp, _anchorUp);
+        const profiling = isCpuFrameProfilerActive();
+        const overlapStartedAt = profiling ? performance.now() : 0;
         rapierWorld.intersectionsWithShape(_targetPos, _upAlignRotation, _intersectBall, (collider) => {
             if (collider.parent()?.handle === rigidBody.handle) return true;
 
@@ -194,6 +197,10 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             }
             return true;
         });
+        if (profiling) {
+            recordCpuSection('Snowball overlap', performance.now() - overlapStartedAt);
+            if (isCollidingObstacle) recordCpuCounter('Obstacle contact frames', 1);
+        }
 
         snowball.isAirborne = !isGrounded;
 
