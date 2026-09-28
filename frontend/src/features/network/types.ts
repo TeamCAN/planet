@@ -264,7 +264,7 @@ export type NetworkMessage =
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
     | { type: "snowTrailApplied"; data: SnowTrailSyncPayload & { revisions: Record<string, number> }; senderId?: string }
-    | { type: "snowTrailRejected"; data: { id: string }; senderId?: string }
+    | { type: "snowTrailRejected"; data: { id: string; reason?: string }; senderId?: string }
     | { type: "snowRestoreApplied"; data: { id: string; areas: Array<{ center: { x: number; y: number; z: number }; radius: number }>; revisions: Record<string, number> }; senderId?: string }
     | { type: "snowImpactHillRejected"; data: { id: string }; senderId?: string }
     | { type: "itemPickup"; data: ItemPickupPayload; senderId?: string }

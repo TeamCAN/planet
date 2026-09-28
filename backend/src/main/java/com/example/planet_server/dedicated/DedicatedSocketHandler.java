@@ -296,10 +296,12 @@ public class DedicatedSocketHandler {
 	}
 
 	private void handleSnowTrail(SocketIOClient client, ClientState state, DedicatedNetworkMessage message) {
-		var applied = runtime.applySnowTrail(state.sessionId(), state.playerId(), message.data());
+		var outcome = runtime.applySnowTrailOutcome(state.sessionId(), state.playerId(), message.data());
+		var applied = outcome.applied();
 		if (applied == null) {
 			var rejected = new DedicatedNetworkMessage("snowTrailRejected",
-					mapper.createObjectNode().put("id", message.data().path("id").asText("")), state.playerId());
+					mapper.createObjectNode().put("id", message.data().path("id").asText(""))
+							.put("reason", outcome.rejectionReason()), state.playerId());
 			client.sendEvent(DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(), rejected));
 			return;
 		}

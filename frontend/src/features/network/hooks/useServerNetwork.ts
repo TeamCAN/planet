@@ -236,7 +236,7 @@ export const useServerNetwork = () => {
       return;
     }
     if (message.type === 'snowTrailRejected') {
-      snowSyncRef.current?.reject(message.data.id);
+      snowSyncRef.current?.reject(message.data.id, message.data.reason);
       return;
     }
     if (message.type === 'snowRestoreApplied') {
@@ -386,6 +386,7 @@ export const useServerNetwork = () => {
         });
     }, 100);
     const snowSubscriptionTimer = window.setInterval(() => {
+      snowSyncRef.current?.auditPending();
       const socket = socketRef.current;
       if (!socket?.connected || !roomIdRef.current) return;
       const selected = useSceneStore.getState().currentScene === 'PLANET'

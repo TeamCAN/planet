@@ -62,6 +62,29 @@ class SnowWorldStateTest {
     }
 
     @Test
+    void acceptsLargeTrailAboveOldRadiusAndHeightLimits() {
+        SnowWorldState world = new SnowWorldState();
+        var position = new SnowWorldState.Point(32, 610, 0);
+        var trail = mapper.valueToTree(Map.of(
+            "id", "giant", "from", position, "to", position, "radius", 32.0));
+
+        var applied = world.apply("player", trail, position);
+        assertThat(applied).isNotNull();
+        assertThat(applied.revisions()).isNotEmpty();
+    }
+
+    @Test
+    void acceptsLargeSnowballMovementWithinClientContinuityLimit() {
+        SnowWorldState world = new SnowWorldState();
+        var from = new SnowWorldState.Point(-20, 524, 0);
+        var to = new SnowWorldState.Point(20, 524, 0);
+        var trail = mapper.valueToTree(Map.of(
+            "id", "wide-step", "from", from, "to", to, "radius", 24.0));
+
+        assertThat(world.apply("player", trail, to).revisions()).isNotEmpty();
+    }
+
+    @Test
     void brushCrossesSharedFaceBoundary() throws Exception {
         SnowWorldState world = new SnowWorldState();
         var point = new SnowWorldState.Point(-404.50849718747367, 250, 154.50849718747372);
