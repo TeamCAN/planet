@@ -25,6 +25,7 @@ export const SnowballHit = trait(() => ({
     // 공격자가 피격 직전 대쉬 중이었는지 — 마찬가지로 네트워크로 직접 보고된 실제 값이며,
     // 속도 임계치로 추정하지 않는다.
     wasDashing: false,
+    authoritativeKnockback: false,
     timestamp: 0,
     ownerProcessed: false,
     targetProcessed: false,

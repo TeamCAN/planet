@@ -17,7 +17,7 @@ assert.equal(connection.token(999), 'lease');
 assert.equal(connection.token(ACTIVITY_LEASE_MS), null);
 // Both the outage tail and an old reply arriving just before a delayed watchdog are rejected.
 assert.equal(connection.accept(initial, 'room', 'old-reply', 5000), false);
-assert.equal(connection.probe(5000), null);
+assert.ok(connection.probe(5000));
 connection.begin('room', 6000);
 assert.equal(connection.accept(initial, 'room', 'previous-connection', 6000), false);
 const delayed = connection.probe(6000);
@@ -33,10 +33,25 @@ for (const type of ['transform', 'weaponFire', 'weaponHitscanCandidate', 'snowba
 }
 assert.equal(isPlayerActivity('chat'), false);
 
+// A delayed timer renews its lease without session re-entry or local pose recovery.
+connection.begin('room', 7000);
+const beforeHide = connection.probe(7000);
+assert.equal(connection.accept(beforeHide, 'room', 'visible-lease', 7010), true);
+assert.equal(connection.token(7020), 'visible-lease');
+assert.equal(connection.expired(120000), true);
+assert.ok(connection.probe(120000));
+assert.equal(connection.accept(beforeHide, 'room', 'delayed-hidden-reply', 120000), false);
+const afterReturn = connection.probe(240000);
+assert.equal(connection.accept(beforeHide, 'room', 'old-lease', 240010), false);
+assert.equal(connection.accept(afterReturn, 'room', 'resumed-lease', 240010), true);
+assert.equal(connection.token(240020), 'resumed-lease');
+assert.equal(connection.expired(241000), true, 'visible outages still expire');
+
 // Recovery must remove movement/impact accumulated while no activity could reach the server.
 const bodyCalls = {};
 const body = Object.fromEntries(['setTranslation', 'setNextKinematicTranslation', 'setRotation', 'setNextKinematicRotation']
   .map(name => [name, value => { bodyCalls[name] = value; }]));
+body.rotation = () => ({ x: 0, y: 0, z: 0, w: 1 });
 const character = {
   rigidBody: body, verticalVelocity: 25, knockbackVelocity: new THREE.Vector3(20, 1, 2),
   currentUp: new THREE.Vector3(), oldUp: new THREE.Vector3(), planarForward: new THREE.Vector3(), aimForward: new THREE.Vector3(),
@@ -49,6 +64,13 @@ assert.deepEqual(bodyCalls.setNextKinematicTranslation, transform.position);
 assert.equal(character.verticalVelocity, 0);
 assert.equal(character.knockbackVelocity.lengthSq(), 0);
 assert.deepEqual(character.currentUp.toArray(), [0, 1, 0]);
+const heading = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 3);
+character.targetRotation.copy(heading);
+const corrected = { ...transform, rotation: { x: 0, y: 0, z: 0, w: 1 } };
+recoverCharacter(character, corrected, true);
+assert.ok(character.targetRotation.angleTo(heading) < 0.00001,
+  'resuming the same session must preserve the local heading');
+assert.ok(bodyCalls.setRotation.angleTo(heading) < 0.00001);
 const snowball = { rigidBody: body, targetPosition: new THREE.Vector3(200, 0, 0), latestImpact: { id: 'offline-hit' },
   lastPosition: new THREE.Vector3(199, 0, 0), setScore(value) { this.score = value; } };
 recoverSnowball(snowball, { totalScore: 900, position: transform.position });
@@ -87,12 +109,21 @@ try {
   assert.ok(wire.every(([, message]) => message.activityLease === 'live-token'));
   assert.equal(sendNetworkMessage(socket, { type: 'weaponFire', data: {} }, 'room', connection, false, 20), false);
   assert.equal(sendNetworkMessage(socket, { type: 'weaponFire', data: {} }, 'room', connection, true, 5000), false);
+  const originalSocketId = socket.id;
+  assert.equal(socket.connected, true);
+  // Renew only the lease: no begin(), snapshot, session join, or pose reset.
+  connection.accept(connection.probe(6000), 'room', 'resynced-token', 6010);
+  assert.equal(sendNetworkMessage(socket, { type: 'transform', data: transform }, 'room', connection, true, 6020), true);
+  while (wire.length < 4) await once(server, 'activity', { signal: AbortSignal.timeout(3000) });
+  assert.equal(wire[3][1].activityLease, 'resynced-token');
+  assert.equal(socket.id, originalSocketId);
+  assert.ok(wire.every(([event]) => event === 'network:message'), 'lease renewal must not rejoin the session');
   const disconnected = once(socket, 'disconnect');
   const reconnected = once(socket, 'connect', { signal: AbortSignal.timeout(3000) });
   socket.io.engine.transport.close();
   await disconnected;
   await reconnected;
-  assert.equal(wire.length, 3, 'reconnection must not replay discarded activities');
+  assert.equal(wire.length, 4, 'reconnection must not replay discarded activities');
   socket.disconnect();
   assert.equal(sendNetworkMessage(socket, { type: 'transform', data: transform }, 'room', connection, true, 20), false);
   assert.equal(socket.sendBuffer.length, 0);

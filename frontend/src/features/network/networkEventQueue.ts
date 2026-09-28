@@ -34,7 +34,7 @@ import { useSceneStore } from '@/scenes/stores/useSceneStore';
  */
 export const pendingRemoteTransforms = new Map<string, NetworkTransform>();
 export const pendingRemoteSnowballs = new Map<string, SnowballSyncPayload>();
-export const pendingSnowballImpacts: Array<SnowballImpactPayload & { senderId: string; receivedAt: number }> = [];
+export const pendingSnowballImpacts: Array<SnowballImpactPayload & { senderId: string }> = [];
 let pendingWorldReplacement = false;
 export const hasPendingWorldReplacement = () => pendingWorldReplacement;
 export const queueWorldReplacement = () => {
