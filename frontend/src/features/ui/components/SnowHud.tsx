@@ -64,7 +64,7 @@ export function SnowHud() {
           {speedBoost > 1 && (
             <div className="snow-hud__effect-row">
               <span className="snow-hud__effect-icon" style={{ color: ITEM_COLORS.SPEED_BOOST }}>⚡</span>
-              <span className="snow-hud__effect-name">속도 +{Math.round((speedBoost - 1) * 100)}%</span>
+              <span className="snow-hud__effect-name">속도 증가</span>
               <span className="snow-hud__effect-timer">{Math.ceil(speedBonusTimer)}s</span>
               <div className="snow-hud__mini-bar-bg">
                 <div

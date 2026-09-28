@@ -152,6 +152,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             snowball.airVerticalVelocity = 0;
         }
 
+        const breaksObstacles = currentScore >= snowballSettings.obstacleBreakMinScore;
         let isCollidingObstacle = snowball.rigCollisionThisFrame;
         let isDamageCollision = snowball.rigDamageCollisionThisFrame;
         let isCollidingRemotePlayer = false;
@@ -255,8 +256,9 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             kineticEnergy = 0;
         }
 
-        // 충돌 효과(이동 차단·자해·대시 종료)는 그대로 적용한 뒤, 큰 눈덩이면 부딪힌 장애물을 부순다
-        if (currentScore >= snowballSettings.obstacleBreakMinScore && snowball.obstacleHitHandles.size > 0) {
+        // 큰 눈덩이면 부딪힌 장애물을 부순다. 자해 점수 패널티는 위에서 이미 적용됐고,
+        // 이동 차단·대시 종료는 아래에서 breaksObstacles 분기로 걷어낸다.
+        if (breaksObstacles && snowball.obstacleHitHandles.size > 0) {
             const hitIds: string[] = [];
             for (const handle of snowball.obstacleHitHandles) {
                 const obstacleId = getObstacleIdByColliderHandle(handle);
@@ -286,7 +288,9 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             }
         }
 
-        snowball.isCollidingObstacle = isCollidingObstacle;
+        // 파괴 가능한 구간에서는 소형 장애물이 멈춤을 만들지 않는다. 점수 패널티만 남기고
+        // 이동 차단·대시 종료로 이어지는 플래그는 내리지 않는다(= 전달하지 않는다).
+        snowball.isCollidingObstacle = breaksObstacles ? false : isCollidingObstacle;
         snowball.isCollidingRemotePlayer = isCollidingRemotePlayer;
         snowball.kineticEnergy = kineticEnergy;
         snowball.lastDamage = lastDamage;
