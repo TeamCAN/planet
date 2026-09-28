@@ -89,6 +89,23 @@ export const cancelSnowDashForStun = () => {
   usePlayerStatsStore.getState().setDashState(false, false, Math.max(0, dashCooldownTimer));
 };
 
+export const resetSnowPlayerMovementState = () => {
+  currentVelocity = 0;
+  iceTurnHeldSeconds = 0;
+  iceYawVelocity = 0;
+  iceReverseDirection = 0;
+  previousTurnInput = 0;
+  wasOnIce = false;
+  hasIceMoveDirection = false;
+  _iceMoveDirection.set(0, 0, 0);
+  dashTimer = 0;
+  dashCooldownTimer = 0;
+  preDashVelocity = 0;
+  wasDashPressed = false;
+  dashImpactPending = false;
+  usePlayerStatsStore.getState().setDashState(false, false, 0);
+};
+
 export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
   const inputs = useCharacterInputStore.getState();
   dashImpactPending = false;
