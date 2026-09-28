@@ -27,6 +27,24 @@ const subscribeOrientation = (onChange: () => void) => {
   return () => portraitQuery?.removeEventListener('change', onChange);
 };
 const isPortrait = () => portraitQuery?.matches ?? false;
+// Browsers only synthesize `click` for single-finger taps, so a tap made while another finger holds
+// the stick or fire button never arrives. Toggle buttons act on touch-down instead; the follow-up
+// click (single-finger case) is ignored so it does not toggle twice. Mouse/keyboard still use click.
+const TOUCH_CLICK_WINDOW_MS = 800;
+let lastTouchTapAt = -Infinity;
+function tap(action: () => void) {
+  return {
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      if (event.pointerType === 'mouse') return;
+      lastTouchTapAt = performance.now();
+      action();
+    },
+    onClick: () => {
+      if (performance.now() - lastTouchTapAt < TOUCH_CLICK_WINDOW_MS) return;
+      action();
+    },
+  };
+}
 const SLOT_LABELS = { RIFLE: 'Rifle', PISTOL: 'Pistol', GRENADE: 'Grenade' } as const;
 
 export function MobileControls() {
@@ -237,7 +255,7 @@ export function MobileControls() {
     <div className="mobile-controls__actions">
       <button type="button" className={buttonClass('sprint', sprintLocked ? ' is-on' : '')} style={mobileControlStyle(ember.sprint)}
         aria-label={sprintLocked ? '달리기 고정 해제' : '달리기 고정'} aria-pressed={sprintLocked}
-        onClick={() => lockSprint(!sprintLocked)}>
+        {...tap(() => lockSprint(!sprintLocked))}>
         <Icon shapes={MOBILE_CONTROL_ICONS.sprint} />
         {sprintLocked && <span className="mobile-controls__caption">달리기 고정</span>}
       </button>
@@ -247,18 +265,18 @@ export function MobileControls() {
         aria-label="사격" {...fire}><Icon shapes={fireIcon} /></button>
       <button type="button" className={buttonClass('aim', aiming ? ' is-on' : '')} style={mobileControlStyle(ember.aim)}
         aria-label="조준" aria-pressed={aiming}
-        onClick={() => useWeaponInputStore.getState().setAimHeld(!aiming)}><Icon shapes={MOBILE_CONTROL_ICONS.aim} /></button>
+        {...tap(() => useWeaponInputStore.getState().setAimHeld(!useWeaponInputStore.getState().aimHeld))}><Icon shapes={MOBILE_CONTROL_ICONS.aim} /></button>
       <button type="button" className={buttonClass('jump')} style={mobileControlStyle(ember.jump)} aria-label="점프" {...hold('up')}>
         <Icon shapes={MOBILE_CONTROL_ICONS.jump} /></button>
       <button type="button" className={buttonClass('prone')} style={mobileControlStyle(ember.prone)} aria-label="엎드리기" {...hold('prone')}>
         <Icon shapes={MOBILE_CONTROL_ICONS.prone} /></button>
       <button type="button" className={buttonClass('reload', weapon.isReloading ? ' is-on' : '')} style={mobileControlStyle(ember.reload)}
-        aria-label="재장전" onClick={reload}><Icon shapes={MOBILE_CONTROL_ICONS.reload} /></button>
+        aria-label="재장전" {...tap(reload)}><Icon shapes={MOBILE_CONTROL_ICONS.reload} /></button>
       <div className="mobile-controls__weapons" style={mobileControlStyle(ember.weapons)} role="group" aria-label="무기 선택">
         {WEAPON_ORDER.map(id => {
           const active = weapon.weaponId === id;
           return <button key={id} type="button" className={`mobile-controls__slot${active ? ' is-on' : ''}`}
-            aria-pressed={active} onClick={() => selectWeapon(id)}>
+            aria-pressed={active} {...tap(() => selectWeapon(id))}>
             <strong>{SLOT_LABELS[id]}</strong>
             <small>{active ? ammoText : ' '}</small>
           </button>;
