@@ -2,12 +2,14 @@ package com.example.planet_server.dedicated;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Component;
 
 import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 @Component
 public class DedicatedRoomRuntime {
@@ -171,7 +174,11 @@ public class DedicatedRoomRuntime {
 		final Map<String, CombatBudget> budgets = new ConcurrentHashMap<>();
 		final Map<String, Long> itemCreatedAt = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> players = new ConcurrentHashMap<>();
+		final Map<String, String> pendingKnockbackAcks = new HashMap<>();
+		final Set<String> appliedSnowballImpacts = new HashSet<>();
 		final Map<String, JsonNode> snowballs = new ConcurrentHashMap<>();
+		final Map<String, Long> snowballInvulnerableUntil = new HashMap<>();
+		final Set<String> snowballInvulnerabilityExpired = new HashSet<>();
 		final Map<String, JsonNode> pendingPlayers = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
@@ -221,6 +228,9 @@ public class DedicatedRoomRuntime {
 				case "transform" -> {
 					if (vec3(message.data().get("position")) == null || vec3(message.data().get("rotation")) == null
 							|| !finiteNumber(message.data().path("rotation").get("w"))) return;
+					String pendingAck = room.pendingKnockbackAcks.get(playerId);
+					if (pendingAck != null && !pendingAck.equals(message.data().path("knockbackAckId").asText())) return;
+					if (pendingAck != null) room.pendingKnockbackAcks.remove(playerId);
 					room.players.put(playerId, message.data().deepCopy());
 					room.playerHealth.putIfAbsent(playerId, 100.0);
                     room.progression.computeIfAbsent(playerId, ignored -> new PlayerProgression());
@@ -229,7 +239,23 @@ public class DedicatedRoomRuntime {
 				}
 				case "snowballSync" -> {
 					if (room.playerHealth.getOrDefault(playerId, 0.0) <= 0) return;
-					room.snowballs.put(playerId, message.data()); room.pendingSnowballs.put(playerId, message.data());
+					var reported = message.data();
+					var snapshot = reported.deepCopy();
+					if (reported.path("isInvulnerable").asBoolean(false)) {
+						if (!room.snowballInvulnerabilityExpired.contains(playerId)) {
+							room.snowballInvulnerableUntil.putIfAbsent(playerId, clock.getAsLong() + 5_000);
+						}
+						((com.fasterxml.jackson.databind.node.ObjectNode) snapshot).put("isInvulnerable",
+								room.snowballInvulnerableUntil.getOrDefault(playerId, 0L) > clock.getAsLong());
+					} else {
+						if (room.snowballInvulnerableUntil.getOrDefault(playerId, 0L) > clock.getAsLong()) {
+							((ObjectNode) snapshot).put("isInvulnerable", true);
+						} else {
+							room.snowballInvulnerableUntil.remove(playerId);
+							room.snowballInvulnerabilityExpired.remove(playerId);
+						}
+					}
+					room.snowballs.put(playerId, snapshot); room.pendingSnowballs.put(playerId, snapshot);
 				}
 				case "nameTagSync" -> room.nameTags.put(playerId, message.data());
 				case "snowImpactHillCarveResult" -> {
@@ -333,8 +359,8 @@ public class DedicatedRoomRuntime {
 			if (room.closed) return Map.of();
 			Map<String, Object> snapshot = new HashMap<>();
 			snapshot.put("players", Map.copyOf(room.players));
-			snapshot.put("inactivePlayerIds", room.players.keySet().stream()
-					.filter(id -> requesterPosition(room, id) == null).toList());
+			snapshot.put("knockbackAcks", Map.copyOf(room.pendingKnockbackAcks));
+			snapshot.put("inactivePlayerIds", List.of());
 			snapshot.put("snowballs", Map.copyOf(room.snowballs));
 			snapshot.put("nameTags", Map.copyOf(room.nameTags));
 			snapshot.put("snowImpactHills", List.copyOf(room.snowHills.values()));
@@ -584,7 +610,7 @@ public class DedicatedRoomRuntime {
 	private List<PlayerPosition> collectPlayerPositions(RoomState room) {
 		List<PlayerPosition> players = new ArrayList<>();
 		for (var entry : room.players.entrySet()) {
-			Vec3 position = requesterPosition(room, entry.getKey());
+			Vec3 position = lastKnownPosition(room, entry.getKey());
 			if (position != null && "EMBER_PLANET".equals(entry.getValue().path("scene").asText())
 					&& room.playerHealth.getOrDefault(entry.getKey(), 100.0) > 0) players.add(new PlayerPosition(entry.getKey(), position));
 		}
@@ -836,7 +862,7 @@ public class DedicatedRoomRuntime {
                 long elapsed = p.lastTickAt < 0 ? 0 : Math.min(1000, Math.max(0, now - p.lastTickAt));
                 boolean healDue = p.lastTickAt < 0 || elapsed >= 200;
                 if (healDue) p.lastTickAt = now;
-                Vec3 origin = requesterPosition(room, playerId);
+                Vec3 origin = lastKnownPosition(room, playerId);
                 if (origin == null || !inEnemyScene(room, playerId) || room.playerHealth.getOrDefault(playerId, 0.0) <= 0) {
                     p.lastTickAt = now;
                     continue;
@@ -1016,6 +1042,71 @@ public class DedicatedRoomRuntime {
 	private Vec3 requesterPosition(RoomState room, String playerId) {
 		Long receivedAt = room.transformAt.get(playerId);
 		if (receivedAt == null || clock.getAsLong() - receivedAt >= MAX_TRANSFORM_AGE_MS) return null;
+		return lastKnownPosition(room, playerId);
+	}
+
+	/** Commit a validated snowball hit before the target's render loop can stall. */
+	public JsonNode applySnowballImpact(String sessionId, String attackerId, JsonNode data) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null || data == null || !data.isObject()) return null;
+		synchronized (room) {
+			String targetId = data.path("targetPeerId").asText("");
+			String hitId = data.path("id").asText("");
+			if (room.closed || targetId.isBlank() || targetId.equals(attackerId)
+					|| hitId.isBlank() || hitId.length() > 96
+					|| room.appliedSnowballImpacts.contains(attackerId + ':' + hitId)
+					|| !data.path("wasDashing").asBoolean(false)
+					|| !finiteNumber(data.get("impactSpeed"))
+					|| data.path("impactSpeed").asDouble() < 5 || data.path("impactSpeed").asDouble() > 100) return null;
+			JsonNode attacker = room.players.get(attackerId);
+			JsonNode target = room.players.get(targetId);
+			if (attacker == null || target == null || !attacker.path("scene").asText().equals(target.path("scene").asText())
+					|| !("SNOW".equals(target.path("scene").asText()) || "PLANET".equals(target.path("scene").asText()))
+					|| room.snowballInvulnerableUntil.getOrDefault(targetId, 0L) > clock.getAsLong()) return null;
+			Vec3 attackerPosition = lastKnownPosition(room, attackerId);
+			Vec3 targetPosition = lastKnownPosition(room, targetId);
+			Vec3 hitPosition = vec3(data.get("hitPosition"));
+			Vec3 direction = vec3(data.get("direction"));
+			if (attackerPosition == null || targetPosition == null || hitPosition == null
+					|| direction == null || !finiteNumber(data.get("impactRadius"))
+					|| data.path("impactRadius").asDouble() <= 0 || data.path("impactRadius").asDouble() > 5
+					|| attackerPosition.distanceTo(targetPosition) > 12
+					|| hitPosition.distanceTo(targetPosition) > 6) return null;
+			Vec3 up = targetPosition.normalizeOrDefault(new Vec3(0, 1, 0));
+			Vec3 away = targetPosition.subtract(attackerPosition);
+			away = away.subtract(up.scale(away.dot(up))).normalizeOrDefault(new Vec3(1, 0, 0));
+			Vec3 intended = targetPosition.add(away.scale(4.5));
+			intended = intended.normalizeOrDefault(up).scale(Math.sqrt(targetPosition.lengthSq()));
+			CombatCollisionWorld world = "PLANET".equals(target.path("scene").asText())
+					? CombatCollisionWorld.terrain() : terrain();
+			var obstruction = world.trace(targetPosition.add(up.scale(1.0)), intended.add(up.scale(1.0)));
+			if (obstruction != null && obstruction.fraction() < 1) {
+				intended = targetPosition.add(intended.subtract(targetPosition).scale(Math.max(0, obstruction.fraction() - 0.1)));
+			}
+			ObjectNode corrected = ((ObjectNode) target).deepCopy();
+			corrected.putObject("position").put("x", intended.x()).put("y", intended.y()).put("z", intended.z());
+			room.players.put(targetId, corrected);
+			room.pendingPlayers.put(targetId, corrected);
+			room.pendingKnockbackAcks.put(targetId, attackerId + ':' + hitId);
+			room.snowballInvulnerableUntil.put(targetId, clock.getAsLong() + 5_000);
+			room.snowballInvulnerabilityExpired.remove(targetId);
+			if (room.snowballs.get(targetId) instanceof ObjectNode previousSnowball) {
+				ObjectNode protectedSnowball = previousSnowball.deepCopy();
+				protectedSnowball.put("isInvulnerable", true);
+				room.snowballs.put(targetId, protectedSnowball);
+				room.pendingSnowballs.put(targetId, protectedSnowball);
+			}
+			String key = attackerId + ':' + hitId;
+			room.appliedSnowballImpacts.add(key);
+			if (room.appliedSnowballImpacts.size() > 512) room.appliedSnowballImpacts.clear();
+			ObjectNode result = ((ObjectNode) data).deepCopy();
+			result.putObject("targetPosition").put("x", intended.x()).put("y", intended.y()).put("z", intended.z());
+			result.put("knockbackAckId", key);
+			return result;
+		}
+	}
+
+	private Vec3 lastKnownPosition(RoomState room, String playerId) {
 		JsonNode player = room.players.get(playerId);
 		return player == null ? null : vec3(player.get("position"));
 	}
@@ -1085,7 +1176,7 @@ public class DedicatedRoomRuntime {
 		return Optional.of(new Vec3(sx / count, sy / count, sz / count));
 	}
 
-	/** Hide expired actors and colliders, retaining their accepted pose for reconnection. */
+	/** Stop stale snowball motion without removing session members from the world. */
 	public List<String> expirePlayerActivity(String sessionId) {
 		RoomState room = rooms.get(sessionId);
 		if (room == null) return List.of();
@@ -1097,13 +1188,24 @@ public class DedicatedRoomRuntime {
 					.map(Map.Entry::getKey).toList();
 			for (String playerId : expired) {
 				room.transformAt.remove(playerId);
-				room.pendingPlayers.remove(playerId);
-				room.pendingSnowballs.remove(playerId);
 				if (room.snowballs.get(playerId) instanceof com.fasterxml.jackson.databind.node.ObjectNode previous) {
 					var stopped = previous.deepCopy();
-					stopped.put("velocity", 0).put("isDashing", false).put("isInvulnerable", false);
+					stopped.put("velocity", 0).put("isDashing", false);
+					stopped.put("isInvulnerable", room.snowballInvulnerableUntil.getOrDefault(playerId, 0L) > now);
 					stopped.remove("impact");
 					room.snowballs.put(playerId, stopped);
+					room.pendingSnowballs.put(playerId, stopped);
+				}
+			}
+			for (var entry : room.snowballInvulnerableUntil.entrySet().stream().toList()) {
+				if (entry.getValue() > now) continue;
+				room.snowballInvulnerableUntil.remove(entry.getKey());
+				room.snowballInvulnerabilityExpired.add(entry.getKey());
+				if (room.snowballs.get(entry.getKey()) instanceof com.fasterxml.jackson.databind.node.ObjectNode previous) {
+					var expiredSnapshot = previous.deepCopy();
+					expiredSnapshot.put("isInvulnerable", false);
+					room.snowballs.put(entry.getKey(), expiredSnapshot);
+					room.pendingSnowballs.put(entry.getKey(), expiredSnapshot);
 				}
 			}
 			return expired;
@@ -1128,6 +1230,7 @@ public class DedicatedRoomRuntime {
 		synchronized (room) {
 			if (room.closed) return;
 			room.players.remove(playerId);
+			room.pendingKnockbackAcks.remove(playerId);
 			room.pendingPlayers.remove(playerId); room.pendingSnowballs.remove(playerId);
 			room.playerHealth.remove(playerId); room.playerDeathAt.remove(playerId);
             room.progression.remove(playerId);
@@ -1136,6 +1239,7 @@ public class DedicatedRoomRuntime {
 			room.transformAt.remove(playerId); room.budgets.remove(playerId);
 			room.pendingContactDamage.removeIf(event -> event.playerId().equals(playerId));
 			room.snowballs.remove(playerId);
+			room.snowballInvulnerableUntil.remove(playerId); room.snowballInvulnerabilityExpired.remove(playerId);
 			room.nameTags.remove(playerId);
 			pruneContactCooldowns(room);
 		}
@@ -1146,14 +1250,16 @@ public class DedicatedRoomRuntime {
 		if (room == null) return;
 		synchronized (room) {
 			room.closed = true; rooms.remove(sessionId, room);
-			room.players.clear(); room.pendingPlayers.clear(); room.pendingSnowballs.clear(); room.transformAt.clear(); room.budgets.clear();
+			room.players.clear(); room.pendingPlayers.clear(); room.pendingKnockbackAcks.clear();
+			room.appliedSnowballImpacts.clear(); room.pendingSnowballs.clear(); room.transformAt.clear(); room.budgets.clear();
 			room.playerHealth.clear(); room.playerDeathAt.clear();
             room.progression.clear(); room.pendingSkills.clear();
             room.healthRevisions.clear();
 			room.knockbacks.clear(); room.staggerUntil.clear();
 			room.enemies.clear(); room.items.clear(); room.itemCreatedAt.clear();
 			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();
-			room.snowballs.clear(); room.nameTags.clear(); room.snowHills.clear();
+			room.snowballs.clear(); room.snowballInvulnerableUntil.clear(); room.snowballInvulnerabilityExpired.clear();
+			room.nameTags.clear(); room.snowHills.clear();
 		}
 	}
 	public Iterable<String> sessionIds() { return List.copyOf(rooms.keySet()); }

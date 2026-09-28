@@ -37,7 +37,7 @@ export function processDefensiveHit(world: World) {
             );
         } else if (hit.targetEntity?.has(IsPlayer)) {
             // ② 상대방 눈덩이가 로컬 플레이어를 타격
-            if (hit.wasDashing) {
+            if (hit.wasDashing && !hit.authoritativeKnockback) {
                 // 피격 반대쪽 접선 방향으로 충격 속도 추가
                 const knockbackSpeed = snowballSettings.remoteHitKnockbackSpeed;
                 const alreadyKnockedBack = consumePredictedKnockback(hit.ownerPeerId);

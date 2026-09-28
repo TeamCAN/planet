@@ -6,7 +6,7 @@ import { SnowballHit } from '@/core/events/SnowballHit';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
-import { clearPlayerStuns, stunPlayer } from '@/features/player/playerStun';
+import { clearPlayerStuns } from '@/features/player/playerStun';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import {
     pendingItemDebugSpawns,
@@ -57,9 +57,8 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
             clearPlayerStuns();
         }
         for (const impact of pendingSnowballImpacts.splice(0)) {
-            // Background tabs can stop rendering for minutes. The score and invulnerability
-            // were applied in the socket callback; old impulses must not fire on resume.
-            if (Date.now() - impact.receivedAt > 1000) continue;
+            // Rendering pauses in background tabs. Keep accepted knockback until the
+            // physics loop resumes; score and invulnerability were applied on receipt.
             if (typeof impact.targetPeerId !== 'string' || !impact.targetPeerId ||
                 typeof impact.id !== 'string' || !impact.hitPosition ||
                 !impact.direction || !Object.values(impact.direction).every(Number.isFinite) ||
@@ -76,7 +75,6 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
             }
             processedImpacts.add(key);
             if (processedImpacts.size > 256) processedImpacts.delete(processedImpacts.values().next().value!);
-            stunPlayer(impact.targetPeerId);
             if (!localTarget || (scene !== 'SNOW' && scene !== 'PLANET')) continue;
             if (player) {
                 world.spawn(SnowballHit({
@@ -88,6 +86,7 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
                     impactRadius: impact.impactRadius,
                     impactSpeed: impact.impactSpeed,
                     wasDashing: true,
+                    authoritativeKnockback: Boolean(impact.targetPosition),
                     timestamp: Date.now(),
                     ownerProcessed: true,
                     targetProcessed: false,
@@ -123,10 +122,11 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
         updateRemotePlayers(pendingRemoteTransforms);
         const remoteHealth = useRemotePlayerStore.getState().remoteHealth;
         const aliveSnowballs = new Map([...pendingRemoteSnowballs].filter(([peerId]) => remoteHealth[peerId]?.hp !== 0));
-        aliveSnowballs.forEach((payload, peerId) => {
-            remoteNetworkSnowballs.set(peerId, payload);
-        });
         updateSnowballs(aliveSnowballs);
+        aliveSnowballs.forEach((_, peerId) => {
+            const normalized = useRemoteSnowballStore.getState().snowballs[peerId];
+            if (normalized) remoteNetworkSnowballs.set(peerId, normalized);
+        });
         pendingNameTags.forEach((payload) => {
             applySync(payload);
         });
