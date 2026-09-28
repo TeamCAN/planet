@@ -11,6 +11,7 @@ import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import SnowyPlanetWorldRenderer from "@/features/planet/snow/rendering/SnowyPlanetWorldRenderer";
+import { SnowAtmosphere } from "@/features/planet/snow/rendering/SnowAtmosphere";
 import { planetSettings } from "@/features/planet/constants";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { cameraSettings } from "@/features/camera/constants";
@@ -1110,7 +1111,7 @@ function Scene() {
   }, [isGameplay, landingCamera, resourcesReady]);
   return (
     <>
-      <fog attach="fog" args={["#6faee8", 3100, 9200]} />
+      <SnowAtmosphere lobby={!isGameplay} landingTransition />
       <SharedShadowMapMode active={isGameplay && lobbyPhase === "idle"} />
       <LobbyTimeSky active={!isGameplay} />
       {isGameplay && <TimeSystem sharedLights />}
