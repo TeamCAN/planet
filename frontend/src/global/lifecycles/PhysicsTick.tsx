@@ -5,6 +5,8 @@ import { useRapier } from "@react-three/rapier";
 import { useSkipUnfocusedFrame } from "../hooks/useSkipUnfocusedFrame";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { MAX_FRAME_DELTA } from "@/global/constants";
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 // Lifecycle component driving player movement and snowball physics updates each frame
 export default function WorldTick({ active = true }: { active?: boolean }) {
@@ -25,7 +27,13 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
     // one update (e.g. instantly growing the snowball score)
     const delta = Math.min(rawDelta, MAX_FRAME_DELTA);
 
+    const profiling = isCpuFrameProfilerActive();
+    const startedAt = profiling ? performance.now() : 0;
     updatePlayerMovement(world, rapierWorld, delta);
+    if (profiling) {
+      recordCpuSection('Player movement', performance.now() - startedAt);
+      if (usePlayerStatsStore.getState().isDashing) recordCpuCounter('Dashing frames', 1);
+    }
   }, -100);
 
 

@@ -95,6 +95,7 @@ function Water({
   const depthScene = useMemo(() => {
     if (!depthEnabled) return null;
     const scene = new THREE.Scene();
+    scene.name = 'water-depth-scene';
     const root = new THREE.Group();
     root.matrixAutoUpdate = false;
     for (const terrain of terrainChunks ?? geometry.snowyPlanetGeometry) {

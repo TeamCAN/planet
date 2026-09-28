@@ -115,9 +115,10 @@ export function InstancedPlanetObjects({
   if (instances.length === 0 || meshes.length === 0) return null;
 
   return (
-    <group ref={groupRef} name={name} visible={!registerGpuPreparation}>
+    <group ref={groupRef} name={name} visible={!registerGpuPreparation} matrixAutoUpdate={false}>
       {meshes.map((mesh, index) => (
         <instancedMesh
+          matrixAutoUpdate={false}
           key={mesh.key}
           ref={(instance) => {
             refs.current[index] = instance;

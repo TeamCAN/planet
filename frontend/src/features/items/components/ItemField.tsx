@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import type { World } from 'koota';
 import * as THREE from 'three';
+import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballRef } from '@/core/traits/SnowballRef';
@@ -132,12 +133,20 @@ export function ItemField({ active = true }: { active?: boolean }) {
   }, []);
 
   useFrame((_, delta) => {
+    const profiling = isCpuFrameProfilerActive();
+    const startedAt = profiling ? performance.now() : 0;
     if (!active && (preparedSlotsRef.current === slots || !ITEM_TYPES.every((type) => bodyRefs.current.get(type) && glowRefs.current.get(type)))) return;
     if (active) useItemEffectStore.getState().tick(delta);
-    if (slots.length === 0) return;
+    if (slots.length === 0) {
+      if (profiling) recordCpuSection('Item field', performance.now() - startedAt);
+      return;
+    }
 
     const landingPosition = active ? null : useSpawnStore.getState().landingPosition;
-    if (!active && !landingPosition) return;
+    if (!active && !landingPosition) {
+      if (profiling) recordCpuSection('Item field', performance.now() - startedAt);
+      return;
+    }
 
     elapsedRef.current += delta;
     const elapsed = elapsedRef.current;
@@ -190,6 +199,7 @@ export function ItemField({ active = true }: { active?: boolean }) {
       glow.instanceMatrix.needsUpdate = true;
     }
     if (!active) preparedSlotsRef.current = slots;
+    if (profiling) recordCpuSection('Item field', performance.now() - startedAt);
   });
 
   return (

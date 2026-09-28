@@ -41,6 +41,16 @@ const emptyWorld = new RAPIER.World({ x: 0, y: 0, z: 0 });
 assert.equal(probeSnowballGround(emptyWorld, new Vector3(0, 501, 0), up, 0.5, target), false);
 emptyWorld.free();
 
+const layeredWorld = new RAPIER.World({ x: 0, y: 0, z: 0 });
+for (const height of [510, 520]) {
+    layeredWorld.createCollider(RAPIER.ColliderDesc.cuboid(20, 0.1, 20)
+        .setTranslation(0, height, 0).setCollisionGroups(0x0001ffff));
+}
+layeredWorld.step();
+assert.ok(probeSnowballGround(layeredWorld, new Vector3(0, 515, 0), up, 3, target));
+assert.ok(Math.abs(target.y - 523.1) < 0.02, 'nearest of multiple terrain colliders must support the ball');
+layeredWorld.free();
+
 // A finite, almost vertical mountain face ends at the crest. Extending its
 // plane with radius / normalUp would launch the ball far above the actual peak.
 for (const rotate of [false, true]) {

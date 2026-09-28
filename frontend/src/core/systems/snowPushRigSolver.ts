@@ -3,6 +3,7 @@ import { Ball, World as RapierWorld, type Collider } from "@dimforge/rapier3d-co
 import type { Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const OBSTACLE_MEMBERSHIP = (COLLISION_GROUPS.OBSTACLE >>> 16) & 0xffff;
 const REMOTE_SNOWBALL_MEMBERSHIP = (COLLISION_GROUPS.REMOTE_SNOWBALL >>> 16) & 0xffff;
@@ -50,7 +51,9 @@ function castObstacle(
     if (distance <= MIN_DISTANCE) return null;
 
     _castDirection.divideScalar(distance);
-    return rapierWorld.castShape(
+    const profiling = isCpuFrameProfilerActive();
+    const startedAt = profiling ? performance.now() : 0;
+    const hit = rapierWorld.castShape(
         from,
         _identityRotation,
         _castDirection,
@@ -61,6 +64,12 @@ function castObstacle(
         undefined,
         SNOWBALL_VS_RIG_BLOCKERS,
     );
+    if (profiling) {
+        recordCpuSection('Rig shape casts', performance.now() - startedAt);
+        recordCpuCounter('Rig casts', 1);
+        if (hit) recordCpuCounter('Rig hits', 1);
+    }
+    return hit;
 }
 
 function getBallPositionForPose(

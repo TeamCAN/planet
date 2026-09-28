@@ -18,6 +18,7 @@ import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { snowballSettings } from '@/features/snowball/constants';
 import { registerObstacleCollider, unregisterObstacleCollider } from './obstacleColliderRegistry';
 import { ObstacleBreakVFX } from './ObstacleBreakVFX';
+import { isCpuFrameProfilerActive, recordCpuSection, setCpuGauge } from '@/global/utils/cpuFrameProfiler';
 
 // 재생성 위치에 로컬 플레이어/눈덩이가 겹쳐 있으면 이만큼 미룬 뒤 다시 확인한다
 const RESPAWN_RETRY_MS = 2000;
@@ -90,18 +91,25 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
   }, [stream]);
 
   const updateStream = useCallback(() => {
-    const spawn = useSpawnStore.getState();
-    const isGameplay = useSceneStore.getState().currentScene === 'PLANET';
-    const anchor = isGameplay
-      ? usePlayerStatsStore.getState().position
-      : spawn.landingPosition;
-    if (!anchor || Math.hypot(...anchor) < 1) {
-      setReady(false);
-      return false;
+    const profiling = isCpuFrameProfilerActive();
+    const startedAt = profiling ? performance.now() : 0;
+    if (profiling) setCpuGauge('colliderCandidates', stream.size);
+    try {
+      const spawn = useSpawnStore.getState();
+      const isGameplay = useSceneStore.getState().currentScene === 'PLANET';
+      const anchor = isGameplay
+        ? usePlayerStatsStore.getState().position
+        : spawn.landingPosition;
+      if (!anchor || Math.hypot(...anchor) < 1) {
+        setReady(false);
+        return false;
+      }
+      const nextReady = stream.update(anchor);
+      setReady(nextReady);
+      return nextReady;
+    } finally {
+      if (profiling) recordCpuSection('Collider stream', performance.now() - startedAt);
     }
-    const nextReady = stream.update(anchor);
-    setReady(nextReady);
-    return nextReady;
   }, [stream]);
 
   // Physics streaming must also make progress while the R3F frame loop is

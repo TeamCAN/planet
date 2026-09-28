@@ -39,7 +39,6 @@ export function CSMProvider({
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const csmRef = useRef<GraphicsCSMShadowNode | null>(null);
   const cameraProjectionKeyRef = useRef('');
-  const shadowFrameRef = useRef(0);
 
   useLayoutEffect(() => {
     const light = new THREE.DirectionalLight(lightColor, lightIntensity);
@@ -70,7 +69,6 @@ export function CSMProvider({
       lightRef.current = light;
       csmRef.current = csm;
       cameraProjectionKeyRef.current = '';
-      shadowFrameRef.current = 0;
     });
     return () => {
       csm?.dispose();
@@ -99,12 +97,12 @@ export function CSMProvider({
       // WebGPU는 renderer 대신 개별 shadow의 갱신 플래그 참조
       light.shadow.autoUpdate = false;
       light.shadow.needsUpdate = shadowsActive;
-      // 가까운 동적 그림자는 매 프레임, 먼 그림자는 격프레임 갱신
-      const updateDistantCascades = shadowFrameRef.current++ % 2 === 0;
-      csmRef.current?.lights.forEach((cascadeLight, index) => {
-        if (!cascadeLight.shadow) return;
-        cascadeLight.shadow.autoUpdate = false;
-        cascadeLight.shadow.needsUpdate = shadowsActive && (index === 0 || updateDistantCascades);
+      // 움직이는 태양과 그림자 카메라에 맞춘 캐스케이드 갱신
+      csmRef.current?.lights.forEach((cascadeLight) => {
+        const shadow = cascadeLight.shadow;
+        if (!shadow) return;
+        shadow.autoUpdate = false;
+        shadow.needsUpdate = shadowsActive;
       });
       const state = getLightState?.();
       if (state) {

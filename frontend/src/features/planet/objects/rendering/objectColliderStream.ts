@@ -25,6 +25,10 @@ export class ObjectColliderStream<T> {
     this.remove = remove;
   }
 
+  get size(): number {
+    return this.entries.size;
+  }
+
   register(items: readonly StreamedCollider<T>[]): () => void {
     for (const item of items) {
       this.entries.set(item, null);

@@ -21,6 +21,7 @@ import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 import { useGraphicsSettingsStore } from '../settings/useGraphicsSettingsStore';
+import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 interface Pipeline {
   scenePass: ReturnType<typeof pass>;
@@ -239,6 +240,8 @@ export default function PostProcessingManager({
     }
     if (useSceneStore.getState().currentScene === 'PLANET_SELECT' && !useEntryUiStore.getState().previewReady) return;
     if (!visiblePipelineRef.current) return;
+    const profiling = isCpuFrameProfilerActive();
+    const startedAt = profiling ? performance.now() : 0;
     const success = runtime.run(() => {
       const autoClear = gl.autoClear;
       const target = renderer.getRenderTarget();
@@ -254,6 +257,7 @@ export default function PostProcessingManager({
         renderer.setRenderTarget(target);
       }
     }, 'scene pass 출력');
+    if (profiling) recordCpuSection('Render + post', performance.now() - startedAt);
     // Frames from the previous pipeline do not validate the requested settings.
     if (success && visiblePipelineRef.current === pipelineRef.current) runtime.rendered();
   }, FRAME_PRIORITY.render);

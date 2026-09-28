@@ -7,6 +7,7 @@ import { IsPlayer } from '@/core/traits/IsPlayer';
 import Geometry from '@/features/planet/Geometry';
 import { getBiomeAtIntersection } from './biomeQuery';
 import { biomeManager } from './BiomeManager';
+import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const CHECK_INTERVAL_SECONDS = 0.25;
 const raycaster = new THREE.Raycaster();
@@ -27,6 +28,8 @@ export default function PlayerBiomeTracker({ terrain }: { terrain?: readonly THR
   useFrame(({ clock }, delta) => {
     const now = clock.elapsedTime;
     if (now - lastCheckedAt.current >= CHECK_INTERVAL_SECONDS) {
+      const profiling = isCpuFrameProfilerActive();
+      const startedAt = profiling ? performance.now() : 0;
       lastCheckedAt.current = now;
 
       world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
@@ -45,6 +48,7 @@ export default function PlayerBiomeTracker({ terrain }: { terrain?: readonly THR
 
         biomeManager.transitionTo(biome.id, world);
       });
+      if (profiling) recordCpuSection('Biome terrain raycast', performance.now() - startedAt);
     }
 
     biomeManager.update(world, delta);
