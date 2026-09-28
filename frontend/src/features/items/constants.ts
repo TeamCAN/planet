@@ -2,7 +2,7 @@ import type { ItemType } from './types';
 
 export const ITEM_DURATION = {
   SPEED_BOOST: 30,
-  HANDLING: 30,
+  HANDLING: 15,
 } as const;
 
 export const ITEM_SPAWN = {
@@ -11,7 +11,7 @@ export const ITEM_SPAWN = {
 } as const;
 
 export const ITEM_EFFECTS = {
-  SPEED_BOOST: 1.2, // maxMovementSpeed에 곱하는 배수 (가산이 아니다)
+  SPEED_BOOST: 1.5, // maxMovementSpeed에 곱하는 배수 (가산이 아니다)
   SNOWBALL_GROW: 50, // 눈덩이 점수 증가량. 점수가 크기/대미지의 단일 진실원이라 반지름 대신 점수를 올린다.
 } as const;
 
@@ -29,12 +29,12 @@ export const ITEM_EFFECTS = {
  */
 export const HANDLING_RELIEF = {
   // 크기 축: 눈덩이가 커서 생긴 둔함
-  radiusPenalty: -0.45, // 회전 페널티 0.5 → 0.05
-  accelPenalty: -0.4, // 가속 페널티 0.45 → 0.05
-  brakePenalty: -0.35, // 제동 페널티 0.4 → 0.05
+  radiusPenalty: -0.3, // 회전 페널티 0.45 → 0.15
+  accelPenalty: -0.25, // 가속 페널티 0.4 → 0.15
+  brakePenalty: -0.2, // 제동 페널티 0.35 → 0.15
   // 속도 축: 빠르게 달릴 때 회전이 깎이는 몫. 여기가 실제 체감을 좌우한다.
-  speedPenalty: -0.3, // 속도 회전 페널티 0.7 → 0.4
-  speedPenaltyFloor: 0.2, // 속도 페널티 하한 0.2 → 0.4
+  speedPenalty: -0.25, // 속도 회전 페널티 0.7 → 0.45
+  speedPenaltyFloor: 0.15, // 속도 페널티 하한 0.2 → 0.35
 } as const;
 
 export const ITEM_COLORS: Record<ItemType, string> = {
