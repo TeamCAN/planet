@@ -267,6 +267,13 @@ public class DedicatedSocketHandler {
 					.ifPresent(result -> client.sendEvent(DedicatedSocketEvents.HITSCAN_RESULT, wire(state.sessionId(), result)));
 			return;
 		}
+		if ("snowballImpact".equals(message.type())) {
+			JsonNode applied = runtime.applySnowballImpact(state.sessionId(), state.playerId(), trusted.data());
+			if (applied != null) server.getRoomOperations(state.sessionId()).sendEvent(
+					DedicatedSocketEvents.NETWORK_MESSAGE, wire(state.sessionId(),
+							new DedicatedNetworkMessage("snowballImpact", applied, state.playerId())));
+			return;
+		}
 		if ("itemPickupRequest".equals(message.type())) {
 			runtime.applyItemPickupRequest(state.sessionId(), state.playerId(), trusted.data())
 					.ifPresent(result -> {
@@ -617,10 +624,7 @@ public class DedicatedSocketHandler {
 		flushSnowDeltas();
 		for (String sessionId : runtime.sessionIds()) {
 			try {
-				for (String playerId : runtime.expirePlayerActivity(sessionId)) {
-					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.PLAYER_LEFT,
-							wire(sessionId, Map.of("playerId", playerId, "inactive", true)));
-				}
+				runtime.expirePlayerActivity(sessionId);
 				Map<String, Object> state = runtime.drainWorldState(sessionId);
 				if (state != null) server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.WORLD_STATE, wire(sessionId, state));
 
