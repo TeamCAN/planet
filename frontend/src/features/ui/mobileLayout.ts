@@ -1,11 +1,16 @@
-export const MOBILE_CONTROL_IDS = ['stick', 'jump', 'boost', 'prone', 'switch', 'reload', 'aim', 'fire'] as const;
-export type MobileControlId = typeof MOBILE_CONTROL_IDS[number];
-export type MobileControlPosition = { x: number; y: number };
-export type MobileLayout = Record<MobileControlId, MobileControlPosition>;
 export const SNOW_CONTROL_IDS = ['stick', 'jump', 'boost', 'prone'] as const;
-export const EMBER_CONTROL_IDS = MOBILE_CONTROL_IDS;
+// Ember follows the mobile battle-royale layout: stick + sprint lock on the left, a large fire
+// button with aim/jump/prone around it on the right, and weapon slots + reload at the bottom center.
+export const EMBER_CONTROL_IDS = ['stick', 'sprint', 'fireLeft', 'fire', 'aim', 'jump', 'prone', 'reload', 'weapons'] as const;
+export type SnowControlId = typeof SNOW_CONTROL_IDS[number];
+export type EmberControlId = typeof EMBER_CONTROL_IDS[number];
+export type MobileControlId = SnowControlId | EmberControlId;
+export type MobileControlPosition = { x: number; y: number };
 export type MobileProfileId = 'snow' | 'ember';
-export type MobileLayouts = { snow: Pick<MobileLayout, typeof SNOW_CONTROL_IDS[number]>; ember: MobileLayout };
+export type MobileLayouts = {
+  snow: Record<SnowControlId, MobileControlPosition>;
+  ember: Record<EmberControlId, MobileControlPosition>;
+};
 
 export function mobileProfileForScene(scene: string): MobileProfileId | null {
   if (scene === 'PLANET' || scene === 'GAME') return 'snow';
@@ -14,29 +19,55 @@ export function mobileProfileForScene(scene: string): MobileProfileId | null {
 }
 
 // Coordinates are fractions of the usable screen. The same layout scales with viewport size.
-export const DEFAULT_MOBILE_LAYOUT: MobileLayout = {
-  stick: { x: .16, y: .79 },
-  jump: { x: .86, y: .58 },
-  boost: { x: .72, y: .71 },
-  prone: { x: .86, y: .71 },
-  switch: { x: .72, y: .58 },
-  reload: { x: .58, y: .71 },
-  aim: { x: .72, y: .84 },
-  fire: { x: .86, y: .84 },
-};
 export const DEFAULT_MOBILE_LAYOUTS: MobileLayouts = {
   snow: {
-    stick: DEFAULT_MOBILE_LAYOUT.stick,
-    jump: DEFAULT_MOBILE_LAYOUT.jump,
-    boost: DEFAULT_MOBILE_LAYOUT.boost,
-    prone: DEFAULT_MOBILE_LAYOUT.prone,
+    stick: { x: .16, y: .79 },
+    jump: { x: .86, y: .58 },
+    boost: { x: .72, y: .71 },
+    prone: { x: .86, y: .71 },
   },
-  ember: DEFAULT_MOBILE_LAYOUT,
+  ember: {
+    stick: { x: .16, y: .75 },
+    sprint: { x: .16, y: .5 },
+    fireLeft: { x: .07, y: .5 },
+    fire: { x: .85, y: .75 },
+    aim: { x: .95, y: .52 },
+    jump: { x: .95, y: .7 },
+    prone: { x: .94, y: .91 },
+    reload: { x: .72, y: .92 },
+    weapons: { x: .5, y: .92 },
+  },
+};
+
+// Portrait phones cannot hold the landscape Ember layout, so they use this fixed arrangement.
+// Saved (edited) layouts apply to landscape only.
+export const PORTRAIT_EMBER_LAYOUT: MobileLayouts['ember'] = {
+  stick: { x: .24, y: .8 },
+  sprint: { x: .24, y: .69 },
+  fireLeft: { x: .09, y: .58 },
+  fire: { x: .74, y: .8 },
+  aim: { x: .9, y: .66 },
+  jump: { x: .92, y: .76 },
+  prone: { x: .92, y: .87 },
+  reload: { x: .88, y: .95 },
+  weapons: { x: .45, y: .95 },
+};
+
+export function isCurrentEmberLayout(layout: unknown) {
+  if (!layout || typeof layout !== 'object') return false;
+  const keys = Object.keys(layout);
+  return keys.length === EMBER_CONTROL_IDS.length && EMBER_CONTROL_IDS.every(id => keys.includes(id));
+}
+
+// Size tier per control. Each tier sets its own --control-radius(-x/-y) in CSS so edge clamping stays exact.
+export const MOBILE_CONTROL_SIZE: Record<MobileControlId, 'stick' | 'xl' | 'md' | 'sm' | 'bar'> = {
+  stick: 'stick', fire: 'xl', fireLeft: 'md', aim: 'md', jump: 'md', boost: 'md',
+  sprint: 'sm', prone: 'sm', reload: 'sm', weapons: 'bar',
 };
 
 export function mobileControlStyle(position: MobileControlPosition) {
   return {
-    left: `clamp(calc(var(--control-radius) + env(safe-area-inset-left)), ${position.x * 100}%, calc(100% - var(--control-radius) - env(safe-area-inset-right)))`,
-    top: `clamp(calc(var(--control-radius) + env(safe-area-inset-top)), ${position.y * 100}%, calc(100% - var(--control-radius) - env(safe-area-inset-bottom)))`,
+    left: `clamp(calc(var(--control-radius-x, var(--control-radius)) + env(safe-area-inset-left)), ${position.x * 100}%, calc(100% - var(--control-radius-x, var(--control-radius)) - env(safe-area-inset-right)))`,
+    top: `clamp(calc(var(--control-radius-y, var(--control-radius)) + env(safe-area-inset-top)), ${position.y * 100}%, calc(100% - var(--control-radius-y, var(--control-radius)) - env(safe-area-inset-bottom)))`,
   };
 }

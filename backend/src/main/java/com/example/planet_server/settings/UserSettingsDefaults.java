@@ -2,22 +2,40 @@ package com.example.planet_server.settings;
 import java.util.*;
 public final class UserSettingsDefaults {
     private UserSettingsDefaults() {}
+    public static final List<String> SNOW_CONTROL_IDS = List.of("stick", "jump", "boost", "prone");
+    public static final List<String> EMBER_CONTROL_IDS =
+        List.of("stick", "sprint", "fireLeft", "fire", "aim", "jump", "prone", "reload", "weapons");
     public static Map<String, Object> mobileLayout() {
-        var ember = new LinkedHashMap<String, Object>();
-        ember.put("stick", Map.of("x", .16, "y", .79));
-        ember.put("jump", Map.of("x", .86, "y", .58));
-        ember.put("boost", Map.of("x", .72, "y", .71));
-        ember.put("prone", Map.of("x", .86, "y", .71));
-        ember.put("switch", Map.of("x", .72, "y", .58));
-        ember.put("reload", Map.of("x", .58, "y", .71));
-        ember.put("aim", Map.of("x", .72, "y", .84));
-        ember.put("fire", Map.of("x", .86, "y", .84));
-        return splitMobileLayout(ember);
+        var snow = new LinkedHashMap<String, Object>();
+        snow.put("stick", Map.of("x", .16, "y", .79));
+        snow.put("jump", Map.of("x", .86, "y", .58));
+        snow.put("boost", Map.of("x", .72, "y", .71));
+        snow.put("prone", Map.of("x", .86, "y", .71));
+        return Map.of("snow", snow, "ember", emberLayout());
     }
+    public static Map<String, Object> emberLayout() {
+        var ember = new LinkedHashMap<String, Object>();
+        ember.put("stick", Map.of("x", .16, "y", .75));
+        ember.put("sprint", Map.of("x", .16, "y", .5));
+        ember.put("fireLeft", Map.of("x", .07, "y", .5));
+        ember.put("fire", Map.of("x", .85, "y", .75));
+        ember.put("aim", Map.of("x", .95, "y", .52));
+        ember.put("jump", Map.of("x", .95, "y", .7));
+        ember.put("prone", Map.of("x", .94, "y", .91));
+        ember.put("reload", Map.of("x", .72, "y", .92));
+        ember.put("weapons", Map.of("x", .5, "y", .92));
+        return ember;
+    }
+    /** Shared single-layout format: Snow keeps its positions, Ember buttons changed meaning and reset. */
     public static Map<String, Object> splitMobileLayout(Map<?, ?> legacy) {
         var snow = new LinkedHashMap<String, Object>();
-        for (String id : List.of("stick", "jump", "boost", "prone")) snow.put(id, legacy.get(id));
-        return Map.of("snow", snow, "ember", new LinkedHashMap<>(legacy));
+        for (String id : SNOW_CONTROL_IDS) snow.put(id, legacy.get(id));
+        return Map.of("snow", snow, "ember", emberLayout());
+    }
+    /** Ember layouts saved before the battle-royale button set are reset to the new default. */
+    public static boolean isCurrentEmberLayout(Object value) {
+        return value instanceof Map<?, ?> ember && ember.size() == EMBER_CONTROL_IDS.size()
+            && ember.keySet().containsAll(EMBER_CONTROL_IDS);
     }
     public static Map<String, Object> create() {
         return new LinkedHashMap<>(Map.of(
