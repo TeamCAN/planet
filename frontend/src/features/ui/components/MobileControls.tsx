@@ -58,6 +58,19 @@ export function MobileControls() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!visible) return;
+    // iOS Safari ignores user-scalable=no and still pinch-zooms through touch-action,
+    // so block its proprietary gesture events only while gameplay controls are shown.
+    const preventGesture = (event: Event) => event.preventDefault();
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    return () => {
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+    };
+  }, [visible]);
+
   if (!visible) return null;
   const layout = layouts[profile!];
 
@@ -118,7 +131,13 @@ export function MobileControls() {
       onPointerCancel={event => { if (lookPointer.current === event.pointerId) lookPointer.current = null; }}
     />
     <button type="button" className="mobile-controls__settings" aria-label="Touch control settings"
-      onClick={() => window.dispatchEvent(new Event('mobile-controls-open-settings'))}>⚙</button>
+      onClick={() => window.dispatchEvent(new Event('mobile-controls-open-settings'))}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+        <circle cx="16" cy="7" r="2" />
+        <circle cx="8" cy="17" r="2" />
+      </svg>
+    </button>
     <div className="mobile-controls__stick" style={mobileControlStyle(layout.stick)} role="group" aria-label="Move"
       onPointerDown={event => {
         if (movementPointer.current !== null) return;

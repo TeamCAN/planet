@@ -1,13 +1,23 @@
+/* Same misty glass theme as the escape menu and login card. */
 .mobile-layout-editor {
+  --editor-text: #263d44;
+  --editor-muted: #61747a;
+  --editor-line: rgba(65, 89, 96, .12);
+  --editor-accent: #668a92;
   position: fixed;
   inset: 0;
   z-index: 2500;
   display: flex;
   flex-direction: column;
-  background: #12252d;
-  color: #f4fafb;
+  background: #cbdce1;
+  color: var(--editor-text);
   font-family: 'Manrope', 'Noto Sans KR', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
+.mobile-layout-editor button { font-family: inherit; }
+.mobile-layout-editor button:hover { border-color: var(--button-border, var(--editor-line)); }
+.mobile-layout-editor button:focus:not(:focus-visible) { outline: none; }
+.mobile-layout-editor button:focus-visible { outline: 2px solid rgba(85, 127, 137, .42); outline-offset: 2px; }
 .mobile-layout-editor__toolbar {
   position: relative;
   z-index: 1;
@@ -17,51 +27,72 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
-  border-bottom: 1px solid rgba(233, 246, 250, .2);
-  background: #243d45;
+  border-bottom: 1px solid var(--editor-line);
+  background: linear-gradient(145deg, rgba(247, 250, 249, .9), rgba(224, 234, 235, .84));
+  box-shadow: 0 10px 30px rgba(25, 43, 50, .12), inset 0 -1px rgba(255, 255, 255, .6);
+  backdrop-filter: blur(16px) saturate(.72);
+  -webkit-backdrop-filter: blur(16px) saturate(.72);
 }
 .mobile-layout-editor__toolbar > div:first-child { display: flex; flex-direction: column; gap: 3px; }
-.mobile-layout-editor__toolbar strong { font-size: 16px; }
-.mobile-layout-editor__toolbar span { font-size: 11px; color: #d5e4e8; }
+.mobile-layout-editor__toolbar strong { color: #20363d; font-size: 16px; font-weight: 700; letter-spacing: -.02em; }
+.mobile-layout-editor__toolbar span { color: var(--editor-muted); font-size: 11px; font-weight: 500; }
 .mobile-layout-editor__tools { display: flex; gap: 8px; }
+/* Mirrors .graphics-settings__actions buttons. */
 .mobile-layout-editor__tools button {
   min-height: 40px;
-  padding: 8px 12px;
-  border: 1px solid rgba(233, 246, 250, .3);
-  border-radius: 8px;
-  background: rgba(27, 43, 53, .6);
-  color: #f4fafb;
-  font: inherit;
+  padding: 8px 13px;
+  border: 1px solid var(--button-border, var(--editor-line));
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .48);
+  color: #425b62;
   font-size: 12px;
+  font-weight: 700;
 }
-.mobile-layout-editor__tools .mobile-layout-editor__save { background: #668a92; border-color: #668a92; }
+.mobile-layout-editor__tools button:active { background: rgba(255, 255, 255, .82); }
+.mobile-layout-editor__tools .mobile-layout-editor__save { --button-border: transparent; background: var(--editor-accent); color: #f6faf9; }
+.mobile-layout-editor__tools .mobile-layout-editor__save:active { background: #557f89; }
 .mobile-layout-editor__stage {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: radial-gradient(circle at center, #496d78, #1b3038 68%);
+  /* The escape menu veil, made opaque so the editor reads as its own screen. */
+  background: radial-gradient(circle at 50% 42%, #eef5f6, #cbdce1 55%, #8ea6ad);
   touch-action: none;
 }
-.mobile-layout-editor__crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: rgba(255, 255, 255, .45); font-size: 28px; }
-.mobile-layout-editor__profiles { display: flex; gap: 8px; }
-.mobile-layout-editor__profiles button { min-width: 82px; min-height: 40px; border: 1px solid rgba(233, 246, 250, .4); border-radius: 8px; background: rgba(27, 43, 53, .8); color: #f4fafb; font: 700 12px 'Manrope', system-ui, sans-serif; }
-.mobile-layout-editor__profiles button[aria-selected='true'] { background: #668a92; }
+.mobile-layout-editor__crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: rgba(38, 61, 68, .35); font-size: 28px; }
+/* Segmented control like the login tabs. */
+.mobile-layout-editor__profiles { display: flex; gap: 5px; padding: 4px; border: 1px solid rgba(65, 89, 96, .09); border-radius: 12px; background: #d6e1e3; }
+.mobile-layout-editor__profiles button {
+  --button-border: transparent;
+  min-width: 82px;
+  min-height: 36px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #718187;
+  font-size: 12px;
+  font-weight: 700;
+}
+.mobile-layout-editor__profiles button[aria-selected='true'] { background: #f7faf9; color: #263d44; box-shadow: 0 2px 7px rgba(40, 65, 72, .1); }
+/* Same look as the in-game touch controls. */
 .mobile-layout-editor__control {
-  --control-radius: clamp(29px, min(7.5vw, 6.5vh), 46px);
+  --control-radius: clamp(29px, min(7.5vw, 6.5svh), 46px);
+  --button-border: rgba(255, 255, 255, .62);
   position: absolute;
-  width: clamp(58px, min(15vw, 13vh), 92px);
-  height: clamp(58px, min(15vw, 13vh), 92px);
+  width: clamp(58px, min(15vw, 13svh), 92px);
+  height: clamp(58px, min(15vw, 13svh), 92px);
   padding: 0;
   transform: translate(-50%, -50%);
-  border: 1px solid rgba(233, 246, 250, .55);
-  border-bottom-width: 2px;
-  border-radius: 10px;
-  background: rgba(27, 43, 53, .75);
-  color: #f6fbfd;
-  font: 600 12px 'Manrope', 'Noto Sans KR', system-ui, sans-serif;
+  border: 1px solid var(--button-border);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(247, 250, 249, .78), rgba(224, 234, 235, .62));
+  color: var(--editor-text);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(25, 43, 50, .16), inset 0 1px rgba(255, 255, 255, .88);
   touch-action: none;
   user-select: none;
 }
-.mobile-layout-editor__control--stick { --control-radius: clamp(52px, min(14.5vw, 15vh), 85px); width: clamp(104px, min(29vw, 30vh), 170px); height: clamp(104px, min(29vw, 30vh), 170px); border-radius: 50%; }
-.mobile-layout-editor__control.is-active { border-color: #ffeed0; background: rgba(153, 128, 79, .7); }
+.mobile-layout-editor__control--stick { --control-radius: clamp(52px, min(14.5vw, 15svh), 85px); width: clamp(104px, min(29vw, 30svh), 170px); height: clamp(104px, min(29vw, 30svh), 170px); border-radius: 50%; }
+.mobile-layout-editor__control.is-active { --button-border: transparent; background: var(--editor-accent); color: #f6faf9; box-shadow: 0 12px 28px rgba(25, 43, 50, .26); }
 @media (max-height: 430px) { .mobile-layout-editor__toolbar { padding-block: 6px; } .mobile-layout-editor__control--stick { width: 90px; height: 90px; } }

@@ -10,14 +10,15 @@ import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore'
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 function MovementControlsHint() {
   return (
     <div
       style={{
         position: 'fixed',
-        left: 20,
-        bottom: 22,
+        left: 'max(20px, env(safe-area-inset-left))',
+        bottom: 'max(22px, env(safe-area-inset-bottom))',
         display: 'flex',
         gap: 8,
         alignItems: 'center',
@@ -50,7 +51,7 @@ function EmberHud() {
   return (
     <>
       <PositionDisplay />
-      <MovementControlsHint />
+      {!isMobileBrowser() && <MovementControlsHint />}
       <PlayerHealthHud />
       <ProgressionHud />
       <WeaponHud />
