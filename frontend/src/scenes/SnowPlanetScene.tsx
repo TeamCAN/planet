@@ -31,7 +31,7 @@ export function SnowPlanetGameplaySystems({
   deferWeather?: boolean;
   active?: boolean;
 }) {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active);
+  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active, true);
   const [coreActive, setCoreActive] = useState(active);
   const [networkActive, setNetworkActive] = useState(active);
 
