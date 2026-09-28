@@ -6,7 +6,7 @@ import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { createSnowTrailSurfaceMaterial } from './createSnowTrailSurfaceMaterial';
 import { BiomeId } from '@/features/biome/types';
 import Geometry from '@/features/planet/Geometry';
-import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { getSharedTerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
 import { planetSettings } from '@/features/planet/constants';
 import { cornerOpacityScale } from './snowTrailCorner';
 import { clipTrailToTerrain, type TrailVertex } from './clipTrailToTerrain';
@@ -72,7 +72,7 @@ function grain(x: number, y: number, columns: number, rows: number): number {
 
 // Ground-conforming ribbon decals: fixed storage and one draw call for the trail.
 function createTrail() {
-    const terrain = new TerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
+    const terrain = getSharedTerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
     const geometry = new THREE.BufferGeometry();
     const positions = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3);
     const normals = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3);
