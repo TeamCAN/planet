@@ -1,17 +1,25 @@
 import { validateSettingsChanges, validateUserSettings } from '../validateUserSettings';
 import type { SettingsChanges, UserSettingsV2 } from '../types';
-import { MOBILE_CONTROL_IDS, SNOW_CONTROL_IDS } from '@/features/ui/mobileLayout';
+import { DEFAULT_MOBILE_LAYOUTS, SNOW_CONTROL_IDS, isCurrentEmberLayout } from '@/features/ui/mobileLayout';
 
 function upgradeMobileLayout(controls: unknown) {
   if (!controls || typeof controls !== 'object') return;
   const record = controls as Record<string, unknown>;
   const layout = record.mobileLayout;
-  if (!layout || typeof layout !== 'object' || !Object.hasOwn(layout, 'stick')) return;
+  if (!layout || typeof layout !== 'object') return;
   const old = layout as Record<string, unknown>;
-  record.mobileLayout = {
-    snow: Object.fromEntries(SNOW_CONTROL_IDS.map(id => [id, old[id]])),
-    ember: Object.fromEntries(MOBILE_CONTROL_IDS.map(id => [id, old[id]])),
-  };
+  // Shared single-layout format: keep the Snow positions.
+  if (Object.hasOwn(old, 'stick')) {
+    record.mobileLayout = {
+      snow: Object.fromEntries(SNOW_CONTROL_IDS.map(id => [id, old[id]])),
+      ember: structuredClone(DEFAULT_MOBILE_LAYOUTS.ember),
+    };
+    return;
+  }
+  // Ember buttons changed meaning with the battle-royale layout, so old positions cannot be carried over.
+  if (Object.hasOwn(old, 'ember') && !isCurrentEmberLayout(old.ember)) {
+    record.mobileLayout = { ...old, ember: structuredClone(DEFAULT_MOBILE_LAYOUTS.ember) };
+  }
 }
 export interface SettingsCache {
   cacheVersion: 2;

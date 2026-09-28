@@ -50,11 +50,12 @@ function SnowDebugHud({ showPosition }: { showPosition: boolean }) {
 function EmberHud() {
   return (
     <>
-      <PositionDisplay />
+      {!isMobileBrowser() && <PositionDisplay />}
       {!isMobileBrowser() && <MovementControlsHint />}
       <PlayerHealthHud />
       <ProgressionHud />
-      <WeaponHud />
+      {/* Touch shows ammo and weapon state in the MobileControls slot bar instead. */}
+      {!isMobileBrowser() && <WeaponHud />}
       <Crosshair />
     </>
   );

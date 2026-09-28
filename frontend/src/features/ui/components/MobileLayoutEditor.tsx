@@ -1,13 +1,15 @@
 import { useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
-import { DEFAULT_MOBILE_LAYOUTS, EMBER_CONTROL_IDS, SNOW_CONTROL_IDS, mobileControlStyle, mobileProfileForScene, type MobileControlId, type MobileLayouts, type MobileProfileId } from '@/features/ui/mobileLayout';
+import { DEFAULT_MOBILE_LAYOUTS, EMBER_CONTROL_IDS, MOBILE_CONTROL_SIZE, SNOW_CONTROL_IDS, mobileControlStyle, mobileProfileForScene, type MobileControlId, type MobileControlPosition, type MobileLayouts, type MobileProfileId } from '@/features/ui/mobileLayout';
+import { mobileControlIcon } from '@/features/ui/components/mobileControlIcons';
+import { MobileControlIcon } from '@/features/ui/components/MobileControlIcon';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import './mobile-layout-editor.css';
 
 const labels: Record<MobileControlId, string> = {
-  stick: 'Move', jump: 'Jump', boost: 'Dash', prone: 'Prone',
-  switch: 'Switch', reload: 'Reload', aim: 'Aim', fire: 'Fire',
+  stick: '이동', jump: '점프', boost: '대시', prone: '엎드리기', sprint: '달리기',
+  fireLeft: '보조 사격', fire: '사격', aim: '조준', reload: '재장전', weapons: '무기 슬롯',
 };
 
 export default function MobileLayoutEditor({ onClose }: { onClose: () => void }) {
@@ -22,9 +24,12 @@ export default function MobileLayoutEditor({ onClose }: { onClose: () => void })
   const move = (id: MobileControlId, event: PointerEvent<HTMLButtonElement>) => {
     const bounds = stage.current?.getBoundingClientRect();
     if (!bounds) return;
-    const radius = id === 'stick' ? Math.min(85, Math.max(55, Math.min(bounds.width * .145, bounds.height * .15))) : 46;
-    const x = Math.min(1 - radius / bounds.width, Math.max(radius / bounds.width, (event.clientX - bounds.left) / bounds.width));
-    const y = Math.min(1 - radius / bounds.height, Math.max(radius / bounds.height, (event.clientY - bounds.top) / bounds.height));
+    // Keep the whole control on screen using its rendered size (tiers and the slot bar differ).
+    const control = event.currentTarget.getBoundingClientRect();
+    const radiusX = control.width / 2;
+    const radiusY = control.height / 2;
+    const x = Math.min(1 - radiusX / bounds.width, Math.max(radiusX / bounds.width, (event.clientX - bounds.left) / bounds.width));
+    const y = Math.min(1 - radiusY / bounds.height, Math.max(radiusY / bounds.height, (event.clientY - bounds.top) / bounds.height));
     setLayouts(current => ({ ...current, [profile]: { ...current[profile], [id]: { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 } } }));
   };
   const save = () => {
@@ -47,13 +52,16 @@ export default function MobileLayoutEditor({ onClose }: { onClose: () => void })
     </div>
     <div className="mobile-layout-editor__stage" ref={stage}>
       <span className="mobile-layout-editor__crosshair" aria-hidden="true">+</span>
-      {(profile === 'snow' ? SNOW_CONTROL_IDS : EMBER_CONTROL_IDS).map(id => <button key={id} type="button"
-        className={`mobile-layout-editor__control${id === 'stick' ? ' mobile-layout-editor__control--stick' : ''}${active === id ? ' is-active' : ''}`}
-        style={mobileControlStyle(profile === 'snow' ? layouts.snow[id as keyof typeof layouts.snow] : layouts.ember[id])}
+      {(profile === 'snow' ? SNOW_CONTROL_IDS : EMBER_CONTROL_IDS).map((id: MobileControlId) => <button key={id} type="button"
+        className={`mobile-layout-editor__control mobile-layout-editor__control--${MOBILE_CONTROL_SIZE[id]}${profile === 'ember' ? ' is-round' : ''}${active === id ? ' is-active' : ''}`}
+        aria-label={labels[id]}
+        style={mobileControlStyle((layouts[profile] as Record<MobileControlId, MobileControlPosition>)[id])}
         onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); setActive(id); move(id, event); }}
         onPointerMove={event => { if (active === id) move(id, event); }}
         onPointerUp={() => setActive(null)} onPointerCancel={() => setActive(null)}
-        onLostPointerCapture={() => setActive(null)}>{labels[id]}</button>)}
+        onLostPointerCapture={() => setActive(null)}>
+        {profile === 'ember' && mobileControlIcon(id) ? <MobileControlIcon shapes={mobileControlIcon(id)!} /> : labels[id]}
+      </button>)}
     </div>
   </div>, document.body);
 }
