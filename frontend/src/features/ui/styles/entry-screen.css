@@ -2470,3 +2470,26 @@
 .es.es--entering {
   pointer-events: none;
 }
+
+/* Landscape phones: the login card (tabs + two fields + button) plus the guest button must fit ~320-430px of height. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .es__overlay { gap: 6px; padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+  .es__brand { gap: 10px; }
+  .es__logo-img { width: 28px; }
+  .es__title { font-size: 1.6rem; line-height: 1.1; }
+  .es__card { padding: 12px 20px; }
+  .es__tabs { margin-bottom: 8px; padding: 3px; }
+  .es__tab { min-height: 32px; font-size: 13px; }
+  .es__card .form-field { margin-bottom: 6px; }
+  .es__card .form-field__label { margin-bottom: 3px; font-size: 11px; }
+  .es__card .form-field__input { min-height: 38px; padding-block: 8px; }
+  .es__card .ui-btn--primary,
+  .es__already-logged .ui-btn--primary { min-height: 40px; margin-top: 6px !important; }
+  .es__guest .ui-btn--ghost { min-height: 38px; }
+  .es__already-logged { gap: 8px; }
+}
+
+@media (orientation: landscape) and (max-height: 360px) {
+  .es__brand { display: none; }
+  .es__card .form-field__label { display: none; }
+}

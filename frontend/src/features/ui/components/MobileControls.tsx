@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
 import { addCameraMouseDelta } from '@/features/camera/cameraInputBuffer';
 import { useTouchInputStore } from '@/features/player/stores/useTouchInputStore';
 import { useWeaponInputStore } from '@/features/weapon/stores/useWeaponInputStore';
@@ -13,7 +13,7 @@ import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import { GRENADE_ICON, MOBILE_CONTROL_ICONS } from '@/features/ui/components/mobileControlIcons';
 import { MobileControlIcon as Icon } from '@/features/ui/components/MobileControlIcon';
-import { MOBILE_CONTROL_SIZE, mobileControlStyle, mobileProfileForScene, type MobileControlId } from '@/features/ui/mobileLayout';
+import { MOBILE_CONTROL_SIZE, PORTRAIT_EMBER_LAYOUT, mobileControlStyle, mobileProfileForScene, type MobileControlId } from '@/features/ui/mobileLayout';
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
 import './mobile-controls.css';
 
@@ -21,6 +21,12 @@ const LOOK_SCALE = 1.4;
 const STICK_DEADZONE = 0.28;
 // Dragging this far above the stick centre (in stick radii) locks sprint, like mobile battle royales.
 const SPRINT_LOCK_REACH = 1.3;
+const portraitQuery = typeof window === 'undefined' ? null : window.matchMedia('(orientation: portrait)');
+const subscribeOrientation = (onChange: () => void) => {
+  portraitQuery?.addEventListener('change', onChange);
+  return () => portraitQuery?.removeEventListener('change', onChange);
+};
+const isPortrait = () => portraitQuery?.matches ?? false;
 const SLOT_LABELS = { RIFLE: 'Rifle', PISTOL: 'Pistol', GRENADE: 'Grenade' } as const;
 
 export function MobileControls() {
@@ -42,6 +48,7 @@ export function MobileControls() {
   const weapon = useWeaponHudStore();
   const aiming = useWeaponInputStore(state => state.aimHeld);
   const layouts = useSettingsStore(state => state.settings.controls.mobileLayout);
+  const portrait = useSyncExternalStore(subscribeOrientation, isPortrait, () => false);
   const profile = mobileProfileForScene(scene);
   const visible = mobileBrowser && ready && !dead && !progressionOpen && !returning && profile !== null;
   const session = `${visible}:${profile}`;
@@ -221,7 +228,7 @@ export function MobileControls() {
     </div>;
   }
 
-  const ember = layouts.ember;
+  const ember = portrait ? PORTRAIT_EMBER_LAYOUT : layouts.ember;
   const fireIcon = weapon.weaponId === 'GRENADE' ? GRENADE_ICON : MOBILE_CONTROL_ICONS.fire;
   return <div className="mobile-controls mobile-controls--ember" aria-label="Touch game controls">
     {look}

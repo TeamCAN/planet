@@ -1,8 +1,7 @@
 /* Matches the escape menu / login card: misty frosted glass with a blue-gray accent. */
 .mobile-controls {
-  --control-size: clamp(62px, min(15vw, 13svh), 92px);
-  --stick-size: clamp(110px, min(29vw, 30svh), 170px);
-  --edge: clamp(12px, min(3vw, 3svh), 28px);
+  --control-size: 62px;
+  --stick-size: 110px;
   --control-line: rgba(255, 255, 255, .62);
   --control-fill: linear-gradient(145deg, rgba(247, 250, 249, .66), rgba(224, 234, 235, .5));
   --control-text: #263d44;
@@ -10,14 +9,18 @@
   --control-accent-strong: #557f89;
   --control-shadow: 0 8px 22px rgba(25, 43, 50, .18), inset 0 1px rgba(255, 255, 255, .88);
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
   z-index: 1050;
   pointer-events: none;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-  font: 700 clamp(11px, min(2.7vw, 2.6svh), 14px) 'Manrope', 'Noto Sans KR', system-ui, sans-serif;
+  font: 700 12px 'Manrope', 'Noto Sans KR', system-ui, sans-serif;
   letter-spacing: .02em;
 }
 
@@ -133,8 +136,8 @@
 
 /* Weapon slots at the bottom centre, one card per weapon. */
 .mobile-controls__weapons {
-  --slot-width: clamp(60px, 9.5vw, 84px);
-  --slot-height: clamp(40px, 11svh, 52px);
+  --slot-width: 64px;
+  --slot-height: 44px;
   --slot-gap: 6px;
   --control-radius-x: calc((var(--slot-width) * 3 + var(--slot-gap) * 2) / 2);
   --control-radius-y: calc(var(--slot-height) / 2);
@@ -208,16 +211,24 @@
 
 @media (max-aspect-ratio: 3/4) {
   .mobile-controls {
-    --control-size: clamp(58px, 15vw, 78px);
-    --stick-size: clamp(104px, 28vw, 146px);
+    --control-size: 58px;
+    --stick-size: 104px;
   }
   .mobile-controls__look { inset: 12% 0 32% 36%; }
 }
 
 @media (max-height: 430px) {
   .mobile-controls {
-    --control-size: clamp(46px, 16svh, 66px);
-    --stick-size: clamp(82px, 32svh, 132px);
+    --control-size: 54px;
+    --stick-size: 98px;
   }
   .mobile-controls__look { inset: 4% 0 24% 40%; }
+}
+
+@media (max-height: 350px) {
+  .mobile-controls {
+    --control-size: 46px;
+    --stick-size: 82px;
+  }
+  .mobile-controls__weapons { --slot-width: 60px; --slot-height: 40px; }
 }
