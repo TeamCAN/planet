@@ -157,7 +157,7 @@ const light = new DirectionalLight();
 light.shadow.bias = -0.0001;
 light.shadow.normalBias = 0.01;
 const csm = new GraphicsCSMShadowNode(light, GRAPHICS_SNAPSHOTS.high.values.shadows);
-assert.equal(csm.fade, true);
+assert.equal(csm.fade, false);
 csm.updateFrustums();
 assert.equal(csm.camera, null);
 const initialize = csm as unknown as { _init: (builder: object) => void };

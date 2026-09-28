@@ -22,7 +22,8 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
   constructor(light: DirectionalLight, settings: GraphicsValues['shadows']) {
     super(light, { cascades: settings.cascades, maxFar: settings.maxDistance, mode: 'practical' });
     this.settings = settings;
-    this.fade = true;
+    // 갱신 시점이 다른 캐스케이드의 그림자 혼합 방지
+    this.fade = false;
   }
 
   override updateFrustums(): void {
