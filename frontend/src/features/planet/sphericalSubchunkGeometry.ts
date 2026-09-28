@@ -21,7 +21,6 @@ interface SubchunkGroup {
 }
 
 const _baryScratch = new Float32Array(3);
-const _centroid = new THREE.Vector3();
 
 export function splitGeometryIntoSphericalSubchunks(
   geometry: THREE.BufferGeometry,
@@ -53,17 +52,14 @@ export function splitGeometryIntoSphericalSubchunks(
 
   for (let tri = 0; tri < triangleCount; tri++) {
     const i0 = tri * 3;
-    _centroid
-      .set(0, 0, 0)
-      .add(readVertex(position, i0))
-      .add(readVertex(position, i0 + 1))
-      .add(readVertex(position, i0 + 2))
-      .multiplyScalar(1 / 3);
+    const x = position.getX(i0) + position.getX(i0 + 1) + position.getX(i0 + 2);
+    const y = position.getY(i0) + position.getY(i0 + 1) + position.getY(i0 + 2);
+    const z = position.getZ(i0) + position.getZ(i0 + 1) + position.getZ(i0 + 2);
+    const lengthSq = x * x + y * y + z * z;
+    if (lengthSq < 9e-10) continue;
+    const inverseLength = 1 / Math.sqrt(lengthSq);
 
-    if (_centroid.lengthSq() < 1e-10) continue;
-    _centroid.normalize();
-
-    const baseChunkId = findChunkForSphereUp(_centroid.x, _centroid.y, _centroid.z, _baryScratch);
+    const baseChunkId = findChunkForSphereUp(x * inverseLength, y * inverseLength, z * inverseLength, _baryScratch);
     if (baseChunkId < 0) continue;
 
     const localSubchunkId = getSubchunkId(_baryScratch[1], _baryScratch[2], subdivisions);
@@ -105,10 +101,6 @@ export function splitGeometryIntoSphericalSubchunks(
       chunkGeo.computeBoundingSphere();
       return chunkGeo;
     });
-}
-
-function readVertex(attr: THREE.BufferAttribute, index: number): THREE.Vector3 {
-  return new THREE.Vector3(attr.getX(index), attr.getY(index), attr.getZ(index));
 }
 
 function getSubchunkId(baryJ: number, baryK: number, subdivisions: number): number {

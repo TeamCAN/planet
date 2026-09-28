@@ -4,7 +4,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { cameraProjectionMatrix, cameraViewMatrix, positionWorld, time, uv, vec3, vec4 } from 'three/tsl';
 import type { BiomeId } from '@/features/biome';
 import { windUniforms } from '@/features/weather/windUniforms';
-import { TerrainSurfaceIndex, type TerrainSurfaceSample } from '@/features/planet/terrainSurfaceIndex';
+import { getSharedTerrainSurfaceIndex, type TerrainSurfaceSample } from '@/features/planet/terrainSurfaceIndex';
 import { InstancedPlanetObjects } from '@/global/components/canvas/helpers/InstancedPlanetObjects';
 
 export interface ProceduralGrassProps {
@@ -65,7 +65,7 @@ function createGrassPlacements(terrain: readonly THREE.BufferGeometry[], options
   } = options;
   const random = createRandom(seed);
   const allowedBiomes = biomes ? new Set(biomes) : null;
-  const surface = new TerrainSurfaceIndex(terrain);
+  const surface = getSharedTerrainSurfaceIndex(terrain);
   const direction = new THREE.Vector3();
   const tangent = new THREE.Vector3();
   const bitangent = new THREE.Vector3();

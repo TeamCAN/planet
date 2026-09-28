@@ -127,11 +127,11 @@ export default class Geometry {
       });
       geo.computeVertexNormals();
       this.onProgress?.('terrain', 0.6);
+      smoothTerrainNormals(geo, vertexIds, posToId.size);
       this.applyBiomeWeights(geo, vertexIds, posToId.size, (progress) => {
         this.onProgress?.('terrain', 0.6 + progress * 0.25);
       });
       Geometry._bounceMapData = bakePlanetBounceMap(geo);
-      smoothTerrainNormals(geo, vertexIds, posToId.size);
 
       Geometry._planetChunks.push(...splitGeometryIntoSphericalSubchunks(
         geo,
@@ -278,29 +278,15 @@ function assignBiomeWeights(
   const pos = geo.attributes.position;
   const normalAttr = geo.attributes.normal;
   const islandAttr = geo.getAttribute(TERRAIN_ISLAND_ATTRIBUTE);
-  const numFaces = pos.count / 3;
   const weights = new Uint8Array(pos.count * BIOME_WEIGHT_COUNT);
   const biomeIds = new Uint8Array(pos.count);
   const logicalWeights = new Uint8Array(uniqueCount * BIOME_WEIGHT_COUNT);
   const logicalBiomeIds = new Uint8Array(uniqueCount);
-  const logicalNormals = new Float32Array(uniqueCount * 3);
   const sampled = new Uint8Array(uniqueCount);
   const weightSample = new Float32Array(BIOME_WEIGHT_COUNT);
   const position = new THREE.Vector3();
   const upUnit = new THREE.Vector3();
   const normal = new THREE.Vector3();
-
-  for (let face = 0; face < numFaces; face++) {
-    const firstVertex = face * 3;
-    normal.fromBufferAttribute(normalAttr, firstVertex);
-    for (let corner = 0; corner < 3; corner++) {
-      const normalOffset = vertexIds[firstVertex + corner] * 3;
-      logicalNormals[normalOffset] += normal.x;
-      logicalNormals[normalOffset + 1] += normal.y;
-      logicalNormals[normalOffset + 2] += normal.z;
-    }
-    if ((face & 4095) === 0) onProgress?.(0.25 * face / numFaces);
-  }
 
   for (let vertex = 0; vertex < pos.count; vertex++) {
     const logicalId = vertexIds[vertex];
@@ -308,12 +294,7 @@ function assignBiomeWeights(
       sampled[logicalId] = 1;
       position.fromBufferAttribute(pos, vertex);
       upUnit.copy(position).normalize();
-      const normalOffset = logicalId * 3;
-      normal.set(
-        logicalNormals[normalOffset],
-        logicalNormals[normalOffset + 1],
-        logicalNormals[normalOffset + 2],
-      ).normalize();
+      normal.fromBufferAttribute(normalAttr, vertex);
 
       const elevation = position.length() - radius;
       const slope = 1 - Math.max(0, normal.dot(upUnit));
@@ -332,7 +313,7 @@ function assignBiomeWeights(
       }
       logicalBiomeIds[logicalId] = classifyBiome(sample);
     }
-    if ((vertex & 8191) === 0) onProgress?.(0.25 + 0.5 * vertex / pos.count);
+    if ((vertex & 8191) === 0) onProgress?.(0.75 * vertex / pos.count);
   }
 
   for (let vertex = 0; vertex < pos.count; vertex++) {

@@ -7,7 +7,7 @@ import type { NetworkTransform } from '@/features/network/types';
 import Geometry from '@/features/planet/Geometry';
 import { samplePlanetColliderSurface } from '@/features/planet/planetColliderGeometry';
 import { BiomeId } from '@/features/biome';
-import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { getSharedTerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
 
 export const PLAYER_SPAWN_RADIUS = 90;
 export const PLAYER_SPAWN_SURFACE_OFFSET = 1.1;
@@ -32,13 +32,6 @@ export interface PlannedPlayerSpawn {
 const _rayOrigin = new THREE.Vector3();
 const _rayDirection = new THREE.Vector3();
 const _hitPosition = new THREE.Vector3();
-let terrainSurfaceIndex: TerrainSurfaceIndex | null = null;
-
-function getTerrainSurfaceIndex(): TerrainSurfaceIndex {
-  terrainSurfaceIndex ??= new TerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
-  return terrainSurfaceIndex;
-}
-
 export function getRandomPlanetDirection(): THREE.Vector3 {
   const u = Math.random();
   const v = Math.random();
@@ -126,7 +119,7 @@ export function resolveSpawnPositionFromTerrain(
 
 function resolveLandSpawn(direction: THREE.Vector3, requiredBiome?: BiomeId): PlannedPlayerSpawn | null {
   const unitDirection = direction.clone().normalize();
-  const sample = getTerrainSurfaceIndex().sample(
+  const sample = getSharedTerrainSurfaceIndex(new Geometry().snowyPlanetGeometry).sample(
     unitDirection.x,
     unitDirection.y,
     unitDirection.z,
