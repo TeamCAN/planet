@@ -24,12 +24,23 @@ interface SnowballState {
     setPhysicsState: (isAccelerating: boolean, isDecelerating: boolean) => void;
     setMovementSpeed: (speed: number) => void;
     startInvulnerability: () => void;
+    expireInvulnerability: () => void;
     resetLocalSnowball: () => void;
     updateSnowball: (peerId: string, data: SnowballData) => void;
     removeSnowball: (peerId: string) => void;
 }
 
 let invulnerabilityTimer: ReturnType<typeof setTimeout> | null = null;
+const handleVisibilityChange = () => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+        useSnowballStore.getState().expireInvulnerability();
+    }
+};
+const stopInvulnerabilityTimer = () => {
+    if (invulnerabilityTimer) clearTimeout(invulnerabilityTimer);
+    invulnerabilityTimer = null;
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', handleVisibilityChange);
+};
 
 // Global store for the local player's snowball state (size, speed, physics flags)
 // plus a lookup table of other players' snowballs for rendering/scoring.
@@ -61,16 +72,19 @@ export const useSnowballStore = create<SnowballState>((set, get) => ({
     setMovementSpeed: (speed) => set((s) => (s.movementSpeed === speed) ? s : { movementSpeed: speed }),
     startInvulnerability: () => {
         const invulnerableUntil = Date.now() + snowballSettings.invulnerabilityDuration * 1000;
-        if (invulnerabilityTimer) clearTimeout(invulnerabilityTimer);
+        stopInvulnerabilityTimer();
         set({ invulnerableUntil });
-        invulnerabilityTimer = setTimeout(() => {
-            set((state) => state.invulnerableUntil === invulnerableUntil
-                ? { invulnerableUntil: 0 }
-                : state);
-            invulnerabilityTimer = null;
-        }, snowballSettings.invulnerabilityDuration * 1000);
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', handleVisibilityChange);
+        invulnerabilityTimer = setTimeout(() => get().expireInvulnerability(), snowballSettings.invulnerabilityDuration * 1000);
     },
-    resetLocalSnowball: () => set({
+    expireInvulnerability: () => {
+        if (!get().invulnerableUntil || Date.now() < get().invulnerableUntil) return;
+        stopInvulnerabilityTimer();
+        set({ invulnerableUntil: 0 });
+    },
+    resetLocalSnowball: () => {
+        stopInvulnerabilityTimer();
+        set({
         score: INITIAL_SNOWBALL_SCORE,
         radius: snowballSettings.initialRadius,
         movementSpeed: 5,
@@ -78,7 +92,8 @@ export const useSnowballStore = create<SnowballState>((set, get) => ({
         isAccelerating: false,
         isDecelerating: false,
         invulnerableUntil: 0,
-    }),
+        });
+    },
     updateSnowball: (peerId, data) => set((state) => ({
         snowballs: { ...state.snowballs, [peerId]: data }
     })),
