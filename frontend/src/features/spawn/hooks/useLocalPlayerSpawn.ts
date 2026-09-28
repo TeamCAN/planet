@@ -5,6 +5,7 @@ import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers'
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import {
   getRandomPlanetDirection,
+  planSnowRespawn,
   pickSpawnDirection,
   resolveSpawnPosition,
   resolveSpawnPositionFromTerrain,
@@ -16,7 +17,7 @@ import * as THREE from 'three';
 
 const RESOLVE_RETRY_MS = 8000;
 
-export function useLocalPlayerSpawn(active = true): {
+export function useLocalPlayerSpawn(active = true, snowBiomeRespawn = false): {
   position: PlayerSpawnPosition | null;
   key: string | undefined;
 } {
@@ -43,6 +44,8 @@ export function useLocalPlayerSpawn(active = true): {
   const previousRoomIdRef = useRef(roomId);
   const previousSpawnRequestIdRef = useRef(spawnRequestId);
   const previousRespawnRequestIdRef = useRef(respawnRequestId);
+  const respawnPendingRef = useRef(false);
+  const plannedRespawnPositionRef = useRef<PlayerSpawnPosition | null>(null);
   const networkSpawnPendingRef = useRef(Boolean(roomId));
   const preparedSpawnSequenceRef = useRef(-1);
 
@@ -82,12 +85,13 @@ export function useLocalPlayerSpawn(active = true): {
 
     previousRespawnRequestIdRef.current = respawnRequestId;
     plannedLandingDirectionRef.current = null;
+    respawnPendingRef.current = snowBiomeRespawn;
     networkSpawnPendingRef.current = Boolean(roomId);
     queueMicrotask(() => {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [respawnRequestId, roomId]);
+  }, [respawnRequestId, roomId, snowBiomeRespawn]);
 
   useLayoutEffect(() => {
     if (position || preparedSpawnSequenceRef.current === spawnSequence) return;
@@ -95,7 +99,14 @@ export function useLocalPlayerSpawn(active = true): {
     preparedSpawnSequenceRef.current = spawnSequence;
     const shouldUseNetworkSpawn = Boolean(roomId) || networkSpawnPendingRef.current;
     spawnStartedAtRef.current = performance.now();
-    spawnDirectionRef.current = plannedLandingDirectionRef.current
+    const respawnPlan = respawnPendingRef.current
+      ? planSnowRespawn(getNetworkSpawnPlayers(), shouldUseNetworkSpawn)
+      : null;
+    respawnPendingRef.current = false;
+    plannedRespawnPositionRef.current = respawnPlan?.position ?? null;
+    spawnDirectionRef.current = respawnPlan
+      ? new THREE.Vector3(...respawnPlan.direction)
+      : plannedLandingDirectionRef.current
       ? new THREE.Vector3(...plannedLandingDirectionRef.current).normalize()
       : shouldUseNetworkSpawn
         ? pickSpawnDirection(getNetworkSpawnPlayers())
@@ -109,6 +120,14 @@ export function useLocalPlayerSpawn(active = true): {
     if (position) return;
 
     return scheduleLoadingRetry(() => {
+      if (plannedRespawnPositionRef.current) {
+        const plannedPosition = plannedRespawnPositionRef.current;
+        plannedRespawnPositionRef.current = null;
+        networkSpawnPendingRef.current = false;
+        setPosition(plannedPosition);
+        return true;
+      }
+
       const direction = spawnDirectionRef.current;
       const resolved = resolveSpawnPosition(direction, rapierWorld);
       if (resolved) {
