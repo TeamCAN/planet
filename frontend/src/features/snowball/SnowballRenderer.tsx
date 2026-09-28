@@ -119,7 +119,7 @@ export default function SnowballRenderer() {
         if (snowLastPosRef.current) {
             _snowPrev.copy(snowLastPosRef.current);
             const trailDistanceSq = currentPos.distanceToSquared(_snowPrev);
-            const maxContinuousDistance = Math.max(25, snowball.radius * 8);
+            const maxContinuousDistance = Math.min(100, Math.max(25, snowball.radius * 8));
             if (trailDistanceSq > maxContinuousDistance * maxContinuousDistance) {
                 snowLastPosRef.current.copy(currentPos);
                 snowLastStampTimeRef.current = clock.elapsedTime;

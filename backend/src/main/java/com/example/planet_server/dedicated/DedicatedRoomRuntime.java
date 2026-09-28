@@ -57,6 +57,8 @@ public class DedicatedRoomRuntime {
 	// Mirrors ITEM_PICKUP_RADIUS in frontend/src/features/items/constants.ts.
 	private static final double ITEM_PICKUP_RADIUS = 3.5;
 	private static final long MAX_TRANSFORM_AGE_MS = 1000;
+	private static final double SNOW_TRAIL_REFILL_MS = 45;
+	private static final double SNOW_TRAIL_BURST = 4;
 	private static final long ITEM_TTL_MS = 120000;
 	private static final int MAX_ITEMS = 256;
 	private static final long FIXED_ITEM_RESPAWN_MS = 15_000;
@@ -156,11 +158,24 @@ public class DedicatedRoomRuntime {
 
 	private record PlayerPosition(String playerId, Vec3 position) {}
 
+	private static final class SnowTrailBudget {
+		double tokens = SNOW_TRAIL_BURST;
+		long updatedAt;
+
+		SnowTrailBudget(long now) { updatedAt = now; }
+
+		boolean hasToken(long now) {
+			tokens = Math.min(SNOW_TRAIL_BURST, tokens + Math.max(0, now - updatedAt) / SNOW_TRAIL_REFILL_MS);
+			updatedAt = now;
+			return tokens >= 1;
+		}
+	}
+
 	private static final class RoomState {
 		boolean closed;
 		final String generation = UUID.randomUUID().toString();
 		final SnowWorldState snow = new SnowWorldState();
-		final Map<String, Long> snowTrailAt = new HashMap<>();
+		final Map<String, SnowTrailBudget> snowTrailBudgets = new HashMap<>();
 		long sequence;
 		final Map<String, Long> transformAt = new ConcurrentHashMap<>();
 		final Map<String, Double> playerHealth = new HashMap<>();
@@ -262,28 +277,47 @@ public class DedicatedRoomRuntime {
 		}
 	}
 
+	public record SnowTrailOutcome(SnowWorldState.Applied applied, String rejectionReason) {}
+
 	public SnowWorldState.Applied applySnowTrail(String sessionId, String playerId, JsonNode data) {
+		return applySnowTrailOutcome(sessionId, playerId, data).applied();
+	}
+
+	public SnowTrailOutcome applySnowTrailOutcome(String sessionId, String playerId, JsonNode data) {
 		RoomState room = rooms.get(sessionId);
-		if (room == null) return null;
+		if (room == null) return new SnowTrailOutcome(null, "room_missing");
 		synchronized (room) {
-			if (room.closed) return null;
+			if (room.closed) return new SnowTrailOutcome(null, "room_closed");
 			JsonNode transform = room.players.get(playerId);
-			if (transform == null || !"PLANET".equals(transform.path("scene").asText())) return null;
+			if (transform == null || !"PLANET".equals(transform.path("scene").asText()))
+				return new SnowTrailOutcome(null, "scene_or_transform");
 			JsonNode snowball = room.snowballs.get(playerId);
+			SnowWorldState.Point playerPosition = SnowWorldState.point(transform.path("position"));
+			SnowWorldState.Point snowballPosition = snowball == null ? null
+					: SnowWorldState.point(snowball.path("position"));
 			if (snowball != null) {
 				double currentRadius = snowball.path("radius").asDouble(Double.NaN);
 				double requestedRadius = data == null ? Double.NaN : data.path("radius").asDouble(Double.NaN);
 				if (!Double.isFinite(currentRadius) || !Double.isFinite(requestedRadius)
-						|| Math.abs(currentRadius - requestedRadius) > Math.max(0.3, currentRadius * 0.1)) return null;
+						|| Math.abs(currentRadius - requestedRadius) > Math.max(0.3, currentRadius * 0.1))
+					return new SnowTrailOutcome(null, "radius_mismatch");
+				if (snowballPosition == null || playerPosition == null)
+					return new SnowTrailOutcome(null, "missing_position");
+				if (snowballPosition.distance(playerPosition) > currentRadius * 2 + 20)
+					return new SnowTrailOutcome(null, "player_snowball_distance");
 			}
 			long now = clock.getAsLong();
 			String eventId = data == null ? "" : data.path("id").asText("");
-			if (!room.snow.alreadyApplied(playerId, eventId)
-					&& now - room.snowTrailAt.getOrDefault(playerId, Long.MIN_VALUE / 2) < 45) return null;
-			SnowWorldState.Point position = SnowWorldState.point(transform.path("position"));
-			SnowWorldState.Applied applied = room.snow.apply(playerId, data, position);
-			if (applied != null && !applied.duplicate()) room.snowTrailAt.put(playerId, now);
-			return applied;
+			boolean duplicate = room.snow.alreadyApplied(playerId, eventId);
+			SnowTrailBudget budget = room.snowTrailBudgets.computeIfAbsent(playerId, ignored -> new SnowTrailBudget(now));
+			if (!duplicate && !budget.hasToken(now)) return new SnowTrailOutcome(null, "rate_limit");
+			SnowWorldState.Point referencePosition = snowballPosition == null ? playerPosition : snowballPosition;
+			String rejectionReason = room.snow.rejectionReason(data, referencePosition);
+			if (rejectionReason != null) return new SnowTrailOutcome(null, rejectionReason);
+			SnowWorldState.Applied applied = room.snow.apply(playerId, data,
+					referencePosition);
+			if (applied != null && !applied.duplicate()) budget.tokens -= 1;
+			return new SnowTrailOutcome(applied, applied == null ? "unknown" : null);
 		}
 	}
 
@@ -1134,6 +1168,7 @@ public class DedicatedRoomRuntime {
             room.healthRevisions.remove(playerId);
             room.pendingSkills.removeIf(event -> event.playerId().equals(playerId));
 			room.transformAt.remove(playerId); room.budgets.remove(playerId);
+			room.snowTrailBudgets.remove(playerId);
 			room.pendingContactDamage.removeIf(event -> event.playerId().equals(playerId));
 			room.snowballs.remove(playerId);
 			room.nameTags.remove(playerId);
