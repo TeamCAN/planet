@@ -32,6 +32,10 @@ import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { playerSettings } from '@/features/player/constants';
 import { StunStars } from '@/features/graphic/effects/StunStars';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { SnowballRef } from '@/core/traits/SnowballRef';
+import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
+import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
+import { resetSnowPlayerMovementState } from '@/core/systems/updateSnowPlayerMovement';
 
 const _playerFramePosition = new THREE.Vector3();
 const _playerFrameDisplacement = new THREE.Vector3();
@@ -285,6 +289,26 @@ const Player = ({
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
           usePlayerStatsStore.getState().resetHealth();
+          useSnowballStore.getState().resetLocalSnowball();
+          useItemEffectStore.getState().reset();
+          resetSnowPlayerMovementState();
+          kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
+            snowball.setScore(INITIAL_SNOWBALL_SCORE);
+            snowball.currentVelocity = 0;
+            snowball.lastPosition = null;
+            snowball.isAirborne = false;
+            snowball.airVerticalVelocity = 0;
+            snowball.isCollidingObstacle = false;
+            snowball.isCollidingRemotePlayer = false;
+            snowball.kineticEnergy = 0;
+            snowball.lastDamage = 0;
+            snowball.rigCollisionThisFrame = false;
+            snowball.rigDamageCollisionThisFrame = false;
+            snowball.rigImpactSpeed = 0;
+            snowball.obstacleHitHandles.clear();
+            snowball.latestImpact = null;
+            snowball.latestImpactExpiresAt = 0;
+          });
 
           requestRespawn();
           return true;
