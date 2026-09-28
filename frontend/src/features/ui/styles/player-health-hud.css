@@ -12,3 +12,11 @@
   background: rgba(18, 8, 5, 0.74);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
 }
+
+/* Touch: bottom centre just above the default weapon slot bar, like mobile battle royales. */
+.player-health-hud--touch {
+  left: 50%;
+  bottom: calc(8svh + clamp(40px, 11svh, 52px) / 2 + 8px);
+  transform: translateX(-50%) scale(.82);
+  transform-origin: bottom center;
+}

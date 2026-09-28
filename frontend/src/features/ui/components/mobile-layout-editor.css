@@ -94,5 +94,22 @@
   user-select: none;
 }
 .mobile-layout-editor__control--stick { --control-radius: clamp(52px, min(14.5vw, 15svh), 85px); width: clamp(104px, min(29vw, 30svh), 170px); height: clamp(104px, min(29vw, 30svh), 170px); border-radius: 50%; }
+/* Same size tiers as the live controls (MOBILE_CONTROL_SIZE). */
+.mobile-layout-editor { --control-size: clamp(58px, min(15vw, 13svh), 92px); }
+.mobile-layout-editor__control--md,
+.mobile-layout-editor__control--xl,
+.mobile-layout-editor__control--sm { --control-radius: calc(var(--size) / 2); width: var(--size); height: var(--size); }
+.mobile-layout-editor__control--md { --size: var(--control-size); }
+.mobile-layout-editor__control--xl { --size: calc(var(--control-size) * 1.38); }
+.mobile-layout-editor__control--sm { --size: calc(var(--control-size) * .74); }
+.mobile-layout-editor__control--bar {
+  --control-radius-x: calc((clamp(60px, 9.5vw, 84px) * 3 + 12px) / 2);
+  --control-radius-y: calc(clamp(40px, 11svh, 52px) / 2);
+  width: calc(var(--control-radius-x) * 2);
+  height: calc(var(--control-radius-y) * 2);
+  border-radius: 12px;
+}
+.mobile-layout-editor__control.is-round:not(.mobile-layout-editor__control--bar) { border-radius: 50%; }
+.mobile-layout-editor__control .mobile-controls__icon { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mobile-layout-editor__control.is-active { --button-border: transparent; background: var(--editor-accent); color: #f6faf9; box-shadow: 0 12px 28px rgba(25, 43, 50, .26); }
 @media (max-height: 430px) { .mobile-layout-editor__toolbar { padding-block: 6px; } .mobile-layout-editor__control--stick { width: 90px; height: 90px; } }

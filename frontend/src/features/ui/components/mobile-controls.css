@@ -63,12 +63,15 @@
 }
 
 .mobile-controls__button {
-  --control-radius: calc(var(--control-size) / 2);
+  --size: var(--control-size);
+  --control-radius: calc(var(--size) / 2);
   position: absolute;
   transform: translate(-50%, -50%);
-  width: var(--control-size);
-  height: var(--control-size);
+  display: grid;
+  width: var(--size);
+  height: var(--size);
   min-width: 0;
+  place-items: center;
   padding: 0;
   border: 1px solid var(--control-line);
   border-radius: 14px;
@@ -94,6 +97,78 @@
   color: #f6faf9;
   transform: translate(-50%, calc(-50% + 1px));
 }
+
+/* Size tiers (see MOBILE_CONTROL_SIZE): the main fire button dominates, utility buttons stay small. */
+.mobile-controls__button--xl { --size: calc(var(--control-size) * 1.38); }
+.mobile-controls__button--sm { --size: calc(var(--control-size) * .74); }
+.mobile-controls--ember .mobile-controls__button { border-radius: 50%; }
+
+.mobile-controls__icon {
+  width: 46%;
+  height: 46%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mobile-controls__button--sm .mobile-controls__icon { width: 52%; height: 52%; }
+
+/* Toggled state: sprint lock, aim, reloading. */
+.mobile-controls__button.is-on { --button-border: transparent; background: var(--control-accent); color: #f6faf9; }
+
+.mobile-controls__caption {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--control-accent);
+  color: #f6faf9;
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  box-shadow: 0 4px 12px rgba(25, 43, 50, .2);
+}
+
+/* Weapon slots at the bottom centre, one card per weapon. */
+.mobile-controls__weapons {
+  --slot-width: clamp(60px, 9.5vw, 84px);
+  --slot-height: clamp(40px, 11svh, 52px);
+  --slot-gap: 6px;
+  --control-radius-x: calc((var(--slot-width) * 3 + var(--slot-gap) * 2) / 2);
+  --control-radius-y: calc(var(--slot-height) / 2);
+  position: absolute;
+  display: flex;
+  gap: var(--slot-gap);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+.mobile-controls__slot {
+  display: flex;
+  width: var(--slot-width);
+  height: var(--slot-height);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 4px;
+  border: 1px solid var(--button-border, var(--control-line));
+  border-radius: 12px;
+  background: var(--control-fill);
+  color: var(--control-text);
+  font: inherit;
+  box-shadow: var(--control-shadow);
+  backdrop-filter: blur(12px) saturate(.8);
+  -webkit-backdrop-filter: blur(12px) saturate(.8);
+  touch-action: none;
+}
+.mobile-controls__slot strong { overflow: hidden; max-width: 100%; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.mobile-controls__slot small { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .85; }
+.mobile-controls__slot.is-on { --button-border: transparent; background: var(--control-accent); color: #f6faf9; }
+
+/* Ember: the whole right side (minus buttons) steers the camera. */
+.mobile-controls--ember .mobile-controls__look { inset: 8% 0 0 40%; }
 
 /* Primary action uses the solid accent, like the settings "apply" button. */
 .mobile-controls__button--fire {

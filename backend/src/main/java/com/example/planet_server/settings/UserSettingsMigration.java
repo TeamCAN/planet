@@ -14,6 +14,13 @@ public final class UserSettingsMigration {
                 if (!controls.containsKey("mobileLayout")) updatedControls.put("mobileLayout", UserSettingsDefaults.mobileLayout());
                 else if (controls.get("mobileLayout") instanceof Map<?, ?> legacy && legacy.containsKey("stick"))
                     updatedControls.put("mobileLayout", UserSettingsDefaults.splitMobileLayout(legacy));
+                else if (controls.get("mobileLayout") instanceof Map<?, ?> layouts && layouts.containsKey("ember")
+                    && !UserSettingsDefaults.isCurrentEmberLayout(layouts.get("ember"))) {
+                    var upgraded = new LinkedHashMap<String, Object>();
+                    layouts.forEach((key, value) -> upgraded.put((String) key, value));
+                    upgraded.put("ember", UserSettingsDefaults.emberLayout());
+                    updatedControls.put("mobileLayout", upgraded);
+                }
                 normalized.put("controls", updatedControls);
             }
             try { UserSettingsValidator.document(normalized); }
