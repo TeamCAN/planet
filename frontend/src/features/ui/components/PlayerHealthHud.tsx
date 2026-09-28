@@ -1,5 +1,6 @@
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { StatusBar } from '@/features/ui/components/StatusBar';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import '@/features/ui/styles/player-health-hud.css';
 
 export function PlayerHealthHud() {
@@ -7,7 +8,7 @@ export function PlayerHealthHud() {
   const maxHealth = usePlayerStatsStore((state) => state.maxHealth);
 
   return (
-    <div className="player-health-hud">
+    <div className={`player-health-hud${isMobileBrowser() ? ' player-health-hud--touch' : ''}`}>
       <StatusBar
         current={health}
         max={maxHealth}

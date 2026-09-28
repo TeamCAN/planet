@@ -4,6 +4,7 @@ import { useServerNetwork } from './hooks/useServerNetwork';
 import { NetworkUI } from './NetworkUI';
 import { SessionSelectScreen } from './SessionSelectScreen';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 interface NetworkManagerProps {
     sceneName?: string;
@@ -20,7 +21,9 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     });
     const [showSessionSelect, setShowSessionSelect] = useState(false);
     const prevSceneNameRef = useRef(sceneName);
-    const showDevelopmentUi = (sceneName !== 'PLANET' && sceneName !== 'PLANET_SELECT') || planetUiMode === 'development';
+    // Phones have no room for the debug panel over the touch controls; it needs the explicit development mode there.
+    const showDevelopmentUi = planetUiMode === 'development'
+        || (!isMobileBrowser() && sceneName !== 'PLANET' && sceneName !== 'PLANET_SELECT');
 
     useEffect(() => {
         document.body.appendChild(container);

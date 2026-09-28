@@ -71,6 +71,17 @@
   .player-death-overlay { padding-top: 28px; }
   .player-death-overlay__divider { margin: 20px auto; }
 }
+/* Landscape phones: compress the copy and put the two actions side by side so nothing scrolls. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .player-death-overlay { padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  .player-death-overlay__content { width: min(560px, 100%); }
+  .player-death-overlay__title { font-size: 26px; line-height: 1.3; }
+  .player-death-overlay__message { margin-top: 8px; font-size: 13px; line-height: 1.5; }
+  .player-death-overlay__divider { margin: 12px auto; }
+  .player-death-overlay__reassurance { line-height: 1.5; }
+  .player-death-overlay__actions { flex-direction: row; width: min(460px, 100%); margin-top: 14px; }
+  .player-death-overlay__actions button { flex: 1; min-height: 42px; padding-block: 10px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .player-death-overlay::before { animation-duration: 150ms; animation-delay: 0ms; }
   .player-death-overlay *, .player-death-overlay--ready .player-death-overlay__content { transform: none; transition-duration: 150ms; }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createDefaultSettings } from '@/features/accounts/settings/constants';
+import { DEFAULT_MOBILE_LAYOUTS } from '@/features/ui/mobileLayout';
 import { validateSettingsChanges, validateUserSettings, mergeSettings } from '@/features/accounts/settings/validateUserSettings';
 import { SettingsSyncController } from '@/features/accounts/settings/services/SettingsSyncController';
 import { cacheKey, loadSettingsCache, saveSettingsCache } from '@/features/accounts/settings/storage/settingsCache';
@@ -90,17 +91,32 @@ function harness() {
   h.controller.stop();
 }
 
-// Cached layouts from the earlier shared-button format keep their positions.
+const legacyEmberLayout = {
+  stick: { x: .16, y: .79 }, jump: { x: .61, y: .43 }, boost: { x: .72, y: .71 }, prone: { x: .86, y: .71 },
+  switch: { x: .72, y: .58 }, reload: { x: .58, y: .71 }, aim: { x: .72, y: .84 }, fire: { x: .86, y: .84 },
+};
+
+// Cached layouts from the earlier shared-button format keep their Snow positions; Ember gets the new default.
 {
   const h = harness();
   const old = createDefaultSettings();
-  const legacy = structuredClone(old.controls.mobileLayout.ember);
-  legacy.jump = { x: .61, y: .43 };
-  (old.controls as unknown as { mobileLayout: unknown }).mobileLayout = legacy;
+  (old.controls as unknown as { mobileLayout: unknown }).mobileLayout = structuredClone(legacyEmberLayout);
   h.storage.set(cacheKey('mobile'), JSON.stringify({ cacheVersion: 2, serverSnapshot: old, pending: {} }));
   const restored = loadSettingsCache(h.adapter, 'mobile');
-  assert.deepEqual(restored?.serverSnapshot.controls.mobileLayout.snow.jump, legacy.jump);
-  assert.deepEqual(restored?.serverSnapshot.controls.mobileLayout.ember.jump, legacy.jump);
+  assert.deepEqual(restored?.serverSnapshot.controls.mobileLayout.snow.jump, legacyEmberLayout.jump);
+  assert.deepEqual(restored?.serverSnapshot.controls.mobileLayout.ember, DEFAULT_MOBILE_LAYOUTS.ember);
+}
+
+// Split layouts with the pre-battle-royale Ember buttons reset only Ember.
+{
+  const h = harness();
+  const old = createDefaultSettings();
+  old.controls.mobileLayout.snow.jump = { x: .62, y: .44 };
+  (old.controls.mobileLayout as unknown as { ember: unknown }).ember = structuredClone(legacyEmberLayout);
+  h.storage.set(cacheKey('mobile'), JSON.stringify({ cacheVersion: 2, serverSnapshot: old, pending: {} }));
+  const restored = loadSettingsCache(h.adapter, 'mobile');
+  assert.deepEqual(restored?.serverSnapshot.controls.mobileLayout.snow.jump, { x: .62, y: .44 });
+  assert.deepEqual(restored?.serverSnapshot.controls.mobileLayout.ember, DEFAULT_MOBILE_LAYOUTS.ember);
 }
 
 // In-flight acknowledgement cannot erase a later edit.

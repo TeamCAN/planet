@@ -40,6 +40,7 @@ import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
 import { SnowHud } from '@/features/ui/components/SnowHud';
 import { PlanetControlsHint } from '@/features/ui/components/PlanetControlsHint';
+import { MobileControls } from '@/features/ui/components/MobileControls';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import PlayerCompass from '@/features/ui/components/PlayerCompass';
@@ -58,14 +59,14 @@ function GameCanvas() {
 
   return (
     <>
-      <div className="game-world-reveal game-world-reveal--active">
+      <div className="game-world-reveal game-world-reveal--active game-touch-surface">
         <KeyboardControls map={keyboardControlMap}>
         <Canvas
           gl={createWebGPURenderer}
           shadows={renderSettings.shadowMapType}
           linear={false}
           flat={false}
-          style={{ width: "100vw", height: "100vh", display: "block" }}
+          style={{ width: "100%", height: "100%", display: "block" }}
           resize={{ scroll: false }}
         >
           <RuntimeSceneMonitor />
@@ -206,6 +207,8 @@ function App() {
         </>
       )}
       <PlanetReturnOverlay />
+      {/* Visibility per scene, loading and death state is decided inside MobileControls. */}
+      <MobileControls />
     </>
   );
 }
