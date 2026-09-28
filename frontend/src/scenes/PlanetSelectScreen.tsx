@@ -10,6 +10,7 @@ import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers'
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
+import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
 import { paceLoadingTasks, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
@@ -148,6 +149,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       if (controller.signal.aborted) return;
       releasePacingRef.current?.();
       releasePacingRef.current = null;
+      useLoadingStore.getState().setWorldRevealActive(false);
       setPhase("launching");
       const motionVersion = setEntryPlanetMotionTarget("launch");
       await waitForEntryPlanetMotion(motionVersion, controller.signal);
