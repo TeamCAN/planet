@@ -9,6 +9,7 @@ import { CharacterRef } from '@/core/traits/CharacterRef';
 import { SnowballRef } from '@/core/traits/SnowballRef';
 import { planetSettings } from '@/features/planet/constants';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
+import { sound } from '@/features/audio/sound';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import {
   ITEM_FLOAT_AMPLITUDE,
@@ -261,6 +262,7 @@ function tryPickup(slot: PreparedSlot, context: PickupContext, now: number): voi
 
   // 타입별 처리는 전부 applyEffect 안에 있다(SNOWBALL_GROW의 점수 보상 포함).
   useItemEffectStore.getState().applyEffect(slot.type);
+  void sound.play('itemGet', { volume: 0.65 });
 
   // 디버그 아이템도 스폰 자체가 공유되므로(debugSlots.ts) 획득도 똑같이 알린다.
   const { playerId, syncItemPickup } = useNetworkStore.getState();

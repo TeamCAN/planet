@@ -6,6 +6,7 @@ import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { snowballSettings } from '@/features/snowball/constants';
 import { consumePredictedKnockback, markConfirmedKnockback } from '@/features/snowball/systems/predictedKnockback';
+import { sound } from '@/features/audio/sound';
 
 const _hitPos = new THREE.Vector3();
 const _knockbackDir = new THREE.Vector3();
@@ -36,6 +37,7 @@ export function processDefensiveHit(world: World) {
                 `| 위치:`, hit.hitPosition,
             );
         } else if (hit.targetEntity?.has(IsPlayer)) {
+            void sound.play('snowballHit', { volume: 0.7 });
             // ② 상대방 눈덩이가 로컬 플레이어를 타격
             if (hit.wasDashing && !hit.authoritativeKnockback) {
                 // 피격 반대쪽 접선 방향으로 충격 속도 추가

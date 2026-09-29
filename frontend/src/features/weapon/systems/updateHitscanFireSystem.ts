@@ -103,6 +103,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
 
     const isAiming = weapon.isAiming;
     ammo.magazineAmmo -= 1;
+    void sound.play('weaponFire', { volume: 0.45 });
     weapon.shotSequence += 1;
     weapon.fireCooldownUntil = now + 1000 / (def.fireRate * useProgressionStore.getState().snapshot.stats.fireRateMultiplier);
     if (ammo.magazineAmmo <= 0 && canReloadAmmo(ammo, def)) {
