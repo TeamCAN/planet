@@ -11,8 +11,9 @@ const shouldUseEntryFlow = !import.meta.env.DEV;
 
 // Restored accounts must pass through Entry to choose a session nickname.
 export const useAuthStateListener = () => {
-  const setUser = useAuthStore((state) => state.setUser);
+  const setSession = useAuthStore((state) => state.setSession);
   const clearUser = useAuthStore((state) => state.clearUser);
+  const setAdminPolicy = useAuthStore((state) => state.setAdminPolicy);
 
   useEffect(() => {
     let active = true;
@@ -22,16 +23,19 @@ export const useAuthStateListener = () => {
       const shouldResetScene = shouldUseEntryFlow && !isInitialAuthCheck;
       isInitialAuthCheck = false;
       if (firebaseUser?.isAnonymous) {
+        clearUser();
         const phase = useSceneStore.getState().currentScene === "ENTRY" ? "entry" : "playing";
         useGamePhaseStore.getState().restoreGuest(firebaseUser.uid, phase);
-        clearUser();
-        return;
+        return getSession().then((session) => {
+          if (!active || auth.currentUser?.uid !== firebaseUser.uid) return;
+          setAdminPolicy(session?.useAdmin !== false);
+        }).catch(() => {});
       }
       return getSession()
-      .then((user) => {
+      .then((session) => {
         if (!active || auth.currentUser?.uid !== firebaseUser?.uid) return;
-        if (user) {
-          setUser(user);
+        if (session) {
+          setSession(session);
           if (useSceneStore.getState().currentScene !== "ENTRY") {
             useGamePhaseStore.getState().backToEntry();
             useSceneStore.getState().setCurrentScene("ENTRY");
@@ -58,5 +62,5 @@ export const useAuthStateListener = () => {
       active = false;
       unsubscribe();
     };
-  }, [setUser, clearUser]);
+  }, [setSession, clearUser, setAdminPolicy]);
 };

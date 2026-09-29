@@ -64,7 +64,7 @@ import { compileSceneView, prepareSceneView, prepareSceneDepthView } from "@/fea
 import LandingPerformanceTracker from "@/global/components/canvas/helpers/LandingPerformanceTracker";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
-import { usePlanetUiModeStore } from "@/features/ui/stores/usePlanetUiModeStore";
+import { useDevelopmentMode } from "@/features/ui/hooks/useDevelopmentMode";
 import { arePlanetSelectPreviewMeshesReady, preparePlanetSelectVisuals } from "@/features/graphic/gpuPreparation/planetSelectPreparation";
 import { prepareSceneInBatches } from '@/features/graphic/gpuPreparation/sceneBatchPreparation';
 import { withPreparationOutput } from '@/features/graphic/gpuPreparation/preparationOutput';
@@ -1112,6 +1112,8 @@ function Scene() {
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
+  const developmentMode = useDevelopmentMode();
+  const useDebugCamera = debugCamera && developmentMode;
   const landingCamera = useSpawnStore((state) => state.landingCamera);
   const landingPosition = useSpawnStore((state) => state.landingPosition);
   const landingPlanId = useSpawnStore((state) => state.landingPlanId);
@@ -1187,17 +1189,17 @@ function Scene() {
       {keepGameplayMounted && (
         <>
           <BasicCameraRenderer
-            makeDefault={isGameplay && !debugCamera}
-            inputEnabled={isGameplay && !debugCamera}
+            makeDefault={isGameplay && !useDebugCamera}
+            inputEnabled={isGameplay && !useDebugCamera}
             far={20000}
             initialPosition={landingCamera?.position}
             initialLookAt={landingCamera?.lookAt}
             initialUp={landingCamera?.up}
           />
-          {isGameplay && debugCamera && (
+          {isGameplay && useDebugCamera && (
             <DebugCameraRenderer active far={20000} />
           )}
-          {isGameplay && debugCamera && <SunPositionGizmo />}
+          {isGameplay && useDebugCamera && <SunPositionGizmo />}
           <SnowPlanetGameplaySystems
             key={landingPlanId}
             active={isGameplay}
@@ -1323,9 +1325,8 @@ function PlanetBackground() {
 
 function RuntimeSceneMonitor() {
   const active = useLevaRuntimeStore((state) => state.sceneMonitor);
-  const currentScene = useSceneStore((state) => state.currentScene);
-  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
-  const visible = active && (currentScene !== 'PLANET' || planetUiMode === 'development');
+  const developmentMode = useDevelopmentMode();
+  const visible = active && developmentMode;
   return visible ? <SceneMonitor /> : null;
 }
 

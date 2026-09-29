@@ -15,18 +15,14 @@ import { useItemLeva } from '@/global/hooks/leva/useItemLeva';
 import { useHitFeelLeva } from '@/global/hooks/leva/useHitFeelLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
-import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
-import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
+import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 
 const HIDDEN_LEVA_SCENES = new Set(['ENTRY', 'PLANET_SELECT']);
 
 export default function LevaProvider() {
   const currentScene = useSceneStore((state) => state.currentScene);
-  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
-  // On phones the panel covers the touch controls, so it only shows in the explicit development mode.
-  const hidden = HIDDEN_LEVA_SCENES.has(currentScene)
-    || (currentScene === 'PLANET' && planetUiMode === 'game')
-    || (isMobileBrowser() && planetUiMode !== 'development');
+  const developmentMode = useDevelopmentMode();
+  const hidden = HIDDEN_LEVA_SCENES.has(currentScene) || !developmentMode;
 
   return (
     <>

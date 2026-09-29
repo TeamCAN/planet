@@ -2,9 +2,11 @@ import { debugCameraSettings } from "@/features/camera/constants";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useControls } from "leva";
 import { useEffect } from 'react';
+import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 
 // 디버그 카메라 전환 및 설정 제어
 export const useDebugCameraLeva = () => {
+  const developmentMode = useDevelopmentMode();
   const { isActive, speed, showCulling } = useControls('Debug Camera', {
       isActive: false,
       speed: {
@@ -23,8 +25,8 @@ export const useDebugCameraLeva = () => {
   }, [speed]);
 
   useEffect(() => {
-    useCameraStore.getState().setIsDebugCamera(isActive);
-  }, [isActive]);
+    useCameraStore.getState().setIsDebugCamera(isActive && developmentMode);
+  }, [isActive, developmentMode]);
 
-  return { isDebugCameraActive: isActive, showCulling };
+  return { isDebugCameraActive: isActive && developmentMode, showCulling };
 }

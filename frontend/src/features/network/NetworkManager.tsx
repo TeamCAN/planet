@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom';
 import { useServerNetwork } from './hooks/useServerNetwork';
 import { NetworkUI } from './NetworkUI';
 import { SessionSelectScreen } from './SessionSelectScreen';
-import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
-import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
+import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 
 interface NetworkManagerProps {
     sceneName?: string;
@@ -12,7 +11,7 @@ interface NetworkManagerProps {
 
 export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     const networkState = useServerNetwork();
-    const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+    const showDevelopmentUi = useDevelopmentMode();
     const { autoJoinRoom, disconnectAll, playerId, roomId, connectionState } = networkState;
     const [container] = useState(() => {
         const uiContainer = document.createElement('div');
@@ -21,10 +20,6 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     });
     const [showSessionSelect, setShowSessionSelect] = useState(false);
     const prevSceneNameRef = useRef(sceneName);
-    // Phones have no room for the debug panel over the touch controls; it needs the explicit development mode there.
-    const showDevelopmentUi = planetUiMode === 'development'
-        || (!isMobileBrowser() && sceneName !== 'PLANET' && sceneName !== 'PLANET_SELECT');
-
     useEffect(() => {
         document.body.appendChild(container);
 

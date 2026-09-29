@@ -14,6 +14,8 @@ Admin SDK access remains on the backend.
 FIREBASE_SERVICE_ACCOUNT_BASE64=<base64-encoded Firebase service account JSON>
 FIREBASE_DATABASE_URL=https://<project-id>-default-rtdb.firebaseio.com
 FIREBASE_WEB_API_KEY=<Firebase web API key>
+ADMIN_UIDS=<comma-separated Firebase Authentication UIDs>
+USE_ADMIN=true
 DEDICATED_SERVER_OWNER_ID=<stable server ID>
 DEDICATED_SERVER_OWNER_SECRET=<long random secret>
 FRONTEND_ORIGIN=http://localhost:3000
@@ -124,6 +126,23 @@ Content-Type: application/json
 
 Both endpoints create a Spring session and return the authenticated user. The
 frontend sends the session cookie on subsequent API calls.
+
+The user returned by sign-up, login, and session includes `role` (`admin` or
+`player`). New accounts are players by default. To grant development UI access,
+first create or identify an account, copy its UID from Firebase Console >
+Authentication > Users, and add that UID to the backend-only `ADMIN_UIDS`
+setting. Separate multiple UIDs with commas and restart the backend. Remove a
+UID and restart to revoke access. Leave `ADMIN_UIDS` empty to grant nobody
+admin access. With `USE_ADMIN=true`, guest sessions and accounts not listed
+there remain in exploration mode. Never place this setting in the frontend
+environment or commit it with real account UIDs.
+
+`USE_ADMIN` controls whether the development mode toggle requires the admin
+role. It defaults to `true`. With `true`, only listed admin accounts can toggle
+development mode. With `false`, admin accounts, regular accounts, and Firebase
+anonymous guests can all toggle it. Account roles remain unchanged. The backend
+includes this policy in sign-up, login, and session responses; restart the
+backend and refresh after changing it. No frontend rebuild is needed.
 
 ```http
 GET /api/auth/session

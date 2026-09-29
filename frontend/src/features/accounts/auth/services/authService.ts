@@ -1,12 +1,7 @@
 import { signInWithEmailAndPassword, signOut as firebaseSignOut } from "firebase/auth";
 import { auth } from "@/db/firebase/config";
 import { apiBaseUrl } from "@/global/utils/backendOrigin";
-import type { AuthProviderType, AuthUser } from "@/features/accounts/auth/types";
-
-interface AuthResponse {
-  user: AuthUser;
-  message?: string;
-}
+import type { AuthProviderType, AuthSession, AuthUser } from "@/features/accounts/auth/types";
 
 export const getIdToken = async (): Promise<string> => {
   const user = auth.currentUser;
@@ -37,27 +32,27 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
 };
 
 // Logs in with email/password against the backend and returns the resulting user.
-export const signIn = async (email: string, password: string): Promise<AuthUser> => {
-  const response = await request<AuthResponse>("/api/auth/login", {
+export const signIn = async (email: string, password: string): Promise<AuthSession> => {
+  const response = await request<AuthSession>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
   await signInWithEmailAndPassword(auth, email, password);
-  return response.user;
+  return response;
 };
 
 // Registers a new account with email/password and returns the created user.
-export const signUp = async (email: string, password: string): Promise<AuthUser> => {
-  const response = await request<AuthResponse>("/api/auth/signup", {
+export const signUp = async (email: string, password: string): Promise<AuthSession> => {
+  const response = await request<AuthSession>("/api/auth/signup", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
   await signInWithEmailAndPassword(auth, email, password);
-  return response.user;
+  return response;
 };
 
 // Checks for an existing server session cookie; returns null if unauthenticated instead of throwing.
-export const getSession = async (): Promise<AuthUser | null> => {
+export const getSession = async (): Promise<AuthSession | null> => {
   if (!auth.currentUser) return null;
   const token = await getIdToken();
   const response = await fetch(`${apiBaseUrl}/api/auth/session`, {
@@ -70,8 +65,7 @@ export const getSession = async (): Promise<AuthUser | null> => {
   if (!response.ok) {
     throw new Error("Unable to restore login session.");
   }
-  const body = (await response.json()) as AuthResponse;
-  return body.user;
+  return (await response.json()) as AuthSession;
 };
 
 // Ends the server-side session.

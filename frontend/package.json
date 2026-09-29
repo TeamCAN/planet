@@ -27,6 +27,7 @@
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
     "test:cloud-webgpu": "node scripts/test-cloud-mask-webgpu.mjs",
     "test:settings": "tsx src/scripts/_test-user-settings.ts",
+    "test:admin-mode": "tsx src/scripts/_test-admin-mode.ts",
     "test:item-slots": "tsx src/scripts/_test-item-slots.ts",
     "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"
   },
