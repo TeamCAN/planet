@@ -23,7 +23,7 @@ export function recoverCharacter(character: Character, transform: NetworkTransfo
     : new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w);
   character.rigidBody.setRotation(character.targetRotation, true);
   character.rigidBody.setNextKinematicRotation(character.targetRotation);
-  character.planarForward.set(0, 0, -1).applyQuaternion(character.targetRotation);
+  character.planarForward.set(0, 0, 1).applyQuaternion(character.targetRotation);
   character.aimForward.copy(character.planarForward);
   character.resetPosture();
 }

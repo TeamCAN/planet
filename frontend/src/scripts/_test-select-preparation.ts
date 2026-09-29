@@ -46,6 +46,8 @@ async function main() {
     const visible = variants.filter((v) => v.visible);
     assert.equal(visible.length, 1);
     rendered.push(visible[0].name);
+    await Promise.resolve();
+    assert.deepEqual(variants.map((v) => v.visible), initial, 'Preparation must restore the live variant before yielding');
   });
   assert.deepEqual(rendered, [...variants.map((v) => v.name), 'planet-select-ember']);
   assert.deepEqual(variants.map((v) => v.visible), initial);

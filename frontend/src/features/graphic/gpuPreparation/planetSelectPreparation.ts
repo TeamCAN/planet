@@ -27,23 +27,22 @@ export async function preparePlanetSelectVisuals(
     scene.getObjectByName('planet-select-ember'),
     scene.getObjectByName('planet-select-violet'),
   ].filter((object) => object !== undefined);
-  const visibility = variants.map((object) => object.visible);
-  try {
-    // 각 선택지의 버퍼 업로드·텍스처·실제 렌더 완료까지 확인
-    for (const variant of variants) {
-      if (isCancelled()) return;
+  // 준비용 선택지는 렌더 호출 동안에만 공개하고 프레임 대기 전 원상복구
+  for (const variant of variants) {
+    if (isCancelled()) return;
+    const withVariant = <T,>(operation: () => T): T => {
+      const visibility = variants.map((object) => object.visible);
       variants.forEach((object) => { object.visible = object === variant; });
-      // 선택지별 GPU 바인딩을 작은 실제 렌더 배치로 준비
-      await prepareSceneInBatches(scene, camera, null, () => renderer.render(scene, camera), isCancelled);
-      if (isCancelled()) return;
-      await prepareView(scene, camera);
-      variants.forEach((object, index) => { object.visible = visibility[index]; });
-      await yieldToLoadingTask();
-      await yieldToLoadingTask();
-      if (isCancelled()) return;
-    }
-  } finally {
-    variants.forEach((object, index) => { object.visible = visibility[index]; });
+      try { return operation(); }
+      finally { variants.forEach((object, index) => { object.visible = visibility[index]; }); }
+    };
+    // 선택지별 GPU 바인딩을 작은 실제 렌더 배치로 준비
+    await prepareSceneInBatches(scene, camera, null, () => renderer.render(scene, camera), isCancelled, () => true, withVariant);
+    if (isCancelled()) return;
+    await withVariant(() => prepareView(scene, camera));
+    await yieldToLoadingTask();
+    await yieldToLoadingTask();
+    if (isCancelled()) return;
   }
   if (!isCancelled()) await prepareView(scene, camera);
 }
