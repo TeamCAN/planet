@@ -25,11 +25,16 @@ On Windows PowerShell, you can base64-encode the downloaded service account JSON
 
 The `.env` file is ignored by Git. Do not commit it.
 
-4. Start the backend:
+4. Start the backend in PowerShell:
 
 ```powershell
 .\gradlew.bat bootRun
 ```
+
+To stop it, type `stop` and press Enter in that terminal. Wait for
+`Released dedicated server lock` and the Gradle prompt before starting it again.
+On Windows, Ctrl+C during `gradlew.bat bootRun` can end the batch/Gradle task
+before Spring runs its shutdown hook, leaving `serverLock` behind.
 
 When sharing a Firebase RTDB project with teammates or a deployed server, run
 local dedicated-session state under a developer namespace instead of the root
