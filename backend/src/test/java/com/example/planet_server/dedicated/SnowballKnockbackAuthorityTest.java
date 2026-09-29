@@ -76,6 +76,44 @@ class SnowballKnockbackAuthorityTest {
                 .isEqualTo(target);
     }
 
+    @Test void largeSnowballCanHitFromItsRealReach() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        // score ~1000: radius 14.7, so the ball center sits 1.85 + 14.7 ahead of the attacker body.
+        var attacker = CombatAuthorityTest.transform(0, 500, 18).put("scene", "SNOW");
+        var target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform", attacker, "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("snowballSync",
+                MAPPER.createObjectNode().put("isDashing", true).put("radius", 14.7), "attacker"));
+        ObjectNode impact = MAPPER.createObjectNode().put("id", "big-hit").put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35);
+        impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 1.45);
+        impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+        impact.put("impactRadius", 14.7);
+        assertThat(runtime.applySnowballImpact("room", "attacker", impact)).isNotNull();
+    }
+
+    @Test void impactRadiusCannotOutgrowTheSyncedSnowball() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        var attacker = CombatAuthorityTest.transform(0, 500, 18).put("scene", "SNOW");
+        var target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform", attacker, "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        // A base-size snowball claiming a huge radius to stretch its reach must be rejected.
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("snowballSync",
+                MAPPER.createObjectNode().put("isDashing", true).put("radius", 0.5), "attacker"));
+        ObjectNode impact = MAPPER.createObjectNode().put("id", "inflated").put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35);
+        impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 1.45);
+        impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+        impact.put("impactRadius", 14.7);
+        assertThat(runtime.applySnowballImpact("room", "attacker", impact)).isNull();
+        assertThat(((Map<?, JsonNode>) runtime.initialSync("room").get("players")).get("target"))
+                .isEqualTo(target);
+    }
+
     @Test void knockbackDestinationStaysAboveAnUphillSurface() {
         var runtime = new DedicatedRoomRuntime();
         runtime.createRoom("room");

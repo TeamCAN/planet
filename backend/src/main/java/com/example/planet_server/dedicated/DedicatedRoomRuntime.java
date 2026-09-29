@@ -66,6 +66,20 @@ public class DedicatedRoomRuntime {
 	private static final int MAX_ITEMS = 256;
 	private static final long FIXED_ITEM_RESPAWN_MS = 15_000;
 
+	// Mirrors snowballSettings.initialRadius / pushOffset in frontend/src/features/snowball/constants.ts.
+	private static final double SNOWBALL_BASE_RADIUS = 0.5;
+	// Impact reach at base size. The real reach grows with both snowballs: the attacker's ball sits
+	// pushOffset + r_a ahead of its body, and a hit on the target's own ball (body + ball both count)
+	// can land up to pushOffset + 2 * r_t away from the target body. Fixed limits rejected every hit
+	// once the attacker passed radius 5 (score ~450), so the limits grow linearly from these bases.
+	private static final double SNOWBALL_IMPACT_ATTACKER_REACH = 12;
+	private static final double SNOWBALL_IMPACT_HIT_REACH = 6;
+	// Reported impactRadius may run slightly ahead of the last synced radius (growth, grow item).
+	private static final double SNOWBALL_IMPACT_RADIUS_TOLERANCE_SCALE = 1.25;
+	private static final double SNOWBALL_IMPACT_RADIUS_TOLERANCE_BIAS = 0.5;
+	// Used only when no radius has been synced yet (legacy payloads, tests).
+	private static final double SNOWBALL_IMPACT_RADIUS_FALLBACK_CAP = 5;
+
 	record Vec3(double x, double y, double z) {
 		Vec3 normalizeOrDefault(Vec3 fallback) {
 			double lengthSq = x * x + y * y + z * z;
@@ -1102,10 +1116,18 @@ public class DedicatedRoomRuntime {
 			Vec3 hitPosition = vec3(data.get("hitPosition"));
 			Vec3 direction = vec3(data.get("direction"));
 			if (attackerPosition == null || targetPosition == null || hitPosition == null
-					|| direction == null || !finiteNumber(data.get("impactRadius"))
-					|| data.path("impactRadius").asDouble() <= 0 || data.path("impactRadius").asDouble() > 5
-					|| attackerPosition.distanceTo(targetPosition) > 12
-					|| hitPosition.distanceTo(targetPosition) > 6) return null;
+					|| direction == null || !finiteNumber(data.get("impactRadius"))) return null;
+			double impactRadius = data.path("impactRadius").asDouble();
+			double syncedAttackerRadius = syncedSnowballRadius(room, attackerId);
+			double impactRadiusCap = Double.isNaN(syncedAttackerRadius)
+					? SNOWBALL_IMPACT_RADIUS_FALLBACK_CAP
+					: syncedAttackerRadius * SNOWBALL_IMPACT_RADIUS_TOLERANCE_SCALE + SNOWBALL_IMPACT_RADIUS_TOLERANCE_BIAS;
+			if (impactRadius <= 0 || impactRadius > impactRadiusCap) return null;
+			double syncedTargetRadius = syncedSnowballRadius(room, targetId);
+			double attackerGrowth = Math.max(0, impactRadius - SNOWBALL_BASE_RADIUS);
+			double targetGrowth = Double.isNaN(syncedTargetRadius) ? 0 : Math.max(0, syncedTargetRadius - SNOWBALL_BASE_RADIUS);
+			if (attackerPosition.distanceTo(targetPosition) > SNOWBALL_IMPACT_ATTACKER_REACH + 2 * attackerGrowth + 2 * targetGrowth
+					|| hitPosition.distanceTo(targetPosition) > SNOWBALL_IMPACT_HIT_REACH + attackerGrowth + 2 * targetGrowth) return null;
 			Vec3 up = targetPosition.normalizeOrDefault(new Vec3(0, 1, 0));
 			Vec3 away = targetPosition.subtract(attackerPosition);
 			away = away.subtract(up.scale(away.dot(up))).normalizeOrDefault(new Vec3(1, 0, 0));
@@ -1145,6 +1167,13 @@ public class DedicatedRoomRuntime {
 			result.put("knockbackAckId", key);
 			return result;
 		}
+	}
+
+	/** Last radius the player reported through snowballSync, or NaN when none is known. */
+	private static double syncedSnowballRadius(RoomState room, String playerId) {
+		JsonNode snowball = room.snowballs.get(playerId);
+		JsonNode radius = snowball == null ? null : snowball.get("radius");
+		return finiteNumber(radius) && radius.doubleValue() > 0 ? radius.doubleValue() : Double.NaN;
 	}
 
 	private Vec3 lastKnownPosition(RoomState room, String playerId) {
