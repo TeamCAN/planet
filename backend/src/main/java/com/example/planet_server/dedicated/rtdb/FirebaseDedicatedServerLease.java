@@ -13,6 +13,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.slf4j.Logger;
@@ -204,17 +205,44 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 		return future;
 	}
 
-	private CompletableFuture<Void> refreshHeartbeat() {
+	CompletableFuture<Void> refreshHeartbeat() {
 		CompletableFuture<Void> future = new CompletableFuture<>();
 		DedicatedServerLeaseState state = leaseState;
-		AtomicReference<RuntimeException> failure = new AtomicReference<>();
+		DatabaseReference reference = lockRef();
+		AtomicBoolean started = new AtomicBoolean();
+		ValueEventListener listener = new ValueEventListener() {
+			@Override
+			public void onDataChange(DataSnapshot snapshot) {
+				if (!started.compareAndSet(false, true)) return;
+				try {
+					ServerLockRecord current = snapshot.getValue(ServerLockRecord.class);
+					if (!active || state == null || isLockMismatch(state, current)) {
+						future.completeExceptionally(new ServerLockLostException("Dedicated server lock was lost at " + paths.serverLockPath()));
+						return;
+					}
+					updateHeartbeatTransaction(state, future);
+				} catch (RuntimeException error) {
+					future.completeExceptionally(error);
+				}
+			}
+
+			@Override
+			public void onCancelled(DatabaseError error) {
+				future.completeExceptionally(error.toException());
+			}
+		};
+		// 트랜잭션 완료까지 구독을 유지해 로컬 캐시의 초기 null 방지
+		future.whenComplete((ignored, error) -> reference.removeEventListener(listener));
+		reference.addValueEventListener(listener);
+		return future;
+	}
+
+	private void updateHeartbeatTransaction(DedicatedServerLeaseState state, CompletableFuture<Void> future) {
 		lockRef().runTransaction(new Transaction.Handler() {
 			@Override
 			public Transaction.Result doTransaction(MutableData currentData) {
-				failure.set(null);
 				ServerLockRecord current = currentData.getValue(ServerLockRecord.class);
 				if (!active || state == null || isLockMismatch(state, current)) {
-					failure.set(new ServerLockLostException("Dedicated server lock was lost at " + paths.serverLockPath()));
 					return Transaction.abort();
 				}
 				currentData.child("heartbeatAt").setValue(ServerValue.TIMESTAMP);
@@ -225,11 +253,20 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 			public void onComplete(DatabaseError error, boolean committed, DataSnapshot snapshot) {
 				if (error != null) future.completeExceptionally(error.toException());
 				else if (committed) future.complete(null);
-				else future.completeExceptionally(failure.get() != null ? failure.get()
-						: new IllegalStateException("Dedicated server lock heartbeat failed at " + paths.serverLockPath()));
+				else confirmAbortedHeartbeat(state, future);
 			}
 		});
-		return future;
+	}
+
+	private void confirmAbortedHeartbeat(DedicatedServerLeaseState state, CompletableFuture<Void> future) {
+		readLock().whenComplete((current, readError) -> {
+			if (readError != null) future.completeExceptionally(readError);
+			else if (isLockMismatch(state, current)) {
+				future.completeExceptionally(new ServerLockLostException("Dedicated server lock was lost at " + paths.serverLockPath()));
+			} else {
+				future.completeExceptionally(new IllegalStateException("Dedicated server lock heartbeat was aborted at " + paths.serverLockPath()));
+			}
+		});
 	}
 
 	private void releaseLockBestEffort() {
