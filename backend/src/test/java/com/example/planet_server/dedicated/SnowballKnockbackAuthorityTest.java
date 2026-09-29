@@ -2,6 +2,7 @@ package com.example.planet_server.dedicated;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -73,5 +74,29 @@ class SnowballKnockbackAuthorityTest {
         assertThat(runtime.applySnowballImpact("room", "attacker", impact)).isNull();
         assertThat(((Map<?, JsonNode>) runtime.initialSync("room").get("players")).get("target"))
                 .isEqualTo(target);
+    }
+
+    @Test void knockbackDestinationStaysAboveAnUphillSurface() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        runtime.setTerrain(new CombatCollisionWorld(List.of(new float[] {
+                -20, 520, -20, 20, 480, -20, -20, 520, 20,
+                20, 480, -20, 20, 480, 20, -20, 520, 20
+        })));
+        var attacker = CombatAuthorityTest.transform(4, 501, 0).put("scene", "SNOW");
+        var target = CombatAuthorityTest.transform(0, 501, 0).put("scene", "SNOW");
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform", attacker, "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        ObjectNode impact = MAPPER.createObjectNode().put("id", "uphill-hit").put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35);
+        impact.putObject("hitPosition").put("x", 0).put("y", 501).put("z", 0);
+        impact.putObject("direction").put("x", -1).put("y", 0).put("z", 0);
+        impact.put("impactRadius", 1.5);
+
+        JsonNode position = runtime.applySnowballImpact("room", "attacker", impact).path("targetPosition");
+        double x = position.path("x").asDouble();
+        double y = position.path("y").asDouble();
+        assertThat(x).isLessThan(0);
+        assertThat(y - (500 - x)).isGreaterThan(1.3);
     }
 }
