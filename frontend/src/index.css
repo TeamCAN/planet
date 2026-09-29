@@ -35,6 +35,12 @@ body {
   overscroll-behavior: none;
 }
 
+html.gameplay-touch-lock,
+html.gameplay-touch-lock body,
+html.gameplay-touch-lock #root {
+  touch-action: pan-x pan-y;
+}
+
 body {
   margin: 0;
 }
