@@ -2,7 +2,6 @@ import { trait } from "koota";
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { v4 as createUuid } from "uuid";
-import type { SnowballImpactPayload } from "@/features/network/types";
 import { calculateSnowballRadius, INITIAL_SNOWBALL_SCORE } from "@/features/snowball/score";
 
 // Koota trait wrapping a Snowball instance so it can be attached to an ECS entity
@@ -27,8 +26,6 @@ export class Snowball {
     rigImpactSpeed = 0;
     // 이번 프레임에 부딪힌 장애물 콜라이더 handle (큰 눈덩이의 장애물 파괴 판정용)
     obstacleHitHandles = new Set<number>();
-    latestImpact: SnowballImpactPayload | null = null;
-    latestImpactExpiresAt = 0;
     // 시스템이 매 프레임 기록 → 렌더러가 직접 읽어 interpolation 우회
     targetPosition = new THREE.Vector3();
     targetRotation = new THREE.Quaternion();
