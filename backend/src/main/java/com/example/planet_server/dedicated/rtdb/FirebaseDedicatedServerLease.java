@@ -1,6 +1,5 @@
 package com.example.planet_server.dedicated.rtdb;
 
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -37,9 +36,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	private final ConfigurableApplicationContext applicationContext;
 	private final DedicatedRtdbPaths paths;
 	private final String serverId = UUID.randomUUID().toString();
-	private final long staleAfterMillis;
 	private final long heartbeatIntervalMillis;
-	private final boolean forceTakeover;
 	private final long timeoutSeconds;
 	private final ScheduledExecutorService heartbeatExecutor = Executors.newSingleThreadScheduledExecutor();
 	private volatile DedicatedServerLeaseState leaseState;
@@ -49,16 +46,12 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 			FirebaseAdminProvider firebase,
 			ConfigurableApplicationContext applicationContext,
 			DedicatedRtdbPaths paths,
-			@Value("${dedicated.server-lock.stale-after-ms:30000}") long staleAfterMillis,
 			@Value("${dedicated.server-lock.heartbeat-interval-ms:10000}") long heartbeatIntervalMillis,
-			@Value("${dedicated.server-lock.force-takeover:false}") boolean forceTakeover,
 			@Value("${dedicated.rtdb.timeout-seconds:10}") long timeoutSeconds) {
 		this.firebase = firebase;
 		this.applicationContext = applicationContext;
 		this.paths = paths;
-		this.staleAfterMillis = staleAfterMillis;
 		this.heartbeatIntervalMillis = heartbeatIntervalMillis;
-		this.forceTakeover = forceTakeover;
 		this.timeoutSeconds = timeoutSeconds;
 	}
 
@@ -125,23 +118,17 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 		CompletableFuture<DedicatedServerLeaseState> future = new CompletableFuture<>();
 		AtomicReference<DedicatedServerLeaseState> acquired = new AtomicReference<>();
 		AtomicReference<RuntimeException> failure = new AtomicReference<>();
-		long now = System.currentTimeMillis();
 		lockRef().runTransaction(new Transaction.Handler() {
 			@Override
 			public Transaction.Result doTransaction(MutableData currentData) {
 				try {
 					ServerLockRecord current = currentData.getValue(ServerLockRecord.class);
-					if (current != null && !isStale(current, now) && !forceTakeover) {
-						failure.set(new IllegalStateException("Another dedicated server lock is active at " + paths.serverLockPath()));
+					if (isAcquisitionBlocked(current)) {
+						failure.set(new IllegalStateException("Dedicated server lock already exists at " + paths.serverLockPath()));
 						return Transaction.abort();
 					}
-					if (current != null && !isStale(current, now)) {
-						log.warn("Forcing takeover of the active dedicated server lock owned by {}", current.getServerId());
-					}
-					String previousServerId = current == null ? null : current.getServerId();
-					long nextLeaseVersion = current == null ? 1L : current.getLeaseVersion() + 1L;
-					currentData.setValue(lockValue(serverId, nextLeaseVersion));
-					acquired.set(new DedicatedServerLeaseState(serverId, nextLeaseVersion, previousServerId));
+					currentData.setValue(lockValue(serverId, 1L));
+					acquired.set(new DedicatedServerLeaseState(serverId, 1L, null));
 					return Transaction.success(currentData);
 				} catch (RuntimeException error) {
 					failure.set(error);
@@ -265,8 +252,8 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 		return firebase.getDatabase().getReference(paths.serverLockPath());
 	}
 
-	private boolean isStale(ServerLockRecord lock, long now) {
-		return lock.getLastHeartbeatAt() <= 0L || now - lock.getLastHeartbeatAt() > staleAfterMillis;
+	static boolean isAcquisitionBlocked(ServerLockRecord current) {
+		return current != null;
 	}
 
 	static boolean isLockMismatch(DedicatedServerLeaseState state, ServerLockRecord current) {
