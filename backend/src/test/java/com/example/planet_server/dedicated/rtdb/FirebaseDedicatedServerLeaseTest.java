@@ -2,8 +2,24 @@ package com.example.planet_server.dedicated.rtdb;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.example.planet_server.firebase.FirebaseAdminProvider;
+import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.database.MutableData;
+import com.google.firebase.database.Transaction;
+import com.google.firebase.database.ValueEventListener;
 
 class FirebaseDedicatedServerLeaseTest {
 	private static final String OWNER = "planet-prod-01";
@@ -81,6 +97,16 @@ class FirebaseDedicatedServerLeaseTest {
 	}
 
 	@Test
+	void emptyInitialTransactionCacheDoesNotFalselyReportLockLoss() {
+		assertAbortedHeartbeat(lock(OWNER, HASH, "lease-current", 10_000L), IllegalStateException.class);
+	}
+
+	@Test
+	void abortedHeartbeatReportsConfirmedLeaseReplacement() {
+		assertAbortedHeartbeat(lock(OWNER, HASH, "lease-new", 10_000L), ServerLockLostException.class);
+	}
+
+	@Test
 	void ownerSecretIsStoredOnlyAsHash() {
 		assertThat(HASH).hasSize(64).doesNotContain("a-long-random-secret");
 	}
@@ -92,6 +118,48 @@ class FirebaseDedicatedServerLeaseTest {
 
 	private static ServerLockRecord lock(String owner, String hash, String leaseId, long heartbeatAt) {
 		return new ServerLockRecord(owner, hash, leaseId, heartbeatAt, heartbeatAt);
+	}
+
+	private static void assertAbortedHeartbeat(ServerLockRecord secondRead, Class<? extends Throwable> expectedCause) {
+		FirebaseAdminProvider firebase = mock(FirebaseAdminProvider.class);
+		FirebaseDatabase database = mock(FirebaseDatabase.class);
+		DatabaseReference reference = mock(DatabaseReference.class);
+		when(firebase.getDatabase()).thenReturn(database);
+		when(database.getReference("serverLock")).thenReturn(reference);
+		AtomicInteger reads = new AtomicInteger();
+		doAnswer(invocation -> {
+			ValueEventListener listener = invocation.getArgument(0);
+			DataSnapshot snapshot = mock(DataSnapshot.class);
+			when(snapshot.getValue(ServerLockRecord.class)).thenReturn(lock(OWNER, HASH, "lease-current", 10_000L));
+			reads.incrementAndGet();
+			listener.onDataChange(snapshot);
+			return listener;
+		}).when(reference).addValueEventListener(any(ValueEventListener.class));
+		doAnswer(invocation -> {
+			ValueEventListener listener = invocation.getArgument(0);
+			DataSnapshot snapshot = mock(DataSnapshot.class);
+			when(snapshot.getValue(ServerLockRecord.class)).thenReturn(secondRead);
+			reads.incrementAndGet();
+			listener.onDataChange(snapshot);
+			return null;
+		}).when(reference).addListenerForSingleValueEvent(any(ValueEventListener.class));
+		doAnswer(invocation -> {
+			Transaction.Handler handler = invocation.getArgument(0);
+			MutableData currentData = mock(MutableData.class);
+			when(currentData.getValue(ServerLockRecord.class)).thenReturn(null);
+			handler.doTransaction(currentData);
+			handler.onComplete(null, false, mock(DataSnapshot.class));
+			return null;
+		}).when(reference).runTransaction(any(Transaction.Handler.class));
+		FirebaseDedicatedServerLease lease = new FirebaseDedicatedServerLease(firebase, new CloseCountingContext(),
+				new DedicatedRtdbPaths(""), OWNER, "a-long-random-secret", 10L, 60L, 10L);
+		ReflectionTestUtils.setField(lease, "leaseState", new DedicatedServerLeaseState("lease-current", OWNER, HASH, null));
+		ReflectionTestUtils.setField(lease, "active", true);
+		CompletableFuture<Void> refresh = lease.refreshHeartbeat();
+		assertThatThrownBy(refresh::join).hasCauseInstanceOf(expectedCause);
+		assertThat(reads.get()).isEqualTo(2);
+		ReflectionTestUtils.setField(lease, "leaseState", null);
+		lease.destroy();
 	}
 
 	private static final class CloseCountingContext extends org.springframework.context.support.GenericApplicationContext {
