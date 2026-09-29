@@ -102,19 +102,6 @@ export function MobileControls() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!visible) return;
-    // iOS Safari ignores user-scalable=no and still pinch-zooms through touch-action,
-    // so block its proprietary gesture events only while gameplay controls are shown.
-    const preventGesture = (event: Event) => event.preventDefault();
-    document.addEventListener('gesturestart', preventGesture, { passive: false });
-    document.addEventListener('gesturechange', preventGesture, { passive: false });
-    return () => {
-      document.removeEventListener('gesturestart', preventGesture);
-      document.removeEventListener('gesturechange', preventGesture);
-    };
-  }, [visible]);
-
   if (!visible) return null;
   const armed = profile === 'ember';
 

@@ -42,6 +42,8 @@ import EscapeMenu from '@/features/ui/components/EscapeMenu';
 import { SnowHud } from '@/features/ui/components/SnowHud';
 import { PlanetControlsHint } from '@/features/ui/components/PlanetControlsHint';
 import { MobileControls } from '@/features/ui/components/MobileControls';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
+import { mobileProfileForScene } from '@/features/ui/mobileLayout';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import PlayerCompass from '@/features/ui/components/PlayerCompass';
@@ -159,6 +161,28 @@ function App() {
   useAuthStateListener();
   const storedScene = useSceneStore((state) => state.currentScene);
   const isAuthLoading = useAuthStore((state) => state.isLoading);
+
+  useLayoutEffect(() => {
+    if (isAuthLoading || !isMobileBrowser() || mobileProfileForScene(storedScene) === null) return;
+    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    const previousViewport = viewport?.content;
+    const preventGesture = (event: Event) => event.preventDefault();
+    const preventPinch = (event: TouchEvent) => {
+      if (event.touches.length > 1) event.preventDefault();
+    };
+    if (viewport) viewport.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
+    document.documentElement.classList.add('gameplay-touch-lock');
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    document.addEventListener('touchmove', preventPinch, { passive: false });
+    return () => {
+      if (viewport && previousViewport !== undefined) viewport.content = previousViewport;
+      document.documentElement.classList.remove('gameplay-touch-lock');
+      document.removeEventListener('gesturestart', preventGesture);
+      document.removeEventListener('gesturechange', preventGesture);
+      document.removeEventListener('touchmove', preventPinch);
+    };
+  }, [isAuthLoading, storedScene]);
 
   // Canvas children read the scene store directly. Rendering Entry over a
   // restored PLANET would still start gameplay underneath the auth screen.
