@@ -4,6 +4,7 @@ export const snowballSettings = {
     growthFactor: 0.1, // Growth per second (radius/s)
     maxRadius: 3.0, // Used as reference for max UI/penalty progress
     pushOffset: 1.85, // Distance from player center
+    collisionMargin: 0.15,
     energyThreshold: 2.0,
     baseDamage: 0.09,
     energyScale: 0.05,

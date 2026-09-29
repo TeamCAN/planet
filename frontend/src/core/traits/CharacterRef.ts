@@ -195,7 +195,7 @@ export class Character {
     return hasJumpSupport(this.world, this.collider, this.characterRigidBody, this.currentUp, this.verticalVelocity);
   }
 
-  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
+  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion, collisionGroups?: number) {
     const currentPos = this.characterRigidBody.translation();
 
     this.oldUp.copy(this.currentUp);
@@ -236,7 +236,7 @@ export class Character {
       this.collider,
       finalMovement,
       QueryFilterFlags.EXCLUDE_SENSORS,
-      this.collider.collisionGroups(),
+      collisionGroups ?? this.collider.collisionGroups(),
     );
 
     const computed = this.characterController.computedMovement();

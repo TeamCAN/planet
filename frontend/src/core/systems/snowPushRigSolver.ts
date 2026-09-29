@@ -43,7 +43,7 @@ export function canBreakThroughObstacles(snowball: Snowball): boolean {
 
 function getCastBall(radius: number): Ball {
     if (Math.abs(radius - _cachedRadius) > 0.001) {
-        _castBall = new Ball(radius * 0.9);
+        _castBall = new Ball(Math.max(radius * 0.9, radius - snowballSettings.collisionMargin));
         _cachedRadius = radius;
     }
     return _castBall;

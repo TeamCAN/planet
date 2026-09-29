@@ -13,6 +13,7 @@ import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 import { HANDLING_RELIEF } from "@/features/items/constants";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { sound } from "@/features/audio/sound";
+import { COLLISION_GROUPS } from "@/global/constants";
 import {
   resolveSnowPushRigMovement,
   resolveSnowPushRigYaw,
@@ -391,7 +392,10 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
       && ctrl.verticalVelocity !== verticalVelocityBeforeJump) {
       void sound.play("jump", { volume: 0.65 });
     }
-    ctrl.move(targetVelocity, delta, _targetQuat);
+    const movementGroups = isDashing
+      ? ctrl.collider.collisionGroups() & ~((COLLISION_GROUPS.REMOTE_SNOWBALL >>> 16) & 0xffff)
+      : undefined;
+    ctrl.move(targetVelocity, delta, _targetQuat, movementGroups);
   });
 
   world.query(SnowballRef).updateEach(([snowball]) => {

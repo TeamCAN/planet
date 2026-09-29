@@ -10,6 +10,7 @@ import { getSharedNoisySnowballGeometry } from './utils/createNoisySnowballGeome
 import {
     remoteInterpolatedPositions,
     remoteInterpolatedRotations,
+    remoteInterpolatedSnowballPositions,
     remoteNetworkSnowballs,
 } from '@/features/player/remotePlayerRegistry';
 import { COLLISION_GROUPS } from '@/global/constants';
@@ -37,7 +38,6 @@ const _rollPos = new THREE.Vector3();
 const _rollBasisRot = new THREE.Quaternion();
 const _playerGroup = (COLLISION_GROUPS.PLAYER >>> 16) & 0xffff;
 const _invulnerablePlayerGroup = (COLLISION_GROUPS.PLAYER_INVULNERABLE >>> 16) & 0xffff;
-const _snowballGroup = (COLLISION_GROUPS.SNOWBALL >>> 16) & 0xffff;
 interface RemoteSnowballRendererProps {
     ownerPeerId: string;
     snowballId: string;
@@ -74,6 +74,10 @@ function RemoteSnowballRenderer({
         isInvulnerable || localIsInvulnerable,
     );
     const noisyGeometry = getSharedNoisySnowballGeometry();
+
+    useEffect(() => () => {
+        remoteInterpolatedSnowballPositions.delete(ownerPeerId);
+    }, [ownerPeerId]);
 
     // Play a dissolve-in shader effect when this remote snowball first appears
     useDissolveEntry(visualRef, {
@@ -133,6 +137,12 @@ function RemoteSnowballRenderer({
             const reportedRadius = Math.hypot(snowball.position.x, snowball.position.y, snowball.position.z);
             _worldSnowballPos.setLength(Math.max(_worldSnowballPos.length(), reportedRadius));
         }
+        let contactPosition = remoteInterpolatedSnowballPositions.get(ownerPeerId);
+        if (!contactPosition) {
+            contactPosition = new THREE.Vector3();
+            remoteInterpolatedSnowballPositions.set(ownerPeerId, contactPosition);
+        }
+        contactPosition.copy(_worldSnowballPos);
         _snowballRot.copy(playerRot);
 
         // 실제 충돌 판정용 물리 콜라이더 — 시각적 위치와 별개로 항상 월드 좌표로 갱신
@@ -168,7 +178,6 @@ function RemoteSnowballRenderer({
                         if (
                             (membership & _playerGroup)
                             || (membership & _invulnerablePlayerGroup)
-                            || (membership & _snowballGroup)
                         ) {
                             overlapsLocalBody = true;
                             return false;

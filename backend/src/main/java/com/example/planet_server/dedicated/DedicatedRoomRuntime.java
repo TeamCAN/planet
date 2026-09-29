@@ -60,6 +60,9 @@ public class DedicatedRoomRuntime {
 	// Mirrors ITEM_PICKUP_RADIUS in frontend/src/features/items/constants.ts.
 	private static final double ITEM_PICKUP_RADIUS = 3.5;
 	private static final long MAX_TRANSFORM_AGE_MS = 1000;
+	private static final double SNOWBALL_PUSH_OFFSET = 1.85;
+	private static final double MAX_IMPACT_RADIUS = PLANET_RADIUS / 2;
+	private static final double SNOWBALL_IMPACT_MARGIN = 2;
 	private static final double SNOW_TRAIL_REFILL_MS = 45;
 	private static final double SNOW_TRAIL_BURST = 4;
 	private static final long ITEM_TTL_MS = 120000;
@@ -1102,10 +1105,21 @@ public class DedicatedRoomRuntime {
 			Vec3 hitPosition = vec3(data.get("hitPosition"));
 			Vec3 direction = vec3(data.get("direction"));
 			if (attackerPosition == null || targetPosition == null || hitPosition == null
-					|| direction == null || !finiteNumber(data.get("impactRadius"))
-					|| data.path("impactRadius").asDouble() <= 0 || data.path("impactRadius").asDouble() > 5
-					|| attackerPosition.distanceTo(targetPosition) > 12
-					|| hitPosition.distanceTo(targetPosition) > 6) return null;
+					|| direction == null || !finiteNumber(data.get("impactRadius"))) return null;
+			double impactRadius = data.path("impactRadius").asDouble();
+			if (impactRadius <= 0 || impactRadius > MAX_IMPACT_RADIUS) return null;
+			JsonNode attackerSnowball = room.snowballs.get(attackerId);
+			if (attackerSnowball != null && finiteNumber(attackerSnowball.get("radius"))
+					&& impactRadius > attackerSnowball.path("radius").asDouble() + 0.75) return null;
+			JsonNode targetSnowball = room.snowballs.get(targetId);
+			double targetRadius = targetSnowball != null && finiteNumber(targetSnowball.get("radius"))
+					? Math.clamp(targetSnowball.path("radius").asDouble(), 0.5, MAX_IMPACT_RADIUS) : 0.5;
+			double playerReach = 2 * SNOWBALL_PUSH_OFFSET + 2 * (impactRadius + targetRadius) + SNOWBALL_IMPACT_MARGIN;
+			double tangentReach = SNOWBALL_PUSH_OFFSET + impactRadius + 2 * targetRadius + SNOWBALL_IMPACT_MARGIN;
+			double radialReach = impactRadius + targetRadius + SNOWBALL_IMPACT_MARGIN;
+			double hitReach = Math.hypot(tangentReach, radialReach);
+			if (attackerPosition.distanceTo(targetPosition) > Math.max(12, playerReach)
+					|| hitPosition.distanceTo(targetPosition) > Math.max(6, hitReach)) return null;
 			Vec3 up = targetPosition.normalizeOrDefault(new Vec3(0, 1, 0));
 			Vec3 away = targetPosition.subtract(attackerPosition);
 			away = away.subtract(up.scale(away.dot(up))).normalizeOrDefault(new Vec3(1, 0, 0));
