@@ -1,0 +1,77 @@
+package com.example.planet_server.dedicated;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+
+import org.junit.jupiter.api.Test;
+
+import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+class SnowballKnockbackAuthorityTest {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test void serverCommitsKnockbackAndRejectsOldPositionUntilTargetAcknowledges() {
+        var now = new AtomicLong(10_000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("room");
+        ObjectNode attacker = CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform", attacker, "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("snowballSync",
+                MAPPER.createObjectNode().put("isDashing", true), "attacker"));
+        assertThat(((Map<?, ?>) runtime.initialSync("room").get("players")).containsKey("attacker")).isTrue();
+        assertThat(((Map<?, ?>) runtime.initialSync("room").get("players")).containsKey("target")).isTrue();
+        assertThat(((Map<?, ?>) runtime.initialSync("room").get("snowballs")).containsKey("attacker")).isTrue();
+        assertThat(((JsonNode) ((Map<?, ?>) runtime.initialSync("room").get("snowballs")).get("attacker"))
+                .path("isDashing").asBoolean()).isTrue();
+        assertThat(((JsonNode) ((Map<?, ?>) runtime.initialSync("room").get("players")).get("attacker"))
+                .path("scene").asText()).isEqualTo("SNOW");
+        assertThat(((JsonNode) ((Map<?, ?>) runtime.initialSync("room").get("players")).get("target"))
+                .path("scene").asText()).isEqualTo("SNOW");
+        ObjectNode impact = MAPPER.createObjectNode().put("id", "hit-1").put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35);
+        impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 0);
+        impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+        impact.put("impactRadius", 1.5);
+        JsonNode result = runtime.applySnowballImpact("room", "attacker", impact);
+        assertThat(result).isNotNull();
+        assertThat(result.path("targetPosition").path("z").asDouble()).isLessThan(0);
+        assertThat(result.path("knockbackAckId").asText()).isEqualTo("attacker:hit-1");
+        assertThat(runtime.applySnowballImpact("room", "attacker", impact)).isNull();
+
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        JsonNode committed = ((Map<?, JsonNode>) runtime.initialSync("room").get("players")).get("target");
+        assertThat(committed.path("position")).isEqualTo(result.path("targetPosition"));
+
+        ObjectNode acknowledged = target.deepCopy();
+        acknowledged.set("position", result.path("targetPosition"));
+        acknowledged.put("knockbackAckId", result.path("knockbackAckId").asText());
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", acknowledged, "target"));
+        assertThat(((Map<?, ?>) runtime.initialSync("room").get("knockbackAcks"))).isEmpty();
+        assertThat(((Map<?, JsonNode>) runtime.initialSync("room").get("players")).get("target"))
+                .isEqualTo(acknowledged);
+    }
+
+    @Test void invalidImpactCannotMoveAnotherPlayer() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        var attacker = CombatAuthorityTest.transform(0, 500, 40).put("scene", "SNOW");
+        var target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform", attacker, "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        ObjectNode impact = MAPPER.createObjectNode().put("id", "forged").put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35);
+        impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 0);
+        impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+        impact.put("impactRadius", 1.5);
+        assertThat(runtime.applySnowballImpact("room", "attacker", impact)).isNull();
+        assertThat(((Map<?, JsonNode>) runtime.initialSync("room").get("players")).get("target"))
+                .isEqualTo(target);
+    }
+}

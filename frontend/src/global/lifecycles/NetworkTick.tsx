@@ -93,7 +93,7 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
         if (recovery) {
             let applied = false;
             world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
-                recoverCharacter(character, recovery.transform);
+                recoverCharacter(character, recovery.transform, recovery.preserveHeading);
                 applied = true;
             });
             if (!applied) return;
@@ -102,6 +102,19 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
             useNetworkStore.setState({ pendingLocalRecovery: null });
             resetBasicCameraState();
             // Let the physics/snowball systems settle at the corrected position before publishing it.
+            return;
+        }
+        const knockback = useNetworkStore.getState().pendingKnockback;
+        if (knockback) {
+            let applied = false;
+            world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
+                const current = character.rigidBody.rotation();
+                recoverCharacter(character, { position: knockback.position, rotation: current }, true);
+                applied = true;
+            });
+            if (!applied) return;
+            useNetworkStore.setState({ pendingKnockback: null, lastKnockbackAckId: knockback.ackId });
+            lastTransformRef.current = null;
             return;
         }
         tickAccRef.current += delta * 1000;

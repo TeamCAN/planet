@@ -27,7 +27,31 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 class DedicatedSocketHandlerTest {
 	private static final ObjectMapper mapper = new ObjectMapper();
 
-	@Test void activityExpiryMarksTemporaryRemoval() throws Exception {
+	@Test void acceptedSnowballHitBroadcastsServerPosition() throws Exception {
+		var fixture = new ActivityFixture();
+		try {
+			fixture.runtime.apply("room", "player", new DedicatedNetworkMessage("transform",
+					CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "player"));
+			fixture.runtime.apply("room", "target", new DedicatedNetworkMessage("transform",
+					CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW"), "target"));
+			fixture.runtime.apply("room", "player", new DedicatedNetworkMessage("snowballSync",
+					mapper.createObjectNode().put("isDashing", true), "player"));
+			var impact = mapper.createObjectNode().put("id", "hit-1").put("targetPeerId", "target")
+					.put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5);
+			impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 0);
+			impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+			fixture.send("snowballImpact", impact, fixture.leases.issue(fixture.client.getSessionId()));
+			verify(fixture.server.getRoomOperations("room")).sendEvent(eq(DedicatedSocketEvents.NETWORK_MESSAGE),
+					org.mockito.ArgumentMatchers.argThat((Object value) -> value instanceof Map<?, ?> envelope
+							&& "snowballImpact".equals(envelope.get("type"))
+							&& envelope.get("data") instanceof Map<?, ?> data
+							&& data.get("targetPosition") instanceof Map<?, ?>));
+		} finally {
+			fixture.handler.shutdown();
+		}
+	}
+
+	@Test void activityExpiryDoesNotRemoveOrDisconnectPlayer() throws Exception {
 		var fixture = new ActivityFixture();
 		try {
 			String lease = fixture.leases.issue(fixture.client.getSessionId());
@@ -36,9 +60,9 @@ class DedicatedSocketHandlerTest {
 			var flush = DedicatedSocketHandler.class.getDeclaredMethod("flushWorldStates");
 			flush.setAccessible(true);
 			flush.invoke(fixture.handler);
-			verify(fixture.server.getRoomOperations("room")).sendEvent(eq(DedicatedSocketEvents.PLAYER_LEFT),
-					org.mockito.ArgumentMatchers.argThat((Object payload) -> payload instanceof Map<?, ?> values
-							&& "player".equals(values.get("playerId")) && Boolean.TRUE.equals(values.get("inactive"))));
+			verify(fixture.server.getRoomOperations("room"), never()).sendEvent(eq(DedicatedSocketEvents.PLAYER_LEFT), any(Object.class));
+			verify(fixture.client, never()).disconnect();
+			verify(fixture.server.getRoomOperations("room")).sendEvent(eq(DedicatedSocketEvents.WORLD_STATE), any(Object.class));
 		} finally {
 			fixture.handler.shutdown();
 		}

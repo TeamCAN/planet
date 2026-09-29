@@ -2,11 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier, RigidBody, RapierRigidBody, BallCollider } from '@react-three/rapier';
 import { Ball, type Collider } from '@dimforge/rapier3d-compat';
-import { useWorld } from 'koota/react';
 import * as THREE from 'three';
-import { IsPlayer } from '@/core/traits/IsPlayer';
-import { CharacterRef } from '@/core/traits/CharacterRef';
-import { canPredictKnockback, markPredictedKnockback } from './systems/predictedKnockback';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { snowballSettings } from './constants';
 import { getSharedNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
@@ -40,11 +36,6 @@ const _snowballRot = new THREE.Quaternion();
 const _invRot = new THREE.Quaternion();
 const _rollPos = new THREE.Vector3();
 const _rollBasisRot = new THREE.Quaternion();
-const _attackForward = new THREE.Vector3();
-const _contactDirection = new THREE.Vector3();
-const _contactTarget = new THREE.Vector3();
-const _sampledHitPos = new THREE.Vector3();
-const _previousHitPos = new THREE.Vector3();
 const _playerGroup = (COLLISION_GROUPS.PLAYER >>> 16) & 0xffff;
 const _invulnerablePlayerGroup = (COLLISION_GROUPS.PLAYER_INVULNERABLE >>> 16) & 0xffff;
 const _snowballGroup = (COLLISION_GROUPS.SNOWBALL >>> 16) & 0xffff;
@@ -63,7 +54,6 @@ function RemoteSnowballRenderer({
     isInvulnerable = false,
     parented = false,
 }: RemoteSnowballRendererProps) {
-    const kootaWorld = useWorld();
     const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null);
     const visualRef = useRef<THREE.Group>(null);
@@ -71,9 +61,6 @@ function RemoteSnowballRenderer({
     const meshRef = useRef<THREE.Mesh>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
-    const hitBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
-    const predictedContactRef = useRef(false);
-    const previousHitPosRef = useRef<THREE.Vector3 | null>(null);
     const colliderRef = useRef<Collider | null>(null);
     const colliderEnabledRef = useRef(true);
     const recoveryBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
@@ -242,56 +229,6 @@ function RemoteSnowballRenderer({
             }
         }
 
-        const previousHitPos = previousHitPosRef.current;
-        const sweepDistance = previousHitPos?.distanceTo(_worldSnowballPos) ?? 0;
-        const canSweep = previousHitPos !== null && sweepDistance > 0.001 && sweepDistance < 15;
-        const sampleCount = canSweep
-            ? Math.min(32, Math.ceil(sweepDistance / Math.max(0.2, liveRadius * 0.5)))
-            : 0;
-        if (previousHitPos) {
-            _previousHitPos.copy(previousHitPos);
-            previousHitPos.copy(_worldSnowballPos);
-        }
-        else previousHitPosRef.current = _worldSnowballPos.clone();
-        if (!snowball.isDashing || localIsInvulnerable) {
-            predictedContactRef.current = false;
-            return;
-        }
-        if (!hitBallRef.current || Math.abs(hitBallRef.current.radius - liveRadius) > 0.001) {
-            hitBallRef.current = { radius: liveRadius, ball: new Ball(liveRadius) };
-        }
-        let isOverlapping = false;
-        for (let i = canSweep ? 1 : 0; i <= sampleCount; i++) {
-            if (canSweep) _sampledHitPos.copy(_previousHitPos).lerp(_worldSnowballPos, i / sampleCount);
-            else _sampledHitPos.copy(_worldSnowballPos);
-            rapierWorld.intersectionsWithShape(_sampledHitPos, _snowballRot, hitBallRef.current.ball, (collider) => {
-                if (collider.parent()?.handle === rbRef.current?.handle) return true;
-                const membership = (collider.collisionGroups() >>> 16) & 0xffff;
-                if ((membership & _playerGroup) || (membership & _snowballGroup)) {
-                    const target = collider.translation();
-                    _contactTarget.set(target.x, target.y, target.z);
-                    isOverlapping = true;
-                    return false;
-                }
-                return true;
-            });
-            if (isOverlapping) break;
-        }
-        _attackForward.set(0, 0, 1).applyQuaternion(playerRot).projectOnPlane(_playerUp);
-        _contactDirection.copy(_contactTarget).sub(_sampledHitPos).projectOnPlane(_playerUp);
-        if (!isOverlapping || _attackForward.dot(_contactDirection) <= 0) {
-            predictedContactRef.current = false;
-            return;
-        }
-        if (predictedContactRef.current) return;
-        predictedContactRef.current = true;
-        if (!canPredictKnockback(ownerPeerId)) return;
-        kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
-            _contactDirection.projectOnPlane(ctrl.up).normalize();
-            if (_contactDirection.lengthSq() < 0.000001) return;
-            ctrl.knockbackVelocity.addScaledVector(_contactDirection, snowballSettings.remoteHitKnockbackSpeed);
-            markPredictedKnockback(ownerPeerId);
-        });
     }, 2);
 
     return (

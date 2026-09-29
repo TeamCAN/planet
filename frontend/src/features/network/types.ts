@@ -8,6 +8,7 @@ import type { ProgressionSelectRequest, ProgressionSnapshot } from '@/features/p
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
     scene?: string;
+    knockbackAckId?: string;
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
     isProne?: boolean;
@@ -36,6 +37,8 @@ export interface SnowballSyncPayload {
 export interface SnowballImpactPayload {
     id: string;
     targetPeerId: string;
+    targetPosition?: { x: number; y: number; z: number };
+    knockbackAckId?: string;
     hitPosition: { x: number; y: number; z: number };
     impactRadius: number;
     impactSpeed: number;
@@ -206,6 +209,7 @@ export interface ItemDebugSpawnPayload {
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
+    knockbackAcks?: Record<string, string>;
     inactivePlayerIds?: string[];
     snowAlgorithmVersion?: number;
     healthRevisions?: Record<string, number>;
