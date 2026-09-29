@@ -60,7 +60,7 @@ class SocketIoLifecycleTest {
 	private static final class ReadyLease implements DedicatedServerLease {
 		@Override
 		public DedicatedServerLeaseState acquire() {
-			return new DedicatedServerLeaseState("server-current", 1L, null);
+			return new DedicatedServerLeaseState("server-current", "owner-test", "hash-test", null);
 		}
 
 		@Override

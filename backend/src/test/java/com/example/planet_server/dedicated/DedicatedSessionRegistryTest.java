@@ -413,7 +413,7 @@ class DedicatedSessionRegistryTest {
 		boolean heartbeatStarted;
 
 		FakeLease(String serverId, String previousServerId) {
-			this.state = new DedicatedServerLeaseState(serverId, 1L, previousServerId);
+			this.state = new DedicatedServerLeaseState(serverId, "owner-test", "hash-test", previousServerId);
 		}
 
 		@Override

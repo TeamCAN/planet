@@ -14,6 +14,8 @@ Admin SDK access remains on the backend.
 FIREBASE_SERVICE_ACCOUNT_BASE64=<base64-encoded Firebase service account JSON>
 FIREBASE_DATABASE_URL=https://<project-id>-default-rtdb.firebaseio.com
 FIREBASE_WEB_API_KEY=<Firebase web API key>
+DEDICATED_SERVER_OWNER_ID=<stable server ID>
+DEDICATED_SERVER_OWNER_SECRET=<long random secret>
 FRONTEND_ORIGIN=http://localhost:3000
 ```
 
@@ -55,12 +57,17 @@ Leave `DEDICATED_RTDB_ROOT_PATH` empty to keep the existing `/serverLock` and
 `/sessions` behavior. Do not manually delete an active root `/serverLock` to make
 local startup work; use a namespace such as `dev/<your-name>` for local testing.
 
-The backend starts only when its configured `serverLock` path is empty. A second
-backend using the same path fails startup without replacing the running backend's
-lock, even if the last heartbeat is old. The former
-`DEDICATED_SERVER_LOCK_FORCE_TAKEOVER` setting no longer enables takeover.
-After an unclean shutdown, verify that the former process is stopped before
-removing the stale lock from Firebase RTDB. A clean shutdown releases the lock.
+Each server needs a stable `DEDICATED_SERVER_OWNER_ID` and a long random
+`DEDICATED_SERVER_OWNER_SECRET` in its local `.env` or systemd EnvironmentFile.
+Keep both values across deployments of the same server. The secret is stored in
+RTDB only as a SHA-256 hash. A restart with the same identity immediately gets
+a new lease; a different owner can take over only after the previous heartbeat
+has expired. The same owner ID with a different secret is always rejected.
+`DEDICATED_SERVER_HEARTBEAT_INTERVAL_SECONDS` defaults to 10 and
+`DEDICATED_SERVER_STALE_TIMEOUT_SECONDS` defaults to 60. A lock from the old
+schema can be taken over after its `lastHeartbeatAt` expires. A lock without
+any heartbeat requires manual investigation. The former
+`DEDICATED_SERVER_LOCK_FORCE_TAKEOVER` setting has no effect.
 
 Real environment variables are also supported:
 
@@ -68,6 +75,8 @@ Real environment variables are also supported:
 $env:FIREBASE_SERVICE_ACCOUNT_BASE64="<base64-encoded Firebase service account JSON>"
 $env:FIREBASE_DATABASE_URL="https://<project-id>-default-rtdb.firebaseio.com"
 $env:FIREBASE_WEB_API_KEY="<same Firebase web API key used by the frontend>"
+$env:DEDICATED_SERVER_OWNER_ID="<stable server ID>"
+$env:DEDICATED_SERVER_OWNER_SECRET="<long random secret>"
 $env:FRONTEND_ORIGIN="http://localhost:3000"
 .\gradlew.bat bootRun
 ```
@@ -94,10 +103,10 @@ Use a Firebase RTDB project or emulator configured through `FIREBASE_DATABASE_UR
 - [ ] Point the backend at an unavailable RTDB URL, or block RTDB traffic, then attempt create/join; verify clients receive `SESSION_STORE_UNAVAILABLE` and no local empty-cache fallback opens.
 - [ ] Block or deny reads of the configured sessions path, then start the backend; verify startup fails and Socket.IO does not open with an empty session cache.
 - [ ] Restart the backend after creating sessions; verify session metadata hydrates from RTDB while runtime-only state such as transforms/snowballs starts empty.
-- [ ] Start a second backend against the same lock path while the first is running; verify the second fails startup and the first continues serving.
-- [ ] Delay or pause the running backend heartbeat beyond 30 seconds, then start a second backend against the same lock path; verify the second fails startup and the first can resume.
-- [ ] After an unclean shutdown, verify a new backend fails startup while the old lock remains; remove the lock only after confirming the old process is stopped, then verify startup succeeds.
-- [ ] Force the configured server lock path to a different `serverId`/`leaseVersion` while the backend is running; verify the old backend detects lock loss on heartbeat, refuses new session work, and shuts down.
+- [ ] Restart a backend with the same owner ID and secret; verify it acquires a new `leaseId` immediately and the old process cannot delete it during shutdown.
+- [ ] Start a second backend with a different owner against a fresh lock; verify startup fails. Pause the first process beyond the stale timeout, then verify the second owner can take over.
+- [ ] Start a second backend with the same owner ID and a different secret; verify startup fails even when the lock is stale.
+- [ ] Force the configured server lock path to a different `leaseId` while the backend is running; verify the old backend detects lock loss on heartbeat, refuses new session work, and shuts down.
 - [ ] Start with `FIREBASE_DATABASE_URL` empty while credentials are otherwise valid; verify application startup fails fast.
 
 ## Authentication API
