@@ -5,18 +5,19 @@ import { Ball, type Collider } from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { snowballSettings } from './constants';
+import { probeSnowballGround } from './utils/probeSnowballGround';
 import { getSharedNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
 import {
     remoteInterpolatedPositions,
     remoteInterpolatedRotations,
     remoteNetworkSnowballs,
 } from '@/features/player/remotePlayerRegistry';
-import { PhysicsService } from '@/global/utils/PhysicsService';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 const _rDelta = new THREE.Vector3();
 const _rAxis = new THREE.Vector3();
@@ -27,9 +28,7 @@ const _rDeltaQ = new THREE.Quaternion();
 const _offset = new THREE.Vector3();
 const _playerUp = new THREE.Vector3();
 const _intendedPos = new THREE.Vector3();
-const _searchOrigin = new THREE.Vector3();
-const _downDir = new THREE.Vector3();
-const _targetOffset = new THREE.Vector3();
+const _surfacePosition = new THREE.Vector3();
 const _worldSnowballPos = new THREE.Vector3();
 const _localSnowballPos = new THREE.Vector3();
 const _snowballRot = new THREE.Quaternion();
@@ -39,7 +38,6 @@ const _rollBasisRot = new THREE.Quaternion();
 const _playerGroup = (COLLISION_GROUPS.PLAYER >>> 16) & 0xffff;
 const _invulnerablePlayerGroup = (COLLISION_GROUPS.PLAYER_INVULNERABLE >>> 16) & 0xffff;
 const _snowballGroup = (COLLISION_GROUPS.SNOWBALL >>> 16) & 0xffff;
-const INTERPOLATION_DAMPING = 13.4;
 interface RemoteSnowballRendererProps {
     ownerPeerId: string;
     snowballId: string;
@@ -51,6 +49,7 @@ interface RemoteSnowballRendererProps {
 // 동기화된 원격 눈덩이 렌더링
 function RemoteSnowballRenderer({
     ownerPeerId,
+    snowballId,
     radius,
     isInvulnerable = false,
     parented = false,
@@ -62,8 +61,9 @@ function RemoteSnowballRenderer({
     const meshRef = useRef<THREE.Mesh>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
-    const interpolatedPositionRef = useRef<THREE.Vector3 | null>(null);
-    const interpolatedRotationRef = useRef<THREE.Quaternion | null>(null);
+    const localOffsetRef = useRef<THREE.Vector3 | null>(null);
+    const previousRadiusRef = useRef(radius);
+    const currentSnowballIdRef = useRef(snowballId);
     const colliderRef = useRef<Collider | null>(null);
     const colliderEnabledRef = useRef(true);
     const recoveryBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
@@ -89,7 +89,7 @@ function RemoteSnowballRenderer({
         colliderEnabledRef.current = false;
     }, [isInvulnerable, localIsInvulnerable]);
 
-    useFrame((_, delta) => {
+    useFrame(() => {
         const snowball = remoteNetworkSnowballs.get(ownerPeerId);
         if (!snowball) return;
         const liveRadius = snowball.radius;
@@ -98,53 +98,42 @@ function RemoteSnowballRenderer({
         if (!playerPos || !playerRot) return;
 
         _playerUp.set(0, 1, 0).applyQuaternion(playerRot);
-        const interpolationAlpha = 1 - Math.exp(-delta * INTERPOLATION_DAMPING);
-
-        if (snowball.position) {
-            _worldSnowballPos.set(snowball.position.x, snowball.position.y, snowball.position.z);
-            if (!interpolatedPositionRef.current) interpolatedPositionRef.current = _worldSnowballPos.clone();
-            else interpolatedPositionRef.current.lerp(_worldSnowballPos, interpolationAlpha);
-            _worldSnowballPos.copy(interpolatedPositionRef.current);
-        } else {
-            interpolatedPositionRef.current = null;
-            // Fallback for legacy payloads that only sync radius.
-            const zOffset = snowballSettings.pushOffset + liveRadius;
-            _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
-            _intendedPos.copy(playerPos).add(_offset);
-
-            _downDir.copy(_playerUp).negate();
-            const searchHeight = liveRadius + 5;
-            _searchOrigin.copy(_intendedPos).addScaledVector(_playerUp, searchHeight);
-
-            const surfaceInfo = PhysicsService.getSurfaceInfo(
-                rapierWorld,
-                _searchOrigin,
-                _downDir,
-                searchHeight + 5,
-                undefined,
-                COLLISION_GROUPS.GROUND_RAY_FILTER,
-            );
-
-            if (surfaceInfo && surfaceInfo.timeOfImpact > 0.05) {
-                _targetOffset.copy(_playerUp).multiplyScalar(liveRadius);
-                _worldSnowballPos.copy(surfaceInfo.hitPoint).add(_targetOffset);
-            } else if (lastRollPosRef.current) {
-                _worldSnowballPos.copy(lastRollPosRef.current);
+        if (currentSnowballIdRef.current !== snowballId) {
+            currentSnowballIdRef.current = snowballId;
+            localOffsetRef.current = null;
+        }
+        if (!localOffsetRef.current) {
+            _invRot.copy(playerRot).conjugate();
+            if (useSceneStore.getState().currentScene === 'SNOW' && snowball.position) {
+                _offset.set(snowball.position.x, snowball.position.y, snowball.position.z)
+                    .sub(playerPos).applyQuaternion(_invRot);
             } else {
-                _targetOffset.copy(_playerUp).multiplyScalar(liveRadius);
-                _worldSnowballPos.copy(_intendedPos).add(_targetOffset);
+                // 눈 행성에서는 플레이어와 동일한 전방 거리로 눈덩이 위치 동기화
+                _offset.set(0, 0, snowballSettings.pushOffset + liveRadius);
             }
+            localOffsetRef.current = _offset.clone();
+            previousRadiusRef.current = liveRadius;
         }
-
-        if (snowball.rotation) {
-            _snowballRot.set(snowball.rotation.x, snowball.rotation.y, snowball.rotation.z, snowball.rotation.w);
-            if (!interpolatedRotationRef.current) interpolatedRotationRef.current = _snowballRot.clone();
-            else interpolatedRotationRef.current.slerp(_snowballRot, interpolationAlpha);
-            _snowballRot.copy(interpolatedRotationRef.current);
+        const localOffset = localOffsetRef.current;
+        const oldDistance = Math.hypot(localOffset.x, localOffset.z);
+        if (oldDistance > 0.001 && liveRadius !== previousRadiusRef.current) {
+            const scale = Math.max(0.1, oldDistance + liveRadius - previousRadiusRef.current) / oldDistance;
+            localOffset.x *= scale;
+            localOffset.z *= scale;
+        }
+        previousRadiusRef.current = liveRadius;
+        _intendedPos.copy(localOffset).applyQuaternion(playerRot).add(playerPos);
+        if (probeSnowballGround(rapierWorld, _intendedPos, _playerUp, liveRadius,
+            _surfacePosition, rbRef.current ?? undefined)) {
+            _worldSnowballPos.copy(_surfacePosition);
         } else {
-            interpolatedRotationRef.current = null;
-            _snowballRot.copy(playerRot);
+            _worldSnowballPos.copy(_intendedPos);
         }
+        if (snowball.isAirborne && snowball.position) {
+            const reportedRadius = Math.hypot(snowball.position.x, snowball.position.y, snowball.position.z);
+            _worldSnowballPos.setLength(Math.max(_worldSnowballPos.length(), reportedRadius));
+        }
+        _snowballRot.copy(playerRot);
 
         // 실제 충돌 판정용 물리 콜라이더 — 시각적 위치와 별개로 항상 월드 좌표로 갱신
         // (로컬 눈덩이의 intersectionsWithShape가 이걸 감지해야 상대 눈덩이에 부딪혀도 충돌 처리됨)

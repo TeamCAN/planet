@@ -29,6 +29,7 @@ export interface SnowballSyncPayload {
     // 맞았을 때 위치 변화로 속도를 역산/추정하지 않고 정확한 값을 쓸 수 있도록 한다. optional로
     // 두는 이유는 구버전/테스트 더미처럼 이 필드를 안 보내는 페이로드와의 하위 호환을 위함.
     velocity?: number;
+    isAirborne?: boolean;
     isDashing?: boolean;
     isInvulnerable?: boolean;
     impact?: SnowballImpactPayload;

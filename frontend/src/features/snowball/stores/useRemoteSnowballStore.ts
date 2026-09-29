@@ -88,6 +88,7 @@ const sameSnowball = (prev: SnowballSyncPayload | undefined, payload: SnowballSy
     prev.ownerPeerId === payload.ownerPeerId &&
     prev.radius === payload.radius &&
     prev.totalScore === payload.totalScore &&
+    prev.isAirborne === payload.isAirborne &&
     prev.isInvulnerable === payload.isInvulnerable &&
     sameVec3(prev.position, payload.position) &&
     sameQuat(prev.rotation, payload.rotation)
