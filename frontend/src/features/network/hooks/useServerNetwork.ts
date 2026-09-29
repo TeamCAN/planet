@@ -178,7 +178,8 @@ export const useServerNetwork = () => {
     const now = performance.now();
     const network = useNetworkStore.getState();
     return sendNetworkMessage(socket, message, eventGate.current.generation, activityConnection.current,
-      network.initialSyncRoomId === roomIdRef.current && !network.pendingLocalRecovery && !network.pendingKnockback, now);
+      network.initialSyncRoomId === roomIdRef.current && !network.pendingLocalRecovery
+        && (!network.pendingKnockback || message.type === 'snowballSync'), now);
   }, []);
   const receiveImpact = useCallback((impact: SnowballImpactPayload, senderId: string) => {
     if (!impact || typeof impact.id !== 'string' || !impact.id ||

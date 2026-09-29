@@ -20,10 +20,29 @@ const _frozenRotationMatrix = new THREE.Matrix4();
 const _frozenRotation = new THREE.Quaternion();
 const _noInputMovement = new THREE.Vector3();
 const _stunnedRotation = new THREE.Quaternion();
+const _knockbackMovement = new THREE.Vector3();
+const KNOCKBACK_MOVE_SPEED = 25;
 
 // Dispatches player movement to the scene-appropriate system: skip entirely while
 // the debug camera is active (no player control), otherwise pick snow/planet vs default movement.
 export const updatePlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
+  const pendingKnockback = useNetworkStore.getState().pendingKnockback;
+  if (pendingKnockback) {
+    cancelSnowDashForStun();
+    world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {
+      const position = controller.position;
+      _knockbackMovement.set(
+        pendingKnockback.position.x - position.x,
+        pendingKnockback.position.y - position.y,
+        pendingKnockback.position.z - position.z,
+      ).projectOnPlane(controller.up);
+      _knockbackMovement.clampLength(0, KNOCKBACK_MOVE_SPEED * delta);
+      const rotation = controller.rigidBody.rotation();
+      _stunnedRotation.set(rotation.x, rotation.y, rotation.z, rotation.w);
+      controller.move(_knockbackMovement, delta, _stunnedRotation);
+    });
+    return;
+  }
   if (!canPerformNetworkActivity()) {
     cancelSnowDashForStun();
     world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => controller.holdPosition());
