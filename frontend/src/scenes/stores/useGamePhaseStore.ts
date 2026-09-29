@@ -84,6 +84,7 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
     }
 
     set({ phase: "playing", isGuest: true, guestInfo });
+    useAuthStore.getState().setGuest(true);
 
     // 멀티플레이(REST/Socket.IO)는 Firebase uid를 요구하므로, 게스트도 익명 로그인으로
     // 실제 uid를 발급받아야 세션 생성/참가가 동작한다. 발급 전까지는 guestId가 비어있다.
@@ -107,6 +108,7 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
     saveGuestInfo(guestInfo);
     useNameTagStore.getState().setLocalName(guestInfo.guestName);
     set({ phase, isGuest: true, guestInfo });
+    useAuthStore.getState().setGuest(true);
   },
 
   setGuestName: (name) => {
@@ -122,6 +124,7 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
   enterAsUser: () => {
     localStorage.removeItem(guestStorageKey);
     set({ phase: "playing", isGuest: false, guestInfo: null });
+    useAuthStore.getState().setGuest(false);
   },
 
   backToEntry: () => {
@@ -137,6 +140,7 @@ export const useGamePhaseStore = create<GamePhaseState>((set) => ({
     } finally {
       localStorage.removeItem(guestStorageKey);
       set({ phase: "entry", isGuest: false, guestInfo: null });
+      useAuthStore.getState().setGuest(false);
     }
   },
 }));

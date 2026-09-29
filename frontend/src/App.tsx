@@ -45,7 +45,7 @@ import { MobileControls } from '@/features/ui/components/MobileControls';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import { mobileProfileForScene } from '@/features/ui/mobileLayout';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
-import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
+import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 import PlayerCompass from '@/features/ui/components/PlayerCompass';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
@@ -106,7 +106,7 @@ function GameCanvas() {
         {currentScene === "PLANET" && <PlayerCompass />}
         {currentScene === "PLANET" && <SnowHud />}
         {currentScene === "PLANET" && <PlanetControlsHint />}
-        {currentScene === "PLANET" && <PlanetUiModeSwitch />}
+        <PlanetUiModeSwitch />
         {currentScene === "PLANET" && <WeatherScreenOverlay />}
       </div>
       <LoadingScreen />
@@ -119,15 +119,16 @@ function GameCanvas() {
 
 function RuntimeSceneMonitor() {
   const active = useLevaRuntimeStore((state) => state.sceneMonitor);
-  const currentScene = useSceneStore((state) => state.currentScene);
-  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
-  const visible = active && (currentScene !== 'PLANET' || planetUiMode === 'development');
+  const developmentMode = useDevelopmentMode();
+  const visible = active && developmentMode;
   return visible ? <SceneMonitor /> : null;
 }
 
 function RuntimeCameraRig() {
   const currentScene = useSceneStore((state) => state.currentScene);
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
+  const developmentMode = useDevelopmentMode();
+  const useDebugCamera = debugCamera && developmentMode;
   const basicCamera = useCameraStore((state) => state.basicCameraRef);
   const landingCamera = useSpawnStore((state) => state.landingCamera);
   const debugInitialPosition = basicCamera
@@ -137,21 +138,21 @@ function RuntimeCameraRig() {
   return (
     <>
       <BasicCameraRenderer
-        makeDefault={!debugCamera}
-        inputEnabled={!debugCamera}
+        makeDefault={!useDebugCamera}
+        inputEnabled={!useDebugCamera}
         far={currentScene === 'PLANET' || currentScene === 'EMBER_PLANET' ? 4000 : 1000}
         initialPosition={landingCamera?.position}
         initialLookAt={landingCamera?.lookAt}
         initialUp={landingCamera?.up}
       />
-      {debugInitialPosition && (
+      {debugInitialPosition && developmentMode && (
         <DebugCameraRenderer
-          active={debugCamera}
+          active={useDebugCamera}
           initialPosition={debugInitialPosition}
           far={10000}
         />
       )}
-      {debugCamera && <SunPositionGizmo />}
+      {useDebugCamera && <SunPositionGizmo />}
     </>
   );
 }

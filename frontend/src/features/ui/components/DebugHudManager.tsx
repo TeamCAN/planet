@@ -6,7 +6,7 @@ import { ProgressionHud } from '@/features/progression/ProgressionHud';
 import { PositionDisplay } from './PositionDisplay';
 import { SnowHud } from './SnowHud';
 import { WeaponHud } from './WeaponHud';
-import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
+import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
@@ -47,11 +47,11 @@ function SnowDebugHud({ showPosition }: { showPosition: boolean }) {
   return <>{showPosition && <PositionDisplay />}</>;
 }
 
-function EmberHud() {
+function EmberHud({ developmentMode }: { developmentMode: boolean }) {
   return (
     <>
-      {!isMobileBrowser() && <PositionDisplay />}
-      {!isMobileBrowser() && <MovementControlsHint />}
+      {developmentMode && !isMobileBrowser() && <PositionDisplay />}
+      {developmentMode && !isMobileBrowser() && <MovementControlsHint />}
       <PlayerHealthHud />
       <ProgressionHud />
       {/* Touch shows ammo and weapon state in the MobileControls slot bar instead. */}
@@ -68,7 +68,7 @@ export function DebugHudManager() {
     return element;
   });
   const currentScene = useSceneStore((state) => state.currentScene);
-  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const developmentMode = useDevelopmentMode();
   const ready = useLoadingStore((state) => state.isTransitionComplete);
   const returning = usePlanetReturnStore((state) => state.phase !== 'idle');
 
@@ -81,10 +81,10 @@ export function DebugHudManager() {
   return ready && !returning ? createPortal(
     <>
       {(currentScene === 'PLANET' || currentScene === 'GAME') && (
-        <SnowDebugHud showPosition={currentScene === 'GAME' || planetUiMode === 'development'} />
+        <SnowDebugHud showPosition={developmentMode} />
       )}
       {currentScene === 'GAME' && <SnowHud />}
-      {currentScene === 'EMBER_PLANET' && <EmberHud />}
+      {currentScene === 'EMBER_PLANET' && <EmberHud developmentMode={developmentMode} />}
     </>,
     container,
   ) : null;

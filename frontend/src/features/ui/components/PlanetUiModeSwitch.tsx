@@ -1,10 +1,17 @@
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
+import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
+import { canUseDevelopmentMode } from '@/features/accounts/auth/adminAccess';
 import '@/features/ui/styles/planet-ui-mode.css';
 
 export function PlanetUiModeSwitch() {
+  const role = useAuthStore((state) => state.user?.role);
+  const isGuest = useAuthStore((state) => state.isGuest);
+  const useAdmin = useAuthStore((state) => state.useAdmin);
   const mode = usePlanetUiModeStore((state) => state.mode);
   const toggleMode = usePlanetUiModeStore((state) => state.toggleMode);
   const isDevelopment = mode === 'development';
+
+  if (!canUseDevelopmentMode(role, isGuest, useAdmin)) return null;
 
   return (
     <button
