@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/immutability -- R3F 프레임에서 Three.js 객체 직접 갱신 */
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, events as createPointerEvents, useFrame, useThree } from "@react-three/fiber";
 import { Environment, KeyboardControls, useProgress } from "@react-three/drei";
 import { useRapier } from "@react-three/rapier";
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -1265,7 +1265,18 @@ function PlanetBackground() {
       <Canvas
       // 초기화 중 씬을 떠나도 이벤트 연결 대상이 사라지지 않도록 앱 루트 사용
       eventSource={document.getElementById("root") ?? document.body}
-      eventPrefix="client"
+      events={(state) => ({
+        ...createPointerEvents(state),
+        compute: (event, currentState) => {
+          // 레터박스 위치를 반영한 포인터 좌표 보정
+          const bounds = currentState.gl.domElement.getBoundingClientRect();
+          currentState.pointer.set(
+            ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+            -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+          );
+          currentState.raycaster.setFromCamera(currentState.pointer, currentState.camera);
+        },
+      })}
       shadows
       frameloop="always"
       dpr={1}
