@@ -8,6 +8,7 @@ import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const INITIAL_ACTIVE_DISTANCE = 190;
 const RUNTIME_ACTIVE_DISTANCE = 220;
@@ -193,6 +194,8 @@ export default function TerrainColliderStreamer({
     updateElapsedRef.current += delta;
     if (updateElapsedRef.current < STREAM_UPDATE_INTERVAL) return;
     updateElapsedRef.current = 0;
+    const profiling = isCpuFrameProfilerActive();
+    const startedAt = profiling ? performance.now() : 0;
 
     const anchors: UnitDirection[] = [];
     const playerPosition = usePlayerStatsStore.getState().position;
@@ -230,6 +233,7 @@ export default function TerrainColliderStreamer({
       setMountedIds((current) => current.filter((id) => !removable.has(id)));
     }
     enqueueTiles(desiredIds);
+    if (profiling) recordCpuSection('Terrain collider tiles', performance.now() - startedAt);
   });
 
   return (

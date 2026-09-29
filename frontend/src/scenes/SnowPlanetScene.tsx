@@ -31,7 +31,7 @@ export function SnowPlanetGameplaySystems({
   deferWeather?: boolean;
   active?: boolean;
 }) {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active);
+  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active, true);
   const [coreActive, setCoreActive] = useState(active);
   const [networkActive, setNetworkActive] = useState(active);
 
@@ -57,7 +57,7 @@ export function SnowPlanetGameplaySystems({
 
   return <>
     {renderBackground && <color attach="background" args={[snowGlobePalette.space]} />}
-    {active && <CameraSound soundName="wind" volume={1} />}
+    {active && <CameraSound soundName="frozen" volume={1} />}
     <SphericalGravitySystem gravityStrength={9.81} active={coreActive} />
     {coreActive && <GlobalWindSystem />}
     <WorldTick active={coreActive} />
@@ -71,7 +71,7 @@ export function SnowPlanetGameplaySystems({
       </PlayerRenderer>
     )}
     {renderPlanet && <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />}
-    {active && <ItemField />}
+    <ItemField active={active} />
     {renderWeather && active && <DeferredWeather deferred={deferWeather} />}
     {renderWeather && <CloudField radius={planetSettings.radius + 680} opacity={0.23} />}
     {networkActive && <RemotePlayersRenderer />}

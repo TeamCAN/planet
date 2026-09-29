@@ -100,24 +100,14 @@ export function createEmberTerrainChunks(): THREE.BufferGeometry[] {
     }
   }
   smoothTerrainNormals(geometry);
-  const biomeWeights = new Float32Array(positions.count * 4);
-  const underwaterWeights = new Float32Array(positions.count);
+  const forestSignal = new Float32Array(positions.count);
   for (let index = 0; index < positions.count; index += 1) {
     direction.fromBufferAttribute(positions, index).normalize();
-    normal.fromBufferAttribute(normals, index);
-    const elevation = position.fromBufferAttribute(positions, index).length() - radius;
-    const slope = 1 - Math.max(0, normal.dot(direction));
-    const biome = classifyEmberBiome(elevation, slope, direction.x, direction.y, direction.z);
-    if (biome === BiomeId.AutumnForest) biomeWeights[index * 4] = 1;
-    else if (biome === BiomeId.GoldenMeadow) biomeWeights[index * 4 + 1] = 1;
-    else if (biome === BiomeId.Rock) biomeWeights[index * 4 + 2] = 1;
-    else if (biome === BiomeId.Lakeshore) biomeWeights[index * 4 + 3] = 1;
-    else underwaterWeights[index] = 1;
+    forestSignal[index] = forestNoise(direction.x * 8.5 + 31, direction.y * 8.5, direction.z * 8.5) + 0.08;
   }
   geometry.setAttribute('biomeId', new THREE.BufferAttribute(biomeIds, 1));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.setAttribute('emberBiomeWeights', new THREE.BufferAttribute(biomeWeights, 4));
-  geometry.setAttribute('emberUnderwaterWeight', new THREE.BufferAttribute(underwaterWeights, 1));
+  geometry.setAttribute('emberForestSignal', new THREE.BufferAttribute(forestSignal, 1));
   const chunks = splitGeometryIntoSphericalSubchunks(geometry, 2);
   geometry.dispose();
   return chunks;

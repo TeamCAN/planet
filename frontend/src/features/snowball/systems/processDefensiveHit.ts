@@ -4,16 +4,8 @@ import { SnowballHit } from '@/core/events/SnowballHit';
 import { NetworkRef } from '@/core/traits/NetworkRef';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
-import { SnowballRef } from '@/core/traits/SnowballRef';
-import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { snowballSettings } from '@/features/snowball/constants';
-import {
-    calcImpactHillDropScore,
-    calcRemoteHitDamage,
-} from '@/features/snowball/utils/calcRemoteHitDamage';
 import { consumePredictedKnockback, markConfirmedKnockback } from '@/features/snowball/systems/predictedKnockback';
-import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
-import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { sound } from '@/features/audio/sound';
 
 const _hitPos = new THREE.Vector3();
@@ -47,33 +39,7 @@ export function processDefensiveHit(world: World) {
         } else if (hit.targetEntity?.has(IsPlayer)) {
             void sound.play('snowballHit', { volume: 0.7 });
             // ② 상대방 눈덩이가 로컬 플레이어를 타격
-            const snowballStore = useSnowballStore.getState();
-            if (hit.wasDashing && snowballStore.invulnerableUntil <= Date.now()) {
-                snowballStore.startInvulnerability();
-                // 점수 변경으로 역산된 반지름은 기존 snowballSync 틱으로 자동 동기화
-                world.query(SnowballRef).updateEach(([snowball]) => {
-                    const previousScore = snowball.score;
-                    const damage = calcRemoteHitDamage(previousScore);
-                    if (damage <= 0) return;
-
-                    const updatedScore = Math.max(INITIAL_SNOWBALL_SCORE, previousScore - damage);
-                    if (updatedScore === previousScore) return;
-                    const actualDamage = previousScore - updatedScore;
-
-                    snowball.setScore(updatedScore);
-                    snowball.lastDamage = actualDamage;
-                    useSnowballStore.getState().setScore(updatedScore);
-
-                    const networkState = useNetworkStore.getState();
-                    const createdAt = Date.now();
-                    networkState.requestSnowImpactHillCreate?.({
-                        id: `${networkState.playerId || 'local'}:player-hit:${createdAt}:${Math.random().toString(36).slice(2)}`,
-                        position: { x: hit.hitPosition.x, y: hit.hitPosition.y, z: hit.hitPosition.z },
-                        sourceScore: calcImpactHillDropScore(actualDamage),
-                        createdAt,
-                    });
-                });
-
+            if (hit.wasDashing && !hit.authoritativeKnockback) {
                 // 피격 반대쪽 접선 방향으로 충격 속도 추가
                 const knockbackSpeed = snowballSettings.remoteHitKnockbackSpeed;
                 const alreadyKnockedBack = consumePredictedKnockback(hit.ownerPeerId);

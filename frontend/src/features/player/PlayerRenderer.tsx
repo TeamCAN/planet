@@ -32,6 +32,10 @@ import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { playerSettings } from '@/features/player/constants';
 import { StunStars } from '@/features/graphic/effects/StunStars';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { SnowballRef } from '@/core/traits/SnowballRef';
+import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
+import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
+import { resetSnowPlayerMovementState } from '@/core/systems/updateSnowPlayerMovement';
 
 const _playerFramePosition = new THREE.Vector3();
 const _playerFrameDisplacement = new THREE.Vector3();
@@ -39,7 +43,6 @@ const _playerFrameUp = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
-const PLAYER_ENTRY_FREEZE_MS = 1000;
 
 const Player = ({
   position = DEFAULT_PLAYER_POSITION,
@@ -69,7 +72,8 @@ const Player = ({
   const [spawnRevealReady, setSpawnRevealReady] = useState(false);
   const playerId = useNetworkStore(state => state.playerId);
   const roomId = useNetworkStore(state => state.roomId);
-  const playerColor = roomId && playerId ? getPlayerColor(playerId) : DEFAULT_PLAYER_COLOR;
+  const playerColors = useNetworkStore(state => state.playerColors);
+  const playerColor = roomId && playerId ? getPlayerColor(playerId, playerColors) : DEFAULT_PLAYER_COLOR;
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const isInvulnerable = useSnowballStore(state => state.invulnerableUntil > Date.now());
@@ -154,8 +158,7 @@ const Player = ({
 
   useEffect(() => {
     if (!active || !isTransitionComplete) return;
-    const releaseTimer = window.setTimeout(releasePlayerPhysics, PLAYER_ENTRY_FREEZE_MS);
-    return () => window.clearTimeout(releaseTimer);
+    releasePlayerPhysics();
   }, [active, isTransitionComplete, releasePlayerPhysics]);
 
   useEffect(() => {
@@ -286,6 +289,26 @@ const Player = ({
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
           usePlayerStatsStore.getState().resetHealth();
+          useSnowballStore.getState().resetLocalSnowball();
+          useItemEffectStore.getState().reset();
+          resetSnowPlayerMovementState();
+          kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
+            snowball.setScore(INITIAL_SNOWBALL_SCORE);
+            snowball.currentVelocity = 0;
+            snowball.lastPosition = null;
+            snowball.isAirborne = false;
+            snowball.airVerticalVelocity = 0;
+            snowball.isCollidingObstacle = false;
+            snowball.isCollidingRemotePlayer = false;
+            snowball.kineticEnergy = 0;
+            snowball.lastDamage = 0;
+            snowball.rigCollisionThisFrame = false;
+            snowball.rigDamageCollisionThisFrame = false;
+            snowball.rigImpactSpeed = 0;
+            snowball.obstacleHitHandles.clear();
+            snowball.latestImpact = null;
+            snowball.latestImpactExpiresAt = 0;
+          });
 
           requestRespawn();
           return true;

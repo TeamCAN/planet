@@ -11,6 +11,8 @@ import { usePlayerDeathStore } from "@/features/player/death";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { NETWORK_UPDATE_INTERVAL } from "@/features/network/constants";
+import { recoverCharacter, recoverSnowball } from '@/features/network/applyLocalRecovery';
+import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import type { NetworkTransform, SnowballSyncPayload } from "@/features/network/types";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
 const _vec3 = new THREE.Vector3();
@@ -87,6 +89,34 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
 
     useFrame((state, delta) => {
         if (!active) return;
+        const recovery = useNetworkStore.getState().pendingLocalRecovery;
+        if (recovery) {
+            let applied = false;
+            world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
+                recoverCharacter(character, recovery.transform, recovery.preserveHeading);
+                applied = true;
+            });
+            if (!applied) return;
+            world.query(SnowballRef).updateEach(([snowball]) => recoverSnowball(snowball, recovery.snowball));
+            lastTransformRef.current = null; lastSnowballRef.current = null;
+            useNetworkStore.setState({ pendingLocalRecovery: null });
+            resetBasicCameraState();
+            // Let the physics/snowball systems settle at the corrected position before publishing it.
+            return;
+        }
+        const knockback = useNetworkStore.getState().pendingKnockback;
+        if (knockback) {
+            let applied = false;
+            world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
+                const current = character.rigidBody.rotation();
+                recoverCharacter(character, { position: knockback.position, rotation: current }, true);
+                applied = true;
+            });
+            if (!applied) return;
+            useNetworkStore.setState({ pendingKnockback: null, lastKnockbackAckId: knockback.ackId });
+            lastTransformRef.current = null;
+            return;
+        }
         tickAccRef.current += delta * 1000;
         if (tickAccRef.current < NETWORK_UPDATE_INTERVAL) return;
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지

@@ -1,5 +1,5 @@
 .position-display {
-  position:fixed; top:18px; left:50%; z-index:1000; display:flex; gap:14px;
+  position:fixed; top:max(18px,env(safe-area-inset-top)); left:50%; z-index:1000; display:flex; gap:14px;
   padding:7px 12px; transform:translateX(-50%);
   border:1px solid rgba(207,235,241,.12); border-radius:6px;
   background:rgba(7,15,22,.68); color:#8ba1aa;
@@ -9,4 +9,4 @@
   pointer-events:none; backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
 }
 .position-display span::first-letter { color:#83d9e8; }
-@media (max-width:680px) { .position-display { top:10px; gap:10px; padding:6px 9px; font-size:7px; } }
+@media (max-width:680px) { .position-display { top:max(10px,env(safe-area-inset-top)); gap:10px; padding:6px 9px; font-size:7px; } }

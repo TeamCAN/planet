@@ -30,8 +30,21 @@ body,
   overflow: hidden;
 }
 
+html,
+body {
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
+}
+
+/* Game canvases: block pinch/double-tap zoom and pull-to-refresh that start on the world. */
+.game-touch-surface {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 h1 {

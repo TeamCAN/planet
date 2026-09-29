@@ -13,6 +13,9 @@ import { probeSnowballGround } from "@/features/snowball/utils/probeSnowballGrou
 import { COLLISION_GROUPS } from "@/global/constants";
 import { stunPlayer } from "@/features/player/playerStun";
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
+import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
+import { getObstacleIdByColliderHandle } from "@/features/planet/objects/rendering/obstacleColliderRegistry";
+import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 import {
     calculateSnowballScoreValue,
     INITIAL_SNOWBALL_SCORE,
@@ -68,7 +71,10 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
 
     world.query(SnowballRef).updateEach(([snowball]) => {
         const rigidBody = snowball.rigidBody;
-        if (!rigidBody) return;
+        if (!rigidBody) {
+            snowball.obstacleHitHandles.clear();
+            return;
+        }
 
         const snowballStore = useSnowballStore.getState();
         const scoreReward = snowballStore.consumeScoreReward();
@@ -147,12 +153,15 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             snowball.airVerticalVelocity = 0;
         }
 
+        const breaksObstacles = currentScore >= snowballSettings.obstacleBreakMinScore;
         let isCollidingObstacle = snowball.rigCollisionThisFrame;
         let isDamageCollision = snowball.rigDamageCollisionThisFrame;
         let isCollidingRemotePlayer = false;
         const contactedPeers = new Set<string>();
         const frontalPeers = new Map<string, { x: number; y: number; z: number }>();
         _upAlignRotation.setFromUnitVectors(_worldUp, _anchorUp);
+        const profiling = isCpuFrameProfilerActive();
+        const overlapStartedAt = profiling ? performance.now() : 0;
         rapierWorld.intersectionsWithShape(_targetPos, _upAlignRotation, _intersectBall, (collider) => {
             if (collider.parent()?.handle === rigidBody.handle) return true;
 
@@ -161,6 +170,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             if (membership & OBSTACLE_MEMBERSHIP) {
                 isCollidingObstacle = true;
                 isDamageCollision = true;
+                snowball.obstacleHitHandles.add(collider.handle);
             }
             if (membership & (REMOTE_PLAYER_MEMBERSHIP | REMOTE_SNOWBALL_MEMBERSHIP)) {
                 const peerId = (collider.parent()?.userData as { peerId?: unknown } | undefined)?.peerId;
@@ -188,6 +198,10 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             }
             return true;
         });
+        if (profiling) {
+            recordCpuSection('Snowball overlap', performance.now() - overlapStartedAt);
+            if (isCollidingObstacle) recordCpuCounter('Obstacle contact frames', 1);
+        }
 
         snowball.isAirborne = !isGrounded;
 
@@ -249,6 +263,18 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             kineticEnergy = 0;
         }
 
+        // 큰 눈덩이면 부딪힌 장애물을 부순다. 자해 점수 패널티는 위에서 이미 적용됐고,
+        // 이동 차단·대시 종료는 아래에서 breaksObstacles 분기로 걷어낸다.
+        if (breaksObstacles && snowball.obstacleHitHandles.size > 0) {
+            const hitIds: string[] = [];
+            for (const handle of snowball.obstacleHitHandles) {
+                const obstacleId = getObstacleIdByColliderHandle(handle);
+                if (obstacleId != null) hitIds.push(obstacleId);
+            }
+            const brokenIds = useBrokenObstacleStore.getState().breakObstacles(hitIds);
+            if (brokenIds.length > 0) useNetworkStore.getState().syncObstacleBreak?.({ ids: brokenIds });
+        }
+
         rigidBody.setNextKinematicTranslation(_targetPos);
         rigidBody.setNextKinematicRotation(_upAlignRotation);
         snowball.targetPosition.copy(_targetPos);
@@ -269,13 +295,16 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             }
         }
 
-        snowball.isCollidingObstacle = isCollidingObstacle;
+        // 파괴 가능한 구간에서는 소형 장애물이 멈춤을 만들지 않는다. 점수 패널티만 남기고
+        // 이동 차단·대시 종료로 이어지는 플래그는 내리지 않는다(= 전달하지 않는다).
+        snowball.isCollidingObstacle = breaksObstacles ? false : isCollidingObstacle;
         snowball.isCollidingRemotePlayer = isCollidingRemotePlayer;
         snowball.kineticEnergy = kineticEnergy;
         snowball.lastDamage = lastDamage;
         snowball.rigCollisionThisFrame = false;
         snowball.rigDamageCollisionThisFrame = false;
         snowball.rigImpactSpeed = 0;
+        snowball.obstacleHitHandles.clear();
 
         if (updatedScore !== currentScore) {
             snowball.setScore(updatedScore);

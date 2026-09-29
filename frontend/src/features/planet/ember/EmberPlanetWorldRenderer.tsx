@@ -16,9 +16,10 @@ import { COLLISION_GROUPS } from "@/global/constants";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
 import { MeshStandardNodeMaterial } from "three/webgpu";
-import { attribute, color, max } from 'three/tsl';
+import { attribute, color, normalWorld, positionWorld } from 'three/tsl';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 import WaterRenderer from '@/features/planet/WaterRenderer';
+import { valueNoise3D } from '@/features/graphic/shader/tsl/proceduralNoise';
 
 const EMBER_WATER_PALETTE = { water: '#508b86', deepWater: '#254f61', foam: '#c3bea3' };
 
@@ -115,13 +116,25 @@ function EmberTerrainRenderer() {
       roughness: 1,
       metalness: 0,
     });
-    const weights = attribute('emberBiomeWeights', 'vec4');
-    const underwater = attribute('emberUnderwaterWeight', 'float');
-    const strongest = max(max(weights.x, weights.y), max(weights.z, max(weights.w, underwater)));
-    material.colorNode = weights.x.greaterThanEqual(strongest).select(color(emberTerrainPalette.forest),
-      weights.y.greaterThanEqual(strongest).select(color(emberTerrainPalette.meadow),
-        weights.z.greaterThanEqual(strongest).select(color(emberTerrainPalette.rock),
-          weights.w.greaterThanEqual(strongest).select(color(emberTerrainPalette.shore), color(emberTerrainPalette.underwater)))));
+    const broadGrain = valueNoise3D(positionWorld.mul(0.11));
+    const fineGrain = valueNoise3D(positionWorld.mul(0.31));
+    const edgeBreakup = broadGrain.sub(0.5).mul(0.22).add(fineGrain.sub(0.5).mul(0.075));
+    const elevation = positionWorld.length().sub(planetSettings.radius);
+    const slope = normalWorld.dot(positionWorld.normalize()).clamp(0, 1).oneMinus();
+    const forest = attribute('emberForestSignal', 'float').add(edgeBreakup).greaterThan(0);
+    const flecks = fineGrain.add(broadGrain.sub(0.5).mul(0.18)).greaterThan(0.67);
+    const forestColor = flecks.select(color('#a46b45'), color(emberTerrainPalette.forest));
+    const meadowColor = flecks.select(color('#c1a661'), color(emberTerrainPalette.meadow));
+    const rockColor = flecks.select(color('#8b8172'), color(emberTerrainPalette.rock));
+    const shoreColor = flecks.select(color('#826e4c'), color(emberTerrainPalette.shore));
+    const landColor = forest.select(forestColor, meadowColor);
+    const rocky = slope.add(edgeBreakup.mul(0.12)).greaterThan(0.19)
+      .or(elevation.add(edgeBreakup.mul(2)).greaterThan(planetSettings.seaLevel + 13));
+    const shore = elevation.add(edgeBreakup.mul(1.3)).lessThan(planetSettings.seaLevel + 2.4);
+    material.colorNode = elevation.lessThan(planetSettings.seaLevel).select(
+      color(emberTerrainPalette.underwater),
+      shore.select(shoreColor, rocky.select(rockColor, landColor)),
+    );
     return material;
   }, []);
   const [visibleChunkCount, setVisibleChunkCount] = useState(1);

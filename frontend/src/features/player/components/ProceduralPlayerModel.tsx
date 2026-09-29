@@ -97,9 +97,6 @@ export function ProceduralPlayerModel({
             emissive={bodyColor}
             emissiveIntensity={0}
             roughness={0.78}
-            opacityNode={bodyBlinkShader.opacityNode}
-            transparent
-            depthWrite
           />
         </RoundedBox>
 
@@ -109,9 +106,6 @@ export function ProceduralPlayerModel({
             <StandardNodeMaterial
               colorNode={eyeBlinkShader.colorNode}
               roughness={0.72}
-              opacityNode={eyeBlinkShader.opacityNode}
-              transparent
-              depthWrite
             />
           </mesh>
           <mesh position={[0.28, 0.14, 0]}>
@@ -119,9 +113,6 @@ export function ProceduralPlayerModel({
             <StandardNodeMaterial
               colorNode={eyeBlinkShader.colorNode}
               roughness={0.72}
-              opacityNode={eyeBlinkShader.opacityNode}
-              transparent
-              depthWrite
             />
           </mesh>
 
@@ -131,9 +122,6 @@ export function ProceduralPlayerModel({
               colorNode={highlightBlinkShader.colorNode}
               emissive={EYE_HIGHLIGHT_COLOR}
               emissiveIntensity={0.08}
-              opacityNode={highlightBlinkShader.opacityNode}
-              transparent
-              depthWrite
             />
           </mesh>
           <mesh position={[0.32, 0.21, 0.017]}>
@@ -142,9 +130,6 @@ export function ProceduralPlayerModel({
               colorNode={highlightBlinkShader.colorNode}
               emissive={EYE_HIGHLIGHT_COLOR}
               emissiveIntensity={0.08}
-              opacityNode={highlightBlinkShader.opacityNode}
-              transparent
-              depthWrite
             />
           </mesh>
         </group>

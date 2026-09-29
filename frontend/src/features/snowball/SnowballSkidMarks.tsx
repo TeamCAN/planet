@@ -6,10 +6,11 @@ import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { createSnowTrailSurfaceMaterial } from './createSnowTrailSurfaceMaterial';
 import { BiomeId } from '@/features/biome/types';
 import Geometry from '@/features/planet/Geometry';
-import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { getSharedTerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
 import { planetSettings } from '@/features/planet/constants';
 import { cornerOpacityScale } from './snowTrailCorner';
 import { clipTrailToTerrain, type TrailVertex } from './clipTrailToTerrain';
+import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection, setCpuGauge } from '@/global/utils/cpuFrameProfiler';
 
 const CAPACITY = 1536;
 const LIFETIME = 45;
@@ -72,7 +73,7 @@ function grain(x: number, y: number, columns: number, rows: number): number {
 
 // Ground-conforming ribbon decals: fixed storage and one draw call for the trail.
 function createTrail() {
-    const terrain = new TerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
+    const terrain = getSharedTerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
     const geometry = new THREE.BufferGeometry();
     const positions = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3);
     const normals = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3);
@@ -141,6 +142,7 @@ function createTrail() {
     return {
         mesh, positions, normals, colors, texture, uv, born, indices, terrain, time,
         dirtyGeometrySlots: new Set<number>(), dirtyColorSlots: new Set<number>(),
+        dirtyIndexSlots: new Set<number>(), activeSegments: 0,
         cornerSnowable: new Float32Array(ROW_SIZE * 2),
         cornerHeights: new Float32Array(ROW_SIZE * 2),
         cornerRefs: new Float64Array(ROW_SIZE * 2),
@@ -169,18 +171,21 @@ function createTrail() {
 }
 
 function refreshIndices(trail: ReturnType<typeof createTrail>) {
-    let indexCount = 0;
-    for (let slot = 0; slot < trail.count; slot++) {
+    const indices = trail.indices.array as Uint32Array;
+    for (const slot of trail.dirtyIndexSlots) {
+        const start = slot * VERTICES_PER_SEGMENT;
+        indices.fill(0, start, start + VERTICES_PER_SEGMENT);
         for (let vertex = 0; vertex < trail.vertexCounts[slot]; vertex++) {
-            trail.indices.setX(indexCount++, slot * VERTICES_PER_SEGMENT + vertex);
+            indices[start + vertex] = start + vertex;
         }
+        trail.indices.addUpdateRange(start, VERTICES_PER_SEGMENT);
     }
-    if (indexCount > 0) {
-        trail.indices.addUpdateRange(0, indexCount);
+    if (trail.dirtyIndexSlots.size > 0) {
         trail.indices.needsUpdate = true;
+        trail.dirtyIndexSlots.clear();
     }
-    trail.mesh.geometry.setDrawRange(0, indexCount);
-    trail.mesh.visible = indexCount > 0;
+    trail.mesh.geometry.setDrawRange(0, trail.count * VERTICES_PER_SEGMENT);
+    trail.mesh.visible = trail.activeSegments > 0;
 }
 
 function finishCorner(trail: ReturnType<typeof createTrail>, halfWidth: number) {
@@ -228,8 +233,14 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
     }, []);
 
     useFrame(({ clock }) => {
+        const profiling = isCpuFrameProfilerActive();
+        const startedAt = profiling ? performance.now() : 0;
         const trail = trailRef.current;
-        if (!trail) return;
+        if (!trail) {
+            if (profiling) recordCpuSection('Skid marks', performance.now() - startedAt);
+            return;
+        }
+        if (profiling) setCpuGauge('skidTrailSegments', trail.count);
         const now = clock.elapsedTime;
         trail.time.value = now;
         if (now >= trail.nextExpirationAt) {
@@ -239,6 +250,8 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                 if (trail.vertexCounts[slot] === 0) continue;
                 if (now >= trail.expiresAt[slot]) {
                     trail.vertexCounts[slot] = 0;
+                    trail.activeSegments--;
+                    trail.dirtyIndexSlots.add(slot);
                     expired = true;
                 } else {
                     trail.nextExpirationAt = Math.min(trail.nextExpirationAt, trail.expiresAt[slot]);
@@ -248,7 +261,9 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                 trail.connected = false;
                 trail.hasPrevious = false;
                 trail.connectedSegments = 0;
+                const indexStartedAt = profiling ? performance.now() : 0;
                 refreshIndices(trail);
+                if (profiling) recordCpuSection('Skid index rebuild', performance.now() - indexStartedAt);
             }
         }
 
@@ -257,6 +272,7 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
             || ball.targetPosition.lengthSq() < 1) {
             trail.hasPrevious = false;
             trail.connected = false;
+            if (profiling) recordCpuSection('Skid marks', performance.now() - startedAt);
             return;
         }
         const current = ball.targetPosition;
@@ -264,17 +280,24 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
             trail.previous.copy(current);
             trail.previousHalfWidth = ball.radius * 0.9;
             trail.hasPrevious = true;
+            if (profiling) recordCpuSection('Skid marks', performance.now() - startedAt);
             return;
         }
         const distance = current.distanceTo(trail.previous);
+        const stepLength = Math.max(STEP, Math.min(0.8, ball.radius * 0.08));
         if (distance > 8) {
             trail.previous.copy(current);
             trail.connected = false;
+            if (profiling) recordCpuSection('Skid marks', performance.now() - startedAt);
             return;
         }
-        if (distance < STEP) return;
+        if (distance < stepLength) {
+            if (profiling) recordCpuSection('Skid marks', performance.now() - startedAt);
+            return;
+        }
         trail.direction.subVectors(current, trail.previous).normalize();
-        const steps = Math.ceil(distance / STEP);
+        const steps = Math.ceil(distance / stepLength);
+        if (profiling) recordCpuCounter('Skid mark steps', steps);
         const start = trail.start.copy(trail.previous);
         // Match 90% of the snowball diameter, including its soft powder edges.
         // No width cap: growing beyond radius 3 must still widen the new trail.
@@ -297,10 +320,15 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
             // height can start inside the uphill edge or miss the downhill edge.
             // Check each projected point across the ball's full width, not the
             // player's delayed biome state: the ball reaches shorelines first.
+            const sampleStartedAt = profiling ? performance.now() : 0;
             const surface = trail.terrain.sample(
                 trail.origin.x, trail.origin.y, trail.origin.z,
                 Math.max(planetSettings.radius + 150, trail.origin.length() + 2),
             );
+            if (profiling) {
+                recordCpuSection('Skid terrain samples', performance.now() - sampleStartedAt);
+                recordCpuCounter('Skid terrain sample count', 1);
+            }
             if (!surface || (surface.biomeId !== BiomeId.Snow
                 && surface.biomeId !== BiomeId.Island)) {
                 return false;
@@ -447,7 +475,10 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                     trail.colors.setW(index, 0);
                     trail.strength[index] = 0;
                 }
+                if (trail.vertexCounts[slot] === 0 && vertexCount > 0) trail.activeSegments++;
+                else if (trail.vertexCounts[slot] > 0 && vertexCount === 0) trail.activeSegments--;
                 trail.vertexCounts[slot] = vertexCount;
+                trail.dirtyIndexSlots.add(slot);
                 trail.expiresAt[slot] = now + LIFETIME;
                 trail.nextExpirationAt = Math.min(trail.nextExpirationAt, trail.expiresAt[slot]);
                 trail.dirtyGeometrySlots.add(slot);
@@ -497,8 +528,11 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                 attribute.needsUpdate = true;
             }
             trail.dirtyGeometrySlots.clear();
+            const indexStartedAt = profiling ? performance.now() : 0;
             refreshIndices(trail);
+            if (profiling) recordCpuSection('Skid index rebuild', performance.now() - indexStartedAt);
         }
+        if (profiling) recordCpuSection('Skid marks', performance.now() - startedAt);
     });
 
     return <group ref={group} />;

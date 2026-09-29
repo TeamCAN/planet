@@ -9,6 +9,9 @@ import {
 } from '@/features/graphic/renderer/rendererCapabilities';
 import { graphicsPerformanceCounters } from '@/features/graphic/renderer/graphicsPerformanceCounters';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { beginCpuFrame, finishCpuFrame, readCpuGauge, setCpuFrameProfilerActive, takeCpuCounterTotals, takeCpuSectionStats } from '@/global/utils/cpuFrameProfiler';
+import { recordCpuSection } from '@/global/utils/cpuFrameProfiler';
+import { installRendererCpuProfiler } from '@/global/utils/rendererCpuProfiler';
 
 const UPDATE_INTERVAL_MS = 500;
 const GPU_RESOLVE_INTERVAL_MS = 100;
@@ -19,6 +22,10 @@ interface Stats {
   readonly frameTimeRatio: number;
   readonly cpuAverageMs: number;
   readonly cpuP95Ms: number;
+  readonly cpuSections: Readonly<Record<string, number>>;
+  readonly cpuSectionP95: Readonly<Record<string, number>>;
+  readonly cpuCounters: Readonly<Record<string, number>>;
+  readonly colliderCandidates: number;
   readonly gpuRenderMs: number | null;
   readonly gpuComputeMs: number | null;
   readonly renderPasses: number;
@@ -45,6 +52,10 @@ const INITIAL_STATS: Stats = {
   frameTimeRatio: 0,
   cpuAverageMs: 0,
   cpuP95Ms: 0,
+  cpuSections: {},
+  cpuSectionP95: {},
+  cpuCounters: {},
+  colliderCandidates: 0,
   gpuRenderMs: null,
   gpuComputeMs: null,
   renderPasses: 0,
@@ -65,13 +76,15 @@ export default function SceneMonitor() {
   const preparationLabel = useLoadingStore((state) => state.gpuPreparationLabel);
   const sceneProgress = useLoadingStore((state) => state.sceneProgress);
   const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
-  const { gl, size } = useThree();
+  const { gl, scene, size, get } = useThree();
   const renderer = gl as unknown as WebGPURenderer;
   const [capabilities] = useState<RendererCapabilities>(
     () => readRendererCapabilities(renderer),
   );
   const [stats, setStats] = useState<Stats>(INITIAL_STATS);
   const frameStartRef = useRef(0);
+  const priorityZeroStartRef = useRef(0);
+  const priorityZeroEndRef = useRef(0);
   const cpuSamplesRef = useRef<number[]>([]);
   const frameCountRef = useRef(0);
   const frameDeltaRef = useRef(0);
@@ -86,24 +99,46 @@ export default function SceneMonitor() {
     lastUpdateRef.current = performance.now();
     lastGpuResolveRef.current = performance.now();
     graphicsPerformanceCounters.reset();
+    setCpuFrameProfilerActive(true);
+    const uninstallRendererProfiler = installRendererCpuProfiler(renderer, scene, () => get().camera);
     if (capabilities.timestampQuery) setRendererTimestampTracking(renderer, true);
 
     return () => {
       mountedRef.current = false;
+      setCpuFrameProfilerActive(false);
+      uninstallRendererProfiler();
       if (capabilities.timestampQuery) setRendererTimestampTracking(renderer, false);
     };
-  }, [capabilities.timestampQuery, renderer]);
+  }, [capabilities.timestampQuery, renderer, scene, get]);
 
   // 모든 프레임 callback보다 먼저 CPU 측정 시작
   useFrame((_, delta) => {
+    beginCpuFrame();
     frameStartRef.current = performance.now();
     frameDeltaRef.current += delta;
   }, -1000);
+
+  useFrame(() => {
+    const now = performance.now();
+    recordCpuSection('Before priority 0', now - frameStartRef.current);
+    priorityZeroStartRef.current = now;
+  }, -0.01);
+
+  useFrame(() => {
+    const now = performance.now();
+    recordCpuSection('Priority 0 callbacks', now - priorityZeroStartRef.current);
+    priorityZeroEndRef.current = now;
+  }, 0.01);
+
+  useFrame(() => {
+    recordCpuSection('After priority 0', performance.now() - priorityZeroEndRef.current);
+  }, 0.99);
 
   // 후처리 렌더까지 완료된 시점에서 CPU 측정 종료
   useFrame(() => {
     if (frameStartRef.current <= 0) return;
     cpuSamplesRef.current.push(performance.now() - frameStartRef.current);
+    finishCpuFrame();
     frameCountRef.current += 1;
 
     const now = performance.now();
@@ -133,6 +168,16 @@ export default function SceneMonitor() {
       : 0;
     const p95Index = Math.max(0, Math.ceil(sortedCpuSamples.length * 0.95) - 1);
     const counters = graphicsPerformanceCounters.takeSnapshot();
+    const sectionStats = takeCpuSectionStats();
+    const cpuSections = Object.fromEntries(
+      [...sectionStats].map(([name, section]) => [name, section.total / frameCountRef.current]),
+    );
+    const cpuSectionP95 = Object.fromEntries(
+      [...sectionStats].map(([name, section]) => [name, section.p95]),
+    );
+    const cpuCounters = Object.fromEntries(
+      [...takeCpuCounterTotals()].map(([name, total]) => [name, total / frameCountRef.current]),
+    );
     const gpuTimings = latestGpuTimingsRef.current;
 
     setStats({
@@ -142,6 +187,10 @@ export default function SceneMonitor() {
       frameTimeRatio: (frameDeltaRef.current * 1000) / elapsed,
       cpuAverageMs,
       cpuP95Ms: sortedCpuSamples[p95Index] ?? 0,
+      cpuSections,
+      cpuSectionP95,
+      cpuCounters,
+      colliderCandidates: readCpuGauge('colliderCandidates'),
       gpuRenderMs: gpuTimings.renderMs,
       gpuComputeMs: gpuTimings.computeMs,
       renderPasses: renderer.info.render.frameCalls,
@@ -172,7 +221,7 @@ export default function SceneMonitor() {
 
   return (
     <Html
-      calculatePosition={() => [12, size.height / 2]}
+      calculatePosition={() => [12, 12]}
       style={{ pointerEvents: 'none', userSelect: 'none' }}
     >
       <div style={panelStyle}>
@@ -191,20 +240,92 @@ export default function SceneMonitor() {
         </div>
 
         <Section title="Frame">
-          <Row label="Preparation" value={`${shaderStatus}: ${preparationLabel}`} />
-          <Row label="Scene / spawn" value={`${sceneProgress}% / ${playerSpawnStatus}`} />
           <Row label="FPS" value={stats.fps.toFixed(0)} valueColor={fpsColor} />
-          <Row label="R3F delta" value={`${stats.frameDeltaMs.toFixed(2)} ms`} />
-          <Row label="Delta / real time" value={`${stats.frameTimeRatio.toFixed(2)}x`} />
           <Row label="CPU avg" value={`${stats.cpuAverageMs.toFixed(2)} ms`} />
           <Row label="CPU P95" value={`${stats.cpuP95Ms.toFixed(2)} ms`} />
           <Row label="GPU render" value={formatTiming(stats.gpuRenderMs)} />
+          <Row label="Draw calls" value={stats.drawCalls.toLocaleString()} />
+        </Section>
+
+        <details style={detailsStyle}>
+          <summary style={detailsSummaryStyle}>상세 계측</summary>
+          <div style={{ ...detailsContentStyle, maxHeight: Math.max(100, size.height - 195) }}>
+        <Section title="Frame details">
+          <Row label="Preparation" value={`${shaderStatus}: ${preparationLabel}`} />
+          <Row label="Scene / spawn" value={`${sceneProgress}% / ${playerSpawnStatus}`} />
+          <Row label="R3F delta" value={`${stats.frameDeltaMs.toFixed(2)} ms`} />
+          <Row label="Delta / real time" value={`${stats.frameTimeRatio.toFixed(2)}x`} />
+          <Row label="Render + post CPU" value={formatTiming(stats.cpuSections['Render + post'] ?? null)} />
+          <Row label="Main view ms/draws" value={`${formatTiming(stats.cpuSections['Main view render'] ?? null)} / ${formatCount(stats.cpuCounters['Main view render draws'])}`} />
+          <Row label="Main view P95" value={formatTiming(stats.cpuSectionP95['Main view render'] ?? null)} />
+          <Row label="Shadow/aux render" value={formatTiming(stats.cpuSections['Shadow/aux render'] ?? null)} />
+          <Row label="Shadow P95" value={formatTiming(stats.cpuSectionP95['Shadow/aux render'] ?? null)} />
+          <Row label="Shadow 0 ms/draws" value={`${formatTiming(stats.cpuSections['planet-csm-shadow-0'] ?? null)} / ${formatCount(stats.cpuCounters['planet-csm-shadow-0 draws'])}`} />
+          <Row label="Shadow 1 ms/draws" value={`${formatTiming(stats.cpuSections['planet-csm-shadow-1'] ?? null)} / ${formatCount(stats.cpuCounters['planet-csm-shadow-1 draws'])}`} />
+          <Row label="Shadow 2 ms/draws" value={`${formatTiming(stats.cpuSections['planet-csm-shadow-2'] ?? null)} / ${formatCount(stats.cpuCounters['planet-csm-shadow-2 draws'])}`} />
+          <Row label="Celestial render" value={formatTiming(stats.cpuSections['Celestial render'] ?? null)} />
+          <Row label="Water depth render" value={formatTiming(stats.cpuSections['Water depth render'] ?? null)} />
+          <Row label="Output quad render" value={formatTiming(stats.cpuSections['Output quad render'] ?? null)} />
+          <Row label="Other render call" value={formatTiming(stats.cpuSections['Other render call'] ?? null)} />
+          <Row label="Render setup" value={formatTiming(Math.max(0,
+            (stats.cpuSections['Render + post'] ?? 0)
+              - (stats.cpuSections['Main view render'] ?? 0)
+              - (stats.cpuSections['Shadow/aux render'] ?? 0)
+              - (stats.cpuSections['Celestial render'] ?? 0)
+              - (stats.cpuSections['Water depth render'] ?? 0)
+              - (stats.cpuSections['Output quad render'] ?? 0)
+              - (stats.cpuSections['Other render call'] ?? 0),
+          ))} />
+          <Row label="Physics window" value={formatTiming(stats.cpuSections['Physics step window'] ?? null)} />
+          <Row label="Collider stream" value={formatTiming(stats.cpuSections['Collider stream'] ?? null)} />
+          <Row label="Planet culling" value={formatTiming(stats.cpuSections['Planet culling'] ?? null)} />
+          <Row label="Other frame CPU" value={formatTiming(Math.max(0,
+            stats.cpuAverageMs
+              - (stats.cpuSections['Render + post'] ?? 0)
+              - (stats.cpuSections['Physics step window'] ?? 0)
+              - (stats.cpuSections['Collider stream'] ?? 0)
+              - (stats.cpuSections['Planet culling'] ?? 0),
+          ))} />
           <Row label="GPU compute" value={formatTiming(stats.gpuComputeMs)} />
+        </Section>
+
+        <Section title="Frame callback phases">
+          <Row label="Before priority 0" value={formatTiming(stats.cpuSections['Before priority 0'] ?? null)} />
+          <Row label="Priority 0 callbacks" value={formatTiming(stats.cpuSections['Priority 0 callbacks'] ?? null)} />
+          <Row label="After priority 0" value={formatTiming(stats.cpuSections['After priority 0'] ?? null)} />
+        </Section>
+
+        <Section title="Gameplay CPU">
+          <Row label="Snowball radius" value={readCpuGauge('snowballRadius').toFixed(2)} />
+          <Row label="Dashing frames" value={`${((stats.cpuCounters['Dashing frames'] ?? 0) * 100).toFixed(0)}%`} />
+          <Row label="Player movement" value={formatTiming(stats.cpuSections['Player movement'] ?? null)} />
+          <Row label="Snowball gameplay" value={formatTiming(stats.cpuSections['Snowball gameplay'] ?? null)} />
+          <Row label="Ground probe / P95" value={`${formatTiming(stats.cpuSections['Snowball ground probe'] ?? null)} / ${formatTiming(stats.cpuSectionP95['Snowball ground probe'] ?? null)}`} />
+          <Row label="Ground colliders" value={formatCount(stats.cpuCounters['Ground probe colliders'])} />
+          <Row label="Rig casts / hits" value={`${formatCount(stats.cpuCounters['Rig casts'])} / ${formatCount(stats.cpuCounters['Rig hits'])}`} />
+          <Row label="Rig cast CPU" value={formatTiming(stats.cpuSections['Rig shape casts'] ?? null)} />
+          <Row label="Snowball overlap" value={formatTiming(stats.cpuSections['Snowball overlap'] ?? null)} />
+          <Row label="Obstacle contact" value={`${((stats.cpuCounters['Obstacle contact frames'] ?? 0) * 100).toFixed(0)}%`} />
+          <Row label="Skid marks / P95" value={`${formatTiming(stats.cpuSections['Skid marks'] ?? null)} / ${formatTiming(stats.cpuSectionP95['Skid marks'] ?? null)}`} />
+          <Row label="Skid segments" value={readCpuGauge('skidTrailSegments').toLocaleString()} />
+          <Row label="Skid steps" value={formatCount(stats.cpuCounters['Skid mark steps'])} />
+          <Row label="Skid terrain samples" value={`${formatCount(stats.cpuCounters['Skid terrain sample count'])} / ${formatTiming(stats.cpuSections['Skid terrain samples'] ?? null)}`} />
+          <Row label="Skid index / P95" value={`${formatTiming(stats.cpuSections['Skid index rebuild'] ?? null)} / ${formatTiming(stats.cpuSectionP95['Skid index rebuild'] ?? null)}`} />
+          <Row label="Snow depth update" value={formatTiming(stats.cpuSections['Snow depth update'] ?? null)} />
+          <Row label="Snow depth stamps" value={`${formatCount(stats.cpuCounters['Snow depth stamps'])} / ${formatTiming(stats.cpuSections['Snow depth stamp'] ?? null)}`} />
+          <Row label="Snow stamp P95" value={formatTiming(stats.cpuSectionP95['Snow depth stamp'] ?? null)} />
+          <Row label="Snow shell LOD / P95" value={`${formatTiming(stats.cpuSections['Snow shell LOD'] ?? null)} / ${formatTiming(stats.cpuSectionP95['Snow shell LOD'] ?? null)}`} />
+          <Row label="Planet culling tick" value={formatTiming(stats.cpuSections['Planet culling tick'] ?? null)} />
+          <Row label="Terrain tiles / P95" value={`${formatTiming(stats.cpuSections['Terrain collider tiles'] ?? null)} / ${formatTiming(stats.cpuSectionP95['Terrain collider tiles'] ?? null)}`} />
+          <Row label="Item field" value={formatTiming(stats.cpuSections['Item field'] ?? null)} />
+          <Row label="Biome raycast / P95" value={`${formatTiming(stats.cpuSections['Biome terrain raycast'] ?? null)} / ${formatTiming(stats.cpuSectionP95['Biome terrain raycast'] ?? null)}`} />
         </Section>
 
         <Section title="Renderer">
           <Row label="Render passes" value={stats.renderPasses.toLocaleString()} />
           <Row label="Draw calls" value={stats.drawCalls.toLocaleString()} />
+          <Row label="Snow shell draws" value={formatCount(stats.cpuCounters['Snow shell draws'])} />
+          <Row label="Snow faces merged" value={readCpuGauge('snowBatchedFaces').toLocaleString()} />
           <Row label="Compute calls" value={stats.computeCalls.toLocaleString()} />
           <Row label="Triangles" value={stats.triangles.toLocaleString()} />
           <Row label="Geometries" value={stats.geometries.toLocaleString()} />
@@ -223,6 +344,7 @@ export default function SceneMonitor() {
           />
           <Row label="Buffer events" value={stats.bufferUploads.toLocaleString()} />
           <Row label="Compute dispatch" value={stats.computeDispatches.toLocaleString()} />
+          <Row label="Collider candidates" value={stats.colliderCandidates.toLocaleString()} />
         </Section>
 
         <Section title="Capabilities" last>
@@ -245,6 +367,8 @@ export default function SceneMonitor() {
             value={formatLimit(capabilities.limits.maxComputeWorkgroupSizeX)}
           />
         </Section>
+          </div>
+        </details>
       </div>
     </Html>
   );
@@ -312,6 +436,10 @@ function formatTiming(value: number | null): string {
   return value == null ? 'N/A' : `${value.toFixed(2)} ms`;
 }
 
+function formatCount(value: number | undefined): string {
+  return value == null ? 'N/A' : value.toFixed(1);
+}
+
 function formatSupport(value: boolean): string {
   return value ? 'yes' : 'no';
 }
@@ -331,8 +459,7 @@ function formatBytes(value: number): string {
 }
 
 const panelStyle: React.CSSProperties = {
-  transform: 'translateY(-50%)',
-  minWidth: 240,
+  width: 290,
   padding: '10px 14px',
   background: 'rgba(15, 23, 42, 0.82)',
   border: '1px solid rgba(148, 163, 184, 0.25)',
@@ -345,6 +472,25 @@ const panelStyle: React.CSSProperties = {
   lineHeight: 1.5,
   letterSpacing: 0.2,
   boxShadow: '0 4px 14px rgba(0, 0, 0, 0.25)',
+  pointerEvents: 'auto',
+};
+
+const detailsStyle: React.CSSProperties = {
+  borderTop: '1px solid rgba(148, 163, 184, 0.2)',
+  paddingTop: 6,
+};
+
+const detailsSummaryStyle: React.CSSProperties = {
+  color: '#cbd5e1',
+  cursor: 'pointer',
+  fontSize: 11,
+};
+
+const detailsContentStyle: React.CSSProperties = {
+  overflowY: 'auto',
+  marginTop: 8,
+  paddingRight: 4,
+  overscrollBehavior: 'contain',
 };
 
 const headerStyle: React.CSSProperties = {

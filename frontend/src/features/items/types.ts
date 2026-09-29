@@ -1,5 +1,5 @@
 // The kinds of pickup items that can appear in the world.
-export type ItemType = 'SPEED_BOOST' | 'SNOWBALL_GROW' | 'FREE_TURN' | 'DUMMY_DROP' | 'DUMMY_DROP_ELITE';
+export type ItemType = 'SPEED_BOOST' | 'SNOWBALL_GROW' | 'HANDLING' | 'DUMMY_DROP' | 'DUMMY_DROP_ELITE';
 
 // 행성 표면에 고정된 아이템 자리. 절차 배치에서 결정론적으로 만들어진다.
 export interface ItemSlot {

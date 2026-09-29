@@ -21,4 +21,6 @@ export const snowballSettings = {
     remoteHitKnockbackSpeed: 35, // 피격 시 접선 방향 초기 속도
     remoteHitKnockbackDistance: 2.0,
     dashKnockbackMultiplier: 2.5,
+    obstacleBreakMinScore: 1000, // 이 점수 이상이면 부딪힌 소형 장애물(나무/돌)을 부순다
+    obstacleRespawnDelay: 60, // 부서진 장애물이 다시 생길 때까지의 시간(초)
 }

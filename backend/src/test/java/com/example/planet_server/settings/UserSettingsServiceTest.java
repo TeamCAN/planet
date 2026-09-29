@@ -75,12 +75,37 @@ class UserSettingsServiceTest {
         assertEquals(1L, saved.get("revision"));
         var legacy = new LinkedHashMap<>(UserSettingsDefaults.create());
         @SuppressWarnings("unchecked") var legacyControls = new LinkedHashMap<>((Map<String, Object>) legacy.get("controls"));
-        @SuppressWarnings("unchecked") var oldLayout = (Map<String, Object>) UserSettingsDefaults.mobileLayout().get("ember");
-        legacyControls.put("mobileLayout", oldLayout);
+        legacyControls.put("mobileLayout", legacyEmberLayout());
         legacy.put("controls", legacyControls);
         repo.documents.put("b", legacy);
         @SuppressWarnings("unchecked") var upgradedControls = (Map<String, Object>) service.get("b").get("controls");
         assertEquals(UserSettingsDefaults.mobileLayout(), upgradedControls.get("mobileLayout"));
+    }
+    @Test void resetsEmberLayoutSavedWithPreBattleRoyaleButtons() {
+        var repo = new MemoryRepository();
+        var old = new LinkedHashMap<>(UserSettingsDefaults.create());
+        @SuppressWarnings("unchecked") var controls = new LinkedHashMap<>((Map<String, Object>) old.get("controls"));
+        var snow = new LinkedHashMap<String, Object>();
+        for (String id : UserSettingsDefaults.SNOW_CONTROL_IDS) snow.put(id, Map.of("x", .3, "y", .4));
+        controls.put("mobileLayout", Map.of("snow", snow, "ember", legacyEmberLayout()));
+        old.put("controls", controls);
+        repo.documents.put("a", old);
+        @SuppressWarnings("unchecked") var upgraded = (Map<String, Object>) ((Map<String, Object>) new UserSettingsService(repo).get("a").get("controls")).get("mobileLayout");
+        assertEquals(snow, upgraded.get("snow"));
+        assertEquals(UserSettingsDefaults.emberLayout(), upgraded.get("ember"));
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("controls", Map.of("mobileLayout", Map.of("snow", snow, "ember", legacyEmberLayout())))));
+    }
+    private static Map<String, Object> legacyEmberLayout() {
+        var ember = new LinkedHashMap<String, Object>();
+        ember.put("stick", Map.of("x", .16, "y", .79));
+        ember.put("jump", Map.of("x", .86, "y", .58));
+        ember.put("boost", Map.of("x", .72, "y", .71));
+        ember.put("prone", Map.of("x", .86, "y", .71));
+        ember.put("switch", Map.of("x", .72, "y", .58));
+        ember.put("reload", Map.of("x", .58, "y", .71));
+        ember.put("aim", Map.of("x", .72, "y", .84));
+        ember.put("fire", Map.of("x", .86, "y", .84));
+        return ember;
     }
     @Test void concurrentCompareAndSwapAndConflictBody() throws Exception {
         var repo = new MemoryRepository(); var service = new UserSettingsService(repo);

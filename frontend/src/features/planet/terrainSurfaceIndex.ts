@@ -308,3 +308,14 @@ export class TerrainSurfaceIndex {
     return [snow, rock, ice, underwater];
   }
 }
+
+const sharedTerrainSurfaceIndices = new WeakMap<readonly THREE.BufferGeometry[], TerrainSurfaceIndex>();
+
+export function getSharedTerrainSurfaceIndex(geometries: readonly THREE.BufferGeometry[]): TerrainSurfaceIndex {
+  let index = sharedTerrainSurfaceIndices.get(geometries);
+  if (!index) {
+    index = new TerrainSurfaceIndex(geometries);
+    sharedTerrainSurfaceIndices.set(geometries, index);
+  }
+  return index;
+}

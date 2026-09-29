@@ -1,13 +1,19 @@
 import * as THREE from "three";
-import { Ball, World as RapierWorld } from "@dimforge/rapier3d-compat";
+import { Ball, World as RapierWorld, type Collider } from "@dimforge/rapier3d-compat";
 import type { Snowball } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const OBSTACLE_MEMBERSHIP = (COLLISION_GROUPS.OBSTACLE >>> 16) & 0xffff;
 const REMOTE_SNOWBALL_MEMBERSHIP = (COLLISION_GROUPS.REMOTE_SNOWBALL >>> 16) & 0xffff;
 const SNOWBALL_VS_RIG_BLOCKERS = (0x0004 << 16)
     | OBSTACLE_MEMBERSHIP
+    | REMOTE_SNOWBALL_MEMBERSHIP;
+// obstacleBreakMinScore를 넘긴 눈덩이는 소형 장애물을 부수고 지나간다. 이때는 리그 캐스트의
+// 차단 대상에서 장애물을 빼서 "멈춤" 자체를 없앤다. 장애물 접촉 판정(파괴/점수 패널티)은
+// updateSnowballSystem의 intersectionsWithShape가 따로 잡으므로 여기서 빠져도 유지된다.
+const SNOWBALL_VS_RIG_BLOCKERS_BREAKTHROUGH = (0x0004 << 16)
     | REMOTE_SNOWBALL_MEMBERSHIP;
 const MIN_DISTANCE = 0.001;
 const CAST_MARGIN = 0.02;
@@ -31,6 +37,10 @@ const _collisionNormal = new THREE.Vector3();
 let _cachedRadius = -1;
 let _castBall = new Ball(0.45);
 
+export function canBreakThroughObstacles(snowball: Snowball): boolean {
+    return snowball.score >= snowballSettings.obstacleBreakMinScore;
+}
+
 function getCastBall(radius: number): Ball {
     if (Math.abs(radius - _cachedRadius) > 0.001) {
         _castBall = new Ball(radius * 0.9);
@@ -44,13 +54,16 @@ function castObstacle(
     from: THREE.Vector3,
     to: THREE.Vector3,
     radius: number,
+    blockers: number,
 ) {
     _castDirection.copy(to).sub(from);
     const distance = _castDirection.length();
     if (distance <= MIN_DISTANCE) return null;
 
     _castDirection.divideScalar(distance);
-    return rapierWorld.castShape(
+    const profiling = isCpuFrameProfilerActive();
+    const startedAt = profiling ? performance.now() : 0;
+    const hit = rapierWorld.castShape(
         from,
         _identityRotation,
         _castDirection,
@@ -59,8 +72,14 @@ function castObstacle(
         distance,
         false,
         undefined,
-        SNOWBALL_VS_RIG_BLOCKERS,
+        blockers,
     );
+    if (profiling) {
+        recordCpuSection('Rig shape casts', performance.now() - startedAt);
+        recordCpuCounter('Rig casts', 1);
+        if (hit) recordCpuCounter('Rig hits', 1);
+    }
+    return hit;
 }
 
 function getBallPositionForPose(
@@ -96,8 +115,16 @@ function getCurrentBallPosition(
     );
 }
 
-function registerRigCollision(snowball: Snowball, impactSpeed: number, canDamage: boolean): void {
+function registerRigCollision(
+    snowball: Snowball,
+    collider: Collider,
+    impactSpeed: number,
+    canDamage: boolean,
+): void {
     snowball.rigCollisionThisFrame = true;
+    if (((collider.collisionGroups() >>> 16) & OBSTACLE_MEMBERSHIP) !== 0) {
+        snowball.obstacleHitHandles.add(collider.handle);
+    }
     if (!canDamage) return;
     snowball.rigDamageCollisionThisFrame = true;
     snowball.rigImpactSpeed = Math.max(snowball.rigImpactSpeed, impactSpeed);
@@ -113,6 +140,9 @@ export function resolveSnowPushRigYaw(
 ): number {
     if (Math.abs(requestedYaw) <= 0.000001) return 0;
 
+    const blockers = canBreakThroughObstacles(snowball)
+        ? SNOWBALL_VS_RIG_BLOCKERS_BREAKTHROUGH
+        : SNOWBALL_VS_RIG_BLOCKERS;
     const followDistance = snowballSettings.pushOffset + snowball.radius;
     getCurrentBallPosition(snowball, playerPosition, playerForward, _currentBallPosition);
     _previousArcPosition.copy(_currentBallPosition);
@@ -139,6 +169,7 @@ export function resolveSnowPushRigYaw(
             _previousArcPosition,
             _candidateArcPosition,
             snowball.radius,
+            blockers,
         );
         if (hit) {
             const segmentDistance = _previousArcPosition.distanceTo(_candidateArcPosition);
@@ -149,6 +180,7 @@ export function resolveSnowPushRigYaw(
             const allowedYaw = THREE.MathUtils.lerp(previousYaw, segmentEndYaw, safeFraction);
             registerRigCollision(
                 snowball,
+                hit.collider,
                 0,
                 false,
             );
@@ -172,6 +204,9 @@ export function resolveSnowPushRigMovement(
     _allowedMovement.copy(requestedMovement);
     if (requestedMovement.lengthSq() <= MIN_DISTANCE * MIN_DISTANCE) return _allowedMovement;
 
+    const blockers = canBreakThroughObstacles(snowball)
+        ? SNOWBALL_VS_RIG_BLOCKERS_BREAKTHROUGH
+        : SNOWBALL_VS_RIG_BLOCKERS;
     const followDistance = snowballSettings.pushOffset + snowball.radius;
     const radialDistance = snowball.lastPosition
         ? snowball.lastPosition.length()
@@ -197,6 +232,7 @@ export function resolveSnowPushRigMovement(
         _currentBallPosition,
         _candidateArcPosition,
         snowball.radius,
+        blockers,
     );
     if (!hit) return _allowedMovement;
 
@@ -226,9 +262,13 @@ export function resolveSnowPushRigMovement(
             _slideStart,
             _slideEnd,
             snowball.radius,
+            blockers,
         );
 
         if (slideHit) {
+            if (((slideHit.collider.collisionGroups() >>> 16) & OBSTACLE_MEMBERSHIP) !== 0) {
+                snowball.obstacleHitHandles.add(slideHit.collider.handle);
+            }
             const slideDistance = _slideStart.distanceTo(_slideEnd);
             const slideFraction = slideDistance > MIN_DISTANCE
                 ? THREE.MathUtils.clamp((slideHit.time_of_impact - CAST_MARGIN) / slideDistance, 0, 1)
@@ -240,6 +280,6 @@ export function resolveSnowPushRigMovement(
     }
 
     const rejectedDistance = requestedMovement.distanceTo(_allowedMovement);
-    registerRigCollision(snowball, rejectedDistance / Math.max(delta, 0.001), true);
+    registerRigCollision(snowball, hit.collider, rejectedDistance / Math.max(delta, 0.001), true);
     return _allowedMovement;
 }

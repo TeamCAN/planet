@@ -8,8 +8,9 @@ import { useCharacterInputStore } from "@/features/player/stores/useCharacterInp
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { playerSettings } from "@/features/player/constants";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
-import { snowballSettings } from "@/features/snowball/constants";
+import { INITIAL_SNOWBALL_SCORE } from "@/features/snowball/score";
 import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
+import { HANDLING_RELIEF } from "@/features/items/constants";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { sound } from "@/features/audio/sound";
 import {
@@ -17,6 +18,53 @@ import {
   resolveSnowPushRigYaw,
 } from "@/core/systems/snowPushRigSolver";
 
+
+// 조작 페널티 기본 계수. 눈덩이 점수가 높을수록 둔해진다.
+//
+// 진행도 1 지점에서 정확히 아래 비율만큼 깎이고, 그 위로는 같은 기울기로 계속 무거워지는
+// 쌍곡선을 쓴다(radiusHandlingMultiplier). 진행도는 handlingProgress가 점수에서 뽑으며
+// HANDLING_SATURATION_SCORE에서 멈추므로, 최종 조작감은 축별 *_MAX_PROGRESS가 정한다.
+// HANDLING 아이템은 이 값들을 끄는 게 아니라 HANDLING_RELIEF만큼 완화한다.
+const TURN_RADIUS_PENALTY = 0.45; // 진행도 1에서 회전 -45%
+const ACCEL_RADIUS_PENALTY = 0.4; // 진행도 1에서 가속 -40% (속도가 늦게 붙는다)
+const BRAKE_RADIUS_PENALTY = 0.35; // 진행도 1에서 제동 -35% (관성이 커서 잘 안 멈춘다)
+
+/**
+ * 진행도(progress)가 1일 때 정확히 `1 - penalty`가 되고, 더 커지면 같은 기울기로 계속
+ * 둔해지는 배수. 점근적으로 0에 다가가되 도달하지는 않는다.
+ */
+function radiusHandlingMultiplier(progress: number, penalty: number): number {
+  if (!(penalty > 0)) return 1;
+  const safePenalty = Math.min(penalty, 0.95);
+  return 1 / (1 + Math.max(0, progress) * (safePenalty / (1 - safePenalty)));
+}
+
+// 페널티가 끝까지 차오르는 점수. 여기를 넘기면 아무리 키워도 조작감이 더 나빠지지 않는다.
+const HANDLING_SATURATION_SCORE = 1500;
+
+// 포화 지점에서 각 축이 도달하는 진행도. 값이 클수록 최종 조작감이 무겁다.
+const TURN_MAX_PROGRESS = 2;
+const ACCEL_MAX_PROGRESS = 4;
+const BRAKE_MAX_PROGRESS = 6;
+
+/**
+ * 점수를 조작 페널티 진행도로 변환한다.
+ *
+ * 예전에는 반지름 기반 growthRatio를 그대로 썼는데, 점수→반지름이 지수 곡선이라 진행도가
+ * 저점수에서 순식간에 차오르고(= 기준 크기 근처에서 이미 최대) 고점수에서는 10, 40까지
+ * 치솟아 배수가 0.02에 눌어붙었다. 페널티 계수를 몇 % 손대도 체감이 안 바뀌던 이유다.
+ * 지금은 점수에 선형인 진행도를 쓰고 HANDLING_SATURATION_SCORE에서 끊는다. 성장 내내
+ * 고르게 무거워지다가 그 지점에서 딱 멈춘다.
+ */
+function handlingProgress(score: number, maxProgress: number): number {
+  const range = HANDLING_SATURATION_SCORE - INITIAL_SNOWBALL_SCORE;
+  const normalized = (score - INITIAL_SNOWBALL_SCORE) / range;
+  return maxProgress * Math.min(1, Math.max(0, normalized));
+}
+
+// 회전은 크기와 별개로 현재 속도에도 반응한다.
+const TURN_SPEED_PENALTY = 0.7;
+const TURN_SPEED_PENALTY_FLOOR = 0.3;
 
 const _moveVec = new THREE.Vector3();
 const _forward = new THREE.Vector3();
@@ -64,6 +112,23 @@ export const cancelSnowDashForStun = () => {
   usePlayerStatsStore.getState().setDashState(false, false, Math.max(0, dashCooldownTimer));
 };
 
+export const resetSnowPlayerMovementState = () => {
+  currentVelocity = 0;
+  iceTurnHeldSeconds = 0;
+  iceYawVelocity = 0;
+  iceReverseDirection = 0;
+  previousTurnInput = 0;
+  wasOnIce = false;
+  hasIceMoveDirection = false;
+  _iceMoveDirection.set(0, 0, 0);
+  dashTimer = 0;
+  dashCooldownTimer = 0;
+  preDashVelocity = 0;
+  wasDashPressed = false;
+  dashImpactPending = false;
+  usePlayerStatsStore.getState().setDashState(false, false, 0);
+};
+
 export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
   const inputs = useCharacterInputStore.getState();
   dashImpactPending = false;
@@ -94,14 +159,14 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     currentVelocity = playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier;
   }
 
-  let currentRadius = snowballSettings.initialRadius;
+  let currentScore = INITIAL_SNOWBALL_SCORE;
   let isCollidingObstacle = false;
   let isCollidingRemotePlayer = false;
   let activeSnowball: Snowball | null = null;
   let collisionImpactSpeed = 0;
 
   world.query(SnowballRef).updateEach(([snowball]) => {
-    currentRadius = snowball.radius;
+    currentScore = snowball.score;
     isCollidingObstacle = snowball.isCollidingObstacle;
     isCollidingRemotePlayer = snowball.isCollidingRemotePlayer;
     activeSnowball = snowball;
@@ -129,24 +194,41 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   // 장애물과 원격 플레이어 충돌 모두 이동 차단
   const isBlocked = isCollidingObstacle || isCollidingRemotePlayer;
 
-  const { speedBonus, freeTurnActive } = useItemEffectStore.getState();
+  const { speedBoostMultiplier, handlingActive } = useItemEffectStore.getState();
   const { speedMultiplier, frictionMultiplier, isIce } = useBiomeStore.getState();
 
-  const radiusRange = snowballSettings.maxRadius - snowballSettings.initialRadius;
-  const radiusProgress = Math.max(0, Math.min(1, (currentRadius - snowballSettings.initialRadius) / radiusRange));
 
-  // FREE_TURN item: instant response with no radius/speed penalty
-  let turnMultiplier: number;
-  if (freeTurnActive) {
-    turnMultiplier = 1.0;
-  } else {
-    const radiusTurnPenalty = 0.5;
-    turnMultiplier = 1.0 - (radiusProgress * radiusTurnPenalty);
-    if (!isIce) {
-      const speedTurnPenalty = Math.max(0.2, 1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * 0.7);
-      turnMultiplier *= speedTurnPenalty;
-    }
+  // HANDLING 아이템은 크기 축과 속도 축을 모두 완화한다. 아이템을 든 큰 눈덩이가 맨몸 작은
+  // 눈덩이보다 잘 도는 것은 의도된 동작이다(그게 이 아이템의 목적). 마찰은 건드리지 않는다.
+  const relief = handlingActive ? HANDLING_RELIEF : null;
+  const radiusTurnPenalty = TURN_RADIUS_PENALTY + (relief?.radiusPenalty ?? 0);
+  const radiusAccelPenalty = ACCEL_RADIUS_PENALTY + (relief?.accelPenalty ?? 0);
+  const radiusBrakePenalty = BRAKE_RADIUS_PENALTY + (relief?.brakePenalty ?? 0);
+  const speedTurnPenalty = TURN_SPEED_PENALTY + (relief?.speedPenalty ?? 0);
+  const speedTurnPenaltyFloor = TURN_SPEED_PENALTY_FLOOR + (relief?.speedPenaltyFloor ?? 0);
+
+  let turnMultiplier = radiusHandlingMultiplier(
+    handlingProgress(currentScore, TURN_MAX_PROGRESS),
+    radiusTurnPenalty,
+  );
+  // 얼음에서는 별도 회전 관성을 사용하고 이동·제동에 바이옴 마찰 적용
+  if (!isIce) {
+    turnMultiplier *= Math.max(
+      speedTurnPenaltyFloor,
+      1.0 - (currentVelocity / playerSettings.maxMovementSpeed) * speedTurnPenalty,
+    );
+    turnMultiplier *= frictionMultiplier;
   }
+
+  // 크기가 붙는 만큼 가속은 굼떠지고 제동 거리는 길어진다.
+  const accelMultiplier = radiusHandlingMultiplier(
+    handlingProgress(currentScore, ACCEL_MAX_PROGRESS),
+    radiusAccelPenalty,
+  );
+  const brakeMultiplier = radiusHandlingMultiplier(
+    handlingProgress(currentScore, BRAKE_MAX_PROGRESS),
+    radiusBrakePenalty,
+  );
 
   let frameIsAccelerating = false;
   let frameIsDecelerating = false;
@@ -154,16 +236,16 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     const turnInput = (inputs.left ? 1 : 0) - (inputs.right ? 1 : 0);
     const moveInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
-    if (!isIce || !turnInput || turnInput !== previousTurnInput || !wasOnIce || freeTurnActive) {
+    if (!isIce || !turnInput || turnInput !== previousTurnInput || !wasOnIce) {
       iceTurnHeldSeconds = 0;
     }
-    if (!isIce || !turnInput || freeTurnActive) {
+    if (!isIce || !turnInput) {
       iceReverseDirection = 0;
     } else if (turnInput !== previousTurnInput || !wasOnIce) {
       iceReverseDirection = iceYawVelocity * turnInput < 0 ? turnInput : 0;
     }
     let requestedYaw = turnInput * playerSettings.turnSpeed * turnMultiplier * delta;
-    if (isIce && !freeTurnActive) {
+    if (isIce) {
       const turnBaseSpeed = playerSettings.turnSpeed * turnMultiplier;
       const maxTurnSpeed = turnBaseSpeed * ICE_MAX_TURN_RATIO;
       const coastDeceleration = maxTurnSpeed / ICE_TURN_COAST_SECONDS;
@@ -221,11 +303,11 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
       ? playerSettings.maxMovementSpeed * playerSettings.dash.speedMultiplier
       : playerSettings.maxMovementSpeed
         * (ctrl.isProne ? playerSettings.proneSpeedMultiplier : 1);
-    const maxSpeed = (baseMaxSpeed + speedBonus) * speedMultiplier;
+    const maxSpeed = baseMaxSpeed * speedBoostMultiplier * speedMultiplier;
     const baseAccel = 5.0;
-    const acceleration = baseAccel + (currentVelocity * 0.8);
-    const deceleration = 20.0 * frictionMultiplier;
-    const brakeForce = 40.0 * frictionMultiplier;
+    const acceleration = (baseAccel + (currentVelocity * 0.8)) * accelMultiplier;
+    const deceleration = 20.0 * frictionMultiplier * brakeMultiplier;
+    const brakeForce = 40.0 * frictionMultiplier * brakeMultiplier;
 
     // 장애물 및 원격 플레이어 충돌 시 전진 속도 반전
     if (isBlocked && currentVelocity > 0.1) {

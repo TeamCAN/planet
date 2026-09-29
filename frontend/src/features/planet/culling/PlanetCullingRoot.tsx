@@ -6,6 +6,7 @@ import { updateCullingSystem } from '@/core/systems/updateCullingSystem';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PlanetCullingContext } from './PlanetCullingContext';
+import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 export const CULLING_PREPARE_FRAME_PRIORITY = -2;
 const CULLING_FRAME_PRIORITY = -1;
@@ -54,6 +55,8 @@ function PlanetCullingTick({ enabled }: { readonly enabled: boolean }) {
   useFrame(({ camera }) => {
     const coordinateRoot = context?.coordinateRoot;
     if (!coordinateRoot) return;
+    const profiling = isCpuFrameProfilerActive();
+    const tickStartedAt = profiling ? performance.now() : 0;
 
     const basicCamera = useCameraStore.getState().basicCameraRef;
     const referenceCamera = showCulling && debugCamera && basicCamera ? basicCamera : camera;
@@ -66,14 +69,20 @@ function PlanetCullingTick({ enabled }: { readonly enabled: boolean }) {
       && previous.root === coordinateRoot
       && previous.enabled === enabled
       && now - previous.at < PLANET_VISIBILITY_MAX_STALE_MS
-      && lastCameraPosition.current.distanceToSquared(localCameraPosition.current) < PLANET_VISIBILITY_MOVE_DISTANCE_SQ) return;
+      && lastCameraPosition.current.distanceToSquared(localCameraPosition.current) < PLANET_VISIBILITY_MOVE_DISTANCE_SQ) {
+      if (profiling) recordCpuSection('Planet culling tick', performance.now() - tickStartedAt);
+      return;
+    }
 
+    const startedAt = profiling ? performance.now() : 0;
     updateCullingSystem(world, referenceCamera, coordinateRoot, enabled, localCameraPosition.current);
+    if (profiling) recordCpuSection('Planet culling', performance.now() - startedAt);
     lastCameraPosition.current.copy(localCameraPosition.current);
     previous.at = now;
     previous.camera = referenceCamera;
     previous.root = coordinateRoot;
     previous.enabled = enabled;
+    if (profiling) recordCpuSection('Planet culling tick', performance.now() - tickStartedAt);
   }, CULLING_FRAME_PRIORITY);
 
   return null;
