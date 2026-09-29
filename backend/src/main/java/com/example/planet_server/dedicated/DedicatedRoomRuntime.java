@@ -1117,13 +1117,6 @@ public class DedicatedRoomRuntime {
 			if (obstruction != null && obstruction.fraction() < 1) {
 				intended = targetPosition.add(intended.subtract(targetPosition).scale(Math.max(0, obstruction.fraction() - 0.1)));
 			}
-			Vec3 destinationUp = intended.normalizeOrDefault(up);
-			var ground = world.trace(destinationUp.scale(PLANET_RADIUS + 150), destinationUp.scale(PLANET_RADIUS - 150));
-			if (ground != null) {
-				double slopeUp = Math.max(0.5, ground.normal().dot(destinationUp));
-				// 경사면에서도 서 있는 캡슐이 지형 안에 들어가지 않도록 중심 높이 보정
-				intended = ground.position().add(destinationUp.scale(0.3 + 0.72 / slopeUp));
-			}
 			ObjectNode corrected = ((ObjectNode) target).deepCopy();
 			corrected.putObject("position").put("x", intended.x()).put("y", intended.y()).put("z", intended.z());
 			room.players.put(targetId, corrected);

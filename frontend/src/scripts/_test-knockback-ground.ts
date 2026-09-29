@@ -1,24 +1,39 @@
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { Character } from '../core/traits/CharacterRef';
-import { resolveKnockbackPosition } from '../features/network/resolveKnockbackPosition';
+import { Vector3 } from 'three';
+import { Character } from '../core/traits/CharacterRef';
 
 await RAPIER.init();
-const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
-const vertices = new Float32Array([
-  -20, 520, -20, 20, 480, -20, -20, 520, 20, 20, 480, 20,
-]);
-world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, new Uint32Array([0, 1, 2, 1, 3, 2]))
-  .setCollisionGroups(0x0001ffff));
-const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 501, 0));
-const collider = world.createCollider(RAPIER.ColliderDesc.capsule(0.3, 0.7).setCollisionGroups(0x0002ffff), body);
-world.step();
 
-const character = { world, collider, rigidBody: body } as unknown as Character;
-const underground = { x: -4.5, y: 500, z: 0 };
-const corrected = resolveKnockbackPosition(character, underground);
-assert.ok(corrected.y - (500 - corrected.x) > 1.28, 'capsule must stay above the uphill face');
-const alreadySafe = { x: -4.5, y: 510, z: 0 };
-assert.equal(resolveKnockbackPosition(character, alreadySafe), alreadySafe);
-world.free();
-console.log('Knockback target stays above the loaded slope.');
+for (const slope of [0, -1]) {
+  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  const height = (x: number) => 500 + slope * x;
+  world.createCollider(RAPIER.ColliderDesc.trimesh(
+    new Float32Array([
+      -20, height(-20), -20, 20, height(20), -20,
+      -20, height(-20), 20, 20, height(20), 20,
+    ]),
+    new Uint32Array([0, 1, 2, 1, 3, 2]),
+  ).setCollisionGroups(0x0001ffff));
+  const clearance = slope === 0 ? 1.05 : 1.4;
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+    .setTranslation(0, 500 + clearance, 0));
+  const collider = world.createCollider(RAPIER.ColliderDesc.capsule(0.3, 0.7)
+    .setCollisionGroups(0x0002ffff), body);
+  world.step();
+  const character = new Character(world, collider, body);
+
+  for (let frame = 0; frame < 30; frame++) {
+    character.move(new Vector3(-0.15, 0, 0), 1 / 60);
+    world.step();
+    const position = body.translation();
+    const minimumClearance = slope === 0 ? 0.98 : 1.25;
+    assert.ok(position.y - height(position.x) > minimumClearance,
+      `knockback crossed terrain: slope=${slope} frame=${frame}`);
+    assert.ok(position.y < height(position.x) + 2,
+      `knockback launched above terrain: slope=${slope} frame=${frame}`);
+  }
+  world.free();
+}
+
+console.log('Knockback movement follows flat and sloped terrain.');

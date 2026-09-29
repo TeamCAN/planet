@@ -5,7 +5,7 @@ import { processDefensiveHit } from "@/features/snowball/systems/processDefensiv
 import { processOffensiveHit } from "@/features/snowball/systems/processOffensiveHit";
 import { updateSnowballSystem } from "@/core/systems/updateSnowballSystem";
 import { MAX_FRAME_DELTA } from "@/global/constants";
-import { canPerformNetworkActivity } from '@/features/network/stores/useNetworkStore';
+import { canPerformNetworkActivity, useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { SnowballRef } from '@/core/traits/SnowballRef';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
 import { isCpuFrameProfilerActive, recordCpuSection, setCpuGauge } from '@/global/utils/cpuFrameProfiler';
@@ -23,7 +23,9 @@ export default function SnowGameplayTick() {
       if (profiling) setCpuGauge('snowballRadius', snowball.radius);
     });
     const delta = Math.min(rawDelta, MAX_FRAME_DELTA);
-    if (canPerformNetworkActivity()) updateSnowballSystem(world, rapierWorld, delta);
+    if (canPerformNetworkActivity() || useNetworkStore.getState().pendingKnockback) {
+      updateSnowballSystem(world, rapierWorld, delta);
+    }
     processOffensiveHit(world);
     processDefensiveHit(world);
     if (profiling) recordCpuSection('Snowball gameplay', performance.now() - startedAt);

@@ -76,7 +76,7 @@ class SnowballKnockbackAuthorityTest {
                 .isEqualTo(target);
     }
 
-    @Test void knockbackDestinationStaysAboveAnUphillSurface() {
+    @Test void knockbackTargetDoesNotTeleportAboveAnUphillSurface() {
         var runtime = new DedicatedRoomRuntime();
         runtime.createRoom("room");
         runtime.setTerrain(new CombatCollisionWorld(List.of(new float[] {
@@ -97,6 +97,7 @@ class SnowballKnockbackAuthorityTest {
         double x = position.path("x").asDouble();
         double y = position.path("y").asDouble();
         assertThat(x).isLessThan(0);
-        assertThat(y - (500 - x)).isGreaterThan(1.3);
+        assertThat(Math.hypot(x, y)).isCloseTo(Math.hypot(0, 501),
+                org.assertj.core.data.Offset.offset(0.01));
     }
 }

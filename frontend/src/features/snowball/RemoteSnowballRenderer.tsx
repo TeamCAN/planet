@@ -39,6 +39,7 @@ const _rollBasisRot = new THREE.Quaternion();
 const _playerGroup = (COLLISION_GROUPS.PLAYER >>> 16) & 0xffff;
 const _invulnerablePlayerGroup = (COLLISION_GROUPS.PLAYER_INVULNERABLE >>> 16) & 0xffff;
 const _snowballGroup = (COLLISION_GROUPS.SNOWBALL >>> 16) & 0xffff;
+const INTERPOLATION_DAMPING = 13.4;
 interface RemoteSnowballRendererProps {
     ownerPeerId: string;
     snowballId: string;
@@ -61,6 +62,8 @@ function RemoteSnowballRenderer({
     const meshRef = useRef<THREE.Mesh>(null);
     const rollQuat = useRef(new THREE.Quaternion());
     const lastRollPosRef = useRef<THREE.Vector3 | null>(null);
+    const interpolatedPositionRef = useRef<THREE.Vector3 | null>(null);
+    const interpolatedRotationRef = useRef<THREE.Quaternion | null>(null);
     const colliderRef = useRef<Collider | null>(null);
     const colliderEnabledRef = useRef(true);
     const recoveryBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
@@ -86,7 +89,7 @@ function RemoteSnowballRenderer({
         colliderEnabledRef.current = false;
     }, [isInvulnerable, localIsInvulnerable]);
 
-    useFrame(() => {
+    useFrame((_, delta) => {
         const snowball = remoteNetworkSnowballs.get(ownerPeerId);
         if (!snowball) return;
         const liveRadius = snowball.radius;
@@ -95,10 +98,15 @@ function RemoteSnowballRenderer({
         if (!playerPos || !playerRot) return;
 
         _playerUp.set(0, 1, 0).applyQuaternion(playerRot);
+        const interpolationAlpha = 1 - Math.exp(-delta * INTERPOLATION_DAMPING);
 
         if (snowball.position) {
             _worldSnowballPos.set(snowball.position.x, snowball.position.y, snowball.position.z);
+            if (!interpolatedPositionRef.current) interpolatedPositionRef.current = _worldSnowballPos.clone();
+            else interpolatedPositionRef.current.lerp(_worldSnowballPos, interpolationAlpha);
+            _worldSnowballPos.copy(interpolatedPositionRef.current);
         } else {
+            interpolatedPositionRef.current = null;
             // Fallback for legacy payloads that only sync radius.
             const zOffset = snowballSettings.pushOffset + liveRadius;
             _offset.set(0, 0, zOffset).applyQuaternion(playerRot);
@@ -130,7 +138,11 @@ function RemoteSnowballRenderer({
 
         if (snowball.rotation) {
             _snowballRot.set(snowball.rotation.x, snowball.rotation.y, snowball.rotation.z, snowball.rotation.w);
+            if (!interpolatedRotationRef.current) interpolatedRotationRef.current = _snowballRot.clone();
+            else interpolatedRotationRef.current.slerp(_snowballRot, interpolationAlpha);
+            _snowballRot.copy(interpolatedRotationRef.current);
         } else {
+            interpolatedRotationRef.current = null;
             _snowballRot.copy(playerRot);
         }
 

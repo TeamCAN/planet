@@ -12,7 +12,6 @@ import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStor
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { NETWORK_UPDATE_INTERVAL } from "@/features/network/constants";
 import { recoverCharacter, recoverSnowball } from '@/features/network/applyLocalRecovery';
-import { resolveKnockbackPosition } from '@/features/network/resolveKnockbackPosition';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import type { NetworkTransform, SnowballSyncPayload } from "@/features/network/types";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
@@ -87,6 +86,7 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
     const lastSnowballRef = useRef<SnowballSyncPayload | null>(null);
     const lastTransformSentAtRef = useRef(-Infinity);
     const lastSnowballSentAtRef = useRef(-Infinity);
+    const knockbackRunRef = useRef<{ ackId: string; elapsed: number } | null>(null);
 
     useFrame((state, delta) => {
         if (!active) return;
@@ -107,24 +107,38 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
         }
         const knockback = useNetworkStore.getState().pendingKnockback;
         if (knockback) {
-            let applied = false;
+            if (knockbackRunRef.current?.ackId !== knockback.ackId) {
+                world.query(IsPlayer, CharacterRef).updateEach(() => {
+                    knockbackRunRef.current = { ackId: knockback.ackId, elapsed: 0 };
+                });
+                return;
+            }
+            let reached = false;
+            knockbackRunRef.current.elapsed += Math.min(delta, 1 / 20);
             world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
-                const current = character.rigidBody.rotation();
-                const position = resolveKnockbackPosition(character, knockback.position);
-                recoverCharacter(character, { position, rotation: current }, true);
-                applied = true;
+                const position = character.position;
+                _vec3.set(
+                    position.x - knockback.position.x,
+                    position.y - knockback.position.y,
+                    position.z - knockback.position.z,
+                ).projectOnPlane(character.up);
+                reached = _vec3.lengthSq() < 0.25 * 0.25;
             });
-            if (!applied) return;
-            useNetworkStore.setState({ pendingKnockback: null, lastKnockbackAckId: knockback.ackId });
-            lastTransformRef.current = null;
-            return;
+            if (reached || knockbackRunRef.current.elapsed > 0.6) {
+                useNetworkStore.setState({ pendingKnockback: null, lastKnockbackAckId: knockback.ackId });
+                knockbackRunRef.current = null;
+                lastTransformRef.current = null;
+                lastSnowballRef.current = null;
+            }
+        } else {
+            knockbackRunRef.current = null;
         }
         tickAccRef.current += delta * 1000;
         if (tickAccRef.current < NETWORK_UPDATE_INTERVAL) return;
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지
         if (usePlayerDeathStore.getState().status === 'dead') return;
 
-        if (syncTransform) {
+        if (syncTransform && !knockback) {
             world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
                 const pos = ctrl.position;
                 _vec3.set(pos.x, pos.y, pos.z);
