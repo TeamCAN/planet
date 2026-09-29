@@ -11,7 +11,9 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { probeSnowballGround } from "@/features/snowball/utils/probeSnowballGround";
 import { COLLISION_GROUPS } from "@/global/constants";
-import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
+import { remoteInterpolatedPositions, remoteInterpolatedSnowballPositions, remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
+import { calcImpactHillDropScore } from "@/features/snowball/utils/calcRemoteHitDamage";
+import { snowballsOverlap } from "@/features/snowball/utils/snowballContact";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { getObstacleIdByColliderHandle } from "@/features/planet/objects/rendering/obstacleColliderRegistry";
 import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
@@ -42,6 +44,7 @@ let _intersectBall = new Ball(0.475);
 const activeAttackContacts = new Set<string>();
 const lastAttackAt = new Map<string, number>();
 let attackSequence = 0;
+let impactHillSequence = 0;
 
 function calcKineticEnergy(velocity: number, currentRadius: number): number {
     const mass = currentRadius ** 3;
@@ -85,7 +88,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         const currentScore = snowball.score;
         const currentRadius = snowball.radius;
         if (Math.abs(currentRadius - _cachedRadius) > 0.001) {
-            _intersectBall = new Ball(currentRadius * 0.95);
+            _intersectBall = new Ball(currentRadius + snowballSettings.collisionMargin);
             _cachedRadius = currentRadius;
         }
 
@@ -158,6 +161,20 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         let isCollidingRemotePlayer = false;
         const contactedPeers = new Set<string>();
         const frontalPeers = new Map<string, { x: number; y: number; z: number }>();
+        const registerRemoteContact = (peerId: string, fallback: { x: number; y: number; z: number }) => {
+            if (remoteNetworkSnowballs.get(peerId)?.isInvulnerable === true) return;
+            isCollidingRemotePlayer = true;
+            contactedPeers.add(peerId);
+            const target = remoteInterpolatedPositions.get(peerId) ?? fallback;
+            _contactDirection.set(target.x, target.y, target.z).sub(_playerPos).projectOnPlane(_anchorUp);
+            if (_playerForward.dot(_contactDirection) <= 0) return;
+            _contactDirection.normalize();
+            frontalPeers.set(peerId, {
+                x: _contactDirection.x,
+                y: _contactDirection.y,
+                z: _contactDirection.z,
+            });
+        };
         _upAlignRotation.setFromUnitVectors(_worldUp, _anchorUp);
         const profiling = isCpuFrameProfilerActive();
         const overlapStartedAt = profiling ? performance.now() : 0;
@@ -174,29 +191,19 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             if (membership & (REMOTE_PLAYER_MEMBERSHIP | REMOTE_SNOWBALL_MEMBERSHIP)) {
                 const peerId = (collider.parent()?.userData as { peerId?: unknown } | undefined)?.peerId;
                 if (typeof peerId === 'string' && peerId.length > 0) {
-                    if (remoteNetworkSnowballs.get(peerId)?.isInvulnerable === true) return true;
-                    isCollidingRemotePlayer = true;
-                    contactedPeers.add(peerId);
-                    const target = collider.translation();
-                    _contactDirection.set(target.x, target.y, target.z).sub(_targetPos).projectOnPlane(_anchorUp);
-                    let isFrontal = _playerForward.dot(_contactDirection) > 0;
-                    if (!isFrontal && snowball.lastPosition) {
-                        _contactDirection.set(target.x, target.y, target.z)
-                            .sub(snowball.lastPosition).projectOnPlane(_anchorUp);
-                        isFrontal = _playerForward.dot(_contactDirection) > 0;
-                    }
-                    if (isFrontal) {
-                        _contactDirection.normalize();
-                        frontalPeers.set(peerId, {
-                            x: _contactDirection.x,
-                            y: _contactDirection.y,
-                            z: _contactDirection.z,
-                        });
-                    }
+                    registerRemoteContact(peerId, collider.translation());
                 }
             }
             return true;
         });
+        for (const [peerId, remoteCenter] of remoteInterpolatedSnowballPositions) {
+            const remote = remoteNetworkSnowballs.get(peerId);
+            if (!remote || !Number.isFinite(remote.radius) || remote.radius <= 0) continue;
+            if (snowballsOverlap(_targetPos, currentRadius, remoteCenter, remote.radius,
+                snowballSettings.collisionMargin)) {
+                registerRemoteContact(peerId, remoteCenter);
+            }
+        }
         if (profiling) {
             recordCpuSection('Snowball overlap', performance.now() - overlapStartedAt);
             if (isCollidingObstacle) recordCpuCounter('Obstacle contact frames', 1);
@@ -253,6 +260,14 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                     if (actualDamage > 0) {
                         lastDamage = actualDamage;
                         collisionCooldown = snowballSettings.collisionCooldown;
+                        const network = useNetworkStore.getState();
+                        const createdAt = Date.now();
+                        network.requestSnowImpactHillCreate?.({
+                            id: `${network.playerId || 'local'}:collision:${createdAt}:${++impactHillSequence}`,
+                            position: { x: _targetPos.x, y: _targetPos.y, z: _targetPos.z },
+                            sourceScore: calcImpactHillDropScore(actualDamage),
+                            createdAt,
+                        });
                     }
                 }
             }

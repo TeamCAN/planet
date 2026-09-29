@@ -76,6 +76,56 @@ class SnowballKnockbackAuthorityTest {
                 .isEqualTo(target);
     }
 
+    @Test void largeSnowballsCanHitBeforePlayerBodiesTouch() {
+        for (double radius : new double[] { 4.3, 5.7, 39.8, 55.2 }) {
+            var runtime = new DedicatedRoomRuntime();
+            runtime.createRoom("room");
+            double playerDistance = 3.7 + 2 * (radius + 0.5);
+            var attacker = CombatAuthorityTest.transform(0, 500, playerDistance).put("scene", "SNOW");
+            var target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+            runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform", attacker, "attacker"));
+            runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+            runtime.apply("room", "attacker", new DedicatedNetworkMessage("snowballSync",
+                    MAPPER.createObjectNode().put("radius", radius).put("isDashing", true), "attacker"));
+            runtime.apply("room", "target", new DedicatedNetworkMessage("snowballSync",
+                    MAPPER.createObjectNode().put("radius", 0.5), "target"));
+
+            ObjectNode impact = MAPPER.createObjectNode().put("id", "large-hit").put("targetPeerId", "target")
+                    .put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", radius);
+            impact.putObject("hitPosition").put("x", 0).put("y", 500 + radius)
+                    .put("z", 1.85 + radius + 1);
+            impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+
+            assertThat(runtime.applySnowballImpact("room", "attacker", impact)).isNotNull();
+        }
+    }
+
+    @Test void smallSnowballCanHitTheLowerSurfaceOfALargeSnowball() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        double largeRadius = 39.8;
+        double smallRadius = 0.5;
+        double largeCenterDistance = 1.85 + largeRadius;
+        double smallCenterDistance = largeCenterDistance + 9.3;
+        var attacker = CombatAuthorityTest.transform(smallCenterDistance + 1.85 + smallRadius, 500, 0)
+                .put("scene", "SNOW");
+        var target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform", attacker, "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("snowballSync",
+                MAPPER.createObjectNode().put("radius", smallRadius).put("isDashing", true), "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("snowballSync",
+                MAPPER.createObjectNode().put("radius", largeRadius), "target"));
+
+        ObjectNode impact = MAPPER.createObjectNode().put("id", "lower-surface-hit")
+                .put("targetPeerId", "target").put("wasDashing", true)
+                .put("impactSpeed", 35).put("impactRadius", smallRadius);
+        impact.putObject("hitPosition").put("x", smallCenterDistance).put("y", 500 + smallRadius).put("z", 0);
+        impact.putObject("direction").put("x", -1).put("y", 0).put("z", 0);
+
+        assertThat(runtime.applySnowballImpact("room", "attacker", impact)).isNotNull();
+    }
+
     @Test void knockbackTargetDoesNotTeleportAboveAnUphillSurface() {
         var runtime = new DedicatedRoomRuntime();
         runtime.createRoom("room");

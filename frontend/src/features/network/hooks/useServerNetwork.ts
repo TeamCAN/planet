@@ -179,7 +179,7 @@ export const useServerNetwork = () => {
     const network = useNetworkStore.getState();
     return sendNetworkMessage(socket, message, eventGate.current.generation, activityConnection.current,
       network.initialSyncRoomId === roomIdRef.current && !network.pendingLocalRecovery
-        && (!network.pendingKnockback || message.type === 'snowballSync'), now);
+        && (!network.pendingKnockback || message.type === 'snowballSync' || message.type === 'snowImpactHill'), now);
   }, []);
   const receiveImpact = useCallback((impact: SnowballImpactPayload, senderId: string) => {
     if (!impact || typeof impact.id !== 'string' || !impact.id ||
@@ -655,7 +655,6 @@ export const useServerNetwork = () => {
     const syncGrenadeThrow = (data: GrenadeThrowPayload) => emitMessage({ type: 'grenadeThrow', data });
     const syncGrenadeExplode = (data: GrenadeExplodePayload) => emitMessage({ type: 'grenadeExplode', data });
     const requestSnowImpactHillCreate = (request: SnowImpactHillCreateRequest) => {
-      if (!canSendActivity()) return;
       const values = [request.position?.x, request.position?.y, request.position?.z];
       if (!request.id || !values.every(Number.isFinite)
         || (request.sourceScore !== undefined && !Number.isFinite(request.sourceScore))) return;
@@ -668,8 +667,8 @@ export const useServerNetwork = () => {
         request.createdAt ?? Date.now(),
       );
       data.restoreAreas = getSnowImpactHillRestoreAreas(data);
-      if (!useSnowImpactHillStore.getState().addHill(data)) return;
-      emitMessage({ type: 'snowImpactHill', data });
+      if (!emitMessage({ type: 'snowImpactHill', data })) return;
+      useSnowImpactHillStore.getState().addHill(data);
     };
     const requestSnowImpactHillCarve = (request: SnowImpactHillCarveRequest) => {
       if (!canSendActivity()) return;
