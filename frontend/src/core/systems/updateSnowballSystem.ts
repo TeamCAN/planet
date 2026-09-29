@@ -11,7 +11,6 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { probeSnowballGround } from "@/features/snowball/utils/probeSnowballGround";
 import { COLLISION_GROUPS } from "@/global/constants";
-import { stunPlayer } from "@/features/player/playerStun";
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { getObstacleIdByColliderHandle } from "@/features/planet/objects/rendering/obstacleColliderRegistry";
@@ -222,7 +221,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 lastAttackAt.set(peerId, now);
                 // 양쪽 모두 대시 중이면 상호 충돌로 판정해 피격 대미지 생략
                 if (remoteNetworkSnowballs.get(peerId)?.isDashing === true) continue;
-                snowball.latestImpact = {
+                const impact = {
                     id: `${now}:${++attackSequence}`,
                     targetPeerId: peerId,
                     hitPosition: { x: _targetPos.x, y: _targetPos.y, z: _targetPos.z },
@@ -231,9 +230,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                     wasDashing: true,
                     direction,
                 };
-                snowball.latestImpactExpiresAt = now + 1500;
-                stunPlayer(peerId, now);
-                useNetworkStore.getState().syncSnowballImpact?.(snowball.latestImpact);
+                useNetworkStore.getState().syncSnowballImpact?.(impact);
             }
         }
         const hasDamageSpeed = impactSpeed >= snowballSettings.minCollisionDamageSpeed;

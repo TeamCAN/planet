@@ -40,8 +40,6 @@ export function recoverSnowball(snowball: Snowball, snapshot?: SnowballSyncPaylo
   snowball.rigDamageCollisionThisFrame = false;
   snowball.rigImpactSpeed = 0;
   snowball.lastPosition = null;
-  snowball.latestImpact = null;
-  snowball.latestImpactExpiresAt = 0;
   if (snapshot?.position) {
     snowball.targetPosition.copy(snapshot.position);
     snowball.rigidBody.setTranslation(snapshot.position, true);

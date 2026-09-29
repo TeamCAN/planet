@@ -253,12 +253,15 @@ export const useServerNetwork = () => {
       useSnowImpactHillStore.getState().removeHill(message.data.id);
       return;
     }
+    if (message.type === 'snowballImpact' && message.senderId === mine) {
+      stunPlayer(message.data.targetPeerId);
+      return;
+    }
     if (!message?.senderId || message.senderId === mine) return;
     addConnectedPlayer(setConnectedPlayers, message.senderId, mine);
     if (message.type === 'transform') queueTransform(message.senderId, message.data);
     else if (message.type === 'snowballSync') {
       queueSnowball(message.data);
-      if (message.data.impact) receiveImpact(message.data.impact, message.senderId);
     }
     else if (message.type === 'snowballImpact') receiveImpact(message.data, message.senderId);
     else if (message.type === 'obstacleBreak') receiveObstacleBreak(message.data);

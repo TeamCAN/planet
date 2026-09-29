@@ -306,8 +306,6 @@ const Player = ({
             snowball.rigDamageCollisionThisFrame = false;
             snowball.rigImpactSpeed = 0;
             snowball.obstacleHitHandles.clear();
-            snowball.latestImpact = null;
-            snowball.latestImpactExpiresAt = 0;
           });
 
           requestRespawn();

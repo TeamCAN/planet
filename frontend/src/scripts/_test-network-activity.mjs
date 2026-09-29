@@ -75,11 +75,10 @@ assert.ok(character.targetRotation.angleTo(heading) < 0.00001,
 assert.ok(bodyCalls.setRotation.angleTo(heading) < 0.00001);
 assert.ok(character.planarForward.angleTo(new THREE.Vector3(0, 0, 1).applyQuaternion(heading)) < 0.00001,
   'knockback recovery must retain the facing direction');
-const snowball = { rigidBody: body, targetPosition: new THREE.Vector3(200, 0, 0), latestImpact: { id: 'offline-hit' },
+const snowball = { rigidBody: body, targetPosition: new THREE.Vector3(200, 0, 0),
   lastPosition: new THREE.Vector3(199, 0, 0), setScore(value) { this.score = value; } };
 recoverSnowball(snowball, { totalScore: 900, position: transform.position });
 assert.equal(snowball.score, 900);
-assert.equal(snowball.latestImpact, null);
 assert.equal(snowball.lastPosition, null);
 assert.equal(snowball.currentVelocity, 0);
 
