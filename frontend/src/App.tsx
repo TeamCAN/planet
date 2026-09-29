@@ -1,7 +1,7 @@
 import { Canvas } from "@react-three/fiber"
-import { Suspense, useLayoutEffect, useState, type ReactNode } from "react"
+import { Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
-import { KeyboardControls } from "@react-three/drei";
+import { KeyboardControls, useProgress } from "@react-three/drei";
 import { SceneManager } from "@/scenes/SceneManager";
 import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
 import { useSettingsSync } from '@/features/accounts/settings/hooks/useSettingsSync';
@@ -41,6 +41,7 @@ import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
 import EscapeMenu from '@/features/ui/components/EscapeMenu';
 import { SnowHud } from '@/features/ui/components/SnowHud';
 import { PlanetControlsHint } from '@/features/ui/components/PlanetControlsHint';
+import { MobileControls } from '@/features/ui/components/MobileControls';
 import { PlanetUiModeSwitch } from '@/features/ui/components/PlanetUiModeSwitch';
 import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import PlayerCompass from '@/features/ui/components/PlayerCompass';
@@ -59,14 +60,14 @@ function GameCanvas() {
 
   return (
     <>
-      <div className="game-world-reveal game-world-reveal--active">
+      <div className="game-world-reveal game-world-reveal--active game-touch-surface">
         <KeyboardControls map={keyboardControlMap}>
         <Canvas
           gl={createWebGPURenderer}
           shadows={renderSettings.shadowMapType}
           linear={false}
           flat={false}
-          style={{ width: "100vw", height: "100vh", display: "block" }}
+          style={{ width: "100%", height: "100%", display: "block" }}
           resize={{ scroll: false }}
         >
           <RuntimeSceneMonitor />
@@ -208,6 +209,8 @@ function App() {
         </>
       )}
       <PlanetReturnOverlay />
+      {/* Visibility per scene, loading and death state is decided inside MobileControls. */}
+      <MobileControls />
     </>
   );
 }
@@ -215,11 +218,37 @@ function App() {
 function PlanetGameplayOverlay() {
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const isTransitionComplete = useLoadingStore((state) => state.isTransitionComplete);
+  const geometryProgress = useLoadingStore((state) => state.geometryProgress);
+  const sceneProgress = useLoadingStore((state) => state.sceneProgress);
+  const shaderStatus = useLoadingStore((state) => state.shaderStatus);
+  const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
+  const playerPhysicsFrozen = useLoadingStore((state) => state.isPlayerPhysicsFrozen);
+  const { active: assetsLoading, progress, total } = useProgress();
   // Capture the entry path once: becoming ready must not unmount the loader
   // before its fade and physics handoff finish.
   const [needsLoading] = useState(() =>
     !useEntryUiStore.getState().resourcesReady || !useSpawnStore.getState().landingCamera,
   );
+  const readyToReveal = resourcesReady && !assetsLoading && (total === 0 || progress >= 100)
+    && geometryProgress >= 100 && sceneProgress >= 100 && shaderStatus === 'complete'
+    && playerSpawnStatus === 'ready' && !playerPhysicsFrozen;
+  useEffect(() => {
+    if (needsLoading || !readyToReveal) return;
+    let secondFrame = 0;
+    let revealTimer = 0;
+    const firstFrame = requestAnimationFrame(() => {
+      secondFrame = requestAnimationFrame(() => {
+        revealTimer = window.setTimeout(() => {
+          useLoadingStore.getState().setWorldRevealActive(true);
+        }, 250);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+      window.clearTimeout(revealTimer);
+    };
+  }, [needsLoading, readyToReveal]);
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
   const showHud = !returning && (!needsLoading || isTransitionComplete);
   return (

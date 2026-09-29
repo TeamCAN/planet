@@ -50,8 +50,13 @@ export function getItemSlots(): ItemSlot[] {
   if (!placements?.length) return [];
 
   // 목표 개수는 장식 오브젝트 수에서 역산한다(나무 그루 수의 약 2/3).
+  // 장식 배치가 아직 없으면 개수를 셀 수 없다. 0을 넘기면 getItemSlotCount가 1을 돌려줘
+  // 슬롯 하나짜리 행성이 cachedSlots에 영구 저장되므로, 확정될 때까지 비워둔 채 돌려준다.
+  // (호출부인 useBaseItemSlots가 빈 배열인 동안 다시 물어본다.)
   const objects = getCachedPlanetObjectPlacements(getSnowyPlanetPlacementOptions());
-  const targetCount = Math.min(placements.length, getItemSlotCount(objects?.length ?? 0));
+  if (!objects?.length) return [];
+
+  const targetCount = Math.min(placements.length, getItemSlotCount(objects.length));
 
   // 후보는 황금각 나선 순서라, 균등 간격으로 추리면 행성 전체에 고르게 퍼진다.
   const stride = Math.max(1, Math.floor(placements.length / targetCount));

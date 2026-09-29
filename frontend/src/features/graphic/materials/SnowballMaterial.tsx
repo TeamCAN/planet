@@ -30,9 +30,6 @@ export function SnowballMaterial({ color = '#ffffff', isInvulnerable = false }: 
       roughness={0.86}
       colorNode={blinkShader.colorNode}
       emissiveNode={emissiveNode}
-      opacityNode={blinkShader.opacityNode}
-      transparent
-      depthWrite
     />
   );
 }

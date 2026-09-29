@@ -17,6 +17,8 @@ final class SnowWorldState {
     static final int RESOLUTION = 1024;
     static final int ALGORITHM_VERSION = 2;
     private static final double PLANET_RADIUS = 500;
+    private static final double MAX_TRAIL_RADIUS = 64;
+    private static final double MAX_TRAIL_DISTANCE = 100;
     private static final double HARDNESS = 0.92;
     private static final double SUBDIVISION_RATIO = 0.25;
     private static final int[][] FACES = {
@@ -57,17 +59,12 @@ final class SnowWorldState {
         return Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z) ? new Point(x, y, z) : null;
     }
 
-    Applied apply(String playerId, JsonNode data, Point playerPosition) {
-        if (data == null || playerPosition == null) return null;
+    Applied apply(String playerId, JsonNode data, Point snowballPosition) {
+        if (rejectionReason(data, snowballPosition) != null) return null;
         String id = data.path("id").asText("");
         Point from = point(data.path("from"));
         Point to = point(data.path("to"));
         double radius = data.path("radius").asDouble(Double.NaN);
-        if (id.isBlank() || id.length() > 100 || from == null || to == null
-                || !Double.isFinite(radius) || radius < 0.1 || radius > 30
-                || from.distance(to) > 25 || to.distance(playerPosition) > radius + 10
-                || from.length() < 400 || from.length() > 600
-                || to.length() < 400 || to.length() > 600) return null;
         String key = playerId + ":" + id;
         if (recentEvents.contains(key)) return new Applied(id, from, to, radius, Map.of(), true);
         recentEvents.add(key);
@@ -87,6 +84,22 @@ final class SnowWorldState {
         Map<Integer, Long> appliedRevisions = new HashMap<>();
         for (int chunkId : changed) appliedRevisions.put(chunkId, ++revisions[chunkId]);
         return new Applied(id, from, to, radius, Map.copyOf(appliedRevisions), false);
+    }
+
+    String rejectionReason(JsonNode data, Point snowballPosition) {
+        if (data == null || snowballPosition == null) return "missing_position";
+        String id = data.path("id").asText("");
+        Point from = point(data.path("from"));
+        Point to = point(data.path("to"));
+        double radius = data.path("radius").asDouble(Double.NaN);
+        if (id.isBlank() || id.length() > 100 || from == null || to == null) return "invalid_payload";
+        if (!Double.isFinite(radius) || radius < 0.1 || radius > MAX_TRAIL_RADIUS) return "radius_limit";
+        double maxContinuousDistance = Math.min(MAX_TRAIL_DISTANCE, Math.max(25, radius * 8));
+        if (from.distance(to) > maxContinuousDistance) return "segment_distance";
+        if (to.distance(snowballPosition) > radius + 10) return "snowball_position";
+        if (from.length() < 400 || from.length() > PLANET_RADIUS + 100 + radius
+                || to.length() < 400 || to.length() > PLANET_RADIUS + 100 + radius) return "planet_radius";
+        return null;
     }
 
     Map<Integer, Long> restoreAreas(java.util.List<RestoreArea> areas) {

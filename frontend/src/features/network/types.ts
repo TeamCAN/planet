@@ -8,6 +8,7 @@ import type { ProgressionSelectRequest, ProgressionSnapshot } from '@/features/p
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
     scene?: string;
+    knockbackAckId?: string;
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
     isProne?: boolean;
@@ -36,11 +37,18 @@ export interface SnowballSyncPayload {
 export interface SnowballImpactPayload {
     id: string;
     targetPeerId: string;
+    targetPosition?: { x: number; y: number; z: number };
+    knockbackAckId?: string;
     hitPosition: { x: number; y: number; z: number };
     impactRadius: number;
     impactSpeed: number;
     wasDashing?: boolean;
     direction: { x: number; y: number; z: number };
+}
+
+// 큰 눈덩이에 부서진 소형 장애물(나무/돌)의 배치 id 목록
+export interface ObstacleBreakPayload {
+    ids: string[];
 }
 
 export type SnowImpactHillSyncPayload = SnowImpactHillData;
@@ -201,6 +209,8 @@ export interface ItemDebugSpawnPayload {
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
+    knockbackAcks?: Record<string, string>;
+    inactivePlayerIds?: string[];
     snowAlgorithmVersion?: number;
     healthRevisions?: Record<string, number>;
     progression?: ProgressionSnapshot;
@@ -250,6 +260,7 @@ export type NetworkMessage =
     | { type: "nameTagSync"; data: NameTagSyncPayload; senderId?: string }
     | { type: "snowballSync"; data: SnowballSyncPayload; senderId?: string }
     | { type: "snowballImpact"; data: SnowballImpactPayload; senderId?: string }
+    | { type: "obstacleBreak"; data: ObstacleBreakPayload; senderId?: string }
     | { type: "snowImpactHill"; data: SnowImpactHillSyncPayload; senderId?: string }
     | { type: "snowImpactHillCreateRequest"; data: SnowImpactHillCreateRequest; senderId?: string }
     | { type: "snowImpactHillCarveRequest"; data: SnowImpactHillCarveRequest; senderId?: string }
@@ -257,7 +268,7 @@ export type NetworkMessage =
     | { type: "snowImpactHillRemove"; data: SnowImpactHillRemovePayload; senderId?: string }
     | { type: "snowTrail"; data: SnowTrailSyncPayload; senderId?: string }
     | { type: "snowTrailApplied"; data: SnowTrailSyncPayload & { revisions: Record<string, number> }; senderId?: string }
-    | { type: "snowTrailRejected"; data: { id: string }; senderId?: string }
+    | { type: "snowTrailRejected"; data: { id: string; reason?: string }; senderId?: string }
     | { type: "snowRestoreApplied"; data: { id: string; areas: Array<{ center: { x: number; y: number; z: number }; radius: number }>; revisions: Record<string, number> }; senderId?: string }
     | { type: "snowImpactHillRejected"; data: { id: string }; senderId?: string }
     | { type: "itemPickup"; data: ItemPickupPayload; senderId?: string }

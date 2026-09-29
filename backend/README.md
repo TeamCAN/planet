@@ -25,11 +25,16 @@ On Windows PowerShell, you can base64-encode the downloaded service account JSON
 
 The `.env` file is ignored by Git. Do not commit it.
 
-4. Start the backend:
+4. Start the backend in PowerShell:
 
 ```powershell
 .\gradlew.bat bootRun
 ```
+
+To stop it, type `stop` and press Enter in that terminal. Wait for
+`Released dedicated server lock` and the Gradle prompt before starting it again.
+On Windows, Ctrl+C during `gradlew.bat bootRun` can end the batch/Gradle task
+before Spring runs its shutdown hook, leaving `serverLock` behind.
 
 When sharing a Firebase RTDB project with teammates or a deployed server, run
 local dedicated-session state under a developer namespace instead of the root
@@ -49,6 +54,13 @@ cd /d <repo-path>\backend && set DEDICATED_RTDB_ROOT_PATH=dev/<your-name> && gra
 Leave `DEDICATED_RTDB_ROOT_PATH` empty to keep the existing `/serverLock` and
 `/sessions` behavior. Do not manually delete an active root `/serverLock` to make
 local startup work; use a namespace such as `dev/<your-name>` for local testing.
+
+The backend starts only when its configured `serverLock` path is empty. A second
+backend using the same path fails startup without replacing the running backend's
+lock, even if the last heartbeat is old. The former
+`DEDICATED_SERVER_LOCK_FORCE_TAKEOVER` setting no longer enables takeover.
+After an unclean shutdown, verify that the former process is stopped before
+removing the stale lock from Firebase RTDB. A clean shutdown releases the lock.
 
 Real environment variables are also supported:
 
@@ -82,9 +94,9 @@ Use a Firebase RTDB project or emulator configured through `FIREBASE_DATABASE_UR
 - [ ] Point the backend at an unavailable RTDB URL, or block RTDB traffic, then attempt create/join; verify clients receive `SESSION_STORE_UNAVAILABLE` and no local empty-cache fallback opens.
 - [ ] Block or deny reads of the configured sessions path, then start the backend; verify startup fails and Socket.IO does not open with an empty session cache.
 - [ ] Restart the backend after creating sessions; verify session metadata hydrates from RTDB while runtime-only state such as transforms/snowballs starts empty.
-- [ ] Simulate stale ownership by stopping the old backend long enough for `{serverLockPath}.lastHeartbeatAt` to exceed `dedicated.server-lock.stale-after-ms`, then start a new backend; verify only sessions with the previous `ownerServerId` are removed or hidden from `session:list`.
-- [ ] Immediately after a new backend steals a stale lock, create a new session and verify its `ownerServerId` matches the new `{serverLockPath}.serverId` and it is not removed by stale cleanup.
-- [ ] Delay or pause the running backend heartbeat briefly, then allow it to recover without another server stealing the lock; verify sessions owned by the current `serverId` are not deleted by that same backend.
+- [ ] Start a second backend against the same lock path while the first is running; verify the second fails startup and the first continues serving.
+- [ ] Delay or pause the running backend heartbeat beyond 30 seconds, then start a second backend against the same lock path; verify the second fails startup and the first can resume.
+- [ ] After an unclean shutdown, verify a new backend fails startup while the old lock remains; remove the lock only after confirming the old process is stopped, then verify startup succeeds.
 - [ ] Force the configured server lock path to a different `serverId`/`leaseVersion` while the backend is running; verify the old backend detects lock loss on heartbeat, refuses new session work, and shuts down.
 - [ ] Start with `FIREBASE_DATABASE_URL` empty while credentials are otherwise valid; verify application startup fails fast.
 

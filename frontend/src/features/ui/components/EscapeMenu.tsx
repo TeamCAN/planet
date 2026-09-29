@@ -41,6 +41,11 @@ export default function EscapeMenu() {
     setOpenedScene(null);
   };
 
+  const handleRespawn = () => {
+    if (!window.confirm('현재 위치에서 벗어나 리스폰 화면으로 이동할까요?')) return;
+    usePlayerDeathStore.getState().triggerDeath('environment');
+  };
+
   const moveToEntry = async (mode: 'login' | 'logout') => {
     if (entryTransition) return;
     setOpenedScene(null);
@@ -124,7 +129,7 @@ export default function EscapeMenu() {
     general: ['게임', '게임으로 돌아가거나 기본 조작을 확인합니다.'],
     graphics: ['화면', '행성의 품질과 렌더링 효과를 설정합니다.'],
     audio: ['소리', '음악과 효과음의 크기를 설정합니다.'],
-    controls: ['조작', '마우스 감도와 시점 방향을 설정합니다.'],
+    controls: ['조작', isMobileBrowser() ? '시점 감도와 터치 버튼 배치를 설정합니다.' : '마우스 감도와 시점 방향을 설정합니다.'],
     user: ['유저', '계정 정보를 확인하거나 로그인 상태를 변경합니다.'],
   } as const;
 
@@ -168,6 +173,10 @@ export default function EscapeMenu() {
                 <div className="settings-intro">
                   <div><span className="settings-eyebrow">EXPLORATION</span><h3>다시, 행성으로</h3><p>준비가 되면 탐험을 이어가세요.</p></div>
                   <button className="settings-resume" type="button" onClick={resume}>게임으로 돌아가기 <span aria-hidden="true">↗</span></button>
+                </div>
+                <div className="settings-row general-settings__unstuck">
+                  <span className="settings-row__copy"><strong>캐릭터가 끼었나요?</strong><small>리스폰 화면에서 새 위치로 다시 시작할 수 있습니다.</small></span>
+                  <button type="button" onClick={handleRespawn}>리스폰하기</button>
                 </div>
                 {isMobileBrowser() ? <div className="settings-row"><span className="settings-row__copy"><strong>터치 조작</strong><small>조작 탭에서 모바일 버튼 위치를 변경할 수 있습니다.</small></span><button type="button" className="mobile-layout-open" onClick={() => setTab('controls')}>조작 설정</button></div> : <>
                 <div className="settings-section-heading"><h3>기본 조작</h3><span>KEYBOARD</span></div>

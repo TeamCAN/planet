@@ -14,7 +14,7 @@ import {
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { WeaponRef } from "@/core/traits/WeaponRef";
-import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { canPerformNetworkActivity, useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
 import { getWeaponRecoilSettings, isFirearmWeaponDefinition, isFirearmWeaponId, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
@@ -75,6 +75,7 @@ function startReload(weapon: ReloadState, now: number) {
 }
 
 export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, camera: THREE.Camera, screenAim?: ScreenAim) {
+  if (!canPerformNetworkActivity()) return;
   const now = performance.now();
 
   world.query(IsPlayer, WeaponRef, CharacterRef).updateEach(([, weapon, character]) => {

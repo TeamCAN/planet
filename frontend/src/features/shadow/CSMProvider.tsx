@@ -97,10 +97,12 @@ export function CSMProvider({
       // WebGPU는 renderer 대신 개별 shadow의 갱신 플래그 참조
       light.shadow.autoUpdate = false;
       light.shadow.needsUpdate = shadowsActive;
+      // 움직이는 태양과 그림자 카메라에 맞춘 캐스케이드 갱신
       csmRef.current?.lights.forEach((cascadeLight) => {
-        if (!cascadeLight.shadow) return;
-        cascadeLight.shadow.autoUpdate = false;
-        cascadeLight.shadow.needsUpdate = shadowsActive;
+        const shadow = cascadeLight.shadow;
+        if (!shadow) return;
+        shadow.autoUpdate = false;
+        shadow.needsUpdate = shadowsActive;
       });
       const state = getLightState?.();
       if (state) {

@@ -49,7 +49,8 @@ export function selectSnowChunks(position: readonly number[]): number[] {
 export class SnowSyncController {
   private readonly requestSnapshot: (chunkIds: number[]) => void;
   private readonly revisions = new Map<number, number>();
-  private readonly pendingLocal = new Map<string, SnowTrailSyncPayload>();
+  private readonly requiredRevisions = new Map<number, number>();
+  private readonly pendingLocal = new Map<string, { trail: SnowTrailSyncPayload; sentAt: number }>();
   private readonly snapshotRequested = new Set<number>();
   private readonly snapshotParts = new Map<string, { parts: string[]; received: number }>();
   private selected: number[] = [];
@@ -57,6 +58,10 @@ export class SnowSyncController {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private epoch = 0;
   private lastRejectResyncAt = -Infinity;
+  private lastRejectLogAt = -Infinity;
+  private lastRejectReason = '';
+  private lastUnconfirmedLogAt = -Infinity;
+  private lastEmptyRevisionLogAt = -Infinity;
 
   constructor(requestSnapshot: (chunkIds: number[]) => void) {
     this.requestSnapshot = requestSnapshot;
@@ -67,18 +72,35 @@ export class SnowSyncController {
     if (this.refreshTimer !== null) clearTimeout(this.refreshTimer);
     this.refreshTimer = null;
     this.revisions.clear();
+    this.requiredRevisions.clear();
     this.pendingLocal.clear();
     this.snapshotRequested.clear();
     this.snapshotParts.clear();
     this.selected = [];
     this.refreshQueued = false;
     this.lastRejectResyncAt = -Infinity;
+    this.lastRejectLogAt = -Infinity;
+    this.lastRejectReason = '';
+    this.lastUnconfirmedLogAt = -Infinity;
+    this.lastEmptyRevisionLogAt = -Infinity;
   }
 
   trackLocal(trail: SnowTrailSyncPayload): void {
-    this.pendingLocal.set(trail.id, trail);
+    this.pendingLocal.set(trail.id, { trail, sentAt: performance.now() });
     if (this.pendingLocal.size > 128) {
       this.pendingLocal.delete(this.pendingLocal.keys().next().value!);
+    }
+  }
+
+  auditPending(): void {
+    const now = performance.now();
+    if (now - this.lastUnconfirmedLogAt < 5000) return;
+    for (const { trail, sentAt } of this.pendingLocal.values()) {
+      if (now - sentAt < 3000) continue;
+      this.lastUnconfirmedLogAt = now;
+      console.warn('[Snow] trail unconfirmed', { id: trail.id, radius: trail.radius,
+        pending: this.pendingLocal.size });
+      return;
     }
   }
 
@@ -92,9 +114,15 @@ export class SnowSyncController {
     }
   }
 
-  reject(id: string): void {
+  reject(id: string, reason?: string): void {
+    const trail = this.pendingLocal.get(id)?.trail;
     this.pendingLocal.delete(id);
     const now = performance.now();
+    if (reason !== this.lastRejectReason || now - this.lastRejectLogAt >= 5000) {
+      this.lastRejectLogAt = now;
+      this.lastRejectReason = reason ?? '';
+      console.warn('[Snow] trail rejected', { reason, radius: trail?.radius, id });
+    }
     if (now - this.lastRejectResyncAt < 1000) return;
     const needed = this.selected.filter(chunkId => !this.snapshotRequested.has(chunkId));
     if (needed.length === 0) return;
@@ -105,6 +133,11 @@ export class SnowSyncController {
 
   applyTrail(trail: SnowTrailApplied, isMine: boolean): void {
     if (isMine) this.pendingLocal.delete(trail.id);
+    if (isMine && Object.keys(trail.revisions).length === 0
+      && performance.now() - this.lastEmptyRevisionLogAt >= 5000) {
+      this.lastEmptyRevisionLogAt = performance.now();
+      console.warn('[Snow] trail applied without chunk changes', { id: trail.id, radius: trail.radius });
+    }
     const affected = Object.entries(trail.revisions)
       .map(([key, value]) => [Number(key), value] as const)
       .filter(([id, revision]) => this.selected.includes(id) && Number.isSafeInteger(revision));
@@ -114,6 +147,10 @@ export class SnowSyncController {
       return previous === undefined || revision > previous + 1;
     }).map(([id]) => id);
     if (gaps.length) {
+      for (const [id, revision] of affected) {
+        this.requiredRevisions.set(id,
+          Math.max(revision, this.requiredRevisions.get(id) ?? -1));
+      }
       const needed = affected.map(([id]) => id).filter(id => !this.snapshotRequested.has(id));
       needed.forEach(id => this.snapshotRequested.add(id));
       if (needed.length) this.requestSnapshot(needed);
@@ -139,6 +176,10 @@ export class SnowSyncController {
       const previous = this.revisions.get(id);
       return previous === undefined || revision > previous + 1;
     })) {
+      for (const [id, revision] of affected) {
+        this.requiredRevisions.set(id,
+          Math.max(revision, this.requiredRevisions.get(id) ?? -1));
+      }
       const needed = affected.map(([id]) => id).filter(id => !this.snapshotRequested.has(id));
       needed.forEach(id => this.snapshotRequested.add(id));
       if (needed.length) this.requestSnapshot(needed);
@@ -187,17 +228,27 @@ export class SnowSyncController {
     } else return;
     if (epoch !== this.epoch || bytes.length !== CHUNK_BYTES
       || !this.selected.includes(chunkId)) return;
-    if (revision < (this.revisions.get(chunkId) ?? -1)) {
-      this.snapshotRequested.delete(chunkId);
+    if (revision < (this.requiredRevisions.get(chunkId) ?? -1)) {
+      this.snapshotRequested.add(chunkId);
+      this.requestSnapshot([chunkId]);
       return;
     }
-    SnowChunkStore.setChunk(chunkId, bytes);
+    if (revision < (this.revisions.get(chunkId) ?? -1)) {
+      return;
+    }
+    const current = SnowChunkStore.getChunk(chunkId);
+    let changed = false;
+    for (let index = 0; index < CHUNK_BYTES; index++) {
+      if (current[index] !== bytes[index]) { changed = true; break; }
+    }
+    if (changed) SnowChunkStore.setChunk(chunkId, bytes);
     for (const key of this.snapshotParts.keys()) {
       if (key.startsWith(`${chunkId}:`)) this.snapshotParts.delete(key);
     }
     this.revisions.set(chunkId, revision);
+    this.requiredRevisions.delete(chunkId);
     this.snapshotRequested.delete(chunkId);
-    for (const trail of this.pendingLocal.values()) {
+    if (changed) for (const { trail } of this.pendingLocal.values()) {
       SnowChunkStore.stampLine(
         trail.from.x, trail.from.y, trail.from.z,
         trail.to.x, trail.to.y, trail.to.z, trail.radius,
@@ -205,7 +256,7 @@ export class SnowSyncController {
         SnowDepthField.config.brushHardness,
       );
     }
-    if (!this.refreshQueued) {
+    if (changed && !this.refreshQueued) {
       this.refreshQueued = true;
       this.refreshTimer = setTimeout(() => {
         this.refreshTimer = null;

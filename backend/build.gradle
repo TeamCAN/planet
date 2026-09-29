@@ -33,6 +33,11 @@ tasks.named('test') {
 	useJUnitPlatform { excludeTags 'combat-load', 'settings-integration' }
 }
 
+tasks.named('bootRun') {
+	standardInput = System.in
+	systemProperty 'app.console-shutdown.enabled', 'true'
+}
+
 tasks.register('settingsIntegrationTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath

@@ -19,6 +19,7 @@ import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { usePlayerDeathStore } from "@/features/player/death";
 import SnowballSkidMarks from './SnowballSkidMarks';
 import { sound } from '@/features/audio/sound';
+import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 // 굴림 애니메이션 scratch
 const _rDelta = new THREE.Vector3();
@@ -50,6 +51,7 @@ export default function SnowballRenderer() {
     const rollingRequestRef = useRef(false);
     const rollingWantedRef = useRef(false);
     const trailSeqRef = useRef(0);
+    const trailInstanceRef = useRef(`${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`);
     const peerId = useNetworkStore((state) => state.playerId);
     const syncSnowTrail = useNetworkStore((state) => state.syncSnowTrail);
     const requestSnowImpactHillCarve = useNetworkStore((state) => state.requestSnowImpactHillCarve);
@@ -127,7 +129,10 @@ export default function SnowballRenderer() {
             return;
         }
 
+        const profiling = isCpuFrameProfilerActive();
+        const updateStartedAt = profiling ? performance.now() : 0;
         SnowDepthField.update(currentPos);
+        if (profiling) recordCpuSection('Snow depth update', performance.now() - updateStartedAt);
 
         if (snowball.isAirborne) {
             snowLastPosRef.current = null;
@@ -138,7 +143,7 @@ export default function SnowballRenderer() {
         if (snowLastPosRef.current) {
             _snowPrev.copy(snowLastPosRef.current);
             const trailDistanceSq = currentPos.distanceToSquared(_snowPrev);
-            const maxContinuousDistance = Math.max(25, snowball.radius * 8);
+            const maxContinuousDistance = Math.min(100, Math.max(25, snowball.radius * 8));
             if (trailDistanceSq > maxContinuousDistance * maxContinuousDistance) {
                 snowLastPosRef.current.copy(currentPos);
                 snowLastStampTimeRef.current = clock.elapsedTime;
@@ -157,16 +162,19 @@ export default function SnowballRenderer() {
                     });
                 }
 
-                if (SnowDepthField.hasSnowAt(currentPos)) {
-                    SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
-                    syncSnowTrail?.({
-                        id: `${peerId || 'local'}:${trailSeqRef.current++}`,
-                        from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
-                        to: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
-                        radius: snowball.radius,
-                        sourcePeerId: peerId,
-                    });
+                const stampStartedAt = profiling ? performance.now() : 0;
+                SnowDepthField.stampTrail(_snowPrev, currentPos, snowball.radius);
+                if (profiling) {
+                    recordCpuSection('Snow depth stamp', performance.now() - stampStartedAt);
+                    recordCpuCounter('Snow depth stamps', 1);
                 }
+                syncSnowTrail?.({
+                    id: `${trailInstanceRef.current}:${trailSeqRef.current++}`,
+                    from: { x: _snowPrev.x, y: _snowPrev.y, z: _snowPrev.z },
+                    to: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
+                    radius: snowball.radius,
+                    sourcePeerId: peerId,
+                });
                 snowLastPosRef.current.copy(currentPos);
                 snowLastStampTimeRef.current = clock.elapsedTime;
             }
@@ -176,8 +184,7 @@ export default function SnowballRenderer() {
         }
     });
 
-    // Applies the snowball's simulated position/rotation/scale to the visual group,
-    // running at low priority (-100) so it executes after physics/systems have updated
+    // 눈덩이 계산(-2) 이후 비주얼 변환 반영
     useFrame(() => {
         if (isDead) return;
         const snowball = snowballRef.current;
@@ -200,7 +207,7 @@ export default function SnowballRenderer() {
             colliderRadiusRef.current = snowball.radius;
             colliderRef.current.setRadius(snowball.radius);
         }
-    }, -100);
+    }, -1);
 
     useEffect(() => {
         return () => {
@@ -252,7 +259,7 @@ export default function SnowballRenderer() {
                 <BallCollider args={[snowballSettings.initialRadius]} sensor collisionGroups={COLLISION_GROUPS.SNOWBALL} />
             </RigidBody>
 
-            {/* 비주얼 그룹 — priority 1 useFrame에서 직접 위치 세팅 (kinematic interpolation 버그 우회) */}
+            {/* 키네마틱 보간 대신 계산된 변환을 비주얼에 직접 반영 */}
             <group ref={visualRef} visible={!isDead}>
                 <mesh
                     ref={(mesh) => {
@@ -261,7 +268,7 @@ export default function SnowballRenderer() {
                     }}
                     castShadow
                     receiveShadow
-                    renderOrder={-1}
+                    frustumCulled={false}
                     geometry={noisyGeometry}
                     dispose={null}
                 >

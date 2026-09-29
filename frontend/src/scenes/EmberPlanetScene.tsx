@@ -53,7 +53,7 @@ export default function EmberPlanetScene() {
     <>
       <color attach="background" args={["#29313b"]} />
       <fog attach="fog" args={["#c0b398", 70, 380]} />
-      <CameraSound soundName="wind" volume={0.8} />
+      <CameraSound soundName="frozen" volume={0.8} />
       <EmberWind />
       <EmberLeafWeather />
       <SphericalGravitySystem gravityStrength={9.81} />

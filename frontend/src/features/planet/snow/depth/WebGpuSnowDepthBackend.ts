@@ -79,6 +79,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   private readonly fillNodes: [ComputeNode, ComputeNode];
   private readonly refreshNodes: [ComputeNode, ComputeNode];
   private activeProjection: SnowDepthProjection | null = null;
+  private pendingRecenter: { active: SnowDepthProjection; next: SnowDepthProjection; row: number } | null = null;
   private readonly renderer: WebGPURenderer;
   private readonly config: SnowDepthBackendConfig;
 
@@ -131,15 +132,34 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
     nextProjection: SnowDepthProjection,
   ): boolean {
     this.flush();
-    this.prepareRefillData(activeProjection, nextProjection);
-    this.updateProjectionUniforms(activeProjection, nextProjection);
-    this.dispatchFullTexture(this.recenterNodes[this.activeTextureIndex]);
-    this.activeTextureIndex = this.activeTextureIndex === 0 ? 1 : 0;
-    this.activeProjection = cloneSnowDepthProjection(nextProjection);
-    return true;
+    this.refillData.fill(0xffffffff);
+    this.pendingRecenter = {
+      active: cloneSnowDepthProjection(activeProjection),
+      next: cloneSnowDepthProjection(nextProjection),
+      row: 0,
+    };
+    return this.continueRecenter();
   }
 
   continueRecenter(): boolean {
+    const pending = this.pendingRecenter;
+    if (!pending) return true;
+    const nextRow = Math.min(this.config.rtSize,
+      pending.row + Math.max(1, this.config.recenterRowsPerFrame));
+    this.prepareRefillData(pending.active, pending.next, pending.row, nextRow);
+    pending.row = nextRow;
+    if (nextRow < this.config.rtSize) return false;
+    this.refillAttribute.clearUpdateRanges();
+    this.refillAttribute.addUpdateRange(0, this.refillData.length);
+    this.refillAttribute.needsUpdate = true;
+    graphicsPerformanceCounters.recordBufferUpload(this.refillData.byteLength);
+    this.flush();
+    const { active, next } = pending;
+    this.pendingRecenter = null;
+    this.updateProjectionUniforms(active, next);
+    this.dispatchFullTexture(this.recenterNodes[this.activeTextureIndex]);
+    this.activeTextureIndex = this.activeTextureIndex === 0 ? 1 : 0;
+    this.activeProjection = next;
     return true;
   }
 
@@ -166,6 +186,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   }
 
   refresh(projection: SnowDepthProjection): void {
+    if (this.pendingRecenter) this.pendingRecenter.row = 0;
     this.flush();
     this.prepareFullRefillData(projection);
     this.dispatchFullTexture(this.refreshNodes[this.activeTextureIndex]);
@@ -229,6 +250,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   }
 
   dispose(): void {
+    this.pendingRecenter = null;
     this.disposed = true;
     this.trailQueue.length = 0;
     for (const node of this.brushNodes) node.dispose();
@@ -389,14 +411,15 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   private prepareRefillData(
     activeProjection: SnowDepthProjection,
     nextProjection: SnowDepthProjection,
+    startRow: number,
+    endRow: number,
   ): void {
-    this.refillData.fill(0xffffffff);
     const size = this.config.rtSize;
     const fullExtent = this.config.orthoHalfSize * 2;
     const inverseSize = 1 / size;
     const inverseFullExtent = 1 / fullExtent;
 
-    for (let y = 0; y < size; y += 1) {
+    for (let y = startRow; y < endRow; y += 1) {
       const localY = ((y + 0.5) * inverseSize - 0.5) * fullExtent;
       for (let x = 0; x < size; x += 1) {
         const localX = ((x + 0.5) * inverseSize - 0.5) * fullExtent;
@@ -426,10 +449,6 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       }
     }
 
-    this.refillAttribute.clearUpdateRanges();
-    this.refillAttribute.addUpdateRange(0, this.refillData.length);
-    this.refillAttribute.needsUpdate = true;
-    graphicsPerformanceCounters.recordBufferUpload(this.refillData.byteLength);
   }
 
   private prepareFullRefillData(projection: SnowDepthProjection): void {

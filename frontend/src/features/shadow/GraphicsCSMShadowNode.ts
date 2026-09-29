@@ -22,7 +22,8 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
   constructor(light: DirectionalLight, settings: GraphicsValues['shadows']) {
     super(light, { cascades: settings.cascades, maxFar: settings.maxDistance, mode: 'practical' });
     this.settings = settings;
-    this.fade = true;
+    // 갱신 시점이 다른 캐스케이드의 그림자 혼합 방지
+    this.fade = false;
   }
 
   override updateFrustums(): void {
@@ -32,6 +33,7 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
     this.lights.forEach((light, index) => {
       if (!light.shadow) return;
       const shadow = light.shadow as LightShadow & { filterNode?: typeof PCFSoftShadowFilter };
+      shadow.camera.name = `planet-csm-shadow-${index}`;
       shadow.autoUpdate = false;
       shadow.needsUpdate = this.shadowUpdatesActive;
       const size = this.settings.mapSizes[index];
@@ -41,10 +43,10 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
       shadow.bias = this.light.shadow!.bias * (index + 1);
       shadow.normalBias = Math.max(this.light.shadow!.normalBias, worldUnitsPerTexel * 1.5);
       shadow.camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
-      for (const layer of [VEGETATION_RENDER_LAYER, NEAR_SHADOW_ONLY_LAYER]) {
-        if (index < 2) shadow.camera.layers.enable(layer);
-        else shadow.camera.layers.disable(layer);
-      }
+      if (index < 2) shadow.camera.layers.enable(VEGETATION_RENDER_LAYER);
+      else shadow.camera.layers.disable(VEGETATION_RENDER_LAYER);
+      if (index === 0) shadow.camera.layers.enable(NEAR_SHADOW_ONLY_LAYER);
+      else shadow.camera.layers.disable(NEAR_SHADOW_ONLY_LAYER);
       shadow.filterNode = PCFSoftShadowFilter;
     });
   }

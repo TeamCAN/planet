@@ -84,4 +84,17 @@ assert.equal(SnowChunkStore.getChunk(0)[512 * 1024 + 512], 0);
 controller.setSelected([]);
 await controller.applySnapshot({ chunkId: 0, revision: 5, algorithmVersion: SNOW_ALGORITHM_VERSION, allSnow: true });
 assert.equal(SnowChunkStore.getChunk(0)[512 * 1024 + 512], 0);
+controller.reset();
+SnowChunkStore.resetAll();
+controller.setSelected([0]);
+SnowChunkStore.stampPoint(point.x, point.y, point.z, 2);
+controller.trackLocal({ id: 'local:early', from: point, to: point, radius: 2 });
+controller.applyTrail({ id: 'local:early', from: point, to: point, radius: 2, revisions: { 0: 1 } }, true);
+const requestsBeforeStale = requests.length;
+await controller.applySnapshot({ chunkId: 0, revision: 0, algorithmVersion: SNOW_ALGORITHM_VERSION, allSnow: true });
+assert.equal(SnowChunkStore.getChunk(0).some(value => value !== 255), true,
+  'An older snapshot must not restore snow after an acknowledged local trail');
+assert.equal(requests.length, requestsBeforeStale + 1);
+await controller.applySnapshot({ chunkId: 0, revision: 1, algorithmVersion: SNOW_ALGORITHM_VERSION,
+  encoding: 'gzip-base64', data: gzipSync(SnowChunkStore.getChunk(0)).toString('base64') });
 console.log('[SnowNetworkSync] snapshot, delta, revision-gap checks passed');

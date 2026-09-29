@@ -1,5 +1,6 @@
 ﻿import * as THREE from 'three';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { useFrame } from '@react-three/fiber';
 import {
     getSnowShellSubchunk,
@@ -8,7 +9,7 @@ import {
     putSnowShellSubchunkPayload,
     trimSnowShellSubchunkCache,
 } from '../geometry/SnowGeometry';
-import { getChunkCorners, getIcosphereSubchunkCoords } from '../geometry/IndexedIcosahedron';
+import { ICOSAHEDRON_FACE_COUNT, getChunkCorners, getIcosphereSubchunkCoords } from '../geometry/IndexedIcosahedron';
 import type { SnowSubchunkWorkerRequest, SnowSubchunkWorkerResponse } from '../geometry/snowSubchunk.worker';
 import { snowShellSettings } from '../config/constants';
 import { SnowSurfaceMaterial } from '@/features/graphic/materials/SnowSurfaceMaterial';
@@ -24,8 +25,10 @@ import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { readPreparedSnowLods } from '../geometry/snowLodPreparation';
 import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
+import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection, setCpuGauge } from '@/global/utils/cpuFrameProfiler';
 import { useTexture } from '@react-three/drei';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 import {
@@ -36,11 +39,16 @@ import {
 const PLANET_OCCLUDER_RADIUS = planetSettings.radius + planetSettings.seaLevel;
 
 const MAIN_SUBDIVISIONS = 3;
+const SUBCHUNKS_PER_FACE = getIcosphereSubchunkCoords(MAIN_SUBDIVISIONS).length;
+const BATCH_SNOW_FACES = typeof window === 'undefined'
+    || new URLSearchParams(window.location.search).get('snowShellBatch') !== 'off';
+const countSnowShellDraw = () => recordCpuCounter('Snow shell draws', 1);
 const NEAR_DETAIL = 512;
 const NEAR_DETAIL_DISTANCE = 100; // near 범위
-const NEAR_DETAIL_RELEASE_DISTANCE = 140; // near 해제 범위
+const NEAR_DETAIL_RELEASE_DISTANCE = 220; // near 해제 범위
 const NEAR_DETAIL_PRELOAD_DISTANCE = 180; // 캐싱 범위
 const MAX_NEAR_DETAIL_CHUNKS = 6; // near 최대 subchunk 수
+const MAX_RETAINED_NEAR_DETAIL_CHUNKS = 4;
 const MAX_NEAR_DETAIL_PRELOAD_CHUNKS = 8; // near 캐싱 최대 subchunk 수
 const MAX_NEAR_DETAIL_CACHE_BYTES = 64 * 1024 * 1024;
 
@@ -100,6 +108,7 @@ function SnowShellSubchunkMesh({
 
     return (
         <mesh
+            matrixAutoUpdate={false}
             ref={(mesh) => {
                 meshRef.current = mesh;
                 mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
@@ -114,6 +123,51 @@ function SnowShellSubchunkMesh({
             renderOrder={1}
             receiveShadow
             castShadow={false}
+            onBeforeRender={countSnowShellDraw}
+            visible={false}
+        />
+    );
+}
+
+function SnowShellFaceMesh({
+    faceIndex,
+    geometry,
+    cullingGeometry,
+    material,
+    setMeshRef,
+    enabledRefs,
+}: {
+    readonly faceIndex: number;
+    readonly geometry: THREE.BufferGeometry;
+    readonly cullingGeometry: THREE.BufferGeometry;
+    readonly material: THREE.Material;
+    readonly setMeshRef: (index: number, mesh: THREE.Mesh | null) => void;
+    readonly enabledRefs: MutableRefObject<boolean[]>;
+}) {
+    const meshRef = useRef<THREE.Mesh>(null);
+    const isEnabled = useCallback(
+        () => enabledRefs.current[faceIndex] ?? false,
+        [enabledRefs, faceIndex],
+    );
+    useCullableGeometry(meshRef, cullingGeometry, {
+        insideBehavior: 'hide',
+        isEnabled,
+    });
+
+    return (
+        <mesh
+            matrixAutoUpdate={false}
+            ref={(mesh) => {
+                meshRef.current = mesh;
+                mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
+                setMeshRef(faceIndex, mesh);
+            }}
+            geometry={geometry}
+            material={material}
+            renderOrder={1}
+            receiveShadow
+            castShadow={false}
+            onBeforeRender={countSnowShellDraw}
             visible={false}
         />
     );
@@ -190,6 +244,20 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         })),
         [mainDescriptors, prepareCloseLods],
     );
+    const faceLodGeometries = useMemo(() => BATCH_SNOW_FACES ? lodSets.slice(1).map((lod) =>
+        Array.from({ length: ICOSAHEDRON_FACE_COUNT }, (_, faceIndex) => {
+            const start = faceIndex * SUBCHUNKS_PER_FACE;
+            const merged = mergeGeometries(lod.geometries.slice(start, start + SUBCHUNKS_PER_FACE), false);
+            if (!merged) throw new Error(`눈 셸 면 병합 실패: ${faceIndex}`);
+            merged.computeBoundingSphere();
+            return merged;
+        }),
+    ) : [], [lodSets]);
+    useEffect(() => () => {
+        for (const geometries of faceLodGeometries) {
+            for (const geometry of geometries) geometry.dispose();
+        }
+    }, [faceLodGeometries]);
     const cullingChunks = useMemo(
         () => lodSets[0].geometries,
         [lodSets],
@@ -240,15 +308,22 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
     }, [actualSubchunkBounds, impactHills, mainDescriptors.length]);
     const mainRefs = useRef<(THREE.Mesh | null)[]>([]);
     const cullingEnabledRefs = useRef<boolean[]>([]);
+    const faceRefs = useRef<(THREE.Mesh | null)[]>([]);
+    const faceEnabledRefs = useRef<boolean[]>([]);
     const lodDirtyRef = useRef(true);
     const setMainRef = useCallback((index: number, mesh: THREE.Mesh | null) => {
         mainRefs.current[index] = mesh;
         lodDirtyRef.current = true;
     }, []);
-    const cameraDirRef = useRef(new THREE.Vector3());
-    const lastCameraPositionRef = useRef(new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0));
+    const setFaceRef = useCallback((index: number, mesh: THREE.Mesh | null) => {
+        faceRefs.current[index] = mesh;
+        lodDirtyRef.current = true;
+    }, []);
+    const lodPositionRef = useRef(new THREE.Vector3());
+    const lastLodPositionRef = useRef(new THREE.Vector3(Number.POSITIVE_INFINITY, 0, 0));
+    const lastLodUsedPlayerRef = useRef(false);
     const lastLodUpdateRef = useRef(0);
-    const cameraDistancesRef = useRef<number[]>([]);
+    const lodDistancesRef = useRef<number[]>([]);
     const activeNearIdsRef = useRef(new Set<string>());
     const nearReadyKeysRef = useRef(new Set<string>());
     const nearPendingKeysRef = useRef(new Set<string>());
@@ -312,43 +387,55 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
 
     const debugLoggedRef = useRef(0);
     useFrame(({ camera }) => {
-        const camDir = camera.getWorldPosition(cameraDirRef.current);
+        const lodPosition = lodPositionRef.current;
+        const playerPosition = usePlayerStatsStore.getState().position;
+        const isGameplay = useSceneStore.getState().currentScene === 'PLANET';
+        const usePlayerPosition = isGameplay
+            && playerPosition.every(Number.isFinite)
+            && playerPosition[0] ** 2 + playerPosition[1] ** 2 + playerPosition[2] ** 2 > 1;
+        if (usePlayerPosition) lodPosition.set(...playerPosition);
+        else camera.getWorldPosition(lodPosition);
         const coordinateRoot = mainRefs.current[0]?.parent;
         if (coordinateRoot) {
             coordinateRoot.updateWorldMatrix(true, false);
-            coordinateRoot.worldToLocal(camDir);
+            coordinateRoot.worldToLocal(lodPosition);
         }
         const now = performance.now();
         if (!lodDirtyRef.current
+            && lastLodUsedPlayerRef.current === usePlayerPosition
             && now - lastLodUpdateRef.current < PLANET_VISIBILITY_MAX_STALE_MS
-            && lastCameraPositionRef.current.distanceToSquared(camDir) < PLANET_VISIBILITY_MOVE_DISTANCE_SQ) return;
-        lastCameraPositionRef.current.copy(camDir);
+            && lastLodPositionRef.current.distanceToSquared(lodPosition) < PLANET_VISIBILITY_MOVE_DISTANCE_SQ) return;
+        const profiling = isCpuFrameProfilerActive();
+        const lodStartedAt = profiling ? performance.now() : 0;
+        lastLodPositionRef.current.copy(lodPosition);
+        lastLodUsedPlayerRef.current = usePlayerPosition;
         lastLodUpdateRef.current = now;
         lodDirtyRef.current = false;
-        const cameraRadius = camDir.length();
-        if (cameraRadius > 1e-6) camDir.multiplyScalar(1 / cameraRadius);
+        const referenceRadius = lodPosition.length();
+        if (referenceRadius > 1e-6) lodPosition.multiplyScalar(1 / referenceRadius);
 
-        const cameraDistances = cameraDistancesRef.current;
+        const lodDistances = lodDistancesRef.current;
         const nearCandidates: Array<{ descriptorIndex: number; distance: number }> = [];
         for (let descriptorIndex = 0; descriptorIndex < mainDescriptors.length; descriptorIndex++) {
-            const cameraDistance = getSubchunkCameraDistance(
-                cameraRadius,
-                camDir,
+            const lodDistance = getSubchunkLodDistance(
+                referenceRadius,
+                lodPosition,
                 actualSubchunkBounds[descriptorIndex],
             );
-            cameraDistances[descriptorIndex] = cameraDistance;
+            lodDistances[descriptorIndex] = lodDistance;
 
-            if (cameraDistance <= NEAR_DETAIL_PRELOAD_DISTANCE) {
-                nearCandidates.push({ descriptorIndex, distance: cameraDistance });
+            if (lodDistance <= NEAR_DETAIL_RELEASE_DISTANCE) {
+                nearCandidates.push({ descriptorIndex, distance: lodDistance });
             }
         }
         nearCandidates.sort((a, b) => a.distance - b.distance);
         const impactedCandidates = [...impactedDescriptorIndices]
-            .map((descriptorIndex) => ({ descriptorIndex, distance: cameraDistances[descriptorIndex] }))
+            .map((descriptorIndex) => ({ descriptorIndex, distance: lodDistances[descriptorIndex] }))
             .sort((a, b) => a.distance - b.distance);
         const preloadDescriptorIndices = new Set<number>();
-        for (const { descriptorIndex } of [...impactedCandidates, ...nearCandidates]) {
+        for (const { descriptorIndex, distance } of [...nearCandidates, ...impactedCandidates]) {
             if (preloadDescriptorIndices.size >= MAX_NEAR_DETAIL_PRELOAD_CHUNKS) break;
+            if (distance > NEAR_DETAIL_PRELOAD_DISTANCE) continue;
             preloadDescriptorIndices.add(descriptorIndex);
         }
         const preloadDescriptors = [...preloadDescriptorIndices]
@@ -368,27 +455,29 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         const promotedNearIds = new Set<string>();
         const releasedNearIds = new Set<string>();
 
-        for (const { descriptorIndex } of impactedCandidates) {
-            if (promotedNearIds.size >= MAX_NEAR_DETAIL_CHUNKS) break;
-            const descriptor = mainDescriptors[descriptorIndex];
-            if (!isNearDetailReady(descriptor, nearReadyKeysRef.current)) continue;
-            promotedNearIds.add(descriptor.id);
-        }
-
         for (const { descriptorIndex, distance } of nearCandidates) {
             if (promotedNearIds.size >= MAX_NEAR_DETAIL_CHUNKS) break;
-            const descriptor = mainDescriptors[descriptorIndex];
             if (distance > NEAR_DETAIL_DISTANCE) continue;
+            const descriptor = mainDescriptors[descriptorIndex];
+            if (!isNearDetailReady(descriptor, nearReadyKeysRef.current)) continue;
+            promotedNearIds.add(descriptor.id);
+        }
+
+        for (const { descriptorIndex, distance } of impactedCandidates) {
+            if (promotedNearIds.size >= MAX_NEAR_DETAIL_CHUNKS) break;
+            if (distance > NEAR_DETAIL_PRELOAD_DISTANCE) continue;
+            const descriptor = mainDescriptors[descriptorIndex];
             if (!isNearDetailReady(descriptor, nearReadyKeysRef.current)) continue;
             promotedNearIds.add(descriptor.id);
         }
 
         for (const { descriptorIndex, distance } of nearCandidates) {
-            if (promotedNearIds.size + releasedNearIds.size >= MAX_NEAR_DETAIL_CHUNKS) break;
+            if (releasedNearIds.size >= MAX_RETAINED_NEAR_DETAIL_CHUNKS) break;
             const descriptor = mainDescriptors[descriptorIndex];
             if (!previousActiveNearIds.has(descriptor.id)) continue;
             if (promotedNearIds.has(descriptor.id)) continue;
             if (distance > NEAR_DETAIL_RELEASE_DISTANCE) continue;
+            if (mainRefs.current[descriptorIndex]?.visible !== true) continue;
             if (!isNearDetailReady(descriptor, nearReadyKeysRef.current)) continue;
             releasedNearIds.add(descriptor.id);
         }
@@ -415,17 +504,23 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         const nearRetainedCount = releasedNearIds.size;
 
         const lodCounts = new Array(lodSets.length).fill(0);
+        const faceNearDetail = new Array<boolean>(ICOSAHEDRON_FACE_COUNT).fill(false);
+        const faceLodIndices = new Array<number>(ICOSAHEDRON_FACE_COUNT).fill(Infinity);
         let nearDetailCount = 0;
         let hiddenCount = 0;
         for (let descriptorIndex = 0; descriptorIndex < mainDescriptors.length; descriptorIndex++) {
             const descriptor = mainDescriptors[descriptorIndex];
             const mesh = mainRefs.current[descriptorIndex];
-            const cameraDistance = cameraDistances[descriptorIndex];
-            const matchedLod = lodSets.findIndex((lod) => cameraDistance <= lod.maxCameraDistance);
-            const lodIndex = matchedLod < 0 && useSceneStore.getState().currentScene !== 'PLANET'
+            const lodDistance = lodDistances[descriptorIndex];
+            const matchedLod = lodSets.findIndex((lod) => lodDistance <= lod.maxCameraDistance);
+            const lodIndex = matchedLod < 0 && !isGameplay
                 ? lodSets.length - 1 : matchedLod;
             const wantsNearDetail = activeNearIds.has(descriptor.id);
             const hasNearDetail = wantsNearDetail && isNearDetailReady(descriptor, nearReadyKeysRef.current);
+            if (hasNearDetail) faceNearDetail[descriptor.chunkId] = true;
+            if (lodIndex >= 0) {
+                faceLodIndices[descriptor.chunkId] = Math.min(faceLodIndices[descriptor.chunkId], lodIndex);
+            }
 
             if (lodIndex < 0) {
                 hiddenCount++;
@@ -445,6 +540,49 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
             if (lodIndex >= 0) lodCounts[lodIndex]++;
         }
 
+        let batchedFaces = 0;
+        for (let faceIndex = 0; faceIndex < ICOSAHEDRON_FACE_COUNT; faceIndex++) {
+            const useFaceMesh = BATCH_SNOW_FACES
+                && !faceNearDetail[faceIndex]
+                && faceLodIndices[faceIndex] >= 1
+                && faceLodIndices[faceIndex] < lodSets.length
+                && (faceIndex + 1) * SUBCHUNKS_PER_FACE <= meshCount;
+            if (useFaceMesh) batchedFaces++;
+            const wasFaceMesh = faceEnabledRefs.current[faceIndex] ?? false;
+            faceEnabledRefs.current[faceIndex] = useFaceMesh;
+            const faceMesh = faceRefs.current[faceIndex];
+            if (faceMesh && useFaceMesh) {
+                const nextGeometry = faceLodGeometries[faceLodIndices[faceIndex] - 1][faceIndex];
+                if (faceMesh.geometry !== nextGeometry) faceMesh.geometry = nextGeometry;
+            }
+            if (wasFaceMesh !== useFaceMesh) {
+                const start = faceIndex * SUBCHUNKS_PER_FACE;
+                if (useFaceMesh) {
+                    const wasVisible = mainRefs.current.slice(start, start + SUBCHUNKS_PER_FACE)
+                        .some((mesh) => mesh?.visible);
+                    if (faceMesh) faceMesh.visible = wasVisible;
+                    for (let offset = 0; offset < SUBCHUNKS_PER_FACE; offset++) {
+                        const mesh = mainRefs.current[start + offset];
+                        if (mesh) mesh.visible = false;
+                    }
+                } else {
+                    const wasVisible = faceMesh?.visible ?? false;
+                    if (faceMesh) faceMesh.visible = false;
+                    for (let offset = 0; offset < SUBCHUNKS_PER_FACE; offset++) {
+                        const mesh = mainRefs.current[start + offset];
+                        if (mesh) mesh.visible = wasVisible && cullingEnabledRefs.current[start + offset];
+                    }
+                }
+            }
+            if (useFaceMesh) {
+                const start = faceIndex * SUBCHUNKS_PER_FACE;
+                for (let offset = 0; offset < SUBCHUNKS_PER_FACE; offset++) {
+                    cullingEnabledRefs.current[start + offset] = false;
+                }
+            }
+        }
+        if (profiling) setCpuGauge('snowBatchedFaces', batchedFaces);
+
         if (debugLoggedRef.current < 3) {
             debugLoggedRef.current++;
             const visibles = mainRefs.current.map((mesh) => mesh?.visible);
@@ -460,14 +598,27 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
                 nearPromotedCount,
                 nearRetainedCount,
                 visibleCount: visibles.filter(Boolean).length,
-                camPos: camera.position.toArray(),
-                camMag: cameraRadius,
+                reference: usePlayerPosition ? 'player' : 'camera',
+                referencePos: lastLodPositionRef.current.toArray(),
+                referenceRadius,
             });
         }
+        if (profiling) recordCpuSection('Snow shell LOD', performance.now() - lodStartedAt);
     }, CULLING_PREPARE_FRAME_PRIORITY);
 
     return (
         <group name="snow-shell-meshes" userData={{ closeLodsPrepared: prepareCloseLods, prepared: meshCount === mainDescriptors.length }}>
+            {faceLodGeometries[faceLodGeometries.length - 1]?.map((geometry, faceIndex) => (
+                <SnowShellFaceMesh
+                    key={`face-${faceIndex}`}
+                    faceIndex={faceIndex}
+                    geometry={geometry}
+                    cullingGeometry={faceLodGeometries[faceLodGeometries.length - 1][faceIndex]}
+                    material={material}
+                    setMeshRef={setFaceRef}
+                    enabledRefs={faceEnabledRefs}
+                />
+            ))}
             {mainDescriptors.slice(0, meshCount).map((descriptor, descriptorIndex) => (
                 <SnowShellSubchunkMesh
                     key={`main-${descriptor.id}`}
@@ -679,8 +830,8 @@ function baryToDirection(
         .normalize();
 }
 
-function getSubchunkCameraDistance(
-    cameraRadius: number,
+function getSubchunkLodDistance(
+    referenceRadius: number,
     direction: THREE.Vector3,
     bounds: SubchunkBounds,
 ): number {
@@ -688,9 +839,9 @@ function getSubchunkCameraDistance(
     const surfaceAngle = Math.max(0, centerAngle - bounds.angularRadius);
     const cosAngle = Math.cos(surfaceAngle);
     return Math.sqrt(
-        cameraRadius * cameraRadius
+        referenceRadius * referenceRadius
         + PLANET_OCCLUDER_RADIUS * PLANET_OCCLUDER_RADIUS
-        - 2 * cameraRadius * PLANET_OCCLUDER_RADIUS * cosAngle,
+        - 2 * referenceRadius * PLANET_OCCLUDER_RADIUS * cosAngle,
     );
 }
 

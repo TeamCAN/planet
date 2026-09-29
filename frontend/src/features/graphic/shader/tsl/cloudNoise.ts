@@ -31,10 +31,10 @@ const cloudTimePalette = {
   dayLight: new THREE.Color('#fffdf8'),
   nightShadow: new THREE.Color('#4f5a75'),
   nightLight: new THREE.Color('#909bb7'),
-  dawnShadow: new THREE.Color('#c77b79'),
-  dawnLight: new THREE.Color('#ffd0a1'),
-  duskShadow: new THREE.Color('#a95c79'),
-  duskLight: new THREE.Color('#ffad8a'),
+  dawnShadow: new THREE.Color('#c08781'),
+  dawnLight: new THREE.Color('#f8d4ad'),
+  duskShadow: new THREE.Color('#a3677d'),
+  duskLight: new THREE.Color('#f8b597'),
 };
 
 export function cloudSeed(seed: number, salt: number) {

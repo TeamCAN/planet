@@ -1,7 +1,7 @@
 .player-health-hud {
   position: fixed;
-  left: 20px;
-  bottom: 22px;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
   z-index: 1001;
   pointer-events: none;
 }
@@ -11,4 +11,25 @@
   border: 1px solid rgba(255, 177, 112, 0.32);
   background: rgba(18, 8, 5, 0.74);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+
+/* Touch: bottom centre just above the default weapon slot bar, like mobile battle royales. */
+.player-health-hud--touch {
+  left: 50%;
+  bottom: calc(8dvh + 22px + 8px);
+  transform: translateX(-50%) scale(.82);
+  transform-origin: bottom center;
+}
+
+@media (max-height: 350px) {
+  .player-health-hud--touch { bottom: calc(8dvh + 20px + 8px); }
+}
+
+@media (orientation: landscape) and (max-height: 360px) {
+  .player-health-hud--touch { transform: translateX(-50%) scale(.66); }
+}
+
+/* Portrait: the lower half belongs to the stick and fire cluster, so sit under the level bar instead. */
+@media (orientation: portrait) {
+  .player-health-hud--touch { top: calc(max(12px, env(safe-area-inset-top)) + 58px); bottom: auto; transform-origin: top center; }
 }

@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "./constants";
-import { blendKeyLightDirection, calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress, getSolarColorWeights } from "./timeMath";
+import { blendKeyLightDirection, calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress, getSolarColorWeights, isSolarElevationRising } from "./timeMath";
 import {
   getSharedTimeSeconds,
   getTimeLightState,
@@ -80,7 +80,7 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
     hemisphereRef.current = scene.getObjectByName('shared-time-hemisphere') as THREE.HemisphereLight;
   }, [scene, sharedLights]);
   const pausedTimeRef = useRef<number | null>(null);
-  const previousElevationRef = useRef<number | null>(null);
+  const shadowAngleRef = useRef<number | null>(null);
   const visualElevationRef = useRef<number | null>(null);
   const visualTimeSnapRevisionRef = useRef(getVisualTimeSnapRevision());
   const storeUpdateRef = useRef(0);
@@ -115,13 +115,12 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
     _toSun.copy(light.sunPosition).sub(light.target).normalize();
 
     const elevation = _playerNormal.dot(_toSun);
-    const previousElevation = previousElevationRef.current;
-    const elevationDelta = previousElevation === null ? 0 : elevation - previousElevation;
-    const isTimeJump = Math.abs(elevationDelta) > 0.1;
-    const isRising = Math.abs(elevationDelta) < 0.000001 || isTimeJump
-      ? useTimeStore.getState().isRising
-      : elevationDelta > 0;
-    previousElevationRef.current = elevation;
+    const isRising = isSolarElevationRising(
+      light.sunPosition,
+      _playerNormal,
+      config.orbitAxis,
+      useTimeStore.getState().isRising,
+    );
     const visualTimeSnapRevision = getVisualTimeSnapRevision();
     const shouldSnapVisualTime =
       visualTimeSnapRevision !== visualTimeSnapRevisionRef.current;
@@ -161,7 +160,7 @@ export function TimeSystem({ config: configOverrides, paused = false, sharedLigh
     // 그림자 방향은 광량 비율보다 넓은 시간대에 걸쳐 전환
     const shadowMoonWeight =
       (1 - THREE.MathUtils.smoothstep(visualElevation, -0.55, 0.25)) * moonAboveHorizon;
-    blendKeyLightDirection(_toSun, _toMoon, _playerNormal, shadowMoonWeight, _keyLightDirection);
+    blendKeyLightDirection(_toSun, _toMoon, _playerNormal, shadowMoonWeight, _keyLightDirection, shadowAngleRef);
     light.position.copy(_observerPosition)
       .addScaledVector(_keyLightDirection, config.orbitRadius);
     light.direction.copy(_keyLightDirection).negate();
