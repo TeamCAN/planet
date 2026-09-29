@@ -12,6 +12,7 @@ import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStor
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import { NETWORK_UPDATE_INTERVAL } from "@/features/network/constants";
 import { recoverCharacter, recoverSnowball } from '@/features/network/applyLocalRecovery';
+import { resolveKnockbackPosition } from '@/features/network/resolveKnockbackPosition';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import type { NetworkTransform, SnowballSyncPayload } from "@/features/network/types";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
@@ -109,7 +110,8 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
             let applied = false;
             world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
                 const current = character.rigidBody.rotation();
-                recoverCharacter(character, { position: knockback.position, rotation: current }, true);
+                const position = resolveKnockbackPosition(character, knockback.position);
+                recoverCharacter(character, { position, rotation: current }, true);
                 applied = true;
             });
             if (!applied) return;
