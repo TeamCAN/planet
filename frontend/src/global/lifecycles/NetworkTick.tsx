@@ -50,6 +50,7 @@ function snowballChanged(previous: SnowballSyncPayload | null, next: SnowballSyn
     if (Math.abs(previous.radius - next.radius) > RADIUS_EPSILON) return true;
     if (previous.totalScore !== next.totalScore) return true;
     if (previous.isDashing !== next.isDashing) return true;
+    if (previous.isAirborne !== next.isAirborne) return true;
     if (previous.isInvulnerable !== next.isInvulnerable) return true;
     if (Math.abs((previous.velocity ?? 0) - (next.velocity ?? 0)) > VELOCITY_EPSILON) return true;
     if (!previous.position || !next.position || !previous.rotation || !next.rotation) return true;
@@ -169,6 +170,7 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
                     radius:      snowball.radius,
                     totalScore: snowball.score,
                     velocity: Math.abs(snowball.currentVelocity),
+                    isAirborne: snowball.isAirborne,
                     isDashing: usePlayerStatsStore.getState().isDashing,
                     isInvulnerable: useSnowballStore.getState().invulnerableUntil > Date.now(),
                     position: {
