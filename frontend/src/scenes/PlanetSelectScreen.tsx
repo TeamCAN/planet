@@ -13,6 +13,7 @@ import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
 import { paceLoadingTasks, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { sound } from '@/features/audio/sound';
 
 type PlanetOption = {
   scene: string;
@@ -125,6 +126,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       if (preparingSnow) releasePacingRef.current = paceLoadingTasks();
       await waitForPlanetAccess(controller.signal);
       if (selectedPlanet.scene === 'EMBER_PLANET') {
+        void sound.play('planetEntry', { volume: 0.8 });
         useSpawnStore.getState().clearLandingPlan();
         if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
         return;
@@ -151,9 +153,11 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       releasePacingRef.current = null;
       useLoadingStore.getState().setWorldRevealActive(false);
       setPhase("launching");
+      const entryAudioPromise = sound.play('planetEntry', { volume: 0.8 });
       const motionVersion = setEntryPlanetMotionTarget("launch");
       await waitForEntryPlanetMotion(motionVersion, controller.signal);
-      // 네트워크·착륙 준비는 Please Wait에서 완료
+      const entryAudio = await entryAudioPromise;
+      if (entryAudio?.isPlaying) entryAudio.stop();
       if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
     } catch (error) {
       if (!controller.signal.aborted) {

@@ -12,6 +12,7 @@ import { INITIAL_SNOWBALL_SCORE } from "@/features/snowball/score";
 import { useItemEffectStore } from "@/features/items/stores/useItemEffectStore";
 import { HANDLING_RELIEF } from "@/features/items/constants";
 import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
+import { sound } from "@/features/audio/sound";
 import {
   resolveSnowPushRigMovement,
   resolveSnowPushRigYaw,
@@ -383,7 +384,13 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
+    const wasGrounded = ctrl.isGrounded;
+    const verticalVelocityBeforeJump = ctrl.verticalVelocity;
     ctrl.tryJump(inputs.up, playerSettings.jumpVelocity);
+    if (inputs.up && wasGrounded && ctrl.verticalVelocity === playerSettings.jumpVelocity
+      && ctrl.verticalVelocity !== verticalVelocityBeforeJump) {
+      void sound.play("jump", { volume: 0.65 });
+    }
     ctrl.move(targetVelocity, delta, _targetQuat);
   });
 

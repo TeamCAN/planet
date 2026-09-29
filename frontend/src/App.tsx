@@ -31,6 +31,7 @@ import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import ScenePreparationTracker from "@/global/components/canvas/helpers/ScenePreparationTracker";
 import { CelestialVisuals, getTimeLightState, SunPositionGizmo, TimeSystem } from "@/features/time";
 import { AudioManager } from "@/features/audio/AudioManager";
+import { UiClickSound } from "@/features/audio/UiClickSound";
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import { WeatherScreenOverlay } from "@/features/weather";
 import GpuPreparationProvider from '@/features/graphic/gpuPreparation/GpuPreparationProvider';
@@ -162,7 +163,7 @@ function App() {
   // Canvas children read the scene store directly. Rendering Entry over a
   // restored PLANET would still start gameplay underneath the auth screen.
   if (isAuthLoading && storedScene !== "ENTRY") {
-    return <><BrowserTab /><LoadingScreen presentationOnly /></>;
+    return <><UiClickSound /><BrowserTab /><LoadingScreen presentationOnly /></>;
   }
   const currentScene = storedScene;
 
@@ -189,6 +190,7 @@ function App() {
 
   return (
     <>
+      <UiClickSound />
       <BrowserTab />
       <EscapeMenu />
       {(showPlanetBackground || showSharedPlanet) && <PlanetBackground />}
