@@ -34,7 +34,7 @@ const OBJECTS: readonly ProceduralObjectDefinition[] = [
   },
 ];
 
-export default function EmberVegetation() {
+export default function EmberVegetation({ colliders = true }: { colliders?: boolean }) {
   return <ProceduralPlanetObjects
     terrain={getEmberTerrainChunks()}
     terrainCacheKey={EMBER_TERRAIN_SEED}
@@ -43,6 +43,6 @@ export default function EmberVegetation() {
     sampleCount={6000}
     seed={0x4e8b371a}
     objects={OBJECTS}
-    colliders
+    colliders={colliders}
   />;
 }

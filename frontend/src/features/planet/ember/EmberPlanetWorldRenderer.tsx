@@ -16,7 +16,7 @@ import { COLLISION_GROUPS } from "@/global/constants";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
 import { MeshStandardNodeMaterial } from "three/webgpu";
-import { attribute, color, normalWorld, positionWorld } from 'three/tsl';
+import { attribute, color, normalLocal, positionLocal } from 'three/tsl';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 import WaterRenderer from '@/features/planet/WaterRenderer';
 import { valueNoise3D } from '@/features/graphic/shader/tsl/proceduralNoise';
@@ -109,18 +109,16 @@ function EmberTerrainChunk({
   );
 }
 
-function EmberTerrainRenderer() {
-  const chunks = useMemo(() => getEmberTerrainChunks(), []);
-  const terrainMaterial = useMemo(() => {
+function createEmberTerrainMaterial() {
     const material = new MeshStandardNodeMaterial({
       roughness: 1,
       metalness: 0,
     });
-    const broadGrain = valueNoise3D(positionWorld.mul(0.11));
-    const fineGrain = valueNoise3D(positionWorld.mul(0.31));
+    const broadGrain = valueNoise3D(positionLocal.mul(0.11));
+    const fineGrain = valueNoise3D(positionLocal.mul(0.31));
     const edgeBreakup = broadGrain.sub(0.5).mul(0.22).add(fineGrain.sub(0.5).mul(0.075));
-    const elevation = positionWorld.length().sub(planetSettings.radius);
-    const slope = normalWorld.dot(positionWorld.normalize()).clamp(0, 1).oneMinus();
+    const elevation = positionLocal.length().sub(planetSettings.radius);
+    const slope = normalLocal.dot(positionLocal.normalize()).clamp(0, 1).oneMinus();
     const forest = attribute('emberForestSignal', 'float').add(edgeBreakup).greaterThan(0);
     const flecks = fineGrain.add(broadGrain.sub(0.5).mul(0.18)).greaterThan(0.67);
     const forestColor = flecks.select(color('#a46b45'), color(emberTerrainPalette.forest));
@@ -136,7 +134,24 @@ function EmberTerrainRenderer() {
       shore.select(shoreColor, rocky.select(rockColor, landColor)),
     );
     return material;
-  }, []);
+}
+
+export function EmberTerrainPreviewRenderer() {
+  const chunks = useMemo(() => getEmberTerrainChunks(), []);
+  const material = useMemo(createEmberTerrainMaterial, []);
+  useEffect(() => () => material.dispose(), [material]);
+  return (
+    <group name="preview-ember-terrain-meshes" userData={{ prepared: true }}>
+      {chunks.map((geometry, index) => (
+        <mesh key={index} geometry={geometry} material={material} receiveShadow />
+      ))}
+    </group>
+  );
+}
+
+function EmberTerrainRenderer() {
+  const chunks = useMemo(() => getEmberTerrainChunks(), []);
+  const terrainMaterial = useMemo(createEmberTerrainMaterial, []);
   const [visibleChunkCount, setVisibleChunkCount] = useState(1);
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const confirmedChunkCount = useRef(0);

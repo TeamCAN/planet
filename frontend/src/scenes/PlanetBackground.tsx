@@ -11,6 +11,11 @@ import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import SnowyPlanetWorldRenderer from "@/features/planet/snow/rendering/SnowyPlanetWorldRenderer";
+import { getEmberTerrainChunks } from "@/features/planet/ember/emberTerrain";
+import { EmberTerrainPreviewRenderer } from "@/features/planet/ember/EmberPlanetWorldRenderer";
+import EmberVegetation from "@/features/planet/ember/EmberVegetation";
+import EmberGrass from "@/features/planet/ember/EmberGrass";
+import WaterRenderer from "@/features/planet/WaterRenderer";
 import { SnowAtmosphere } from "@/features/planet/snow/rendering/SnowAtmosphere";
 import { planetSettings } from "@/features/planet/constants";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
@@ -855,10 +860,7 @@ function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) 
           />
           {!isGameplay && <PlanetRevealVeil />}
         </group>
-        <LockedLobbyPlanet
-          theme="ember"
-          visible={selectedPlanetIndex === 1}
-        />
+        <EmberLobbyPlanet visible={selectedPlanetIndex === 1} />
         <LockedLobbyPlanet
           theme="violet"
           visible={selectedPlanetIndex === 2}
@@ -868,20 +870,32 @@ function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) 
   );
 }
 
+function EmberLobbyPlanet({ visible }: { visible: boolean }) {
+  const chunks = useMemo(() => getEmberTerrainChunks(), []);
+  return (
+    <group name="planet-select-ember" visible={visible} rotation={[0.08, 0, -0.04]}>
+      <EmberTerrainPreviewRenderer />
+      <WaterRenderer physics={false} depthEffects animated={false} opacity={0.62} terrainChunks={chunks}
+        palette={{ water: '#508b86', deepWater: '#254f61', foam: '#c3bea3' }} />
+      <EmberVegetation colliders={false} />
+      <EmberGrass />
+    </group>
+  );
+}
+
 function LockedLobbyPlanet({
   theme,
   visible,
 }: {
-  theme: "ember" | "violet";
+  theme: "violet";
   visible: boolean;
 }) {
-  const ember = theme === "ember";
   return (
     <group name={`planet-select-${theme}`} visible={visible} rotation={[0.08, 0, -0.04]}>
       <mesh castShadow receiveShadow>
         <icosahedronGeometry args={[430, 5]} />
         <meshStandardMaterial
-          color={ember ? "#8f3923" : "#47326f"}
+          color="#47326f"
           roughness={0.82}
           metalness={0.03}
         />
@@ -889,7 +903,7 @@ function LockedLobbyPlanet({
       <mesh scale={1.018}>
         <icosahedronGeometry args={[430, 4]} />
         <meshStandardMaterial
-          color={ember ? "#ffe1bf" : "#eee6ff"}
+          color="#eee6ff"
           transparent
           opacity={0.14}
           roughness={0.92}
@@ -899,7 +913,7 @@ function LockedLobbyPlanet({
       <mesh scale={1.075}>
         <icosahedronGeometry args={[430, 4]} />
         <meshBasicMaterial
-          color={ember ? "#ff9b4c" : "#bda9ff"}
+          color="#bda9ff"
           transparent
           opacity={0.1}
           side={THREE.BackSide}
@@ -909,9 +923,9 @@ function LockedLobbyPlanet({
       <mesh rotation={[Math.PI / 2.08, 0.16, 0.12]}>
         <ringGeometry args={[507, 697, 128]} />
         <meshBasicMaterial
-          color={ember ? "#ffd59a" : "#c8b8ff"}
+          color="#c8b8ff"
           transparent
-          opacity={ember ? 0.2 : 0.28}
+          opacity={0.28}
           side={THREE.DoubleSide}
           depthWrite={false}
         />
@@ -1114,6 +1128,13 @@ function Scene() {
       <SnowAtmosphere lobby={!isGameplay} landingTransition />
       <SharedShadowMapMode active={isGameplay && lobbyPhase === "idle"} />
       <LobbyTimeSky active={!isGameplay} />
+      <directionalLight
+        name="planet-select-camera-fill"
+        visible={currentScene === "PLANET_SELECT"}
+        position={[320, 280, 1200]}
+        color="#fff0dc"
+        intensity={2.2}
+      />
       {isGameplay && <TimeSystem sharedLights />}
       <pointLight name="resident-player-night-light" position={[0, 3, 0]} color="#aebcff" intensity={0} distance={36} decay={2} />
       <CSMProvider
