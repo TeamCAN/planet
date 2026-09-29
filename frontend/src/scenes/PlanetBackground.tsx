@@ -870,13 +870,15 @@ function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) 
   );
 }
 
+const EMBER_LOBBY_WATER_PALETTE = { water: '#508b86', deepWater: '#254f61', foam: '#c3bea3' };
+
 function EmberLobbyPlanet({ visible }: { visible: boolean }) {
   const chunks = useMemo(() => getEmberTerrainChunks(), []);
   return (
     <group name="planet-select-ember" visible={visible} rotation={[0.08, 0, -0.04]}>
       <EmberTerrainPreviewRenderer />
       <WaterRenderer physics={false} depthEffects animated={false} opacity={0.62} terrainChunks={chunks}
-        palette={{ water: '#508b86', deepWater: '#254f61', foam: '#c3bea3' }} />
+        palette={EMBER_LOBBY_WATER_PALETTE} />
       <EmberVegetation colliders={false} />
       <EmberGrass />
     </group>

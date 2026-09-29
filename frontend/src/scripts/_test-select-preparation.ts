@@ -80,6 +80,8 @@ async function main() {
   const cancelled = assert.rejects(waitForLandingResources(controller.signal), /cancelled/);
   controller.abort();
   await cancelled;
+  await assert.rejects(waitForLandingResources(new AbortController().signal, 5), /timed out/);
+  assert.equal(useEntryUiStore.getState().resourcesReady, false);
   assert.equal(useEntryUiStore.getState().previewReady, false);
   console.log('PASS: all preview variants rendered, GPU failure and cancellation restored, independent landing readiness');
 }
