@@ -186,9 +186,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	private boolean isCurrentOwner(DedicatedSessionRecord record) {
-		// The exclusive lease owns one runtime. Persisted membership from any
-		// earlier runtime is not evidence of connected players, even if cleanup
-		// failed several restarts ago or the previous lease no longer exists.
+		// 이전 lease의 세션은 정리에 실패했어도 현재 접속으로 간주하지 않음
 		return leaseState.serverId().equals(record.getOwnerServerId());
 	}
 
