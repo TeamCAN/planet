@@ -1242,10 +1242,12 @@ function PlanetBackground() {
       style={{
         position: "fixed",
         inset: 0,
-        width: "100vw",
-        height: "100vh",
+        width: "100%",
+        height: "100%",
         background: "#78b9f2",
         pointerEvents: isGameplay ? "auto" : "none",
+        // Keep pinch/double-tap zoom and pull-to-refresh from hijacking gameplay touches.
+        touchAction: isGameplay ? "none" : undefined,
         zIndex: 0,
       }}
       onCreated={({ gl }) => {

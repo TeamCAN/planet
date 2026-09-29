@@ -23,7 +23,9 @@ export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 export const useNetworkStore = create<{
   playerId: string; roomId: string; connectionState: ConnectionState; connectionCheckComplete: boolean; spawnRequestId: number; initialSyncRoomId: string;
   playerColors: Record<string, string>;
-  pendingLocalRecovery: { transform: NetworkTransform; snowball?: SnowballSyncPayload } | null;
+  pendingLocalRecovery: { transform: NetworkTransform; snowball?: SnowballSyncPayload; preserveHeading?: boolean } | null;
+  pendingKnockback: { position: NetworkTransform['position']; ackId: string } | null;
+  lastKnockbackAckId: string;
   canSendActivity: (() => boolean) | null;
   syncTransform: ((p: NetworkTransform['position'], q: NetworkTransform['rotation'], isProne?: boolean) => void) | null;
   syncChat: ((m: ChatMessage) => void) | null; syncNameTag: ((name: string) => void) | null;
@@ -47,7 +49,7 @@ export const useNetworkStore = create<{
   requestPlayerRespawn: (() => void) | null;
   broadcastPlayerLeave: (() => void) | null; disconnectAll: (() => Promise<void>) | null;
 }>(() => ({ playerId: '', roomId: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '', playerColors: {},
-  pendingLocalRecovery: null,
+  pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '',
   canSendActivity: null,
   syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null, syncSnowballImpact: null, syncObstacleBreak: null,
   syncSnowImpactHill: null, syncSnowTrail: null, syncItemPickup: null, syncItemDebugSpawn: null, syncWeaponFire: null,

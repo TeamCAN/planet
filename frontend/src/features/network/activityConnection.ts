@@ -14,7 +14,7 @@ export const isPlayerActivity = (type: string) => ![
   'chat', 'nameTagSync', 'progressionSelectRequest', 'progressionSyncRequest',
 ].includes(type);
 
-/** A reply arriving after an outage cannot make the old connection healthy again. */
+/** Renew activity leases independently of session membership and local player pose. */
 export class ActivityConnection {
   private generation = '';
   private revision = 0;
@@ -37,14 +37,14 @@ export class ActivityConnection {
   token(now: number) { return this.generation && !this.expired(now) ? this.lease : null; }
 
   probe(now: number): ActivityProbe | null {
-    if (!this.generation || this.expired(now) || now < this.nextProbeAt) return null;
+    if (!this.generation || now < this.nextProbeAt) return null;
     this.nextProbeAt = now + ACTIVITY_PROBE_INTERVAL_MS;
     return { generation: this.generation, revision: this.revision, startedAt: now };
   }
 
   accept(probe: ActivityProbe, generation: string, lease: string, now: number) {
     if (probe.revision !== this.revision || generation !== this.generation || !lease
-      || this.expired(now) || now < probe.startedAt || now - probe.startedAt > ACTIVITY_MAX_RTT_MS
+      || now < probe.startedAt || now - probe.startedAt > ACTIVITY_MAX_RTT_MS
       || probe.startedAt <= this.acceptedProbeAt) return false;
     this.acceptedProbeAt = probe.startedAt;
     this.lease = lease;

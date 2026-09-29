@@ -50,8 +50,8 @@
 .ps__canvas {
   position: fixed !important;
   inset: 0;
-  width: 100vw !important;
-  height: 100vh !important;
+  width: 100% !important;
+  height: 100% !important;
   z-index: 0;
 }
 

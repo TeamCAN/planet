@@ -52,9 +52,8 @@ public final class UserSettingsValidator {
     private static void mobileLayout(Object value) {
         var profiles = object(value, "controls.mobileLayout", false, "snow", "ember");
         for (String profile : List.of("snow", "ember")) {
-            var ids = profile.equals("snow")
-                ? new String[]{"stick", "jump", "boost", "prone"}
-                : new String[]{"stick", "jump", "boost", "prone", "switch", "reload", "aim", "fire"};
+            var ids = (profile.equals("snow") ? UserSettingsDefaults.SNOW_CONTROL_IDS : UserSettingsDefaults.EMBER_CONTROL_IDS)
+                .toArray(String[]::new);
             var layout = object(profiles.get(profile), "controls.mobileLayout." + profile, false, ids);
             for (var entry : layout.entrySet()) {
                 var path = "controls.mobileLayout." + profile + "." + entry.getKey();
