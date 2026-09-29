@@ -87,7 +87,6 @@ export const updateSnowPlayerMovement = (world: World, rapierWorld: RapierWorld,
   const canDash = dashTimer <= 0 && dashCooldownTimer <= 0;
 
   if (dashJustPressed && canDash) {
-    void sound.play("dashBoost", { volume: 0.7 });
     dashTimer = playerSettings.dash.duration;
     // 대시 시작 전 속도 저장
     preDashVelocity = currentVelocity;
