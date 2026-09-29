@@ -35,6 +35,22 @@ body {
   overscroll-behavior: none;
 }
 
+html.gameplay-aspect-locked,
+html.gameplay-aspect-locked body {
+  background: #000;
+}
+
+html.gameplay-aspect-locked #root {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: min(100vw, 216.666667dvh);
+  height: min(100dvh, 46.153846vw);
+  transform: translate(-50%, -50%);
+  container-type: size;
+  overflow: hidden;
+}
+
 html.gameplay-touch-lock,
 html.gameplay-touch-lock body,
 html.gameplay-touch-lock #root {

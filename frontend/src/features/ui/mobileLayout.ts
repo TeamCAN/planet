@@ -39,20 +39,6 @@ export const DEFAULT_MOBILE_LAYOUTS: MobileLayouts = {
   },
 };
 
-// Portrait phones cannot hold the landscape Ember layout, so they use this fixed arrangement.
-// Saved (edited) layouts apply to landscape only.
-export const PORTRAIT_EMBER_LAYOUT: MobileLayouts['ember'] = {
-  stick: { x: .24, y: .8 },
-  sprint: { x: .24, y: .69 },
-  fireLeft: { x: .09, y: .58 },
-  fire: { x: .74, y: .8 },
-  aim: { x: .9, y: .66 },
-  jump: { x: .92, y: .76 },
-  prone: { x: .92, y: .87 },
-  reload: { x: .88, y: .95 },
-  weapons: { x: .45, y: .95 },
-};
-
 export function isCurrentEmberLayout(layout: unknown) {
   if (!layout || typeof layout !== 'object') return false;
   const keys = Object.keys(layout);

@@ -73,8 +73,9 @@ export function DebugHudManager() {
   const returning = usePlanetReturnStore((state) => state.phase !== 'idle');
 
   useEffect(() => {
-    document.body.appendChild(container);
-    return () => { document.body.removeChild(container); };
+    const host = document.getElementById('root') ?? document.body;
+    host.appendChild(container);
+    return () => { host.removeChild(container); };
   }, [container]);
 
   return ready && !returning ? createPortal(

@@ -1,7 +1,7 @@
 /* Matches the escape menu / login card: misty frosted glass with a blue-gray accent. */
 .mobile-controls {
-  --control-size: 62px;
-  --stick-size: 110px;
+  --control-size: clamp(46px, 9vmin, 62px);
+  --stick-size: clamp(82px, 17vmin, 110px);
   --control-line: rgba(255, 255, 255, .62);
   --control-fill: linear-gradient(145deg, rgba(247, 250, 249, .66), rgba(224, 234, 235, .5));
   --control-text: #263d44;
@@ -103,7 +103,7 @@
 
 /* Size tiers (see MOBILE_CONTROL_SIZE): the main fire button dominates, utility buttons stay small. */
 .mobile-controls__button--xl { --size: calc(var(--control-size) * 1.38); }
-.mobile-controls__button--sm { --size: calc(var(--control-size) * .74); }
+.mobile-controls__button--sm { --size: max(40px, calc(var(--control-size) * .74)); }
 .mobile-controls--ember .mobile-controls__button { border-radius: 50%; }
 
 .mobile-controls__icon {
@@ -136,8 +136,8 @@
 
 /* Weapon slots at the bottom centre, one card per weapon. */
 .mobile-controls__weapons {
-  --slot-width: 64px;
-  --slot-height: 44px;
+  --slot-width: clamp(48px, 11vmin, 64px);
+  --slot-height: clamp(38px, 7.5vmin, 44px);
   --slot-gap: 6px;
   --control-radius-x: calc((var(--slot-width) * 3 + var(--slot-gap) * 2) / 2);
   --control-radius-y: calc(var(--slot-height) / 2);
@@ -211,24 +211,52 @@
 
 @media (max-aspect-ratio: 3/4) {
   .mobile-controls {
-    --control-size: 58px;
-    --stick-size: 104px;
+    --control-size: clamp(44px, 12vw, 58px);
+    --stick-size: clamp(78px, 23vw, 104px);
   }
   .mobile-controls__look { inset: 12% 0 32% 36%; }
 }
 
 @media (max-height: 430px) {
   .mobile-controls {
-    --control-size: 54px;
-    --stick-size: 98px;
+    --control-size: clamp(44px, 12dvh, 54px);
+    --stick-size: clamp(78px, 23dvh, 98px);
   }
   .mobile-controls__look { inset: 4% 0 24% 40%; }
 }
 
 @media (max-height: 350px) {
   .mobile-controls {
-    --control-size: 46px;
-    --stick-size: 82px;
+    --control-size: 44px;
+    --stick-size: 78px;
   }
-  .mobile-controls__weapons { --slot-width: 60px; --slot-height: 40px; }
+  .mobile-controls__weapons { --slot-width: 48px; --slot-height: 38px; }
+}
+
+html.gameplay-aspect-locked .mobile-controls {
+  --control-size: clamp(22px, 12cqh, 54px);
+  --stick-size: clamp(42px, 23cqh, 98px);
+  width: 100%;
+  height: 100%;
+  font-size: clamp(7px, 2.6cqh, 12px);
+}
+
+html.gameplay-aspect-locked .mobile-controls__button--sm {
+  --size: clamp(22px, 9cqh, 40px);
+}
+
+html.gameplay-aspect-locked .mobile-controls__weapons {
+  --slot-width: clamp(42px, 12cqh, 64px);
+  --slot-height: clamp(22px, 8cqh, 44px);
+  --slot-gap: clamp(2px, 1.5cqh, 6px);
+}
+
+html.gameplay-aspect-locked .mobile-controls__slot strong,
+html.gameplay-aspect-locked .mobile-controls__slot small {
+  font-size: inherit;
+}
+
+html.gameplay-aspect-locked .mobile-controls__settings {
+  width: clamp(24px, 10cqh, 44px);
+  height: clamp(24px, 10cqh, 44px);
 }

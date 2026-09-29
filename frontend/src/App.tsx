@@ -172,12 +172,14 @@ function App() {
     };
     if (viewport) viewport.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover';
     document.documentElement.classList.add('gameplay-touch-lock');
+    document.documentElement.classList.add('gameplay-aspect-locked');
     document.addEventListener('gesturestart', preventGesture, { passive: false });
     document.addEventListener('gesturechange', preventGesture, { passive: false });
     document.addEventListener('touchmove', preventPinch, { passive: false });
     return () => {
       if (viewport && previousViewport !== undefined) viewport.content = previousViewport;
       document.documentElement.classList.remove('gameplay-touch-lock');
+      document.documentElement.classList.remove('gameplay-aspect-locked');
       document.removeEventListener('gesturestart', preventGesture);
       document.removeEventListener('gesturechange', preventGesture);
       document.removeEventListener('touchmove', preventPinch);
