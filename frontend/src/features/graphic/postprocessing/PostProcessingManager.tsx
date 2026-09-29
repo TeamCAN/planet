@@ -205,7 +205,9 @@ export default function PostProcessingManager({
         }
         // 전체 후처리 그래프는 메시 수와 무관하므로 한 번만 준비
         if (!runtime.run(() => renderPreparation(preparedPipeline))) throw new Error('후처리 준비 실패');
-        await renderer.readRenderTargetPixelsAsync(preparedPipeline.scenePass.renderTarget, 0, 0, 1, 1);
+        const preparationOutput = preparationOutputRef.current;
+        if (!preparationOutput) throw new Error('후처리 준비 출력이 없습니다');
+        await renderer.readRenderTargetPixelsAsync(preparationOutput, 0, 0, 1, 1);
         if (pipelineRef.current === preparedPipeline) {
           const previous = visiblePipelineRef.current;
           visiblePipelineRef.current = preparedPipeline;
