@@ -10,15 +10,16 @@ export async function prepareSceneInBatches(
   render?: () => void | Promise<unknown>,
   isCancelled: () => boolean = () => false,
   include: (object: Object3D) => boolean = () => true,
+  withView: <T>(operation: () => T) => T = (operation) => operation(),
 ): Promise<void> {
   const objects: Object3D[] = [];
   scene.traverse((object) => {
     if ('geometry' in object && 'material' in object) objects.push(object);
   });
   const eligible: Object3D[] = [];
-  scene.traverseVisible((object) => {
+  withView(() => scene.traverseVisible((object) => {
     if ('geometry' in object && 'material' in object && camera.layers.test(object.layers) && include(object)) eligible.push(object);
-  });
+  }));
   const visibility = objects.map((object) => object.visible);
   const restore = () => {
     objects.forEach((object, index) => { object.visible = visibility[index]; });
@@ -39,7 +40,7 @@ export async function prepareSceneInBatches(
       const startedAt = performance.now();
       let compilation: Promise<unknown> | undefined;
       try {
-        if (representatives.size || eligible.length === 0) compilation = compile();
+        if (representatives.size || eligible.length === 0) compilation = withView(compile);
       } catch (error) {
         throw new Error(`GPU preparation batch ${start}-${Math.min(end, eligible.length)}: ${[...representatives].map((object) => object.name || object.type).join(', ')}: ${describePreparationFailure(error)}`, { cause: error });
       } finally {
@@ -69,7 +70,7 @@ export async function prepareSceneInBatches(
       const end = start + batchSize;
       select(start, end);
       const startedAt = performance.now();
-      const fence = render();
+      const fence = withView(render);
       const renderMs = performance.now() - startedAt;
       restore();
       // 이전 GPU 제출 완료 후 다음 배치 진행으로 준비 작업 누적 방지

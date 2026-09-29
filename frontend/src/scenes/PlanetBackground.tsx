@@ -4,6 +4,7 @@ import { Environment, KeyboardControls, useProgress } from "@react-three/drei";
 import { useRapier } from "@react-three/rapier";
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import type { WebGPURenderer } from 'three/webgpu';
 import type { World } from '@dimforge/rapier3d-compat';
 import { createWebGPURenderer } from "@/features/graphic/renderer/createWebGPURenderer";
 import GraphicsRuntimeBridge from "@/features/graphic/settings/GraphicsRuntimeBridge";
@@ -66,6 +67,7 @@ import { CSMProvider } from "@/features/shadow/CSMProvider";
 import { usePlanetUiModeStore } from "@/features/ui/stores/usePlanetUiModeStore";
 import { arePlanetSelectPreviewMeshesReady, preparePlanetSelectVisuals } from "@/features/graphic/gpuPreparation/planetSelectPreparation";
 import { prepareSceneInBatches } from '@/features/graphic/gpuPreparation/sceneBatchPreparation';
+import { withPreparationOutput } from '@/features/graphic/gpuPreparation/preparationOutput';
 import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { celestialVisualScene } from '@/features/time/celestialScene';
@@ -944,6 +946,9 @@ function PreviewReadySignal() {
   useEffect(() => {
     if (ready || active || shaderStatus !== 'complete') return;
     let cancelled = false;
+    const renderer = gl as unknown as WebGPURenderer;
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const preparationTarget = new THREE.RenderTarget(size.x, size.y);
     const prepare = async () => {
       // 프레임 지연으로 생성되는 눈 메시와 텍스처 요청 반영
       await yieldToLoadingTask();
@@ -952,13 +957,17 @@ function PreviewReadySignal() {
         await yieldToLoadingTask();
       }
       if (cancelled || useProgress.getState().active) return;
-      await preparePlanetSelectVisuals(scene, camera, { render: (targetScene, targetCamera) => gl.render(targetScene, targetCamera) }, prepareSceneView, () => cancelled);
+      await preparePlanetSelectVisuals(scene, camera, {
+        render: (targetScene, targetCamera) => withPreparationOutput(renderer, preparationTarget,
+          () => gl.render(targetScene, targetCamera)),
+      }, prepareSceneView, () => cancelled);
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (cancelled || useProgress.getState().active) return;
       useEntryUiStore.getState().setPreviewReady(true);
     };
-    void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error));
+    void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error))
+      .finally(() => preparationTarget.dispose());
     return () => { cancelled = true; };
   }, [active, camera, gl, ready, scene, shaderStatus, total]);
   return null;
