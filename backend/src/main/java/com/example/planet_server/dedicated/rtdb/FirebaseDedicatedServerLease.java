@@ -40,6 +40,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	private final long timeoutSeconds;
 	private final ScheduledExecutorService heartbeatExecutor = Executors.newSingleThreadScheduledExecutor();
 	private volatile DedicatedServerLeaseState leaseState;
+	private volatile CompletableFuture<Void> pendingHeartbeat;
 	private volatile boolean active;
 
 	public FirebaseDedicatedServerLease(
@@ -85,16 +86,29 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	@Override
 	public synchronized void stopHeartbeat() {
 		active = false;
-		heartbeatExecutor.shutdownNow();
+		heartbeatExecutor.shutdown();
+		try {
+			if (!heartbeatExecutor.awaitTermination(timeoutSeconds, TimeUnit.SECONDS)) {
+				log.warn("Dedicated server lock heartbeat did not stop within {} seconds at {}.", timeoutSeconds, paths.serverLockPath());
+			}
+		} catch (InterruptedException error) {
+			Thread.currentThread().interrupt();
+			log.warn("Interrupted while stopping dedicated server lock heartbeat at {}.", paths.serverLockPath(), error);
+		}
 	}
 
 	private void heartbeat() {
 		try {
-			await(refreshHeartbeat());
+			CompletableFuture<Void> refresh = refreshHeartbeat();
+			pendingHeartbeat = refresh;
+			await(refresh);
 		} catch (ServerLockLostException error) {
 			handleHeartbeatFailure(error);
 		} catch (RuntimeException error) {
 			handleHeartbeatFailure(error);
+		} finally {
+			CompletableFuture<Void> refresh = pendingHeartbeat;
+			if (refresh != null && refresh.isDone()) pendingHeartbeat = null;
 		}
 	}
 
@@ -110,8 +124,13 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 
 	@Override
 	public void destroy() {
-		releaseLockBestEffort();
 		stopHeartbeat();
+		CompletableFuture<Void> pending = pendingHeartbeat;
+		if (heartbeatExecutor.isTerminated() && (pending == null || pending.isDone())) {
+			releaseLockBestEffort();
+		} else {
+			log.warn("Keeping dedicated server lock at {} because a heartbeat transaction may still be running.", paths.serverLockPath());
+		}
 	}
 
 	private CompletableFuture<DedicatedServerLeaseState> acquireLock() {
@@ -212,6 +231,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 		if (leaseState == null) return;
 		try {
 			await(releaseLock());
+			log.info("Released dedicated server lock at {} for server {}.", paths.serverLockPath(), serverId);
 		} catch (RuntimeException error) {
 			log.warn("Failed to release dedicated server lock at {} during shutdown.", paths.serverLockPath(), error);
 		}
@@ -238,7 +258,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 					future.completeExceptionally(error.toException());
 					return;
 				}
-				if (!committed) {
+				if (!committed || snapshot.exists()) {
 					future.completeExceptionally(new IllegalStateException("Dedicated server lock release failed at " + paths.serverLockPath()));
 					return;
 				}
