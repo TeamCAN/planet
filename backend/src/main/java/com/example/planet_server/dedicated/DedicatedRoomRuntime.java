@@ -1106,6 +1106,7 @@ public class DedicatedRoomRuntime {
 			JsonNode attacker = room.players.get(attackerId);
 			JsonNode target = room.players.get(targetId);
 			if (attacker == null || target == null || !attacker.path("scene").asText().equals(target.path("scene").asText())
+					|| room.playerHealth.getOrDefault(attackerId, 0.0) <= 0 || room.playerHealth.getOrDefault(targetId, 0.0) <= 0
 					|| !("SNOW".equals(target.path("scene").asText()) || "PLANET".equals(target.path("scene").asText()))
 					|| room.snowballInvulnerableUntil.getOrDefault(targetId, 0L) > clock.getAsLong()
 					|| room.snowballAttackerCooldownUntil.getOrDefault(targetId, Map.of())
