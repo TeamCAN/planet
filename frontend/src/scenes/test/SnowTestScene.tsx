@@ -24,7 +24,7 @@ import { remoteNetworkSnowballs, remoteNetworkTransforms } from "@/features/play
 import {
     calculateSnowballRadius,
     calculateSnowballScoreValue,
-    INITIAL_SNOWBALL_SCORE,
+    MIN_SNOWBALL_SCORE,
 } from "@/features/snowball/score";
 
 // 실제 P2P 연결 없이 리모트 플레이어/눈덩이 충돌을 실험하기 위한 더미
@@ -111,7 +111,7 @@ function DummyRemotePlayer() {
         const damage = calcRemoteHitDamage(dummyScoreRef.current);
         if (damage <= 0) return;
 
-        dummyScoreRef.current = Math.max(INITIAL_SNOWBALL_SCORE, dummyScoreRef.current - damage);
+        dummyScoreRef.current = Math.max(MIN_SNOWBALL_SCORE, dummyScoreRef.current - damage);
         const newRadius = calculateSnowballRadius(dummyScoreRef.current);
 
         // 피격 지점(내 눈덩이) 반대 방향으로 밀려남 — 몸/눈덩이 둘 다 그 힘만큼 같이 이동
