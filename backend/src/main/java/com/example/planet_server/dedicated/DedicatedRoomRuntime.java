@@ -1148,6 +1148,13 @@ public class DedicatedRoomRuntime {
 			room.appliedSnowballImpacts.add(key);
 			if (room.appliedSnowballImpacts.size() > 512) room.appliedSnowballImpacts.clear();
 			ObjectNode result = ((ObjectNode) data).deepCopy();
+			// Victims scale damage by attacker/target score, so never trust the attacker's own claim.
+			if (attackerSnowball != null && finiteNumber(attackerSnowball.get("totalScore"))
+					&& attackerSnowball.path("totalScore").asDouble() > 0) {
+				result.put("attackerScore", attackerSnowball.path("totalScore").asDouble());
+			} else {
+				result.remove("attackerScore");
+			}
 			result.putObject("targetPosition").put("x", intended.x()).put("y", intended.y()).put("z", intended.z());
 			result.put("knockbackAckId", key);
 			return result;

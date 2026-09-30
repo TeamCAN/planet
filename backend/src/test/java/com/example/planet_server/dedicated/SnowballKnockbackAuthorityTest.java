@@ -59,6 +59,26 @@ class SnowballKnockbackAuthorityTest {
                 .isEqualTo(acknowledged);
     }
 
+    @Test void attackerScoreComesFromTheSyncedSnowballNotTheClaim() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW"), "target"));
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("snowballSync",
+                MAPPER.createObjectNode().put("radius", 1.5).put("totalScore", 120), "attacker"));
+        ObjectNode impact = MAPPER.createObjectNode().put("id", "score-claim").put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5)
+                .put("attackerScore", 99_999);
+        impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 0);
+        impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+
+        JsonNode result = runtime.applySnowballImpact("room", "attacker", impact);
+        assertThat(result).isNotNull();
+        assertThat(result.path("attackerScore").asDouble()).isEqualTo(120);
+    }
+
     @Test void invalidImpactCannotMoveAnotherPlayer() {
         var runtime = new DedicatedRoomRuntime();
         runtime.createRoom("room");
