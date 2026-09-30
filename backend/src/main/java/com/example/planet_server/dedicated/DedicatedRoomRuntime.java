@@ -74,6 +74,8 @@ public class DedicatedRoomRuntime {
 	// longer (so one attacker cannot chain hits, but others can follow up).
 	private static final long SNOWBALL_GLOBAL_INVULNERABILITY_MS = 750;
 	private static final long SNOWBALL_ATTACKER_HIT_COOLDOWN_MS = 3_000;
+	// A death within this window after a confirmed snowball hit is credited to that attacker.
+	private static final long SNOWBALL_KILL_CREDIT_WINDOW_MS = 5_000;
 
 	record Vec3(double x, double y, double z) {
 		Vec3 normalizeOrDefault(Vec3 fallback) {
@@ -159,7 +161,11 @@ public class DedicatedRoomRuntime {
 
 	private record FixedItemPickup(String slotId, String pickedBy, long pickedAtServer) {}
 
-	public record ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision) {
+	private record SnowballHitCredit(String attackerId, long at) {}
+
+	/** killerId: on a lethal event, the last player whose snowball hit this one recently (kill feed); else null. */
+	public record ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision, String killerId) {
+		public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision) { this(playerId, damage, hp, maxHealth, healthRevision, null); }
         public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth) { this(playerId, damage, hp, maxHealth, -1); }
 		public ContactDamageEvent(String playerId, double damage, double hp) { this(playerId, damage, hp, 100); }
 		public ContactDamageEvent(String playerId, double damage) { this(playerId, damage, 100 - damage); }
@@ -205,6 +211,8 @@ public class DedicatedRoomRuntime {
 		final Set<String> snowballInvulnerabilityExpired = new HashSet<>();
 		// target -> (attacker -> until). Per-attacker immunity after a confirmed snowball hit.
 		final Map<String, Map<String, Long>> snowballAttackerCooldownUntil = new HashMap<>();
+		// target -> last confirmed snowball attacker, for server-authoritative kill credit.
+		final Map<String, SnowballHitCredit> lastSnowballHit = new HashMap<>();
 		final Map<String, JsonNode> pendingPlayers = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
@@ -801,7 +809,9 @@ public class DedicatedRoomRuntime {
 			room.snowballs.remove(playerId);
 			room.pendingSnowballs.remove(playerId);
         }
-		room.pendingContactDamage.add(healthEvent(room, playerId, applied));
+		room.pendingContactDamage.add(hp == 0
+				? healthEvent(room, playerId, applied, takeSnowballKiller(room, playerId))
+				: healthEvent(room, playerId, applied));
 		return applied;
 	}
 
@@ -889,9 +899,20 @@ public class DedicatedRoomRuntime {
     }
 
     private ContactDamageEvent healthEvent(RoomState room, String playerId, double damage) {
+        return healthEvent(room, playerId, damage, null);
+    }
+
+    private ContactDamageEvent healthEvent(RoomState room, String playerId, double damage, String killerId) {
         long revision = room.healthRevisions.merge(playerId, 1L, Long::sum);
         return new ContactDamageEvent(playerId, damage, room.playerHealth.getOrDefault(playerId, 0.0),
-                progression(room, playerId).stats().maxHealth(), revision);
+                progression(room, playerId).stats().maxHealth(), revision, killerId);
+    }
+
+    /** Consumes the victim's last snowball hit; returns the attacker if it landed recently enough. */
+    private String takeSnowballKiller(RoomState room, String victimId) {
+        SnowballHitCredit credit = room.lastSnowballHit.remove(victimId);
+        if (credit == null || clock.getAsLong() - credit.at() > SNOWBALL_KILL_CREDIT_WINDOW_MS) return null;
+        return room.players.containsKey(credit.attackerId()) ? credit.attackerId() : null;
     }
 
     /** Bounded work: at most two enemy scans per active player per cooldown, no catch-up bursts. */
@@ -1150,6 +1171,7 @@ public class DedicatedRoomRuntime {
 			room.snowballInvulnerableUntil.put(targetId, clock.getAsLong() + SNOWBALL_GLOBAL_INVULNERABILITY_MS);
 			room.snowballAttackerCooldownUntil.computeIfAbsent(targetId, ignored -> new HashMap<>())
 					.put(attackerId, clock.getAsLong() + SNOWBALL_ATTACKER_HIT_COOLDOWN_MS);
+			room.lastSnowballHit.put(targetId, new SnowballHitCredit(attackerId, clock.getAsLong()));
 			room.snowballInvulnerabilityExpired.remove(targetId);
 			if (room.snowballs.get(targetId) instanceof ObjectNode previousSnowball) {
 				ObjectNode protectedSnowball = previousSnowball.deepCopy();
@@ -1313,6 +1335,7 @@ public class DedicatedRoomRuntime {
 			room.snowballInvulnerableUntil.remove(playerId); room.snowballInvulnerabilityExpired.remove(playerId);
 			room.snowballAttackerCooldownUntil.remove(playerId);
 			room.snowballAttackerCooldownUntil.values().forEach(byAttacker -> byAttacker.remove(playerId));
+			room.lastSnowballHit.remove(playerId);
 			room.nameTags.remove(playerId);
 			pruneContactCooldowns(room);
 		}
@@ -1332,7 +1355,7 @@ public class DedicatedRoomRuntime {
 			room.enemies.clear(); room.items.clear(); room.itemCreatedAt.clear();
 			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();
 			room.snowballs.clear(); room.snowballInvulnerableUntil.clear(); room.snowballInvulnerabilityExpired.clear();
-			room.snowballAttackerCooldownUntil.clear();
+			room.snowballAttackerCooldownUntil.clear(); room.lastSnowballHit.clear();
 			room.nameTags.clear(); room.snowHills.clear();
 		}
 	}

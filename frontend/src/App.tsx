@@ -22,6 +22,7 @@ import { PhysicsWrapper } from "@/global/components/PhysicsWrapper";
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
+import KillFeed from "@/features/killFeed/components/KillFeed";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
 import type { SceneType } from "@/scenes/types";
@@ -105,6 +106,7 @@ function GameCanvas() {
         {currentScene === "PLANET" && <SnowballScoreboard />}
         {currentScene === "PLANET" && <PlayerCompass />}
         {currentScene === "PLANET" && <SnowHud />}
+        {currentScene === "PLANET" && <KillFeed />}
         {currentScene === "PLANET" && <PlanetControlsHint />}
         <PlanetUiModeSwitch />
         {currentScene === "PLANET" && <WeatherScreenOverlay />}
@@ -294,6 +296,7 @@ function PlanetGameplayOverlay() {
         <SnowballScoreboard />
         <PlayerCompass />
         <SnowHud />
+        <KillFeed />
         <PlanetControlsHint />
         <PlanetUiModeSwitch />
         <WeatherScreenOverlay />

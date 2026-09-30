@@ -112,6 +112,40 @@ class SnowballKnockbackAuthorityTest {
         assertThat(hitAndAcknowledge(runtime, "a", "on-dead-target", target)).isFalse();
     }
 
+    @Test void deathShortlyAfterASnowballHitCreditsTheAttacker() {
+        var now = new AtomicLong(10_000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "a", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "a"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        assertThat(hitAndAcknowledge(runtime, "a", "lethal", target)).isTrue();
+
+        now.addAndGet(200);
+        runtime.requestPlayerDeath("room", "target");
+        var death = runtime.drainContactDamage("room").stream().filter(event -> event.hp() == 0).findFirst();
+        assertThat(death).isPresent();
+        assertThat(death.get().killerId()).isEqualTo("a");
+    }
+
+    @Test void staleSnowballHitDoesNotClaimALaterDeath() {
+        var now = new AtomicLong(10_000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "a", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "a"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        assertThat(hitAndAcknowledge(runtime, "a", "old", target)).isTrue();
+
+        now.addAndGet(6_000);
+        runtime.requestPlayerDeath("room", "target");
+        var death = runtime.drainContactDamage("room").stream().filter(event -> event.hp() == 0).findFirst();
+        assertThat(death).isPresent();
+        assertThat(death.get().killerId()).isNull();
+    }
+
     private static boolean hitAndAcknowledge(DedicatedRoomRuntime runtime, String attacker, String hitId, ObjectNode target) {
         ObjectNode impact = MAPPER.createObjectNode().put("id", hitId).put("targetPeerId", "target")
                 .put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5);
