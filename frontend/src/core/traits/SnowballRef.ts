@@ -21,8 +21,11 @@ export class Snowball {
     lastPosition: THREE.Vector3 | null = null;
     isAirborne = false;
     airVerticalVelocity = 0;
-    rigCollisionThisFrame = false;
-    rigDamageCollisionThisFrame = false;
+    // 푸시 리그 충돌은 출처별로 나눈다. 원격 눈덩이에 막힌 걸 장애물로 치면
+    // 피격자가 장애물 자해를 먹는다.
+    rigObstacleCollisionThisFrame = false;
+    rigRemoteCollisionThisFrame = false;
+    rigDamageCollisionThisFrame = false; // 장애물 전용 — 원격 충돌 자해는 대시 가격자에게만
     rigImpactSpeed = 0;
     // 이번 프레임에 부딪힌 장애물 콜라이더 handle (큰 눈덩이의 장애물 파괴 판정용)
     obstacleHitHandles = new Set<number>();

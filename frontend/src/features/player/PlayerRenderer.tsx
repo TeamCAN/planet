@@ -302,7 +302,8 @@ const Player = ({
             snowball.isCollidingRemotePlayer = false;
             snowball.kineticEnergy = 0;
             snowball.lastDamage = 0;
-            snowball.rigCollisionThisFrame = false;
+            snowball.rigObstacleCollisionThisFrame = false;
+            snowball.rigRemoteCollisionThisFrame = false;
             snowball.rigDamageCollisionThisFrame = false;
             snowball.rigImpactSpeed = 0;
             snowball.obstacleHitHandles.clear();

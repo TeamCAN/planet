@@ -36,7 +36,8 @@ export function recoverSnowball(snowball: Snowball, snapshot?: SnowballSyncPaylo
   snowball.isAirborne = false;
   snowball.isCollidingObstacle = false;
   snowball.isCollidingRemotePlayer = false;
-  snowball.rigCollisionThisFrame = false;
+  snowball.rigObstacleCollisionThisFrame = false;
+  snowball.rigRemoteCollisionThisFrame = false;
   snowball.rigDamageCollisionThisFrame = false;
   snowball.rigImpactSpeed = 0;
   snowball.lastPosition = null;

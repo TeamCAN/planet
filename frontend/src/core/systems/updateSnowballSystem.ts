@@ -12,7 +12,7 @@ import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { probeSnowballGround } from "@/features/snowball/utils/probeSnowballGround";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { remoteInterpolatedPositions, remoteInterpolatedSnowballPositions, remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
-import { calcImpactHillDropScore } from "@/features/snowball/utils/calcRemoteHitDamage";
+import { calcImpactHillDropScore, calcMassRatioFactor } from "@/features/snowball/utils/calcRemoteHitDamage";
 import { snowballsOverlap } from "@/features/snowball/utils/snowballContact";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { getObstacleIdByColliderHandle } from "@/features/planet/objects/rendering/obstacleColliderRegistry";
@@ -36,6 +36,7 @@ const _horizontalDisplacement = new THREE.Vector3();
 const _contactDirection = new THREE.Vector3();
 
 const MIN_GROWTH_SPEED = 0.01;
+const SELF_DAMAGE_FLOOR_SCORE = MIN_SNOWBALL_SCORE + 1;
 const MIN_GROWTH_DISTANCE = 0.001;
 
 let collisionCooldown = 0;
@@ -156,9 +157,9 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         }
 
         const breaksObstacles = currentScore >= snowballSettings.obstacleBreakMinScore;
-        let isCollidingObstacle = snowball.rigCollisionThisFrame;
+        let isCollidingObstacle = snowball.rigObstacleCollisionThisFrame;
         let isDamageCollision = snowball.rigDamageCollisionThisFrame;
-        let isCollidingRemotePlayer = false;
+        let isCollidingRemotePlayer = snowball.rigRemoteCollisionThisFrame;
         const contactedPeers = new Set<string>();
         const frontalPeers = new Map<string, { x: number; y: number; z: number }>();
         const registerRemoteContact = (peerId: string, fallback: { x: number; y: number; z: number }) => {
@@ -249,14 +250,26 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (collisionCooldown > 0) collisionCooldown -= delta;
 
         if (anyCollision) {
+            // 원격 충돌 자해는 대시로 들이받은 가격자에게만 붙는다. 대시 안 한 쪽(피격자, 진로에
+            // 끼어든 쪽)은 자해 없음 — 피격 피해는 서버가 확정한 impact로 따로 받는다.
             const isPlayerAttackCollision = isCollidingRemotePlayer && isSnowDashAttackActive();
-            // 이동 차단으로 확인된 장애물 충돌도 기존과 동일하게 자해 판정에 포함
-            const shouldDamage = isCollidingObstacle || isDamageCollision || isPlayerAttackCollision;
-            if (shouldDamage && hasDamageSpeed && collisionCooldown <= 0) {
-                const damage = currentScore * snowballSettings.attackerSelfDamageRatio;
+            const isObstacleDamage = isCollidingObstacle || isDamageCollision;
+            if ((isObstacleDamage || isPlayerAttackCollision) && hasDamageSpeed && collisionCooldown <= 0) {
+                // 공격 반동은 질량비 역수로 — 작은 쪽이 큰 쪽을 받으면 자기가 더 아프다.
+                let recoilTargetScore = 0;
+                if (!isObstacleDamage) {
+                    for (const peerId of frontalPeers.keys()) {
+                        recoilTargetScore = Math.max(recoilTargetScore, remoteNetworkSnowballs.get(peerId)?.totalScore ?? 0);
+                    }
+                }
+                const massFactor = recoilTargetScore > 0 ? calcMassRatioFactor(recoilTargetScore, currentScore) : 1;
+                const damage = currentScore * snowballSettings.attackerSelfDamageRatio * massFactor;
 
                 if (damage > 0) {
-                    updatedScore = Math.max(MIN_SNOWBALL_SCORE, currentScore - damage);
+                    // 자해로는 죽지 않는다. 사망은 전투(피격)와 환경으로만 온다.
+                    updatedScore = currentScore > SELF_DAMAGE_FLOOR_SCORE
+                        ? Math.max(SELF_DAMAGE_FLOOR_SCORE, currentScore - damage)
+                        : currentScore;
                     const actualDamage = currentScore - updatedScore;
                     if (actualDamage > 0) {
                         lastDamage = actualDamage;
@@ -314,7 +327,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         snowball.isCollidingRemotePlayer = isCollidingRemotePlayer;
         snowball.kineticEnergy = kineticEnergy;
         snowball.lastDamage = lastDamage;
-        snowball.rigCollisionThisFrame = false;
+        snowball.rigObstacleCollisionThisFrame = false;
+        snowball.rigRemoteCollisionThisFrame = false;
         snowball.rigDamageCollisionThisFrame = false;
         snowball.rigImpactSpeed = 0;
         snowball.obstacleHitHandles.clear();
