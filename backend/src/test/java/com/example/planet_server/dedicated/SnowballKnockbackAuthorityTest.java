@@ -101,6 +101,17 @@ class SnowballKnockbackAuthorityTest {
         assertThat(hitAndAcknowledge(runtime, "a", "a-3", target)).as("same attacker after 3s").isTrue();
     }
 
+    @Test void deadPlayersCannotHitOrBeHit() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "a", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "a"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        runtime.requestPlayerDeath("room", "target");
+        assertThat(hitAndAcknowledge(runtime, "a", "on-dead-target", target)).isFalse();
+    }
+
     private static boolean hitAndAcknowledge(DedicatedRoomRuntime runtime, String attacker, String hitId, ObjectNode target) {
         ObjectNode impact = MAPPER.createObjectNode().put("id", hitId).put("targetPeerId", "target")
                 .put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5);

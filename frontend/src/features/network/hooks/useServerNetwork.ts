@@ -48,6 +48,7 @@ import { snowballSettings } from '@/features/snowball/constants';
 import { calcImpactHillDropScore, calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
 import { stunPlayer } from '@/features/player/playerStun';
 import { remoteNetworkSnowballs } from '@/features/player/remotePlayerRegistry';
+import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
 import { useHitCooldownStore } from '@/features/snowball/stores/useHitCooldownStore';
 import {
   calculateSnowballRadius,
@@ -202,6 +203,7 @@ export const useServerNetwork = () => {
     }
     const scene = useSceneStore.getState().currentScene;
     if (scene !== 'SNOW' && scene !== 'PLANET') return;
+    if (usePlayerDeathStore.getState().status === 'dead') return;
     const state = useSnowballStore.getState();
     if (state.invulnerableUntil > Date.now() && !impact.targetPosition) return;
     const reportedAttackerScore = Number.isFinite(impact.attackerScore) && impact.attackerScore! > 0
@@ -212,6 +214,10 @@ export const useServerNetwork = () => {
     state.startInvulnerability();
     state.setScore(nextScore);
     stunPlayer(impact.targetPeerId);
+    // 점수가 사망 임계까지 깎이면 눈덩이가 사라진 것으로 보고 죽는다. 이후는 익사와 같은
+    // 경로다 — 사망 요청 → 서버가 체력 0·스냅샷 제거 → 방 전체에 사망 이벤트.
+    // autoRespawn 없이 사망 화면을 유지한다.
+    if (nextScore <= MIN_SNOWBALL_SCORE) usePlayerDeathStore.getState().triggerDeath('combat');
     const snapshot = lastLocalSnowballRef.current;
     if (snapshot) emitMessage({ type: 'snowballSync', data: {
       ...snapshot, totalScore: nextScore, radius: calculateSnowballRadius(nextScore),
