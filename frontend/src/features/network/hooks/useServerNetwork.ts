@@ -50,7 +50,7 @@ import { stunPlayer } from '@/features/player/playerStun';
 import {
   calculateSnowballRadius,
   calculateSnowballScoreValue,
-  INITIAL_SNOWBALL_SCORE,
+  MIN_SNOWBALL_SCORE,
 } from '@/features/snowball/score';
 import type {
   EnemyDeathServerEvent,
@@ -91,7 +91,7 @@ import { queueSkillEffect } from '@/features/progression/skillEffectQueue';
 const queueTransform = (id: string, transform: NetworkTransform) => { pendingPeerRemovals.delete(id); pendingRemoteTransforms.set(id, transform); };
 const queueSnowball = (payload: SnowballSyncPayload) => {
   const score = Math.max(
-    INITIAL_SNOWBALL_SCORE,
+    MIN_SNOWBALL_SCORE,
     Number.isFinite(payload.totalScore)
       ? payload.totalScore!
       : calculateSnowballScoreValue(payload.radius) + (payload.bonusScore ?? 0),
@@ -202,7 +202,7 @@ export const useServerNetwork = () => {
     if (scene !== 'SNOW' && scene !== 'PLANET') return;
     const state = useSnowballStore.getState();
     if (state.invulnerableUntil > Date.now() && !impact.targetPosition) return;
-    const nextScore = Math.max(INITIAL_SNOWBALL_SCORE, state.score - calcRemoteHitDamage(state.score));
+    const nextScore = Math.max(MIN_SNOWBALL_SCORE, state.score - calcRemoteHitDamage(state.score));
     const actualDamage = state.score - nextScore;
     state.startInvulnerability();
     state.setScore(nextScore);

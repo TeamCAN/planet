@@ -2,7 +2,7 @@ import { trait } from "koota";
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import { v4 as createUuid } from "uuid";
-import { calculateSnowballRadius, INITIAL_SNOWBALL_SCORE } from "@/features/snowball/score";
+import { calculateSnowballRadius, INITIAL_SNOWBALL_SCORE, MIN_SNOWBALL_SCORE } from "@/features/snowball/score";
 
 // Koota trait wrapping a Snowball instance so it can be attached to an ECS entity
 export const SnowballRef = trait(() => ({}) as unknown as Snowball);
@@ -43,7 +43,7 @@ export class Snowball {
     }
 
     setScore(score: number) {
-      this.scoreValue = Math.max(INITIAL_SNOWBALL_SCORE, Number.isFinite(score) ? score : INITIAL_SNOWBALL_SCORE);
+      this.scoreValue = Math.max(MIN_SNOWBALL_SCORE, Number.isFinite(score) ? score : INITIAL_SNOWBALL_SCORE);
     }
 
     // Exposes the system-computed target position/rotation as the canonical current transform

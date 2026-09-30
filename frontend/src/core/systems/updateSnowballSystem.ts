@@ -19,7 +19,7 @@ import { getObstacleIdByColliderHandle } from "@/features/planet/objects/renderi
 import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 import {
     calculateSnowballScoreValue,
-    INITIAL_SNOWBALL_SCORE,
+    MIN_SNOWBALL_SCORE,
 } from "@/features/snowball/score";
 
 const _playerPos = new THREE.Vector3();
@@ -255,7 +255,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                 const damage = currentScore * snowballSettings.attackerSelfDamageRatio;
 
                 if (damage > 0) {
-                    updatedScore = Math.max(INITIAL_SNOWBALL_SCORE, currentScore - damage);
+                    updatedScore = Math.max(MIN_SNOWBALL_SCORE, currentScore - damage);
                     const actualDamage = currentScore - updatedScore;
                     if (actualDamage > 0) {
                         lastDamage = actualDamage;
