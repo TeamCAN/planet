@@ -48,6 +48,7 @@ import { snowballSettings } from '@/features/snowball/constants';
 import { calcImpactHillDropScore, calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
 import { stunPlayer } from '@/features/player/playerStun';
 import { remoteNetworkSnowballs } from '@/features/player/remotePlayerRegistry';
+import { useHitCooldownStore } from '@/features/snowball/stores/useHitCooldownStore';
 import {
   calculateSnowballRadius,
   calculateSnowballScoreValue,
@@ -256,6 +257,10 @@ export const useServerNetwork = () => {
     if (message.type === 'snowImpactHillRejected') {
       useSnowImpactHillStore.getState().removeHill(message.data.id);
       return;
+    }
+    // 서버는 확정한 피격만 방 전체에 돌려준다 — 가격자·피격자·제3자 모두 같은 쿨다운 표를 만든다.
+    if (message.type === 'snowballImpact' && message.senderId && message.data?.targetPeerId) {
+      useHitCooldownStore.getState().recordConfirmedHit(message.senderId, message.data.targetPeerId);
     }
     if (message.type === 'snowballImpact' && message.senderId === mine) {
       stunPlayer(message.data.targetPeerId);

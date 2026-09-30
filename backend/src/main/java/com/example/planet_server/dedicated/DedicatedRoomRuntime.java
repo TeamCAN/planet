@@ -68,6 +68,12 @@ public class DedicatedRoomRuntime {
 	private static final long ITEM_TTL_MS = 120000;
 	private static final int MAX_ITEMS = 256;
 	private static final long FIXED_ITEM_RESPAWN_MS = 15_000;
+	// Mirrors snowballSettings.invulnerabilityDuration / attackerHitCooldown in
+	// frontend/src/features/snowball/constants.ts. A hit makes the target briefly immune to
+	// everyone (so simultaneous hits do not stack), then immune only to that same attacker for
+	// longer (so one attacker cannot chain hits, but others can follow up).
+	private static final long SNOWBALL_GLOBAL_INVULNERABILITY_MS = 750;
+	private static final long SNOWBALL_ATTACKER_HIT_COOLDOWN_MS = 3_000;
 
 	record Vec3(double x, double y, double z) {
 		Vec3 normalizeOrDefault(Vec3 fallback) {
@@ -197,6 +203,8 @@ public class DedicatedRoomRuntime {
 		final Map<String, JsonNode> snowballs = new ConcurrentHashMap<>();
 		final Map<String, Long> snowballInvulnerableUntil = new HashMap<>();
 		final Set<String> snowballInvulnerabilityExpired = new HashSet<>();
+		// target -> (attacker -> until). Per-attacker immunity after a confirmed snowball hit.
+		final Map<String, Map<String, Long>> snowballAttackerCooldownUntil = new HashMap<>();
 		final Map<String, JsonNode> pendingPlayers = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
@@ -261,7 +269,7 @@ public class DedicatedRoomRuntime {
 					var snapshot = reported.deepCopy();
 					if (reported.path("isInvulnerable").asBoolean(false)) {
 						if (!room.snowballInvulnerabilityExpired.contains(playerId)) {
-							room.snowballInvulnerableUntil.putIfAbsent(playerId, clock.getAsLong() + 5_000);
+							room.snowballInvulnerableUntil.putIfAbsent(playerId, clock.getAsLong() + SNOWBALL_GLOBAL_INVULNERABILITY_MS);
 						}
 						((com.fasterxml.jackson.databind.node.ObjectNode) snapshot).put("isInvulnerable",
 								room.snowballInvulnerableUntil.getOrDefault(playerId, 0L) > clock.getAsLong());
@@ -1099,7 +1107,9 @@ public class DedicatedRoomRuntime {
 			JsonNode target = room.players.get(targetId);
 			if (attacker == null || target == null || !attacker.path("scene").asText().equals(target.path("scene").asText())
 					|| !("SNOW".equals(target.path("scene").asText()) || "PLANET".equals(target.path("scene").asText()))
-					|| room.snowballInvulnerableUntil.getOrDefault(targetId, 0L) > clock.getAsLong()) return null;
+					|| room.snowballInvulnerableUntil.getOrDefault(targetId, 0L) > clock.getAsLong()
+					|| room.snowballAttackerCooldownUntil.getOrDefault(targetId, Map.of())
+							.getOrDefault(attackerId, 0L) > clock.getAsLong()) return null;
 			Vec3 attackerPosition = lastKnownPosition(room, attackerId);
 			Vec3 targetPosition = lastKnownPosition(room, targetId);
 			Vec3 hitPosition = vec3(data.get("hitPosition"));
@@ -1136,7 +1146,9 @@ public class DedicatedRoomRuntime {
 			room.players.put(targetId, corrected);
 			room.pendingPlayers.put(targetId, corrected);
 			room.pendingKnockbackAcks.put(targetId, attackerId + ':' + hitId);
-			room.snowballInvulnerableUntil.put(targetId, clock.getAsLong() + 5_000);
+			room.snowballInvulnerableUntil.put(targetId, clock.getAsLong() + SNOWBALL_GLOBAL_INVULNERABILITY_MS);
+			room.snowballAttackerCooldownUntil.computeIfAbsent(targetId, ignored -> new HashMap<>())
+					.put(attackerId, clock.getAsLong() + SNOWBALL_ATTACKER_HIT_COOLDOWN_MS);
 			room.snowballInvulnerabilityExpired.remove(targetId);
 			if (room.snowballs.get(targetId) instanceof ObjectNode previousSnowball) {
 				ObjectNode protectedSnowball = previousSnowball.deepCopy();
@@ -1252,6 +1264,8 @@ public class DedicatedRoomRuntime {
 					room.pendingSnowballs.put(playerId, stopped);
 				}
 			}
+			room.snowballAttackerCooldownUntil.values().forEach(byAttacker -> byAttacker.values().removeIf(until -> until <= now));
+			room.snowballAttackerCooldownUntil.values().removeIf(Map::isEmpty);
 			for (var entry : room.snowballInvulnerableUntil.entrySet().stream().toList()) {
 				if (entry.getValue() > now) continue;
 				room.snowballInvulnerableUntil.remove(entry.getKey());
@@ -1296,6 +1310,8 @@ public class DedicatedRoomRuntime {
 			room.pendingContactDamage.removeIf(event -> event.playerId().equals(playerId));
 			room.snowballs.remove(playerId);
 			room.snowballInvulnerableUntil.remove(playerId); room.snowballInvulnerabilityExpired.remove(playerId);
+			room.snowballAttackerCooldownUntil.remove(playerId);
+			room.snowballAttackerCooldownUntil.values().forEach(byAttacker -> byAttacker.remove(playerId));
 			room.nameTags.remove(playerId);
 			pruneContactCooldowns(room);
 		}
@@ -1315,6 +1331,7 @@ public class DedicatedRoomRuntime {
 			room.enemies.clear(); room.items.clear(); room.itemCreatedAt.clear();
 			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();
 			room.snowballs.clear(); room.snowballInvulnerableUntil.clear(); room.snowballInvulnerabilityExpired.clear();
+			room.snowballAttackerCooldownUntil.clear();
 			room.nameTags.clear(); room.snowHills.clear();
 		}
 	}

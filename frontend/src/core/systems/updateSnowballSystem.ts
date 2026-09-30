@@ -14,6 +14,7 @@ import { COLLISION_GROUPS } from "@/global/constants";
 import { remoteInterpolatedPositions, remoteInterpolatedSnowballPositions, remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
 import { calcImpactHillDropScore, calcMassRatioFactor } from "@/features/snowball/utils/calcRemoteHitDamage";
 import { snowballsOverlap } from "@/features/snowball/utils/snowballContact";
+import { getHitCooldownRemainingMs } from "@/features/snowball/stores/useHitCooldownStore";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { getObstacleIdByColliderHandle } from "@/features/planet/objects/rendering/obstacleColliderRegistry";
 import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
@@ -221,9 +222,13 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
             if (!contactedPeers.has(peerId)) activeAttackContacts.delete(peerId);
         }
         if (isSnowDashAttackActive() && impactSpeed >= snowballSettings.minCollisionDamageSpeed) {
+            const localPlayerId = useNetworkStore.getState().playerId;
             for (const [peerId, direction] of frontalPeers) {
                 if (activeAttackContacts.has(peerId)) continue;
                 const now = Date.now();
+                // 이 상대에게 확정 피격을 넣은 지 3초가 안 됐으면 서버가 어차피 거부한다.
+                // 보내지도, lastAttackAt을 소모하지도 않는다.
+                if (getHitCooldownRemainingMs(localPlayerId, peerId, now) > 0) continue;
                 if (now - (lastAttackAt.get(peerId) ?? -Infinity) < snowballSettings.collisionCooldown * 1000) continue;
                 activeAttackContacts.add(peerId);
                 lastAttackAt.set(peerId, now);
