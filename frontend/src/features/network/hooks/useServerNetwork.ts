@@ -47,6 +47,7 @@ import { useBrokenObstacleStore } from '@/features/planet/objects/stores/useBrok
 import { snowballSettings } from '@/features/snowball/constants';
 import { calcImpactHillDropScore, calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
 import { stunPlayer } from '@/features/player/playerStun';
+import { remoteNetworkSnowballs } from '@/features/player/remotePlayerRegistry';
 import {
   calculateSnowballRadius,
   calculateSnowballScoreValue,
@@ -202,7 +203,10 @@ export const useServerNetwork = () => {
     if (scene !== 'SNOW' && scene !== 'PLANET') return;
     const state = useSnowballStore.getState();
     if (state.invulnerableUntil > Date.now() && !impact.targetPosition) return;
-    const nextScore = Math.max(MIN_SNOWBALL_SCORE, state.score - calcRemoteHitDamage(state.score));
+    const reportedAttackerScore = Number.isFinite(impact.attackerScore) && impact.attackerScore! > 0
+      ? impact.attackerScore : remoteNetworkSnowballs.get(senderId)?.totalScore;
+    const nextScore = Math.max(MIN_SNOWBALL_SCORE,
+      state.score - calcRemoteHitDamage(state.score, reportedAttackerScore));
     const actualDamage = state.score - nextScore;
     state.startInvulnerability();
     state.setScore(nextScore);

@@ -12,8 +12,14 @@ export const snowballSettings = {
     collisionCooldown: 0.5,
     invulnerabilityDuration: 5,
     minCollisionDamageSpeed: 5,
-    attackerSelfDamageRatio: 0.03, // 공격자 현재 점수 기준 자해 비율
-    targetDamageRatio: 0.1, // 피격자 현재 점수 기준 피해 비율
+    attackerSelfDamageRatio: 0.03, // 공격자 현재 점수 기준 자해 비율 (질량비 역수가 곱해진다)
+    targetDamageRatio: 0.1, // 피격자 현재 점수 기준 피해 비율 (질량비가 곱해진다)
+    targetDamageFloorRatio: 0.05, // 질량비와 무관하게 항상 들어가는 피격 피해 비율
+    // 질량비(가격자 점수 / 피격자 점수)를 피해에 반영하는 방식. 점수 차가 수십 배까지 벌어져서
+    // 선형이면 큰 쪽이 한 방에 끝내므로 제곱근으로 누르고, 양 끝을 잘라 눈덩이 효과를 막는다.
+    massRatioExponent: 0.5,
+    massRatioMinFactor: 0.3,
+    massRatioMaxFactor: 2.0,
     impactHillDropRatio: 0.5, // 실제 피해 점수 대비 impact-hill 생성 비율
     groundProbeUp: 4,
     groundProbeDepth: 50,

@@ -19,6 +19,7 @@ import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 import { remoteNetworkSnowballs, remoteNetworkTransforms } from "@/features/player/remotePlayerRegistry";
 import {
@@ -106,9 +107,9 @@ function DummyRemotePlayer() {
         if (wasOverlappingRef.current) return;
         wasOverlappingRef.current = true;
 
-        // 실제 플레이어 피격과 동일하게 더미 자신의 현재 점수를 기준으로 계산
+        // 실제 플레이어 피격과 동일하게 더미 점수와 내 점수의 질량비로 계산
         const { isDashing } = usePlayerStatsStore.getState();
-        const damage = calcRemoteHitDamage(dummyScoreRef.current);
+        const damage = calcRemoteHitDamage(dummyScoreRef.current, useSnowballStore.getState().score);
         if (damage <= 0) return;
 
         dummyScoreRef.current = Math.max(MIN_SNOWBALL_SCORE, dummyScoreRef.current - damage);

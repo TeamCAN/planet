@@ -236,6 +236,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                     impactSpeed,
                     wasDashing: true,
                     direction,
+                    attackerScore: currentScore,
                 };
                 useNetworkStore.getState().syncSnowballImpact?.(impact);
             }
