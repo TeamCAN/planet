@@ -33,6 +33,10 @@ export const snowballSettings = {
     remoteHitKnockbackSpeed: 35, // 피격 시 접선 방향 초기 속도
     remoteHitKnockbackDistance: 2.0,
     dashKnockbackMultiplier: 2.5,
+    // 양쪽이 동시에 대시로 부딪힌 경우. 질량비가 이 배수 안쪽이면 무승부(양쪽 무피해 + 튕겨남),
+    // 벗어나면 큰 쪽만 가격자가 된다. 양쪽 클라이언트가 같은 동기화 점수로 같은 결론을 낸다.
+    dashClashDrawRatio: 1.25,
+    dashClashKnockbackSpeed: 25,
     obstacleBreakMinScore: 1000, // 이 점수 이상이면 부딪힌 소형 장애물(나무/돌)을 부순다
     obstacleRespawnDelay: 60, // 부서진 장애물이 다시 생길 때까지의 시간(초)
 }
