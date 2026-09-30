@@ -10,7 +10,12 @@ export const snowballSettings = {
     energyScale: 0.05,
     maxDamage: 10,
     collisionCooldown: 0.5,
-    invulnerabilityDuration: 5,
+    // 피격 직후 모두에게 무적인 짧은 창. 동시타가 겹쳐 한순간에 녹는 걸 막는다.
+    // 서버 SNOWBALL_GLOBAL_INVULNERABILITY_MS와 같은 값이어야 한다.
+    invulnerabilityDuration: 0.75,
+    // 같은 가격자에게만 무적인 시간. 대시 쿨다운(3초)과 맞춰 1:1 연타는 막고 교대타는 허용한다.
+    // 서버 SNOWBALL_ATTACKER_HIT_COOLDOWN_MS와 같은 값이어야 한다.
+    attackerHitCooldown: 3,
     minCollisionDamageSpeed: 5,
     attackerSelfDamageRatio: 0.03, // 공격자 현재 점수 기준 자해 비율 (질량비 역수가 곱해진다)
     targetDamageRatio: 0.1, // 피격자 현재 점수 기준 피해 비율 (질량비가 곱해진다)

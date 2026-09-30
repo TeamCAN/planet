@@ -43,9 +43,12 @@ class ActivityLeasesTest {
         var snowball = new ObjectMapper().createObjectNode().put("isDashing", true).put("velocity", 25)
                 .put("totalScore", 900).put("isInvulnerable", true);
         snowball.putObject("impact").put("id", "old-impact");
+        // The global hit window is short (750ms), so report it late enough that it is still open
+        // when the transform goes stale at 1000ms.
+        now.addAndGet(300);
         runtime.apply("room", "player", new DedicatedNetworkMessage("snowballSync", snowball, "player"));
         assertThat(runtime.expirePlayerActivity("room")).isEmpty();
-        now.addAndGet(1000);
+        now.addAndGet(700);
         assertThat(runtime.expirePlayerActivity("room")).containsExactly("player");
         assertThat(runtime.expirePlayerActivity("room")).isEmpty();
         assertThat(runtime.initialSync("room").get("players")).isEqualTo(java.util.Map.of("player", transform));
