@@ -164,6 +164,8 @@ export interface PlayerDamagePayload {
     initialSync?: boolean;
     hp: number;
     damage: number;
+    // 사망(hp 0) 이벤트일 때 서버가 판정한 킬러(최근 5초 안의 마지막 확정 눈덩이 가격자)
+    killerId?: string | null;
 }
 
 export interface ItemPickupRequestPayload {
