@@ -7,6 +7,7 @@ import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
+import SnowballDummy from '@/features/snowball/debug/SnowballDummy';
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import { CameraSound } from "@/features/audio/CameraSound";
@@ -75,6 +76,7 @@ export function SnowPlanetGameplaySystems({
     {renderWeather && active && <DeferredWeather deferred={deferWeather} />}
     {renderWeather && <CloudField radius={planetSettings.radius + 680} opacity={0.23} />}
     {networkActive && <RemotePlayersRenderer />}
+    {active && <SnowballDummy />}
   </>
 }
 
