@@ -4,6 +4,7 @@ import '@/features/ui/styles/loading-screen.css';
 import { useLoadingStore } from '../stores/useLoadingStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { pauseLoadingTasks, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { markLoading } from '@/global/utils/loadingMetrics';
 
 type LoadingPhase = 'resources' | 'terrain' | 'physics' | 'shaders' | 'finalizing';
 
@@ -114,8 +115,10 @@ export default function LoadingScreen({
     const settleTimer = window.setTimeout(() => {
       resumeLoading = pauseLoadingTasks();
       if (!presentationOnly && !lobby) setWorldRevealActive(true);
+      markLoading('loader-exit-start');
       setExiting(true);
       removeTimer = window.setTimeout(() => {
+        markLoading('loader-exit-complete');
         if (!presentationOnly) setTransitionComplete(true);
         setVisible(false);
         onComplete?.();

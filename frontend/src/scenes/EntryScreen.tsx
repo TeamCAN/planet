@@ -17,10 +17,15 @@ import "@/features/ui/styles/entry-screen.css";
 import { useTimeStore } from "@/features/time";
 import LoadingScreen, { LOADING_ENTRANCE_MS } from '@/features/ui/components/LoadingScreen';
 import { pauseLoadingTasks, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { beginLoadingSegment, cancelLoadingSegment, endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 
 function EntryPlanetHero() {
   const heroRef = useRef<HTMLDivElement>(null);
   const [loadedPlanets, setLoadedPlanets] = useState(0);
+
+  useEffect(() => {
+    if (loadedPlanets === 3) markLoading('entry-images-loaded');
+  }, [loadedPlanets]);
 
   useEffect(() => {
     const hero = heroRef.current;
@@ -108,6 +113,7 @@ function useLaunchToPlanetSelect() {
 
   return (enter: () => void) => {
     if (useEntryUiStore.getState().transition !== "idle") return;
+    markLoading('entry-launch');
     resumeLoadingRef.current = pauseLoadingTasks();
     useEntryUiStore.getState().beginTransition("enterToSelect");
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -117,15 +123,20 @@ function useLaunchToPlanetSelect() {
         resumeLoadingRef.current?.();
         resumeLoadingRef.current = undefined;
         useEntryUiStore.getState().resetTransition();
+        cancelLoadingSegment('select');
         return;
       }
       setEntryPlanetMotionTarget("select");
       useEntryUiStore.getState().resetTransition();
+      markLoading('select-scene-set');
       setCurrentScene("PLANET_SELECT");
       resumeLoadingRef.current?.();
       resumeLoadingRef.current = undefined;
 
-      const runSessionWork = () => scheduleLoadingTask(enter);
+      const runSessionWork = () => scheduleLoadingTask(() => {
+        markLoading('session-work-start');
+        enter();
+      });
       if ("requestIdleCallback" in window) {
         window.requestIdleCallback(runSessionWork, { timeout: 700 });
       } else {
@@ -146,7 +157,12 @@ function EntryNicknameForm({ defaultName = "", onEnter, busy = false, error = ""
   const name = nickname.trim();
 
   return (
-    <form className="es__nickname-form" onSubmit={(event) => { event.preventDefault(); if (name) onEnter(name); }}>
+    <form className="es__nickname-form" onSubmit={(event) => {
+      event.preventDefault();
+      if (!name) return;
+      beginLoadingSegment('select', { auth: useAuthStore.getState().isAuthenticated ? 'user' : 'guest' });
+      onEnter(name);
+    }}>
       <FormField
         id="entry-nickname"
         label=""
@@ -193,6 +209,12 @@ function AlreadyLoggedInCard() {
     return () => { active = false; };
   }, [uid]);
 
+  useEffect(() => {
+    if (profileLoading) return;
+    markLoading('profile-loaded');
+    endLoadingSegment('entry', { auth: 'user' }, ['entry-images-loaded']);
+  }, [profileLoading]);
+
   if (!user) return null;
 
   // Trigger the enter-to-select transition for an already authenticated user.
@@ -202,10 +224,14 @@ function AlreadyLoggedInCard() {
     setError("");
     userService.updateProfile(user.uid, { lastEntryNickname: name })
       .then(() => {
+        markLoading('profile-saved');
         useNameTagStore.getState().setLocalName(name);
         launch(enterAsUser);
       })
-      .catch(() => setError("닉네임을 저장하지 못했습니다. 다시 시도해 주세요."))
+      .catch(() => {
+        cancelLoadingSegment('select');
+        setError("닉네임을 저장하지 못했습니다. 다시 시도해 주세요.");
+      })
       .finally(() => setSaving(false));
   };
 
@@ -314,6 +340,20 @@ export default function EntryScreen() {
   const launch = useLaunchToPlanetSelect();
   const timePhase = useTimeStore((state) => state.phase);
   const entering = useEntryUiStore((state) => state.transition === 'enterToSelect');
+
+  useEffect(() => {
+    // 복귀 중 인증 결과로 Entry에 돌아온 경우 복귀 구간 측정 중단
+    cancelLoadingSegment('restore');
+    markLoading('entry-mounted');
+  }, []);
+  useEffect(() => {
+    if (isLoading) return;
+    markLoading('auth-resolved');
+    // 로그인 사용자는 프로필 응답 뒤에 닉네임 폼이 열리므로 해당 카드에서 종료
+    if (isGuest || !isAuthenticated) {
+      endLoadingSegment('entry', { auth: isGuest ? 'guest' : 'none' }, ['entry-images-loaded']);
+    }
+  }, [isAuthenticated, isGuest, isLoading]);
 
   // Trigger the enter-to-select transition for a guest (no auth) session.
   const handleEnterAsGuest = () => {

@@ -138,9 +138,11 @@ public class DedicatedSocketHandler {
 	}
 
 	private void create(SocketIOClient client, DedicatedCreateSessionPayload payload) {
+		long requestedAt = System.nanoTime();
 		synchronized (sessionOperations) {
 			ClientState state = requireClient(client);
 			if (state == null) return;
+			SessionEntryTiming timing = SessionEntryTiming.begin(requestedAt);
 			try {
 				leaveCurrentSession(client, state);
 				enterSession(client, state.playerId(), sessions.create(state.playerId(), payload));
@@ -150,11 +152,14 @@ public class DedicatedSocketHandler {
 				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 			} catch (IllegalStateException error) {
 				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			} finally {
+				timing.finish(log, "create", state.playerId());
 			}
 		}
 	}
 
 	private void join(SocketIOClient client, DedicatedJoinSessionPayload payload) {
+		long requestedAt = System.nanoTime();
 		synchronized (sessionOperations) {
 			ClientState state = requireClient(client);
 			if (state == null) return;
@@ -162,6 +167,7 @@ public class DedicatedSocketHandler {
 				error(client, "INVALID_PAYLOAD", "sessionId is required.");
 				return;
 			}
+			SessionEntryTiming timing = SessionEntryTiming.begin(requestedAt);
 			try {
 				if (payload.sessionId().equals(state.sessionId())) {
 					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), payload.invitePassword()));
@@ -175,14 +181,18 @@ public class DedicatedSocketHandler {
 				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 			} catch (IllegalStateException error) {
 				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			} finally {
+				timing.finish(log, "join", state.playerId());
 			}
 		}
 	}
 
 	private void autoJoin(SocketIOClient client) {
+		long requestedAt = System.nanoTime();
 		synchronized (sessionOperations) {
 			ClientState state = requireClient(client);
 			if (state == null) return;
+			SessionEntryTiming timing = SessionEntryTiming.begin(requestedAt);
 			try {
 				if (state.sessionId() != null) {
 					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), null));
@@ -196,6 +206,8 @@ public class DedicatedSocketHandler {
 				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
 			} catch (IllegalStateException error) {
 				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+			} finally {
+				timing.finish(log, "autoJoin", state.playerId());
 			}
 		}
 	}
@@ -218,7 +230,8 @@ public class DedicatedSocketHandler {
 					"generation", runtime.generation(session.sessionId()),
 					"session", session,
 					"playerColorSlots", playerColorSlots));
-			client.sendEvent(DedicatedSocketEvents.SYNC_INITIAL, wire(session.sessionId(), runtime.initialSync(session.sessionId())));
+			SessionEntryTiming.initialSync(() -> client.sendEvent(DedicatedSocketEvents.SYNC_INITIAL,
+					wire(session.sessionId(), runtime.initialSync(session.sessionId()))));
 			server.getRoomOperations(session.sessionId()).sendEvent(DedicatedSocketEvents.SESSION_UPDATED,
 					Map.of("session", session, "playerColorSlots", playerColorSlots));
 		}

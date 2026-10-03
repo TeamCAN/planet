@@ -87,6 +87,7 @@ import { SnowSyncController, SNOW_ALGORITHM_VERSION, selectSnowChunks, type Snow
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import type { ProgressionResult, SkillCast } from '@/features/progression/types';
 import { queueSkillEffect } from '@/features/progression/skillEffectQueue';
+import { markLoading } from '@/global/utils/loadingMetrics';
 
 const queueTransform = (id: string, transform: NetworkTransform) => { pendingPeerRemovals.delete(id); pendingRemoteTransforms.set(id, transform); };
 const queueSnowball = (payload: SnowballSyncPayload) => {
@@ -323,6 +324,7 @@ export const useServerNetwork = () => {
       ? { transform: localTransform, snowball: mine ? payload.snowballs?.[mine] : undefined,
           preserveHeading: preserveHeadingOnRecoveryRef.current } : null;
     preserveHeadingOnRecoveryRef.current = false;
+    markLoading('initial-sync');
     useNetworkStore.setState(state => ({
       pendingLocalRecovery: recovery,
       spawnRequestId: recovery ? state.spawnRequestId : state.spawnRequestId + 1,
@@ -414,6 +416,7 @@ export const useServerNetwork = () => {
       if (disposed) { socket.close(); return; }
       socketRef.current = socket; setConnectionState('connecting');
       socket.on('connect', () => {
+        markLoading('socket-connected');
         useNetworkStore.setState({ connectionCheckComplete: true });
         setConnectionState('connected');
         const current = roomIdRef.current;
@@ -428,12 +431,14 @@ export const useServerNetwork = () => {
         setConnectionState('disconnected');
       });
       socket.on('connect_error', () => {
+        markLoading('socket-unavailable');
         useNetworkStore.setState({ connectionCheckComplete: true });
         setConnectionState('disconnected');
       });
       socket.on(socketEvents.joinedSession, (joined: JoinedSessionPayload) => {
         reconnectSessionRef.current = '';
         if (!socket.connected) return;
+        markLoading('session-joined');
         if (!joined.generation || joined.activityProtocolVersion !== ACTIVITY_PROTOCOL_VERSION) {
           socket.disconnect();
           window.alert('서버와 클라이언트를 함께 업데이트한 후 다시 접속해 주세요.');
@@ -634,6 +639,7 @@ export const useServerNetwork = () => {
   const disconnectAll = leaveRoom;
 
   const autoJoinRoom = useCallback(async () => {
+    markLoading('session-join-request');
     const joined = await requestSocketSession(socketEvents.autoJoinSession, {});
     invitePasswordRef.current = undefined;
     activateRoom(joined);

@@ -8,6 +8,7 @@ import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { markLoading } from '@/global/utils/loadingMetrics';
 import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const INITIAL_ACTIVE_DISTANCE = 190;
@@ -154,6 +155,7 @@ export default function TerrainColliderStreamer({
       useLoadingStore.getState().setSceneProgress(initialReadyRef.current.size / targetCount * 100);
       if (initialReadyRef.current.size >= targetCount) {
         initialCompleteRef.current = true;
+        markLoading('terrain-colliders-ready');
         useLoadingStore.getState().completeScenePreparation();
       }
     }

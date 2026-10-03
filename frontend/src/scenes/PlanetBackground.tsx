@@ -71,6 +71,7 @@ import { withPreparationOutput } from '@/features/graphic/gpuPreparation/prepara
 import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { celestialVisualScene } from '@/features/time/celestialScene';
+import { markLoading } from '@/global/utils/loadingMetrics';
 import { isGameplayBackgroundObject, withGameplayBackground } from '@/features/graphic/gpuPreparation/gameplayBackgroundPreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
@@ -957,6 +958,7 @@ function PreviewReadySignal() {
         await yieldToLoadingTask();
       }
       if (cancelled || useProgress.getState().active) return;
+      markLoading('preview-meshes-mounted');
       await preparePlanetSelectVisuals(scene, camera, {
         render: (targetScene, targetCamera) => withPreparationOutput(renderer, preparationTarget,
           () => gl.render(targetScene, targetCamera)),
@@ -964,6 +966,7 @@ function PreviewReadySignal() {
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (cancelled || useProgress.getState().active) return;
+      markLoading('preview-gpu-ready');
       useEntryUiStore.getState().setPreviewReady(true);
     };
     void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error))
@@ -1004,8 +1007,10 @@ function LobbyReadySignal({
         await yieldToLoadingTask();
       }
       if (cancelled) return;
+      markLoading('landing-cpu-ready');
       await SnowDepthField.waitUntilPrepared();
       if (cancelled) return;
+      markLoading('snow-depth-ready');
       if (gameplayActive) {
         // Direct restoration has no selection/landing plan. Prepare the live
         // player camera and shadows before allowing the loading screen to fade.
@@ -1034,6 +1039,7 @@ function LobbyReadySignal({
         () => targetView(() => withLandingSceneView(scene, () => compileSceneView(scene, gameplayCamera), false)),
         undefined, () => cancelled)));
       if (cancelled) return;
+      markLoading('landing-shaders-compiled');
       await targetView(() => prepareSceneDepthView(scene, gameplayCamera));
       if (cancelled) return;
       await yieldToLoadingTask();
@@ -1045,7 +1051,9 @@ function LobbyReadySignal({
       if (cancelled) return;
       await yieldToLoadingTask();
       await yieldToLoadingTask();
-      if (!cancelled && gameplayPrepared) setResourcesReady(true);
+      if (cancelled || !gameplayPrepared) return;
+      markLoading('landing-gpu-ready');
+      setResourcesReady(true);
     }).catch((error: unknown) => console.error('착륙 화면 사전 준비 실패', error));
 
     return () => {
@@ -1296,6 +1304,7 @@ function PlanetBackground() {
         zIndex: 0,
       }}
       onCreated={({ gl }) => {
+        markLoading('canvas-created');
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.04;
       }}

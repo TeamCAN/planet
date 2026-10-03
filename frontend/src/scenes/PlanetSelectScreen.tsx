@@ -14,6 +14,7 @@ import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
 import { paceLoadingTasks, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 import { sound } from '@/features/audio/sound';
+import { beginLoadingSegment, cancelLoadingSegment, endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 
 type PlanetOption = {
   scene: string;
@@ -80,7 +81,11 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const phase = useEntryUiStore((state) => state.phase);
   const previewReady = useEntryUiStore((state) => state.previewReady);
   const [loadingVisible, setLoadingVisible] = useState(() => !previewReady);
-  const completeLoading = useCallback(() => setLoadingVisible(false), []);
+  const completeLoading = useCallback(() => {
+    endLoadingSegment('select');
+    endLoadingSegment('restore');
+    setLoadingVisible(false);
+  }, []);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -114,6 +119,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const handleSelect = async () => {
     if (selectedPlanet.locked || busy) return;
     const preparingSnow = selectedPlanet.scene === 'PLANET';
+    beginLoadingSegment('landing', { planet: selectedPlanet.theme });
     setIsLaunching(true);
     setLaunchError(null);
     const controller = new AbortController();
@@ -123,11 +129,14 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
+      markLoading('select-yielded');
       if (preparingSnow) releasePacingRef.current = paceLoadingTasks();
       await waitForPlanetAccess(controller.signal);
+      markLoading('planet-access-ready', { online: useNetworkStore.getState().connectionState !== 'disconnected' });
       if (selectedPlanet.scene === 'EMBER_PLANET') {
         void sound.play('planetEntry', { volume: 0.8 });
         useSpawnStore.getState().clearLandingPlan();
+        markLoading('gameplay-scene-set');
         if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
         return;
       }
@@ -139,6 +148,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
           const planned = planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
           useEntryUiStore.getState().setResourcesReady(false);
           useSpawnStore.getState().setLandingPlan(planned);
+          markLoading('landing-planned');
           plannedRoomIdRef.current = network.roomId;
           plannedSpawnRequestIdRef.current = network.spawnRequestId;
         }
@@ -152,14 +162,18 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       releasePacingRef.current?.();
       releasePacingRef.current = null;
       useLoadingStore.getState().setWorldRevealActive(false);
+      markLoading('flight-start');
       setPhase("launching");
       const entryAudioPromise = sound.play('planetEntry', { volume: 0.8 });
       const motionVersion = setEntryPlanetMotionTarget("launch");
       await waitForEntryPlanetMotion(motionVersion, controller.signal);
+      markLoading('flight-end');
       const entryAudio = await entryAudioPromise;
       if (entryAudio?.isPlaying) entryAudio.stop();
+      markLoading('gameplay-scene-set');
       if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
     } catch (error) {
+      cancelLoadingSegment('landing');
       if (!controller.signal.aborted) {
         console.error('행성 입장 준비 실패', error);
         setLaunchError(error instanceof Error && error.message === 'Session connection timed out'
@@ -176,6 +190,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
 
   const handleBackToEntry = () => {
     if (busy) return;
+    cancelLoadingSegment('select');
     setEntryPlanetMotionTarget("entry");
     resetTransition();
     setPhase("idle");
