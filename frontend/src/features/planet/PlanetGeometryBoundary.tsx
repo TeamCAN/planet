@@ -10,6 +10,7 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTexture';
 import { hydratePlanetObjectPlacements } from './objects/proceduralPlacement';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { markLoading } from '@/global/utils/loadingMetrics';
 
 const HYDRATION_BUDGET_MS = 4;
 
@@ -46,6 +47,7 @@ function readPlanetGeometry(): void {
 
 function loadPlanetGeometry(): Promise<void> {
   return new Promise((resolve, reject) => {
+    markLoading('geometry-start');
     const worker = new Worker(new URL('./planetGeometry.worker.ts', import.meta.url), { type: 'module' });
 
     worker.onmessage = (event: MessageEvent<PlanetGeometryWorkerResponse>) => {
@@ -63,7 +65,9 @@ function loadPlanetGeometry(): Promise<void> {
         return;
       }
 
+      markLoading('geometry-worker-done', { geometry: response.source });
       void hydratePlanetGeometry(response).then(() => {
+        markLoading('geometry-hydrated');
         resourceState = { status: 'complete' };
         worker.terminate();
         resolve();

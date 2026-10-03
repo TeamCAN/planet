@@ -1,6 +1,7 @@
 import type { Camera, Scene } from 'three';
 import { prepareSceneInBatches } from './sceneBatchPreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { markLoading } from '@/global/utils/loadingMetrics';
 
 interface PreviewRenderer {
   render: (scene: Scene, camera: Camera) => void;
@@ -43,6 +44,7 @@ export async function preparePlanetSelectVisuals(
     await yieldToLoadingTask();
     await yieldToLoadingTask();
     if (isCancelled()) return;
+    markLoading(`preview-gpu:${variant.name}`);
   }
   if (!isCancelled()) await prepareView(scene, camera);
 }
