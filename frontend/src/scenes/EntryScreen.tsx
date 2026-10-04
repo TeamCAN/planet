@@ -14,10 +14,17 @@ import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { setEntryPlanetMotionTarget } from "@/scenes/entry/entryPlanetTransitionState";
 import "@/features/ui/styles/entry-screen.css";
-import { useTimeStore } from "@/features/time";
-import LoadingScreen, { LOADING_ENTRANCE_MS } from '@/features/ui/components/LoadingScreen';
+// 배럴(@/features/time)은 3D 시간 시스템까지 끌어오므로 스토어만 직접 import
+import { useTimeStore } from "@/features/time/stores/useTimeStore";
+import LoadingOverlay, { LOADING_ENTRANCE_MS } from '@/features/ui/components/LoadingOverlay';
+import { preloadLobbyModules } from '@/scenes/lobbyModules';
 import { pauseLoadingTasks, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 import { beginLoadingSegment, cancelLoadingSegment, endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
+
+// .es__planet-stage 너비와 같은 표시 크기. 브라우저가 화면 밀도에 맞는 WebP를 고른다.
+const ENTRY_PLANET_SIZES = "(max-width: 760px) clamp(190px, 52vw, 280px), (max-width: 980px) clamp(230px, 34vw, 340px), clamp(260px, 28vw, 440px)";
+const entryPlanetSrcSet = (season: "winter" | "autumn") =>
+  `/assets/entry/entry-planet-${season}-480.webp 480w, /assets/entry/entry-planet-${season}-880.webp 880w`;
 
 function EntryPlanetHero() {
   const heroRef = useRef<HTMLDivElement>(null);
@@ -77,7 +84,9 @@ function EntryPlanetHero() {
         <span className="es__planet-atmosphere" />
         <img
           className="es__planet-image es__planet-image--winter"
-          src="/assets/entry/entry-planet-winter.png"
+          src="/assets/entry/entry-planet-winter-880.webp"
+          srcSet={entryPlanetSrcSet("winter")}
+          sizes={ENTRY_PLANET_SIZES}
           alt=""
           decoding="async"
           draggable={false}
@@ -85,7 +94,9 @@ function EntryPlanetHero() {
         />
         <img
           className="es__planet-image es__planet-image--autumn"
-          src="/assets/entry/entry-planet-autumn.png"
+          src="/assets/entry/entry-planet-autumn-880.webp"
+          srcSet={entryPlanetSrcSet("autumn")}
+          sizes={ENTRY_PLANET_SIZES}
           alt=""
           decoding="async"
           draggable={false}
@@ -114,6 +125,8 @@ function useLaunchToPlanetSelect() {
   return (enter: () => void) => {
     if (useEntryUiStore.getState().transition !== "idle") return;
     markLoading('entry-launch');
+    // 전환 연출 동안 선택 화면 코드를 받아 씬 전환 뒤 다운로드 대기 방지
+    preloadLobbyModules();
     resumeLoadingRef.current = pauseLoadingTasks();
     useEntryUiStore.getState().beginTransition("enterToSelect");
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -147,6 +160,24 @@ function useLaunchToPlanetSelect() {
 }
 
 /* ── Already logged in ── */
+const lastEntryNicknameKey = (uid: string) => `planet.last-entry-nickname.${uid}`;
+
+function readLastEntryNickname(uid: string): string {
+  try {
+    return localStorage.getItem(lastEntryNicknameKey(uid))?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeLastEntryNickname(uid: string, nickname: string): void {
+  try {
+    localStorage.setItem(lastEntryNicknameKey(uid), nickname);
+  } catch {
+    // 저장소가 막힌 환경에서는 서버 값만 사용
+  }
+}
+
 function EntryNicknameForm({ defaultName = "", onEnter, busy = false, error = "" }: {
   defaultName?: string;
   onEnter: (name: string) => void;
@@ -154,6 +185,13 @@ function EntryNicknameForm({ defaultName = "", onEnter, busy = false, error = ""
   error?: string;
 }) {
   const [nickname, setNickname] = useState(defaultName);
+  const [edited, setEdited] = useState(false);
+  const [appliedDefault, setAppliedDefault] = useState(defaultName);
+  // 저장된 값이 늦게 도착해도 사용자가 이미 입력한 글자는 덮어쓰지 않는다
+  if (defaultName !== appliedDefault) {
+    setAppliedDefault(defaultName);
+    if (!edited) setNickname(defaultName);
+  }
   const name = nickname.trim();
 
   return (
@@ -168,7 +206,10 @@ function EntryNicknameForm({ defaultName = "", onEnter, busy = false, error = ""
         label=""
         type="text"
         value={nickname}
-        onChange={(event) => setNickname(event.target.value)}
+        onChange={(event) => {
+          setEdited(true);
+          setNickname(event.target.value);
+        }}
         placeholder="닉네임을 입력하세요"
         maxLength={40}
         autoComplete="off"
@@ -187,22 +228,25 @@ function AlreadyLoggedInCard() {
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
   const launch = useLaunchToPlanetSelect();
   const { logout } = useAuth();
-  const [lastNickname, setLastNickname] = useState("");
+  const uid = user?.uid;
+  // 계정별로 마지막에 저장한 닉네임을 먼저 보여 주고 서버 응답으로 최신화한다.
+  // 상위에서 uid를 key로 써서 계정이 바뀌면 이 카드가 새로 마운트된다.
+  const [cachedNickname] = useState(() => uid ? readLastEntryNickname(uid) : "");
+  const [lastNickname, setLastNickname] = useState(cachedNickname);
   const [profileLoading, setProfileLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const uid = user?.uid;
+  const formReady = !profileLoading || cachedNickname !== "";
 
   useEffect(() => {
     if (!uid) return;
     let active = true;
     userService.getProfile(uid)
       .then((profile) => {
-        if (active) setLastNickname(
-          profile?.lastEntryNickname?.trim()
-          || localStorage.getItem(`planet.last-entry-nickname.${uid}`)?.trim()
-          || "",
-        );
+        if (!active) return;
+        const serverNickname = profile?.lastEntryNickname?.trim() ?? "";
+        if (serverNickname) writeLastEntryNickname(uid, serverNickname);
+        setLastNickname(serverNickname || readLastEntryNickname(uid));
       })
       .catch(() => { if (active) setError("마지막 닉네임을 불러오지 못했습니다."); })
       .finally(() => { if (active) setProfileLoading(false); });
@@ -210,10 +254,12 @@ function AlreadyLoggedInCard() {
   }, [uid]);
 
   useEffect(() => {
-    if (profileLoading) return;
-    markLoading('profile-loaded');
-    endLoadingSegment('entry', { auth: 'user' }, ['entry-images-loaded']);
+    if (!profileLoading) markLoading('profile-loaded');
   }, [profileLoading]);
+
+  useEffect(() => {
+    if (formReady) endLoadingSegment('entry', { auth: 'user', nicknameCache: cachedNickname !== "" }, ['entry-images-loaded']);
+  }, [cachedNickname, formReady]);
 
   if (!user) return null;
 
@@ -225,6 +271,7 @@ function AlreadyLoggedInCard() {
     userService.updateProfile(user.uid, { lastEntryNickname: name })
       .then(() => {
         markLoading('profile-saved');
+        writeLastEntryNickname(user.uid, name);
         useNameTagStore.getState().setLocalName(name);
         launch(enterAsUser);
       })
@@ -256,7 +303,7 @@ function AlreadyLoggedInCard() {
         <p className="es__user-email">{user.email}</p>
       </div>
 
-      {profileLoading ? <div className="es__loading">Loading</div> :
+      {!formReady ? <div className="es__loading">Loading</div> :
         <EntryNicknameForm defaultName={lastNickname} onEnter={handleEnter} busy={saving} error={error} />}
 
       <HtmlButton variant="text" size="sm" type="button" onClick={() => logout()}>
@@ -336,6 +383,7 @@ export default function EntryScreen() {
   const [guestNicknameOpen, setGuestNicknameOpen] = useState(false);
   const isGuest = useGamePhaseStore((state) => state.isGuest);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const uid = useAuthStore((state) => state.user?.uid);
   const isLoading = useAuthStore((state) => state.isLoading);
   const launch = useLaunchToPlanetSelect();
   const timePhase = useTimeStore((state) => state.phase);
@@ -383,7 +431,7 @@ export default function EntryScreen() {
             {!isLoading && isGuest ? (
               <GuestLoggedInCard />
             ) : !isLoading && isAuthenticated ? (
-              <AlreadyLoggedInCard />
+              <AlreadyLoggedInCard key={uid} />
             ) : guestNicknameOpen ? (
               <div className="es__already-logged">
                 <EntryNicknameForm defaultName={getLastGuestNickname()} onEnter={(name) => launch(() => enterAsGuest(name))} />
@@ -411,7 +459,7 @@ export default function EntryScreen() {
 
         <span className="es__version">v0.1.0 alpha</span>
     </div>
-    {entering && <LoadingScreen presentationOnly entrance />}
+    {entering && <LoadingOverlay entrance />}
     </>
   );
 }
