@@ -30,6 +30,7 @@
     "test:admin-mode": "tsx src/scripts/_test-admin-mode.ts",
     "test:item-slots": "tsx src/scripts/_test-item-slots.ts",
     "test:loading-metrics": "tsx src/scripts/_test-loading-metrics.ts",
+    "measure:loading": "node scripts/compare-loading.mjs",
     "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"
   },
   "dependencies": {
