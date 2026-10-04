@@ -33,6 +33,7 @@ import { beginBasicCameraHandoff, clampCameraOutsideWater } from "@/core/systems
 import { remapLandingView } from "@/features/camera/landingView";
 import { SnowPlanetGameplaySystems } from "@/scenes/SnowPlanetScene";
 import { SnowyPlanetIcePhysics, SnowyPlanetTerrainPhysics } from "@/features/planet/snow/rendering/SnowyPlanetRenderer";
+import { SnowSurfaceProvider } from "@/features/planet/snow/rendering/SnowSurfaceProvider";
 import { ENTRY_PLANET_CONTENT_ORIENTATION } from "@/scenes/entry/entryPlanetOrientation";
 import {
   getEntryPlanetMotion,
@@ -1120,6 +1121,7 @@ function Scene() {
   const currentScene = useSceneStore((state) => state.currentScene);
   const isGameplay = currentScene === "PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const previewReady = useEntryUiStore((state) => state.previewReady);
   const allPreviewsPrepared = useEntryUiStore((state) => state.preparedPreviews.length === PLANET_SELECT_PREVIEW_VARIANTS.length);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
@@ -1184,6 +1186,8 @@ function Scene() {
         </group>
         <GameplayBackgroundPreparation />
       </>}
+      {/* 눈 깊이 compute 준비는 스폰 위치와 무관하므로 선택 화면이 공개되면 미리 시작해 클릭 후 대기를 줄인다 */}
+      {(previewReady || gameplayPrepared) && <SnowSurfaceProvider />}
       {gameplayPrepared && <SnowyPlanetTerrainPhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
       />}
