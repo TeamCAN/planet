@@ -4,9 +4,10 @@
  * - select: Entry 확인 → 행성 선택 조작 가능
  * - landing: 행성 선택 → 플레이어 조작 가능
  * - restore: 새로고침으로 선택 화면·게임에 바로 복귀 → 조작 가능
+ * - prewarm: Entry에서 입장 의도가 보인 뒤 선택 화면 사전 준비(코드·텍스처·지형)
  * 개발 빌드이거나 주소에 ?loadingMetrics 가 있을 때만 동작한다.
  */
-export type LoadingSegment = 'entry' | 'select' | 'landing' | 'restore';
+export type LoadingSegment = 'entry' | 'select' | 'landing' | 'restore' | 'prewarm';
 export type LoadingContext = Record<string, string | number | boolean>;
 
 interface ResourceSummary {
