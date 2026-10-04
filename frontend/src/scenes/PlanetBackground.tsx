@@ -72,20 +72,13 @@ import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { celestialVisualScene } from '@/features/time/celestialScene';
 import { markLoading } from '@/global/utils/loadingMetrics';
+import { LOBBY_SKYBOX_FILES } from '@/scenes/lobbyAssets';
 import { isGameplayBackgroundObject, withGameplayBackground } from '@/features/graphic/gpuPreparation/gameplayBackgroundPreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
 const LOBBY_CAMERA_POSITION: [number, number, number] = [0, 130, 1560];
-const LOBBY_SKYBOX_FILES = [
-  '/assets/textures/skybox/px.png',
-  '/assets/textures/skybox/nx.png',
-  '/assets/textures/skybox/py.png',
-  '/assets/textures/skybox/ny.png',
-  '/assets/textures/skybox/pz.png',
-  '/assets/textures/skybox/nz.png',
-];
 const IDENTITY_QUATERNION = new THREE.Quaternion();
 const UNIT_PLANET_SCALE = new THREE.Vector3(1, 1, 1);
 const LANDING_HANDOFF_MS = 1;

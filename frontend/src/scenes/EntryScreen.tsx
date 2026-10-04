@@ -18,6 +18,7 @@ import "@/features/ui/styles/entry-screen.css";
 import { useTimeStore } from "@/features/time/stores/useTimeStore";
 import LoadingOverlay, { LOADING_ENTRANCE_MS } from '@/features/ui/components/LoadingOverlay';
 import { preloadLobbyModules } from '@/scenes/lobbyModules';
+import { startLobbyPreparation } from '@/scenes/entry/lobbyPreparation';
 import { pauseLoadingTasks, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 import { beginLoadingSegment, cancelLoadingSegment, endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 
@@ -126,7 +127,8 @@ function useLaunchToPlanetSelect() {
     if (useEntryUiStore.getState().transition !== "idle") return;
     markLoading('entry-launch');
     // 전환 연출 동안 선택 화면 코드를 받아 씬 전환 뒤 다운로드 대기 방지
-    preloadLobbyModules();
+    void preloadLobbyModules();
+    startLobbyPreparation('launch');
     resumeLoadingRef.current = pauseLoadingTasks();
     useEntryUiStore.getState().beginTransition("enterToSelect");
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -413,6 +415,9 @@ export default function EntryScreen() {
     <div
       className={`es es--time-${timePhase}${entering ? ' es--entering' : ''}`}
       inert={entering}
+      // 클릭·키 입력으로 입장 의도가 보이면 선택 화면 준비를 유휴 시간에 시작
+      onPointerDownCapture={() => startLobbyPreparation('interaction')}
+      onKeyDownCapture={() => startLobbyPreparation('interaction')}
     >
         <EntryPlanetHero />
         {/* ── Gradient overlay (readability) ── */}

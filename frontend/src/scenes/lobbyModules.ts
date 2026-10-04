@@ -30,8 +30,13 @@ export const planetGameplayOverlay = preloadable(() => import('@/scenes/PlanetGa
 export const networkManager = preloadable<ComponentProps<typeof NetworkManager>>(() => import('@/features/network/NetworkManager')
   .then((module) => ({ default: module.NetworkManager })));
 
-/** Entry 확인 직후 호출. 전환 연출 동안 선택 화면·네트워크·착륙 직후 HUD 코드를 받아 둔다. */
-export function preloadLobbyModules(): void {
-  void Promise.all([planetBackground.preload(), planetSelectScreen.preload(), planetGameplayOverlay.preload(), networkManager.preload()])
-    .then(() => markLoading('lobby-modules-loaded'));
+let lobbyModulesLoad: Promise<void> | null = null;
+
+/** 선택 화면·네트워크·착륙 직후 HUD 코드를 받아 둔다. 여러 번 불러도 한 번만 받는다. */
+export function preloadLobbyModules(): Promise<void> {
+  return lobbyModulesLoad ??= Promise.all([planetBackground.preload(), planetSelectScreen.preload(), planetGameplayOverlay.preload(), networkManager.preload()])
+    .then(() => markLoading('lobby-modules-loaded'), (error: unknown) => {
+      lobbyModulesLoad = null;
+      throw error;
+    });
 }
