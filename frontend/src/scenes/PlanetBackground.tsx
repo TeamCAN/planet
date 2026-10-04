@@ -65,7 +65,7 @@ import LandingPerformanceTracker from "@/global/components/canvas/helpers/Landin
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import { useDevelopmentMode } from "@/features/ui/hooks/useDevelopmentMode";
-import { arePlanetSelectPreviewMeshesReady, preparePlanetSelectVisuals } from "@/features/graphic/gpuPreparation/planetSelectPreparation";
+import { arePlanetSelectPreviewMeshesReady, PLANET_SELECT_PREVIEW_VARIANTS, preparePlanetSelectVisuals } from "@/features/graphic/gpuPreparation/planetSelectPreparation";
 import { prepareSceneInBatches } from '@/features/graphic/gpuPreparation/sceneBatchPreparation';
 import { withPreparationOutput } from '@/features/graphic/gpuPreparation/preparationOutput';
 import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
@@ -932,14 +932,18 @@ function LockedLobbyPlanet({
   );
 }
 
+// 선택한 행성 미리보기만 준비해 선택 화면을 공개하고, 나머지 행성은 사용자가 넘길 때 준비한다.
+// 공개된 화면에서 백그라운드 셰이더 준비로 프레임이 멈추지 않게 하기 위함이다.
 function PreviewReadySignal() {
   const { active, total } = useProgress();
   const shaderStatus = useLoadingStore((state) => state.shaderStatus);
-  const ready = useEntryUiStore((state) => state.previewReady);
+  const target = useEntryUiStore((state) => state.previewReady ? state.pendingPlanetIndex : state.selectedPlanetIndex);
   const { gl, scene, camera } = useThree();
   useEffect(() => {
-    if (ready || active || shaderStatus !== 'complete') return;
+    if (active || shaderStatus !== 'complete' || target === null) return;
     let cancelled = false;
+    const entryUi = useEntryUiStore.getState;
+    const isPrepared = (index: number) => entryUi().preparedPreviews.includes(index);
     const renderer = gl as unknown as WebGPURenderer;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const preparationTarget = new THREE.RenderTarget(size.x, size.y);
@@ -951,21 +955,28 @@ function PreviewReadySignal() {
         await yieldToLoadingTask();
       }
       if (cancelled || useProgress.getState().active) return;
-      markLoading('preview-meshes-mounted');
-      await preparePlanetSelectVisuals(scene, camera, {
-        render: (targetScene, targetCamera) => withPreparationOutput(renderer, preparationTarget,
-          () => gl.render(targetScene, targetCamera)),
-      }, prepareSceneView, () => cancelled);
+      if (!entryUi().previewReady) markLoading('preview-meshes-mounted');
+      if (!isPrepared(target)) {
+        await preparePlanetSelectVisuals(scene, camera, {
+          render: (targetScene, targetCamera) => withPreparationOutput(renderer, preparationTarget,
+            () => gl.render(targetScene, targetCamera)),
+        }, prepareSceneView, () => cancelled, {
+          firstIndex: target,
+          isPrepared: (index) => index !== target || isPrepared(index),
+          onPrepared: (index) => entryUi().markPreviewPrepared(index),
+        });
+      }
+      if (cancelled || entryUi().previewReady || !isPrepared(entryUi().selectedPlanetIndex)) return;
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (cancelled || useProgress.getState().active) return;
       markLoading('preview-gpu-ready');
-      useEntryUiStore.getState().setPreviewReady(true);
+      entryUi().setPreviewReady(true);
     };
     void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error))
       .finally(() => preparationTarget.dispose());
     return () => { cancelled = true; };
-  }, [active, camera, gl, ready, scene, shaderStatus, total]);
+  }, [active, camera, gl, scene, shaderStatus, target, total]);
   return null;
 }
 
@@ -1109,7 +1120,7 @@ function Scene() {
   const currentScene = useSceneStore((state) => state.currentScene);
   const isGameplay = currentScene === "PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
-  const previewReady = useEntryUiStore((state) => state.previewReady);
+  const allPreviewsPrepared = useEntryUiStore((state) => state.preparedPreviews.length === PLANET_SELECT_PREVIEW_VARIANTS.length);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
@@ -1180,7 +1191,8 @@ function Scene() {
       <GamePlanetMiniature physicsPrepared={gameplayPrepared} />
       <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />
       {!isGameplay && <CameraSound soundName="frozen" volume={0.12} loop />}
-      {!previewReady && <PreviewReadySignal />}
+      {/* 착륙 준비·게임 중에는 GPU를 양보하도록 미리보기 준비를 멈춘다 */}
+      {!allPreviewsPrepared && !isGameplay && landingPosition === null && <PreviewReadySignal />}
       {gameplayPrepared && (!isGameplay || !resourcesReady) && (
         <LobbyReadySignal
           gameplayPrepared={gameplayPrepared}
