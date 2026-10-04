@@ -76,7 +76,8 @@ function waitForPlanetAccess(signal: AbortSignal): Promise<void> {
 export default function PlanetSelectScreen({ active = true }: { active?: boolean }) {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const selectedIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
-  const setSelectedIndex = useEntryUiStore((state) => state.setSelectedPlanetIndex);
+  const pendingIndex = useEntryUiStore((state) => state.pendingPlanetIndex);
+  const requestPlanetIndex = useEntryUiStore((state) => state.requestPlanetIndex);
   const setPhase = useEntryUiStore((state) => state.setPhase);
   const phase = useEntryUiStore((state) => state.phase);
   const previewReady = useEntryUiStore((state) => state.previewReady);
@@ -111,13 +112,16 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     return () => window.clearTimeout(resetTimer);
   }, [active, setPhase]);
 
+  // 미리보기가 아직 준비되지 않은 행성은 빈 모델 대신 준비가 끝난 뒤 전환된다
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
-    setSelectedIndex((selectedIndex + direction + PLANETS.length) % PLANETS.length);
+    const from = pendingIndex ?? selectedIndex;
+    requestPlanetIndex((from + direction + PLANETS.length) % PLANETS.length);
   };
+  const waitingForPreview = pendingIndex !== null;
 
   const handleSelect = async () => {
-    if (selectedPlanet.locked || busy) return;
+    if (selectedPlanet.locked || busy || waitingForPreview) return;
     const preparingSnow = selectedPlanet.scene === 'PLANET';
     beginLoadingSegment('landing', { planet: selectedPlanet.theme });
     setIsLaunching(true);
@@ -260,10 +264,10 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             size="md"
             type="button"
             onClick={handleSelect}
-            disabled={selectedPlanet.locked || busy}
-            aria-busy={isLaunching}
+            disabled={selectedPlanet.locked || busy || waitingForPreview}
+            aria-busy={isLaunching || waitingForPreview}
           >
-            {selectedPlanet.locked ? "Coming Soon" : flightStarted ? "Launching" : isLaunching ? "Please Wait" : "Select Planet"}
+            {selectedPlanet.locked && !waitingForPreview ? "Coming Soon" : flightStarted ? "Launching" : isLaunching || waitingForPreview ? "Please Wait" : "Select Planet"}
           </HtmlButton>
 
           <HtmlButton
