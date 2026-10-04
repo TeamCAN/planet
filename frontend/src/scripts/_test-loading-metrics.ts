@@ -22,7 +22,7 @@ console.table = () => undefined;
 
 const {
   beginLoadingSegment, cancelLoadingSegment, clearLoadingRuns, endLoadingSegment,
-  markLoading, readLoadingRuns, summarizeLoadingRuns,
+  compareLoadingRuns, markLoading, readLoadingRuns, summarizeLoadingRuns,
 } = await import('@/global/utils/loadingMetrics');
 type LoadingRun = import('@/global/utils/loadingMetrics').LoadingRun;
 
@@ -74,6 +74,16 @@ const run = (totalMs: number, deltaMs: number, hidden = false): LoadingRun => ({
 });
 assert.deepEqual(summarizeLoadingRuns([run(100, 10), run(300, 30), run(200, 20), run(9000, 900, true)]), [
   { group: 'landing planet=snow', runs: 3, totalMs: 200, framesOver50Ms: 2, 'flight-end': 20 },
+]);
+
+// 개선 전·후 기록을 단계별 완료 시간 중앙값으로 비교하고, 한쪽에만 있는 단계는 '-'로 둔다
+const beforeRuns = [run(100, 10), run(300, 30), run(200, 20)];
+const afterRuns = [run(80, 5), { ...run(60, 4), steps: [{ name: 'flight-end', atMs: 4, deltaMs: 4 }, { name: 'reveal', atMs: 9, deltaMs: 5 }] }];
+assert.deepEqual(compareLoadingRuns(JSON.stringify(beforeRuns), afterRuns), [
+  { segment: 'landing', step: 'TOTAL (runs 3→2)', beforeMs: 200, afterMs: 70, diffMs: -130 },
+  { segment: 'landing', step: 'framesOver50Ms', beforeMs: 2, afterMs: 2, diffMs: 0 },
+  { segment: 'landing', step: 'flight-end', beforeMs: 20, afterMs: 4.5, diffMs: -15.5 },
+  { segment: 'landing', step: 'reveal', beforeMs: '-', afterMs: 9, diffMs: '-' },
 ]);
 
 clearLoadingRuns();
