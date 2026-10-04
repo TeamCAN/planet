@@ -155,6 +155,42 @@ export function summarizeLoadingRuns(runs: LoadingRun[] = readLoadingRuns()): Re
   });
 }
 
+/**
+ * 다른 빌드에서 복사한 실행 기록과 현재 기록을 구간·단계별로 비교한다.
+ * 단계 값은 구간 시작부터 그 단계가 끝날 때까지의 시간(중앙값)이다.
+ */
+export function compareLoadingRuns(
+  baseline: LoadingRun[] | string,
+  current: LoadingRun[] = readLoadingRuns(),
+): Record<string, string | number>[] {
+  const before = (typeof baseline === 'string' ? JSON.parse(baseline) as LoadingRun[] : baseline).filter((run) => !run.hidden);
+  const after = current.filter((run) => !run.hidden);
+  const value = (values: number[]) => values.length ? median(values) : '-';
+  const row = (segment: string, step: string, beforeValues: number[], afterValues: number[]) => {
+    const beforeMs = value(beforeValues);
+    const afterMs = value(afterValues);
+    return {
+      segment, step, beforeMs, afterMs,
+      diffMs: typeof beforeMs === 'number' && typeof afterMs === 'number' ? round(afterMs - beforeMs) : '-',
+    };
+  };
+  const rows: Record<string, string | number>[] = [];
+  for (const segment of new Set([...before, ...after].map((run) => run.segment))) {
+    const beforeRuns = before.filter((run) => run.segment === segment);
+    const afterRuns = after.filter((run) => run.segment === segment);
+    if (!beforeRuns.length || !afterRuns.length) continue;
+    rows.push(row(segment, `TOTAL (runs ${beforeRuns.length}→${afterRuns.length})`,
+      beforeRuns.map((run) => run.totalMs), afterRuns.map((run) => run.totalMs)));
+    rows.push(row(segment, 'framesOver50Ms',
+      beforeRuns.map((run) => run.framesOver50Ms), afterRuns.map((run) => run.framesOver50Ms)));
+    const steps = new Set([...afterRuns, ...beforeRuns].flatMap((run) => run.steps.map((step) => step.name)));
+    const stepTimes = (runs: LoadingRun[], name: string) => runs.flatMap((run) =>
+      run.steps.filter((step) => step.name === name).map((step) => step.atMs));
+    for (const name of steps) rows.push(row(segment, name, stepTimes(beforeRuns, name), stepTimes(afterRuns, name)));
+  }
+  return rows;
+}
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
@@ -246,6 +282,8 @@ if (enabled && typeof document !== 'undefined') {
     planetLoadingMetrics: {
       runs: readLoadingRuns,
       summary: () => console.table(summarizeLoadingRuns()),
+      // 개선 전 빌드에서 copy(JSON.stringify(planetLoadingMetrics.runs()))로 복사한 값을 넣는다
+      compare: (baseline: LoadingRun[] | string) => console.table(compareLoadingRuns(baseline)),
       clear: clearLoadingRuns,
     },
   });
