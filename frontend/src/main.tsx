@@ -3,7 +3,7 @@ import './index.css'
 import App from './App.tsx'
 import { WorldProvider } from 'koota/react'
 import { createWorld } from 'koota'
-import LevaProvider from '@/global/components/canvas/helpers/LevaProvider.tsx'
+import DeferredLevaProvider from '@/global/components/canvas/helpers/DeferredLevaProvider.tsx'
 import { beginLoadingSegment } from '@/global/utils/loadingMetrics'
 import { useSceneStore } from '@/scenes/stores/useSceneStore'
 
@@ -15,7 +15,7 @@ const world = createWorld();
 
 createRoot(document.getElementById('root')!).render(
   <WorldProvider world={world}>
-    <LevaProvider />
+    <DeferredLevaProvider />
     <App />
   </WorldProvider>,
 )
