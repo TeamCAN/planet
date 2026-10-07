@@ -47,10 +47,13 @@ import { useBrokenObstacleStore } from '@/features/planet/objects/stores/useBrok
 import { snowballSettings } from '@/features/snowball/constants';
 import { calcImpactHillDropScore, calcRemoteHitDamage } from '@/features/snowball/utils/calcRemoteHitDamage';
 import { stunPlayer } from '@/features/player/playerStun';
+import { remoteNetworkSnowballs } from '@/features/player/remotePlayerRegistry';
+import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
+import { useHitCooldownStore } from '@/features/snowball/stores/useHitCooldownStore';
 import {
   calculateSnowballRadius,
   calculateSnowballScoreValue,
-  INITIAL_SNOWBALL_SCORE,
+  MIN_SNOWBALL_SCORE,
 } from '@/features/snowball/score';
 import type {
   EnemyDeathServerEvent,
@@ -92,7 +95,7 @@ import { markLoading } from '@/global/utils/loadingMetrics';
 const queueTransform = (id: string, transform: NetworkTransform) => { pendingPeerRemovals.delete(id); pendingRemoteTransforms.set(id, transform); };
 const queueSnowball = (payload: SnowballSyncPayload) => {
   const score = Math.max(
-    INITIAL_SNOWBALL_SCORE,
+    MIN_SNOWBALL_SCORE,
     Number.isFinite(payload.totalScore)
       ? payload.totalScore!
       : calculateSnowballScoreValue(payload.radius) + (payload.bonusScore ?? 0),
@@ -201,13 +204,21 @@ export const useServerNetwork = () => {
     }
     const scene = useSceneStore.getState().currentScene;
     if (scene !== 'SNOW' && scene !== 'PLANET') return;
+    if (usePlayerDeathStore.getState().status === 'dead') return;
     const state = useSnowballStore.getState();
     if (state.invulnerableUntil > Date.now() && !impact.targetPosition) return;
-    const nextScore = Math.max(INITIAL_SNOWBALL_SCORE, state.score - calcRemoteHitDamage(state.score));
+    const reportedAttackerScore = Number.isFinite(impact.attackerScore) && impact.attackerScore! > 0
+      ? impact.attackerScore : remoteNetworkSnowballs.get(senderId)?.totalScore;
+    const nextScore = Math.max(MIN_SNOWBALL_SCORE,
+      state.score - calcRemoteHitDamage(state.score, reportedAttackerScore));
     const actualDamage = state.score - nextScore;
     state.startInvulnerability();
     state.setScore(nextScore);
     stunPlayer(impact.targetPeerId);
+    // 점수가 사망 임계까지 깎이면 눈덩이가 사라진 것으로 보고 죽는다. 이후는 익사와 같은
+    // 경로다 — 사망 요청 → 서버가 체력 0·스냅샷 제거 → 방 전체에 사망 이벤트.
+    // autoRespawn 없이 사망 화면을 유지한다.
+    if (nextScore <= MIN_SNOWBALL_SCORE) usePlayerDeathStore.getState().triggerDeath('combat');
     const snapshot = lastLocalSnowballRef.current;
     if (snapshot) emitMessage({ type: 'snowballSync', data: {
       ...snapshot, totalScore: nextScore, radius: calculateSnowballRadius(nextScore),
@@ -253,6 +264,10 @@ export const useServerNetwork = () => {
     if (message.type === 'snowImpactHillRejected') {
       useSnowImpactHillStore.getState().removeHill(message.data.id);
       return;
+    }
+    // 서버는 확정한 피격만 방 전체에 돌려준다 — 가격자·피격자·제3자 모두 같은 쿨다운 표를 만든다.
+    if (message.type === 'snowballImpact' && message.senderId && message.data?.targetPeerId) {
+      useHitCooldownStore.getState().recordConfirmedHit(message.senderId, message.data.targetPeerId);
     }
     if (message.type === 'snowballImpact' && message.senderId === mine) {
       stunPlayer(message.data.targetPeerId);

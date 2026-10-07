@@ -6,16 +6,24 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
 import { pendingRemoteSnowballs } from "@/features/network/networkEventQueue";
+import { useKillFeedStore } from "@/features/killFeed/stores/useKillFeedStore";
 
 // The dedicated server owns contact damage and resulting health.
 export function processPlayerDamageSystem() {
   const events = pendingPlayerDamages.splice(0);
-  for (const { playerId, hp, damage, initialSync, maxHealth = 100, healthRevision } of events) {
+  for (const { playerId, hp, damage, initialSync, maxHealth = 100, healthRevision, killerId } of events) {
+    // 스냅샷으로 들어온 사망 상태는 방금 일어난 킬이 아니다.
+    const reportKill = () => {
+      if (hp === 0 && !initialSync && playerId && typeof killerId === "string") {
+        useKillFeedStore.getState().push(killerId, playerId);
+      }
+    };
     if (playerId && playerId !== useNetworkStore.getState().playerId) {
       if (!Number.isFinite(hp) || hp < 0 || hp > 200) continue;
       const previousRevision = useRemotePlayerStore.getState().remoteHealth[playerId]?.revision ?? -1;
       if (healthRevision !== undefined && healthRevision < previousRevision) continue;
       useRemotePlayerStore.getState().updateRemoteHealth(playerId, hp, healthRevision ?? 0);
+      reportKill();
       if (hp === 0) {
         useRemoteSnowballStore.getState().removeSnowball(playerId);
         remoteNetworkSnowballs.delete(playerId);
@@ -28,6 +36,7 @@ export function processPlayerDamageSystem() {
     if (healthRevision !== undefined && healthRevision >= 0 && healthRevision < previousRevision) continue;
     usePlayerStatsStore.setState({ health: hp, maxHealth,
       serverHealthRevision: healthRevision !== undefined && healthRevision >= 0 ? healthRevision : previousRevision });
+    reportKill();
     if (hp === 0) usePlayerDeathStore.getState().triggerDeath("combat");
     else if (damage === 0 && hp === maxHealth) {
       // A new membership can have fresh server health even when the old client died before disconnecting.
