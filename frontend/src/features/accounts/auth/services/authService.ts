@@ -51,6 +51,14 @@ export const signUp = async (email: string, password: string): Promise<AuthSessi
   return response;
 };
 
+// Thrown when the session request never reached the backend, as opposed to an error response from it.
+export class BackendUnreachableError extends Error {
+  constructor() {
+    super("Backend server is unreachable.");
+    this.name = "BackendUnreachableError";
+  }
+}
+
 // Checks for an existing server session cookie; returns null if unauthenticated instead of throwing.
 export const getSession = async (): Promise<AuthSession | null> => {
   if (!auth.currentUser) return null;
@@ -58,6 +66,8 @@ export const getSession = async (): Promise<AuthSession | null> => {
   const response = await fetch(`${apiBaseUrl}/api/auth/session`, {
     credentials: "include",
     headers: { Authorization: `Bearer ${token}` },
+  }).catch(() => {
+    throw new BackendUnreachableError();
   });
   if (response.status === 401 || response.status === 403) {
     return null;
