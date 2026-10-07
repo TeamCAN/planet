@@ -24,6 +24,8 @@ export interface LoadingRun {
   steps: { name: string; atMs: number; deltaMs: number }[];
   framesOver50Ms: number;
   worstFrameMs: number;
+  /** 50ms 초과 프레임의 [구간 시작 기준 시각, 길이] */
+  longFrames?: [number, number][];
   /** 측정 중 탭이 가려져 수치를 신뢰할 수 없는 실행 */
   hidden: boolean;
   context: LoadingContext;
@@ -38,12 +40,14 @@ interface ActiveSegment {
   context: LoadingContext;
   framesOver50Ms: number;
   worstFrameMs: number;
+  longFrames: [number, number][];
   hidden: boolean;
 }
 
 const LONG_FRAME_MS = 50;
 const MAX_SEGMENT_MS = 120_000;
 const MAX_STORED_RUNS = 60;
+const MAX_LONG_FRAMES = 300;
 const STORAGE_KEY = 'planet.loading-metrics.runs';
 
 const enabled = typeof performance !== 'undefined' && (
@@ -72,7 +76,7 @@ export function beginLoadingSegment(
   if (!enabled) return;
   const state: ActiveSegment = {
     startedAt, endedAt: null, awaiting: [], steps: [], context: { ...context },
-    framesOver50Ms: 0, worstFrameMs: 0, hidden: false,
+    framesOver50Ms: 0, worstFrameMs: 0, longFrames: [], hidden: false,
   };
   activeSegments.set(segment, state);
   logStep(segment, state, 'START', startedAt);
@@ -217,6 +221,7 @@ function report(segment: LoadingSegment, state: ActiveSegment): void {
     steps,
     framesOver50Ms: state.framesOver50Ms,
     worstFrameMs: round(state.worstFrameMs),
+    longFrames: state.longFrames,
     hidden: state.hidden,
     context: state.context,
     resources: summarizeResources(state.startedAt, endedAt),
@@ -264,7 +269,10 @@ function monitorFrame(now: number): void {
       continue;
     }
     if (state.endedAt !== null) continue;
-    if (delta > LONG_FRAME_MS) state.framesOver50Ms += 1;
+    if (delta > LONG_FRAME_MS) {
+      state.framesOver50Ms += 1;
+      if (state.longFrames.length < MAX_LONG_FRAMES) state.longFrames.push([round(now - delta - state.startedAt), round(delta)]);
+    }
     state.worstFrameMs = Math.max(state.worstFrameMs, delta);
   }
   frameHandle = activeSegments.size ? requestAnimationFrame(monitorFrame) : 0;
