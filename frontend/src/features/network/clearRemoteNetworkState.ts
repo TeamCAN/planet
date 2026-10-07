@@ -16,6 +16,8 @@ import {
 } from "@/features/player/remotePlayerRegistry";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
+import { useHitCooldownStore } from "@/features/snowball/stores/useHitCooldownStore";
+import { useKillFeedStore } from "@/features/killFeed/stores/useKillFeedStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
@@ -42,6 +44,8 @@ export const clearRemoteNetworkState = () => {
     usePlayerStatsStore.setState({ serverHealthRevision: -1 });
     clearSkillEffects();
     usePlayerDeathStore.setState({ respawnPending: false });
+    useHitCooldownStore.getState().reset();
+    useKillFeedStore.getState().reset();
     clearSlimeFragments();
     pendingHits.clear(); resetServerSnapshots();
     const { remotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();

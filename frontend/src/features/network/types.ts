@@ -45,6 +45,8 @@ export interface SnowballImpactPayload {
     impactSpeed: number;
     wasDashing?: boolean;
     direction: { x: number; y: number; z: number };
+    // 가격자 점수. 피격자가 질량비 피해를 계산하는 데 쓴다. 서버가 동기화된 점수로 덮어쓴다.
+    attackerScore?: number;
 }
 
 // 큰 눈덩이에 부서진 소형 장애물(나무/돌)의 배치 id 목록
@@ -162,6 +164,8 @@ export interface PlayerDamagePayload {
     initialSync?: boolean;
     hp: number;
     damage: number;
+    // 사망(hp 0) 이벤트일 때 서버가 판정한 킬러(최근 5초 안의 마지막 확정 눈덩이 가격자)
+    killerId?: string | null;
 }
 
 export interface ItemPickupRequestPayload {

@@ -237,7 +237,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             />
 
             {!isDead && <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
-                <NameTagLabel displayName={displayName} />
+                <NameTagLabel displayName={displayName} peerId={peerId} />
             </group>}
 
             <ProceduralPlayerModel

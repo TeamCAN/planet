@@ -59,6 +59,105 @@ class SnowballKnockbackAuthorityTest {
                 .isEqualTo(acknowledged);
     }
 
+    @Test void attackerScoreComesFromTheSyncedSnowballNotTheClaim() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "attacker"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW"), "target"));
+        runtime.apply("room", "attacker", new DedicatedNetworkMessage("snowballSync",
+                MAPPER.createObjectNode().put("radius", 1.5).put("totalScore", 120), "attacker"));
+        ObjectNode impact = MAPPER.createObjectNode().put("id", "score-claim").put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5)
+                .put("attackerScore", 99_999);
+        impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 0);
+        impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+
+        JsonNode result = runtime.applySnowballImpact("room", "attacker", impact);
+        assertThat(result).isNotNull();
+        assertThat(result.path("attackerScore").asDouble()).isEqualTo(120);
+    }
+
+    @Test void hitImmunityIsGlobalBrieflyThenOnlyAgainstTheSameAttacker() {
+        var now = new AtomicLong(10_000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "a", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "a"));
+        runtime.apply("room", "b", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(4, 500, 0).put("scene", "SNOW"), "b"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+
+        assertThat(hitAndAcknowledge(runtime, "a", "a-1", target)).isTrue();
+        now.addAndGet(500);
+        assertThat(hitAndAcknowledge(runtime, "b", "b-1", target)).as("global window blocks everyone").isFalse();
+        now.addAndGet(500);
+        assertThat(hitAndAcknowledge(runtime, "b", "b-2", target)).as("another attacker may follow up").isTrue();
+        now.addAndGet(1_000);
+        assertThat(hitAndAcknowledge(runtime, "a", "a-2", target)).as("same attacker still on cooldown").isFalse();
+        now.addAndGet(1_100);
+        assertThat(hitAndAcknowledge(runtime, "a", "a-3", target)).as("same attacker after 3s").isTrue();
+    }
+
+    @Test void deadPlayersCannotHitOrBeHit() {
+        var runtime = new DedicatedRoomRuntime();
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "a", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "a"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        runtime.requestPlayerDeath("room", "target");
+        assertThat(hitAndAcknowledge(runtime, "a", "on-dead-target", target)).isFalse();
+    }
+
+    @Test void deathShortlyAfterASnowballHitCreditsTheAttacker() {
+        var now = new AtomicLong(10_000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "a", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "a"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        assertThat(hitAndAcknowledge(runtime, "a", "lethal", target)).isTrue();
+
+        now.addAndGet(200);
+        runtime.requestPlayerDeath("room", "target");
+        var death = runtime.drainContactDamage("room").stream().filter(event -> event.hp() == 0).findFirst();
+        assertThat(death).isPresent();
+        assertThat(death.get().killerId()).isEqualTo("a");
+    }
+
+    @Test void staleSnowballHitDoesNotClaimALaterDeath() {
+        var now = new AtomicLong(10_000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "a", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "a"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        assertThat(hitAndAcknowledge(runtime, "a", "old", target)).isTrue();
+
+        now.addAndGet(6_000);
+        runtime.requestPlayerDeath("room", "target");
+        var death = runtime.drainContactDamage("room").stream().filter(event -> event.hp() == 0).findFirst();
+        assertThat(death).isPresent();
+        assertThat(death.get().killerId()).isNull();
+    }
+
+    private static boolean hitAndAcknowledge(DedicatedRoomRuntime runtime, String attacker, String hitId, ObjectNode target) {
+        ObjectNode impact = MAPPER.createObjectNode().put("id", hitId).put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5);
+        impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 0);
+        impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+        JsonNode result = runtime.applySnowballImpact("room", attacker, impact);
+        if (result == null) return false;
+        ObjectNode back = target.deepCopy().put("knockbackAckId", result.path("knockbackAckId").asText());
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", back, "target"));
+        return true;
+    }
+
     @Test void invalidImpactCannotMoveAnotherPlayer() {
         var runtime = new DedicatedRoomRuntime();
         runtime.createRoom("room");
