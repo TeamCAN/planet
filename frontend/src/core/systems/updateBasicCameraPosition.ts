@@ -53,6 +53,8 @@ const _handoffStartPosition = new Three.Vector3();
 const _handoffStartQuaternion = new Three.Quaternion();
 const _handoffTargetQuaternion = new Three.Quaternion();
 const _handoffLookAtMatrix = new Three.Matrix4();
+const _followPos = new Three.Vector3();
+let _followPosReady = false;
 let _dashDistanceOffset = 0;
 let _hitShakeIntensity = 0;
 let _wasCollidingForShake = false;
@@ -89,6 +91,7 @@ export const resetBasicCameraState = () => {
   _oldUp.set(0, 1, 0);
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
+  _followPosReady = false;
   _dashDistanceOffset = 0;
   _hitShakeIntensity = 0;
   _wasCollidingForShake = false;
@@ -182,6 +185,19 @@ const updateSceneBasicCameraPosition = (
   }
 
   _playerPos.copy(activePlayer.position);
+  if (mode === "tps") {
+    // Trail the player's translation slightly so strafing reads as camera motion; rotation stays 1:1 with the mouse.
+    const snapDistanceSq = cameraSettings.tpsFollowSnapDistance * cameraSettings.tpsFollowSnapDistance;
+    if (!_followPosReady || _followPos.distanceToSquared(_playerPos) > snapDistanceSq) {
+      _followPos.copy(_playerPos);
+    } else {
+      _followPos.lerp(_playerPos, 1 - Math.exp(-delta * cameraSettings.tpsFollowLerpFactor));
+    }
+    _followPosReady = true;
+    _playerPos.copy(_followPos);
+  } else {
+    _followPosReady = false;
+  }
   _oldUp.copy(_localUp);
   _localUp.copy(activePlayer.up);
 
