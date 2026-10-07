@@ -41,6 +41,13 @@ import { resetSnowPlayerMovementState } from '@/core/systems/updateSnowPlayerMov
 const _playerFramePosition = new THREE.Vector3();
 const _playerFrameDisplacement = new THREE.Vector3();
 const _playerFrameUp = new THREE.Vector3();
+const _standingScale = new THREE.Vector3(1, 1, 1);
+const _proneScale = new THREE.Vector3(
+  playerSettings.proneVisualScale.x,
+  playerSettings.proneVisualScale.y,
+  playerSettings.proneVisualScale.z,
+);
+const _visualOffset = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
@@ -60,6 +67,7 @@ const Player = ({
   const bodyColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const sensorColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const meshRef = useRef<THREE.Group>(null!);
+  const weaponAnchorRef = useRef<THREE.Group>(null);
   const playerMaterialRef = useRef<MeshStandardNodeMaterial>(null);
   const playerRootRef = useRef<THREE.Group>(null!);
   const groupRef = useRef<THREE.Group>(null!);
@@ -191,6 +199,15 @@ const Player = ({
       );
     }
 
+    if (meshRef.current) {
+      // 엎드리면 원격 플레이어와 같은 비율로 납작하게 눌린다
+      const isProne = characterAnimationRef.current?.isProne ?? false;
+      const postureAlpha = 1 - Math.exp(-delta * 14);
+      meshRef.current.scale.lerp(isProne ? _proneScale : _standingScale, postureAlpha);
+      _visualOffset.set(0, isProne ? playerSettings.proneVisualYOffset : 0, 0);
+      meshRef.current.position.lerp(_visualOffset, postureAlpha);
+    }
+
     if (rbRef.current && delta > 0) {
       const translation = rbRef.current.translation();
       _playerFramePosition.set(translation.x, translation.y, translation.z);
@@ -260,6 +277,7 @@ const Player = ({
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
         characterAnimationRef.current = controller;
         controller.visualObject = meshRef.current ?? null;
+        controller.weaponAnchor = weaponAnchorRef.current ?? null;
 
         playerEntity = kootaWorld.spawn(
           IsPlayer(),
@@ -388,6 +406,7 @@ const Player = ({
             <ProceduralPlayerModel
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}
+              weaponAnchorRef={weaponAnchorRef}
               motionSpeedRef={smoothedPlayerSpeedRef}
               jumpMotionRef={characterAnimationRef}
               bodyColor={playerColor}

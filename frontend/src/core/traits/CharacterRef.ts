@@ -41,6 +41,8 @@ export class Character {
   knockbackVelocity = new THREE.Vector3();
 
   visualObject: THREE.Object3D | null = null;
+  // Point on the animated body the held weapon is carried at, so it follows hops and squash.
+  weaponAnchor: THREE.Object3D | null = null;
   private _visualPos = new THREE.Vector3();
 
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
