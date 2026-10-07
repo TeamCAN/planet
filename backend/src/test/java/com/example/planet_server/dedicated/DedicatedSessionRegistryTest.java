@@ -301,6 +301,75 @@ class DedicatedSessionRegistryTest {
 				.hasMessage("Dedicated server lock was lost");
 	}
 
+	@Test
+	void autoJoinChecksLeaseOnlyBeforeJoiningTheCandidate() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-open", autoMatchRecord("Open", 4, 1000L, "player-a"));
+		FakeLease lease = new FakeLease("server-current", null);
+		DedicatedSessionRegistry registry = registry(store, lease);
+		registry.afterPropertiesSet();
+
+		registry.autoJoin("player-new");
+
+		assertThat(lease.verifyCount).isEqualTo(1);
+	}
+
+	@Test
+	void autoJoinChecksLeaseBeforeEachRetriedCandidate() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-full", autoMatchRecord("Full", 2, 1000L, "player-a"));
+		store.records.put("session-next", autoMatchRecord("Next", 2, 2000L, "player-b"));
+		FakeLease lease = new FakeLease("server-current", null);
+		DedicatedSessionRegistry registry = registry(store, lease);
+		registry.afterPropertiesSet();
+		// 캐시에는 빈자리가 있지만 트랜잭션 시점에는 꽉 찬 후보
+		store.records.put("session-full", autoMatchRecord("Full", 2, 1000L, "player-a", "player-c"));
+
+		DedicatedSessionView joined = registry.autoJoin("player-new");
+
+		assertThat(joined.sessionId()).isEqualTo("session-next");
+		assertThat(lease.verifyCount).isEqualTo(2);
+	}
+
+	@Test
+	void autoJoinChecksLeaseBeforeCreatingFallbackSession() {
+		FakeStore store = new FakeStore();
+		FakeLease lease = new FakeLease("server-current", null);
+		DedicatedSessionRegistry registry = registry(store, lease);
+		registry.afterPropertiesSet();
+
+		registry.autoJoin("player-new");
+
+		assertThat(lease.verifyCount).isEqualTo(1);
+		assertThat(store.records).hasSize(1);
+	}
+
+	@Test
+	void autoJoinRejectsWithoutChangingSessionsWhenLeaseIsLost() {
+		FakeStore store = new FakeStore();
+		store.records.put("session-open", autoMatchRecord("Open", 4, 1000L, "player-a"));
+		FakeLease lease = new FakeLease("server-current", null);
+		DedicatedSessionRegistry registry = registry(store, lease);
+		registry.afterPropertiesSet();
+		lease.active = false;
+
+		assertThatThrownBy(() -> registry.autoJoin("player-new"))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Dedicated server lock was lost");
+		assertThat(store.records.get("session-open").memberIds()).containsExactly("player-a");
+
+		FakeStore emptyStore = new FakeStore();
+		FakeLease emptyLease = new FakeLease("server-current", null);
+		DedicatedSessionRegistry emptyRegistry = registry(emptyStore, emptyLease);
+		emptyRegistry.afterPropertiesSet();
+		emptyLease.active = false;
+
+		assertThatThrownBy(() -> emptyRegistry.autoJoin("player-new"))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessage("Dedicated server lock was lost");
+		assertThat(emptyStore.records).isEmpty();
+	}
+
 	private static DedicatedSessionRegistry registry(FakeStore store) {
 		return registry(store, new FakeLease("server-current", null));
 	}
@@ -411,6 +480,7 @@ class DedicatedSessionRegistryTest {
 		private final DedicatedServerLeaseState state;
 		boolean active = true;
 		boolean heartbeatStarted;
+		int verifyCount;
 
 		FakeLease(String serverId, String previousServerId) {
 			this.state = new DedicatedServerLeaseState(serverId, "owner-test", "hash-test", previousServerId);
@@ -428,6 +498,7 @@ class DedicatedSessionRegistryTest {
 
 		@Override
 		public void verifyActive() {
+			verifyCount++;
 			if (!active) throw new IllegalStateException("Dedicated server lock was lost");
 		}
 

@@ -78,7 +78,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	public synchronized DedicatedSessionView autoJoin(String playerId) {
 		requireReady();
 		requirePlayer(playerId);
-		verifyLease();
+		// 소유권 확인은 실제로 쓰는 join/create가 각 시도 직전에 한다(RTDB 왕복 중복 제거)
 		List<Map.Entry<String, DedicatedSessionRecord>> candidates = sessions.entrySet().stream()
 				.filter(entry -> entry.getValue().isAutoMatch()
 						&& !entry.getValue().isInviteOnly()
