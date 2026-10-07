@@ -4,6 +4,7 @@ import AuthManager from "@/features/accounts/auth/components/authManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import SnowballScoreboard from "@/features/snowball/SnowballScoreboard";
+import KillFeed from "@/features/killFeed/components/KillFeed";
 import { PlayerDeathOverlayHost } from "@/scenes/PlayerDeathOverlayHost";
 import { WeatherScreenOverlay } from "@/features/weather";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
@@ -59,6 +60,7 @@ export default function PlanetGameplayOverlay() {
         <SnowballScoreboard />
         <PlayerCompass />
         <SnowHud />
+        <KillFeed />
         <PlanetControlsHint />
         <PlanetUiModeSwitch />
         <WeatherScreenOverlay />
