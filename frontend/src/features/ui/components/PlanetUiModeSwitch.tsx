@@ -7,11 +7,12 @@ export function PlanetUiModeSwitch() {
   const role = useAuthStore((state) => state.user?.role);
   const isGuest = useAuthStore((state) => state.isGuest);
   const useAdmin = useAuthStore((state) => state.useAdmin);
+  const isBackendUnreachable = useAuthStore((state) => state.isBackendUnreachable);
   const mode = usePlanetUiModeStore((state) => state.mode);
   const toggleMode = usePlanetUiModeStore((state) => state.toggleMode);
   const isDevelopment = mode === 'development';
 
-  if (!canUseDevelopmentMode(role, isGuest, useAdmin)) return null;
+  if (!canUseDevelopmentMode(role, isGuest, useAdmin, isBackendUnreachable)) return null;
 
   return (
     <button
