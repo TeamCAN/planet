@@ -12,8 +12,9 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
-import { paceLoadingTasks, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 import { sound } from '@/features/audio/sound';
+import { beginLoadingSegment, cancelLoadingSegment, endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 
 type PlanetOption = {
   scene: string;
@@ -75,22 +76,28 @@ function waitForPlanetAccess(signal: AbortSignal): Promise<void> {
 export default function PlanetSelectScreen({ active = true }: { active?: boolean }) {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const selectedIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
-  const setSelectedIndex = useEntryUiStore((state) => state.setSelectedPlanetIndex);
+  const pendingIndex = useEntryUiStore((state) => state.pendingPlanetIndex);
+  const requestPlanetIndex = useEntryUiStore((state) => state.requestPlanetIndex);
   const setPhase = useEntryUiStore((state) => state.setPhase);
   const phase = useEntryUiStore((state) => state.phase);
   const previewReady = useEntryUiStore((state) => state.previewReady);
   const [loadingVisible, setLoadingVisible] = useState(() => !previewReady);
+  const [revealing, setRevealing] = useState(false);
+  // 로더가 걷히기 시작하면 드러난 부분부터 조작 가능. 아직 덮인 부분의 입력은 로더가 받는다.
+  const startReveal = useCallback(() => {
+    endLoadingSegment('select');
+    endLoadingSegment('restore');
+    setRevealing(true);
+  }, []);
   const completeLoading = useCallback(() => setLoadingVisible(false), []);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const launchAbortRef = useRef<AbortController | null>(null);
-  const releasePacingRef = useRef<(() => void) | null>(null);
   const plannedRoomIdRef = useRef<string | undefined>(undefined);
   const plannedSpawnRequestIdRef = useRef<number | undefined>(undefined);
   useEffect(() => () => {
     launchAbortRef.current?.abort();
-    releasePacingRef.current?.();
   }, []);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
@@ -106,14 +113,17 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     return () => window.clearTimeout(resetTimer);
   }, [active, setPhase]);
 
+  // 미리보기가 아직 준비되지 않은 행성은 빈 모델 대신 준비가 끝난 뒤 전환된다
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
-    setSelectedIndex((selectedIndex + direction + PLANETS.length) % PLANETS.length);
+    const from = pendingIndex ?? selectedIndex;
+    requestPlanetIndex((from + direction + PLANETS.length) % PLANETS.length);
   };
+  const waitingForPreview = pendingIndex !== null;
 
   const handleSelect = async () => {
-    if (selectedPlanet.locked || busy) return;
-    const preparingSnow = selectedPlanet.scene === 'PLANET';
+    if (selectedPlanet.locked || busy || waitingForPreview) return;
+    beginLoadingSegment('landing', { planet: selectedPlanet.theme });
     setIsLaunching(true);
     setLaunchError(null);
     const controller = new AbortController();
@@ -123,11 +133,13 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
-      if (preparingSnow) releasePacingRef.current = paceLoadingTasks();
+      markLoading('select-yielded');
       await waitForPlanetAccess(controller.signal);
+      markLoading('planet-access-ready', { online: useNetworkStore.getState().connectionState !== 'disconnected' });
       if (selectedPlanet.scene === 'EMBER_PLANET') {
         void sound.play('planetEntry', { volume: 0.8 });
         useSpawnStore.getState().clearLandingPlan();
+        markLoading('gameplay-scene-set');
         if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
         return;
       }
@@ -139,6 +151,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
           const planned = planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
           useEntryUiStore.getState().setResourcesReady(false);
           useSpawnStore.getState().setLandingPlan(planned);
+          markLoading('landing-planned');
           plannedRoomIdRef.current = network.roomId;
           plannedSpawnRequestIdRef.current = network.spawnRequestId;
         }
@@ -149,17 +162,19 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             || (current.connectionState === 'connected' && current.roomId && current.initialSyncRoomId === current.roomId))) break;
       }
       if (controller.signal.aborted) return;
-      releasePacingRef.current?.();
-      releasePacingRef.current = null;
       useLoadingStore.getState().setWorldRevealActive(false);
+      markLoading('flight-start');
       setPhase("launching");
       const entryAudioPromise = sound.play('planetEntry', { volume: 0.8 });
       const motionVersion = setEntryPlanetMotionTarget("launch");
       await waitForEntryPlanetMotion(motionVersion, controller.signal);
+      markLoading('flight-end');
       const entryAudio = await entryAudioPromise;
       if (entryAudio?.isPlaying) entryAudio.stop();
+      markLoading('gameplay-scene-set');
       if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
     } catch (error) {
+      cancelLoadingSegment('landing');
       if (!controller.signal.aborted) {
         console.error('행성 입장 준비 실패', error);
         setLaunchError(error instanceof Error && error.message === 'Session connection timed out'
@@ -168,14 +183,12 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
         setIsLaunching(false);
         setPhase("idle");
       }
-    } finally {
-      releasePacingRef.current?.();
-      releasePacingRef.current = null;
     }
   };
 
   const handleBackToEntry = () => {
     if (busy) return;
+    cancelLoadingSegment('select');
     setEntryPlanetMotionTarget("entry");
     resetTransition();
     setPhase("idle");
@@ -185,12 +198,12 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   return (
     <>
     {loadingVisible && (
-      <LoadingScreen presentationOnly entered presentationReady={previewReady} onComplete={completeLoading} />
+      <LoadingScreen presentationOnly entered presentationReady={previewReady} onExitStart={startReveal} onComplete={completeLoading} />
     )}
     <div
       className={`ps ps--${selectedPlanet.theme}${flightStarted ? " ps--launching" : ""} ${active ? "ps--active" : "ps--inactive"}`}
       aria-hidden={!active}
-      inert={!active || returning || loadingVisible ? true : undefined}
+      inert={!active || returning || (loadingVisible && !revealing) ? true : undefined}
     >
       <div className="ps__vignette" />
       <main className="ps__overlay">
@@ -245,10 +258,10 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             size="md"
             type="button"
             onClick={handleSelect}
-            disabled={selectedPlanet.locked || busy}
-            aria-busy={isLaunching}
+            disabled={selectedPlanet.locked || busy || waitingForPreview}
+            aria-busy={isLaunching || waitingForPreview}
           >
-            {selectedPlanet.locked ? "Coming Soon" : flightStarted ? "Launching" : isLaunching ? "Please Wait" : "Select Planet"}
+            {selectedPlanet.locked && !waitingForPreview ? "Coming Soon" : flightStarted ? "Launching" : isLaunching || waitingForPreview ? "Please Wait" : "Select Planet"}
           </HtmlButton>
 
           <HtmlButton

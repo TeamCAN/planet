@@ -51,6 +51,38 @@ async function main() {
   });
   assert.deepEqual(rendered, [...variants.map((v) => v.name), 'planet-select-ember']);
   assert.deepEqual(variants.map((v) => v.visible), initial);
+  // 선택한 행성을 먼저 준비하고, 준비된 행성은 건너뛰며, 행성마다 완료를 알린다
+  const preparedOrder: number[] = [];
+  const priorityRendered: string[] = [];
+  await preparePlanetSelectVisuals(scene, camera, renderer, async () => {
+    priorityRendered.push(variants.filter((v) => v.visible)[0].name);
+  }, () => false, {
+    firstIndex: 2,
+    isPrepared: (index) => index === 1,
+    onPrepared: async (index) => { preparedOrder.push(index); await Promise.resolve(); },
+  });
+  assert.deepEqual(preparedOrder, [2, 0], 'The selected planet is prepared first and prepared planets are skipped');
+  assert.deepEqual(priorityRendered, ['planet-select-violet', 'landing-planet-content', 'planet-select-ember']);
+  assert.deepEqual(variants.map((v) => v.visible), initial);
+  // 준비되지 않은 행성으로의 전환은 준비가 끝날 때 적용되고, 다른 선택으로 바꾸면 예약이 바뀐다
+  const selection = useEntryUiStore.getState();
+  selection.resetResources();
+  selection.markPreviewPrepared(0);
+  selection.requestPlanetIndex(0);
+  assert.equal(useEntryUiStore.getState().selectedPlanetIndex, 0);
+  selection.requestPlanetIndex(1);
+  assert.equal(useEntryUiStore.getState().selectedPlanetIndex, 0, 'An unprepared planet must not be shown yet');
+  assert.equal(useEntryUiStore.getState().pendingPlanetIndex, 1);
+  selection.requestPlanetIndex(2);
+  selection.markPreviewPrepared(1);
+  assert.equal(useEntryUiStore.getState().selectedPlanetIndex, 0, 'A replaced request must not be applied');
+  selection.markPreviewPrepared(2);
+  assert.equal(useEntryUiStore.getState().selectedPlanetIndex, 2);
+  assert.equal(useEntryUiStore.getState().pendingPlanetIndex, null);
+  selection.requestPlanetIndex(0);
+  assert.equal(useEntryUiStore.getState().selectedPlanetIndex, 0);
+  selection.resetResources();
+  assert.deepEqual(useEntryUiStore.getState().preparedPreviews, []);
   await assert.rejects(preparePlanetSelectVisuals(scene, camera, renderer, async () => {
     throw new Error('GPU rendering failed');
   }), /GPU rendering failed/);
@@ -85,6 +117,6 @@ async function main() {
   await assert.rejects(waitForLandingResources(new AbortController().signal, 5), /timed out/);
   assert.equal(useEntryUiStore.getState().resourcesReady, false);
   assert.equal(useEntryUiStore.getState().previewReady, false);
-  console.log('PASS: all preview variants rendered, GPU failure and cancellation restored, independent landing readiness');
+  console.log('PASS: all preview variants rendered, priority and deferred planet switches, GPU failure and cancellation restored, independent landing readiness');
 }
 void main();

@@ -8,6 +8,7 @@ import { COLLISION_GROUPS } from '@/global/constants';
 import type { ReactNode } from "react";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { scheduleLoadingRetry, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { WeaponRef } from '@/core/traits/WeaponRef';
@@ -141,6 +142,8 @@ const Player = ({
       controller.characterRigidBody.setNextKinematicTranslation(frozenPosition);
     });
     useLoadingStore.getState().setPlayerPhysicsFrozen(false);
+    endLoadingSegment('landing');
+    endLoadingSegment('restore');
   }, [kootaWorld]);
   // 플레이어 입장 시 dissolve 효과로 등장
   useDissolveEntry(groupRef, {
@@ -268,6 +271,7 @@ const Player = ({
         );
         resetBasicCameraState();
         useLoadingStore.getState().completePlayerSpawn();
+        markLoading('player-spawn-ready');
 
         const respawnHandler = () => {
           const [x, y, z] = positionRef.current;

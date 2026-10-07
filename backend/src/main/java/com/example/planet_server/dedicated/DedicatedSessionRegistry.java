@@ -59,7 +59,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		verifyLease();
 		String sessionId = UUID.randomUUID().toString();
 		DedicatedSessionRecord record = createRecord(playerId, payload);
-		DedicatedSessionRecord cachedRecord = store.create(sessionId, record);
+		DedicatedSessionRecord cachedRecord = SessionEntryTiming.store(() -> store.create(sessionId, record));
 		sessions.put(sessionId, cachedRecord);
 		return cachedRecord.toView(sessionId);
 	}
@@ -69,7 +69,8 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		requirePlayer(playerId);
 		verifyLease();
 		if (sessionId == null || sessionId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "sessionId is required.");
-		DedicatedSessionRecord cachedRecord = store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword));
+		DedicatedSessionRecord cachedRecord = SessionEntryTiming.store(
+				() -> store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword)));
 		sessions.put(sessionId, cachedRecord);
 		return cachedRecord.toView(sessionId);
 	}
@@ -77,7 +78,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	public synchronized DedicatedSessionView autoJoin(String playerId) {
 		requireReady();
 		requirePlayer(playerId);
-		verifyLease();
+		// 소유권 확인은 실제로 쓰는 join/create가 각 시도 직전에 한다(RTDB 왕복 중복 제거)
 		List<Map.Entry<String, DedicatedSessionRecord>> candidates = sessions.entrySet().stream()
 				.filter(entry -> entry.getValue().isAutoMatch()
 						&& !entry.getValue().isInviteOnly()
@@ -103,7 +104,8 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		requireReady();
 		if (playerId == null || sessionId == null) return;
 		verifyLease();
-		DedicatedSessionRecord transactionRecord = store.transaction(sessionId, record -> leaveRecord(record, playerId));
+		DedicatedSessionRecord transactionRecord = SessionEntryTiming.store(
+				() -> store.transaction(sessionId, record -> leaveRecord(record, playerId)));
 		if (transactionRecord == null) {
 			sessions.remove(sessionId);
 			return;
@@ -191,7 +193,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	private void verifyLease() {
-		serverLease.verifyActive();
+		SessionEntryTiming.verifyLease(serverLease::verifyActive);
 	}
 
 	private void requireReady() {

@@ -33,6 +33,7 @@ import { beginBasicCameraHandoff, clampCameraOutsideWater } from "@/core/systems
 import { remapLandingView } from "@/features/camera/landingView";
 import { SnowPlanetGameplaySystems } from "@/scenes/SnowPlanetScene";
 import { SnowyPlanetIcePhysics, SnowyPlanetTerrainPhysics } from "@/features/planet/snow/rendering/SnowyPlanetRenderer";
+import { SnowSurfaceProvider } from "@/features/planet/snow/rendering/SnowSurfaceProvider";
 import { ENTRY_PLANET_CONTENT_ORIENTATION } from "@/scenes/entry/entryPlanetOrientation";
 import {
   getEntryPlanetMotion,
@@ -65,26 +66,20 @@ import LandingPerformanceTracker from "@/global/components/canvas/helpers/Landin
 import SceneMonitor from "@/global/components/canvas/helpers/SceneMonitor";
 import { CSMProvider } from "@/features/shadow/CSMProvider";
 import { useDevelopmentMode } from "@/features/ui/hooks/useDevelopmentMode";
-import { arePlanetSelectPreviewMeshesReady, preparePlanetSelectVisuals } from "@/features/graphic/gpuPreparation/planetSelectPreparation";
+import { arePlanetSelectPreviewMeshesReady, PLANET_SELECT_PREVIEW_VARIANTS, preparePlanetSelectVisuals } from "@/features/graphic/gpuPreparation/planetSelectPreparation";
 import { prepareSceneInBatches } from '@/features/graphic/gpuPreparation/sceneBatchPreparation';
 import { withPreparationOutput } from '@/features/graphic/gpuPreparation/preparationOutput';
 import { SnowDepthField } from '@/features/planet/snow/depth/SnowDepthField';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { celestialVisualScene } from '@/features/time/celestialScene';
+import { markLoading } from '@/global/utils/loadingMetrics';
+import { LOBBY_SKYBOX_FILES } from '@/scenes/lobbyAssets';
 import { isGameplayBackgroundObject, withGameplayBackground } from '@/features/graphic/gpuPreparation/gameplayBackgroundPreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
 const LOBBY_CAMERA_POSITION: [number, number, number] = [0, 130, 1560];
-const LOBBY_SKYBOX_FILES = [
-  '/assets/textures/skybox/px.png',
-  '/assets/textures/skybox/nx.png',
-  '/assets/textures/skybox/py.png',
-  '/assets/textures/skybox/ny.png',
-  '/assets/textures/skybox/pz.png',
-  '/assets/textures/skybox/nz.png',
-];
 const IDENTITY_QUATERNION = new THREE.Quaternion();
 const UNIT_PLANET_SCALE = new THREE.Vector3(1, 1, 1);
 const LANDING_HANDOFF_MS = 1;
@@ -938,14 +933,18 @@ function LockedLobbyPlanet({
   );
 }
 
+// 선택한 행성 미리보기만 준비해 선택 화면을 공개하고, 나머지 행성은 사용자가 넘길 때 준비한다.
+// 공개된 화면에서 백그라운드 셰이더 준비로 프레임이 멈추지 않게 하기 위함이다.
 function PreviewReadySignal() {
   const { active, total } = useProgress();
   const shaderStatus = useLoadingStore((state) => state.shaderStatus);
-  const ready = useEntryUiStore((state) => state.previewReady);
+  const target = useEntryUiStore((state) => state.previewReady ? state.pendingPlanetIndex : state.selectedPlanetIndex);
   const { gl, scene, camera } = useThree();
   useEffect(() => {
-    if (ready || active || shaderStatus !== 'complete') return;
+    if (active || shaderStatus !== 'complete' || target === null) return;
     let cancelled = false;
+    const entryUi = useEntryUiStore.getState;
+    const isPrepared = (index: number) => entryUi().preparedPreviews.includes(index);
     const renderer = gl as unknown as WebGPURenderer;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const preparationTarget = new THREE.RenderTarget(size.x, size.y);
@@ -957,19 +956,28 @@ function PreviewReadySignal() {
         await yieldToLoadingTask();
       }
       if (cancelled || useProgress.getState().active) return;
-      await preparePlanetSelectVisuals(scene, camera, {
-        render: (targetScene, targetCamera) => withPreparationOutput(renderer, preparationTarget,
-          () => gl.render(targetScene, targetCamera)),
-      }, prepareSceneView, () => cancelled);
+      if (!entryUi().previewReady) markLoading('preview-meshes-mounted');
+      if (!isPrepared(target)) {
+        await preparePlanetSelectVisuals(scene, camera, {
+          render: (targetScene, targetCamera) => withPreparationOutput(renderer, preparationTarget,
+            () => gl.render(targetScene, targetCamera)),
+        }, prepareSceneView, () => cancelled, {
+          firstIndex: target,
+          isPrepared: (index) => index !== target || isPrepared(index),
+          onPrepared: (index) => entryUi().markPreviewPrepared(index),
+        });
+      }
+      if (cancelled || entryUi().previewReady || !isPrepared(entryUi().selectedPlanetIndex)) return;
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (cancelled || useProgress.getState().active) return;
-      useEntryUiStore.getState().setPreviewReady(true);
+      markLoading('preview-gpu-ready');
+      entryUi().setPreviewReady(true);
     };
     void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error))
       .finally(() => preparationTarget.dispose());
     return () => { cancelled = true; };
-  }, [active, camera, gl, ready, scene, shaderStatus, total]);
+  }, [active, camera, gl, scene, shaderStatus, target, total]);
   return null;
 }
 
@@ -1004,8 +1012,10 @@ function LobbyReadySignal({
         await yieldToLoadingTask();
       }
       if (cancelled) return;
+      markLoading('landing-cpu-ready');
       await SnowDepthField.waitUntilPrepared();
       if (cancelled) return;
+      markLoading('snow-depth-ready');
       if (gameplayActive) {
         // Direct restoration has no selection/landing plan. Prepare the live
         // player camera and shadows before allowing the loading screen to fade.
@@ -1034,6 +1044,7 @@ function LobbyReadySignal({
         () => targetView(() => withLandingSceneView(scene, () => compileSceneView(scene, gameplayCamera), false)),
         undefined, () => cancelled)));
       if (cancelled) return;
+      markLoading('landing-shaders-compiled');
       await targetView(() => prepareSceneDepthView(scene, gameplayCamera));
       if (cancelled) return;
       await yieldToLoadingTask();
@@ -1045,7 +1056,9 @@ function LobbyReadySignal({
       if (cancelled) return;
       await yieldToLoadingTask();
       await yieldToLoadingTask();
-      if (!cancelled && gameplayPrepared) setResourcesReady(true);
+      if (cancelled || !gameplayPrepared) return;
+      markLoading('landing-gpu-ready');
+      setResourcesReady(true);
     }).catch((error: unknown) => console.error('착륙 화면 사전 준비 실패', error));
 
     return () => {
@@ -1109,6 +1122,7 @@ function Scene() {
   const isGameplay = currentScene === "PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const previewReady = useEntryUiStore((state) => state.previewReady);
+  const allPreviewsPrepared = useEntryUiStore((state) => state.preparedPreviews.length === PLANET_SELECT_PREVIEW_VARIANTS.length);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
   const debugCamera = useLevaRuntimeStore((state) => state.debugCamera);
@@ -1172,6 +1186,8 @@ function Scene() {
         </group>
         <GameplayBackgroundPreparation />
       </>}
+      {/* 눈 깊이 compute 준비는 스폰 위치와 무관하므로 선택 화면이 공개되면 미리 시작해 클릭 후 대기를 줄인다 */}
+      {(previewReady || gameplayPrepared) && <SnowSurfaceProvider />}
       {gameplayPrepared && <SnowyPlanetTerrainPhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
       />}
@@ -1179,7 +1195,8 @@ function Scene() {
       <GamePlanetMiniature physicsPrepared={gameplayPrepared} />
       <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />
       {!isGameplay && <CameraSound soundName="frozen" volume={0.12} loop />}
-      {!previewReady && <PreviewReadySignal />}
+      {/* 착륙 준비·게임 중에는 GPU를 양보하도록 미리보기 준비를 멈춘다 */}
+      {!allPreviewsPrepared && !isGameplay && landingPosition === null && <PreviewReadySignal />}
       {gameplayPrepared && (!isGameplay || !resourcesReady) && (
         <LobbyReadySignal
           gameplayPrepared={gameplayPrepared}
@@ -1296,6 +1313,7 @@ function PlanetBackground() {
         zIndex: 0,
       }}
       onCreated={({ gl }) => {
+        markLoading('canvas-created');
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.04;
       }}
