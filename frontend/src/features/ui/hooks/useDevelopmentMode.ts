@@ -6,6 +6,7 @@ export function useDevelopmentMode() {
   const role = useAuthStore((state) => state.user?.role);
   const isGuest = useAuthStore((state) => state.isGuest);
   const useAdmin = useAuthStore((state) => state.useAdmin);
+  const isBackendUnreachable = useAuthStore((state) => state.isBackendUnreachable);
   const mode = usePlanetUiModeStore((state) => state.mode);
-  return canUseDevelopmentMode(role, isGuest, useAdmin) && mode === 'development';
+  return canUseDevelopmentMode(role, isGuest, useAdmin, isBackendUnreachable) && mode === 'development';
 }

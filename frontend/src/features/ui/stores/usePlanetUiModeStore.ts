@@ -11,8 +11,8 @@ interface PlanetUiModeState {
 }
 
 function canCurrentUserUseDevelopmentMode() {
-  const { user, isGuest, useAdmin } = useAuthStore.getState();
-  return canUseDevelopmentMode(user?.role, isGuest, useAdmin);
+  const { user, isGuest, useAdmin, isBackendUnreachable } = useAuthStore.getState();
+  return canUseDevelopmentMode(user?.role, isGuest, useAdmin, isBackendUnreachable);
 }
 
 export const usePlanetUiModeStore = create<PlanetUiModeState>((set) => ({
@@ -25,7 +25,8 @@ export const usePlanetUiModeStore = create<PlanetUiModeState>((set) => ({
 
 useAuthStore.subscribe((state, previousState) => {
   if (state.user?.uid !== previousState.user?.uid || state.user?.role !== previousState.user?.role
-    || state.isGuest !== previousState.isGuest || state.useAdmin !== previousState.useAdmin) {
+    || state.isGuest !== previousState.isGuest || state.useAdmin !== previousState.useAdmin
+    || state.isBackendUnreachable !== previousState.isBackendUnreachable) {
     usePlanetUiModeStore.setState({ mode: 'game' });
   }
 });
