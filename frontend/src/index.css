@@ -450,6 +450,3 @@ html.gameplay-aspect-locked #root .crosshair {
   scale: none;
   transform: translate(-50%, -50%) scale(var(--game-ui-scale, 1));
 }
-html.gameplay-aspect-locked #root .crosshair--hit {
-  transform: translate(-50%, -50%) scale(calc(var(--game-ui-scale, 1) * 1.28));
-}
