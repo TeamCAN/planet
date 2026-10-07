@@ -12,6 +12,7 @@ import { createInvulnerabilityBlinkShader } from '@/features/graphic/shader/tsl/
 type ProceduralPlayerModelProps = {
   rootRef: RefObject<THREE.Group | null>;
   primaryMaterialRef?: RefObject<MeshStandardNodeMaterial | null>;
+  weaponAnchorRef?: RefObject<THREE.Group | null>;
   motionSpeedRef: RefObject<number>;
   jumpMotionRef?: RefObject<{ readonly isGrounded: boolean; verticalVelocity: number } | null>;
   bodyColor?: THREE.ColorRepresentation;
@@ -25,12 +26,15 @@ const EYE_HIGHLIGHT_COLOR = '#f8fbfc';
 const BODY_SIZE = 1.4;
 const BODY_HALF_HEIGHT = BODY_SIZE / 2;
 const COLLIDER_BOTTOM = -1;
+// Upper-right edge of the body (the model faces +z, so its right side is -x).
+const WEAPON_ANCHOR_POSITION: [number, number, number] = [-0.82, 0.5, 0.2];
 
 export const PLAYER_NAME_TAG_HEIGHT = 1.8;
 
 export function ProceduralPlayerModel({
   rootRef,
   primaryMaterialRef,
+  weaponAnchorRef,
   motionSpeedRef,
   jumpMotionRef,
   bodyColor = DEFAULT_PLAYER_COLOR,
@@ -99,6 +103,8 @@ export function ProceduralPlayerModel({
             roughness={0.78}
           />
         </RoundedBox>
+
+        <group ref={weaponAnchorRef} position={WEAPON_ANCHOR_POSITION} />
 
         <group ref={faceRef} position={[0, 0, BODY_HALF_HEIGHT + 0.006]}>
           <mesh position={[-0.28, 0.14, 0]}>
