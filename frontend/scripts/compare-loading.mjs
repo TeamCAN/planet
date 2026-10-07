@@ -182,8 +182,15 @@ async function measureOnce(frontend, query) {
     await sleep(Math.max(0, dwellMs - (Date.now() - interactedAt)));
     await click("document.querySelector('.es__nickname-form button[type=submit]')");
     if (!await until(hasRun('select'), 180000)) throw new Error('선택 화면 로딩이 끝나지 않음');
-    await sleep(500);
-    await click(buttonWithText('/Select Planet/'));
+    // 빌드마다 '조작 가능' 기록 시점이 다를 수 있으므로, Select 버튼이 실제로 드러나 눌릴 수 있게 된 시각을 따로 잰다
+    const selectEndedAt = Date.now();
+    const selectButton = buttonWithText('/Select Planet/');
+    const reachable = `(() => { const b = ${selectButton}; if (!b || b.closest('[inert]')) return false;
+      const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !!hit && b.contains(hit); })()`;
+    if (!await until(reachable, 10000)) throw new Error('Select 버튼이 드러나지 않음');
+    const clickableAfterMs = Date.now() - selectEndedAt;
+    await click(selectButton);
     if (!await until(hasRun('landing'), 240000)) {
       // 무한 로딩 진단: 마지막 단계 로그와 화면 상태를 남긴다
       const state = await evaluate(`JSON.stringify({
@@ -194,7 +201,10 @@ async function measureOnce(frontend, query) {
       })`);
       throw new Error(`착륙이 끝나지 않음 ${state}\n    ${consoleLines.slice(-12).join('\n    ')}`);
     }
-    return { runs: JSON.parse(await evaluate('JSON.stringify(window.planetLoadingMetrics.runs())')), errors };
+    const runs = JSON.parse(await evaluate('JSON.stringify(window.planetLoadingMetrics.runs())'));
+    const select = runs.findLast((run) => run.segment === 'select');
+    if (select) select.steps.push({ name: 'select-button-clickable', atMs: Math.round(select.totalMs + clickableAfterMs), deltaMs: clickableAfterMs });
+    return { runs, errors };
   } finally {
     socket?.close();
     chrome.kill();

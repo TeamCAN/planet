@@ -33,6 +33,7 @@ export default function LoadingScreen({
   presentationOnly = false,
   presentationReady = false,
   onComplete,
+  onExitStart,
   entrance = false,
   entered = false,
   worldReady = true,
@@ -44,6 +45,8 @@ export default function LoadingScreen({
   presentationOnly?: boolean;
   presentationReady?: boolean;
   onComplete?: () => void;
+  /** 퇴장 애니메이션 시작. 드러나는 화면부터 조작할 수 있게 할 때 쓴다. */
+  onExitStart?: () => void;
   entrance?: boolean;
   entered?: boolean;
   worldReady?: boolean;
@@ -116,6 +119,7 @@ export default function LoadingScreen({
       if (!presentationOnly && !lobby) setWorldRevealActive(true);
       markLoading('loader-exit-start');
       setExiting(true);
+      onExitStart?.();
       removeTimer = window.setTimeout(() => {
         markLoading('loader-exit-complete');
         if (!presentationOnly) setTransitionComplete(true);
@@ -131,7 +135,7 @@ export default function LoadingScreen({
       window.clearTimeout(removeTimer);
       resumeLoading?.();
     };
-  }, [headless, isLoading, lobby, onComplete, presentationOnly, setTransitionComplete, setWorldRevealActive, visible]);
+  }, [headless, isLoading, lobby, onComplete, onExitStart, presentationOnly, setTransitionComplete, setWorldRevealActive, visible]);
 
   useEffect(() => {
     return scheduleLoadingTask(() => {

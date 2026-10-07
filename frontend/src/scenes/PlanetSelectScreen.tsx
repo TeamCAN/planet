@@ -82,11 +82,14 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const phase = useEntryUiStore((state) => state.phase);
   const previewReady = useEntryUiStore((state) => state.previewReady);
   const [loadingVisible, setLoadingVisible] = useState(() => !previewReady);
-  const completeLoading = useCallback(() => {
+  const [revealing, setRevealing] = useState(false);
+  // 로더가 걷히기 시작하면 드러난 부분부터 조작 가능. 아직 덮인 부분의 입력은 로더가 받는다.
+  const startReveal = useCallback(() => {
     endLoadingSegment('select');
     endLoadingSegment('restore');
-    setLoadingVisible(false);
+    setRevealing(true);
   }, []);
+  const completeLoading = useCallback(() => setLoadingVisible(false), []);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -195,12 +198,12 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   return (
     <>
     {loadingVisible && (
-      <LoadingScreen presentationOnly entered presentationReady={previewReady} onComplete={completeLoading} />
+      <LoadingScreen presentationOnly entered presentationReady={previewReady} onExitStart={startReveal} onComplete={completeLoading} />
     )}
     <div
       className={`ps ps--${selectedPlanet.theme}${flightStarted ? " ps--launching" : ""} ${active ? "ps--active" : "ps--inactive"}`}
       aria-hidden={!active}
-      inert={!active || returning || loadingVisible ? true : undefined}
+      inert={!active || returning || (loadingVisible && !revealing) ? true : undefined}
     >
       <div className="ps__vignette" />
       <main className="ps__overlay">
