@@ -31,6 +31,7 @@ import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveM
 import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection, setCpuGauge } from '@/global/utils/cpuFrameProfiler';
 import { useTexture } from '@react-three/drei';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { markLoading } from '@/global/utils/loadingMetrics';
 import {
     getSnowImpactHillExtent,
     useSnowImpactHillStore,
@@ -200,7 +201,9 @@ function PreparedSnowShell() {
                 if (!(pending instanceof Promise)) throw pending;
                 await pending;
             }
-            if (!cancelled) setCloseLodsReady(true);
+            if (cancelled) return;
+            markLoading('close-lods-ready');
+            setCloseLodsReady(true);
         };
         void prepare().catch((error: unknown) => console.error('근거리 눈 준비 실패', error));
         return () => { cancelled = true; };

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useProgress } from '@react-three/drei';
-import '@/features/ui/styles/loading-screen.css';
+import LoadingOverlay, { LOADING_ENTRANCE_MS } from './LoadingOverlay';
 import { useLoadingStore } from '../stores/useLoadingStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { pauseLoadingTasks, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { markLoading } from '@/global/utils/loadingMetrics';
 
 type LoadingPhase = 'resources' | 'terrain' | 'physics' | 'shaders' | 'finalizing';
 
@@ -17,7 +18,6 @@ const PHASE_ORDER: Record<LoadingPhase, number> = {
 
 const SETTLE_MS = 250;
 const MIN_VISIBLE_MS = 600;
-export const LOADING_ENTRANCE_MS = 1100;
 
 // const PHASE_LABEL: Record<LoadingPhase, string> = {
 //   resources: 'INITIALIZING ORBIT',
@@ -33,6 +33,7 @@ export default function LoadingScreen({
   presentationOnly = false,
   presentationReady = false,
   onComplete,
+  onExitStart,
   entrance = false,
   entered = false,
   worldReady = true,
@@ -44,6 +45,8 @@ export default function LoadingScreen({
   presentationOnly?: boolean;
   presentationReady?: boolean;
   onComplete?: () => void;
+  /** 퇴장 애니메이션 시작. 드러나는 화면부터 조작할 수 있게 할 때 쓴다. */
+  onExitStart?: () => void;
   entrance?: boolean;
   entered?: boolean;
   worldReady?: boolean;
@@ -114,8 +117,11 @@ export default function LoadingScreen({
     const settleTimer = window.setTimeout(() => {
       resumeLoading = pauseLoadingTasks();
       if (!presentationOnly && !lobby) setWorldRevealActive(true);
+      markLoading('loader-exit-start');
       setExiting(true);
+      onExitStart?.();
       removeTimer = window.setTimeout(() => {
+        markLoading('loader-exit-complete');
         if (!presentationOnly) setTransitionComplete(true);
         setVisible(false);
         onComplete?.();
@@ -129,7 +135,7 @@ export default function LoadingScreen({
       window.clearTimeout(removeTimer);
       resumeLoading?.();
     };
-  }, [headless, isLoading, lobby, onComplete, presentationOnly, setTransitionComplete, setWorldRevealActive, visible]);
+  }, [headless, isLoading, lobby, onComplete, onExitStart, presentationOnly, setTransitionComplete, setWorldRevealActive, visible]);
 
   useEffect(() => {
     return scheduleLoadingTask(() => {
@@ -142,24 +148,5 @@ export default function LoadingScreen({
 
   if (headless || !visible) return null;
 
-  return (
-    <div
-      className={`planet-loader${exiting && !isLoading ? ' planet-loader--exit' : ''}${entrance ? ' planet-loader--enter' : ''}${entered ? ' planet-loader--entered' : ''}`}
-      style={{ '--loader-entrance-duration': `${LOADING_ENTRANCE_MS}ms` } as CSSProperties}
-      role="status"
-      aria-live="polite"
-    >
-      <div className="planet-loader__backdrop" aria-hidden="true" />
-      <main className="planet-loader__content">
-        <img className="planet-loader__logo" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
-        <h1 className="planet-loader__title">PLANET</h1>
-        <div className="planet-loader__loading-label">
-          <span className="planet-loader__spinner" aria-hidden="true" />
-          <strong>LOADING</strong>
-          <span className="planet-loader__dots" aria-hidden="true"><i /><i /><i /></span>
-        </div>
-        {/* <span className="planet-loader__phase">{PHASE_LABEL[displayedPhase]}</span> */}
-      </main>
-    </div>
-  );
+  return <LoadingOverlay exiting={exiting && !isLoading} entrance={entrance} entered={entered} />;
 }

@@ -1,12 +1,12 @@
 /**
  * Firebase 앱 초기화 및 서비스 인스턴스 생성
  * .env 파일에서 환경변수를 읽어 Firebase를 설정한다.
- * 다른 모듈은 여기서 export된 auth, db만 import하여 사용한다.
+ * 다른 모듈은 여기서 export된 auth만 import하여 사용한다.
+ * Firestore는 첫 화면 번들에서 빠지도록 ./firestore 에서 따로 생성한다.
  */
 
 import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
 
 // .env 파일에서 Firebase 설정값을 읽어온다 (VITE_ 접두사 필수)
 const firebaseConfig = {
@@ -18,10 +18,7 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 
 /** Firebase Authentication 인스턴스 */
 export const auth = getAuth(app);
-
-/** Firestore Database 인스턴스 */
-export const db = getFirestore(app);
