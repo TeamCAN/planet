@@ -3,7 +3,9 @@
 // Entry → 게스트 입장 → 행성 선택 → Snow 착륙을 번갈아 반복 측정하고 단계별 중앙값을 비교한다.
 //
 // 사용: npm run measure:loading -- [--baseline <git ref>] [--runs 3] [--dwell 5000] [--skip-build]
+//        [--query a=1] [--baseline-query b=1]
 // - 기준 ref 기본값: feature/loading-metrics/donghyeok (dev + 측정 로그)
+// - --baseline WORKTREE: 현재 작업 트리를 양쪽에 쓰고 주소 파라미터(--query/--baseline-query)만 바꿔 비교
 // - 백엔드가 실행 중이면 온라인, 아니면 오프라인 흐름으로 측정된다.
 // - 같은 PC의 다른 프로그램 부하가 수치에 섞이므로 개선 전·후를 번갈아 실행한다.
 import { spawn, spawnSync } from 'node:child_process';
@@ -25,6 +27,9 @@ const baselineRef = argument('baseline', 'feature/loading-metrics/donghyeok');
 const runCount = Number(argument('runs', '3'));
 const dwellMs = Number(argument('dwell', '5000'));
 const skipBuild = process.argv.includes('--skip-build');
+const afterQuery = argument('query', '');
+const beforeQuery = argument('baseline-query', '');
+const sameTree = baselineRef === 'WORKTREE';
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function freePort() {
@@ -102,7 +107,7 @@ async function waitForUrl(url) {
 }
 
 /** 한 번의 Entry → 선택 → Snow 착륙 흐름을 측정하고 기록된 구간을 돌려준다 */
-async function measureOnce(frontend) {
+async function measureOnce(frontend, query) {
   const previewPort = await freePort();
   const debugPort = await freePort();
   const origin = `http://localhost:${previewPort}`;
@@ -113,6 +118,7 @@ async function measureOnce(frontend) {
     `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, '--enable-unsafe-webgpu', '--window-size=1600,900',
     'about:blank'], { windowsHide: true, stdio: 'ignore' });
   const errors = [];
+  const consoleLines = [];
   let socket;
   try {
     await waitForUrl(`${origin}/`);
@@ -129,6 +135,11 @@ async function measureOnce(frontend) {
         pending.delete(message.id);
         if (message.error) request.reject(new Error(JSON.stringify(message.error)));
         else request.resolve(message.result);
+      } else if (message.method === 'Runtime.consoleAPICalled') {
+        const text = message.params.args.map((arg) => arg.value ?? arg.description ?? '').join(' ');
+        if (text.startsWith('[Loading step]') || message.params.type === 'error' || message.params.type === 'warning') {
+          consoleLines.push(`${message.params.type}: ${text.split('\n')[0].slice(0, 200)}`);
+        }
       } else if (message.method === 'Runtime.exceptionThrown') {
         const details = message.params.exceptionDetails;
         errors.push((details.exception?.description ?? details.text).split('\n')[0]);
@@ -161,7 +172,7 @@ async function measureOnce(frontend) {
 
     await send('Runtime.enable');
     await send('Page.enable');
-    await send('Page.navigate', { url: `${origin}/?loadingMetrics` });
+    await send('Page.navigate', { url: `${origin}/?loadingMetrics${query ? `&${query}` : ''}` });
     if (!await until(`!!${buttonWithText('/Guest/')}`, 30000)) throw new Error('Entry 화면이 뜨지 않음');
     await click(buttonWithText('/Guest/'));
     const interactedAt = Date.now();
@@ -173,7 +184,16 @@ async function measureOnce(frontend) {
     if (!await until(hasRun('select'), 180000)) throw new Error('선택 화면 로딩이 끝나지 않음');
     await sleep(500);
     await click(buttonWithText('/Select Planet/'));
-    if (!await until(hasRun('landing'), 240000)) throw new Error('착륙이 끝나지 않음');
+    if (!await until(hasRun('landing'), 240000)) {
+      // 무한 로딩 진단: 마지막 단계 로그와 화면 상태를 남긴다
+      const state = await evaluate(`JSON.stringify({
+        scene: JSON.parse(localStorage.getItem('scene-storage') ?? '{}').state?.currentScene,
+        button: [...document.querySelectorAll('button')].map((b) => b.textContent + (b.disabled ? '(disabled)' : '')).join(' | '),
+        error: document.querySelector('.ps__error')?.textContent ?? null,
+        loader: !!document.querySelector('.planet-loader'),
+      })`);
+      throw new Error(`착륙이 끝나지 않음 ${state}\n    ${consoleLines.slice(-12).join('\n    ')}`);
+    }
     return { runs: JSON.parse(await evaluate('JSON.stringify(window.planetLoadingMetrics.runs())')), errors };
   } finally {
     socket?.close();
@@ -205,23 +225,32 @@ function compare(before, after) {
     };
     row(`TOTAL (runs ${beforeRuns.length}→${afterRuns.length})`, (run) => [run.totalMs]);
     row('framesOver50Ms', (run) => [run.framesOver50Ms]);
+    if (segment === 'landing') {
+      // 클릭 후 비행 시작 전까지(선택 화면에서 기다리는 동안)의 끊김
+      const beforeFlight = (run) => {
+        const flightAt = run.steps.find((step) => step.name === 'flight-start')?.atMs ?? Infinity;
+        return (run.longFrames ?? []).filter(([at]) => at < flightAt);
+      };
+      row('waitFramesOver50Ms', (run) => run.longFrames ? [beforeFlight(run).length] : []);
+      row('waitWorstFrameMs', (run) => run.longFrames ? [Math.max(0, ...beforeFlight(run).map(([, duration]) => duration))] : []);
+    }
     const steps = new Set([...afterRuns, ...beforeRuns].flatMap((run) => run.steps.map((step) => step.name)));
     for (const name of steps) row(name, (run) => run.steps.filter((step) => step.name === name).map((step) => step.atMs));
   }
   return rows;
 }
 
-const baseline = await prepareBaseline();
+const baseline = sameTree ? { commit: 'WORKTREE', frontend: frontendRoot } : await prepareBaseline();
 if (!skipBuild) {
-  build(baseline.frontend, `개선 전 ${baselineRef} (${baseline.commit})`);
+  if (!sameTree) build(baseline.frontend, `개선 전 ${baselineRef} (${baseline.commit})`);
   build(frontendRoot, '개선 후 (현재 작업 트리)');
 }
 const results = { before: [], after: [] };
 for (let round = 1; round <= runCount; round++) {
-  for (const [label, frontend] of [['before', baseline.frontend], ['after', frontendRoot]]) {
+  for (const [label, frontend, query] of [['before', baseline.frontend, beforeQuery], ['after', frontendRoot, afterQuery]]) {
     process.stdout.write(`[측정 ${round}/${runCount}] ${label} ... `);
     try {
-      const { runs, errors } = await measureOnce(frontend);
+      const { runs, errors } = await measureOnce(frontend, query);
       results[label].push(...runs);
       const total = (segment) => runs.find((run) => run.segment === segment)?.totalMs;
       console.log(`select ${total('select')}ms, landing ${total('landing')}ms${errors.length ? `, 오류 ${errors.length}건: ${errors[0]}` : ''}`);
@@ -232,6 +261,6 @@ for (let round = 1; round <= runCount; round++) {
 }
 const output = join(tmpdir(), `planet-loading-compare-${Date.now()}.json`);
 await writeFile(output, JSON.stringify({ baselineRef, baselineCommit: baseline.commit, dwellMs, ...results }, null, 2));
-console.log(`\n기준: ${baselineRef} (${baseline.commit}) / 비교: 현재 작업 트리 / Entry 체류 ${dwellMs}ms`);
+console.log(`\n기준: ${baselineRef} (${baseline.commit})${beforeQuery ? ` ?${beforeQuery}` : ''} / 비교: 현재 작업 트리${afterQuery ? ` ?${afterQuery}` : ''} / Entry 체류 ${dwellMs}ms`);
 console.table(compare(results.before, results.after));
 console.log(`원본 기록: ${output}`);

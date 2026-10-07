@@ -12,7 +12,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
-import { paceLoadingTasks, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 import { sound } from '@/features/audio/sound';
 import { beginLoadingSegment, cancelLoadingSegment, endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 
@@ -91,12 +91,10 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   const [isLaunching, setIsLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const launchAbortRef = useRef<AbortController | null>(null);
-  const releasePacingRef = useRef<(() => void) | null>(null);
   const plannedRoomIdRef = useRef<string | undefined>(undefined);
   const plannedSpawnRequestIdRef = useRef<number | undefined>(undefined);
   useEffect(() => () => {
     launchAbortRef.current?.abort();
-    releasePacingRef.current?.();
   }, []);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
@@ -122,7 +120,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
 
   const handleSelect = async () => {
     if (selectedPlanet.locked || busy || waitingForPreview) return;
-    const preparingSnow = selectedPlanet.scene === 'PLANET';
     beginLoadingSegment('landing', { planet: selectedPlanet.theme });
     setIsLaunching(true);
     setLaunchError(null);
@@ -134,7 +131,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
       markLoading('select-yielded');
-      if (preparingSnow) releasePacingRef.current = paceLoadingTasks();
       await waitForPlanetAccess(controller.signal);
       markLoading('planet-access-ready', { online: useNetworkStore.getState().connectionState !== 'disconnected' });
       if (selectedPlanet.scene === 'EMBER_PLANET') {
@@ -163,8 +159,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             || (current.connectionState === 'connected' && current.roomId && current.initialSyncRoomId === current.roomId))) break;
       }
       if (controller.signal.aborted) return;
-      releasePacingRef.current?.();
-      releasePacingRef.current = null;
       useLoadingStore.getState().setWorldRevealActive(false);
       markLoading('flight-start');
       setPhase("launching");
@@ -186,9 +180,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
         setIsLaunching(false);
         setPhase("idle");
       }
-    } finally {
-      releasePacingRef.current?.();
-      releasePacingRef.current = null;
     }
   };
 
