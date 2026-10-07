@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { snowballSettings } from "../constants";
-import { calculateSnowballRadius, INITIAL_SNOWBALL_SCORE } from "../score";
+import { calculateSnowballRadius, INITIAL_SNOWBALL_SCORE, MIN_SNOWBALL_SCORE } from "../score";
 
 // Serializable snapshot of a single snowball's transform/size, used for sync/display
 export interface SnowballData {
@@ -54,7 +54,7 @@ export const useSnowballStore = create<SnowballState>((set, get) => ({
     invulnerableUntil: 0,
     snowballs: {},
     setScore: (score) => set((state) => {
-        const safeScore = Math.max(INITIAL_SNOWBALL_SCORE, Number.isFinite(score) ? score : INITIAL_SNOWBALL_SCORE);
+        const safeScore = Math.max(MIN_SNOWBALL_SCORE, Number.isFinite(score) ? score : INITIAL_SNOWBALL_SCORE);
         if (state.score === safeScore) return state;
         return { score: safeScore, radius: calculateSnowballRadius(safeScore) };
     }),

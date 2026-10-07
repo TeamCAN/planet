@@ -121,13 +121,16 @@ function registerRigCollision(
     impactSpeed: number,
     canDamage: boolean,
 ): void {
-    snowball.rigCollisionThisFrame = true;
-    if (((collider.collisionGroups() >>> 16) & OBSTACLE_MEMBERSHIP) !== 0) {
+    const isObstacle = ((collider.collisionGroups() >>> 16) & OBSTACLE_MEMBERSHIP) !== 0;
+    if (isObstacle) {
+        snowball.rigObstacleCollisionThisFrame = true;
         snowball.obstacleHitHandles.add(collider.handle);
+    } else {
+        snowball.rigRemoteCollisionThisFrame = true;
     }
     if (!canDamage) return;
-    snowball.rigDamageCollisionThisFrame = true;
     snowball.rigImpactSpeed = Math.max(snowball.rigImpactSpeed, impactSpeed);
+    if (isObstacle) snowball.rigDamageCollisionThisFrame = true;
 }
 
 export function resolveSnowPushRigYaw(

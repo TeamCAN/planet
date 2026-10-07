@@ -2,7 +2,7 @@ import type { World } from "koota";
 import * as THREE from "three";
 import { Ball, World as RapierWorld } from "@dimforge/rapier3d-compat";
 import { IsPlayer } from "@/core/traits/IsPlayer";
-import { CharacterRef } from "@/core/traits/CharacterRef";
+import { CharacterRef, type Character } from "@/core/traits/CharacterRef";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { snowballSettings } from "@/features/snowball/constants";
 import { isSnowDashAttackActive } from "@/core/systems/updateSnowPlayerMovement";
@@ -12,14 +12,15 @@ import { useBiomeStore } from "@/features/biome/stores/useBiomeStore";
 import { probeSnowballGround } from "@/features/snowball/utils/probeSnowballGround";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { remoteInterpolatedPositions, remoteInterpolatedSnowballPositions, remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
-import { calcImpactHillDropScore } from "@/features/snowball/utils/calcRemoteHitDamage";
+import { calcImpactHillDropScore, calcMassRatioFactor } from "@/features/snowball/utils/calcRemoteHitDamage";
 import { snowballsOverlap } from "@/features/snowball/utils/snowballContact";
+import { getHitCooldownRemainingMs } from "@/features/snowball/stores/useHitCooldownStore";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { getObstacleIdByColliderHandle } from "@/features/planet/objects/rendering/obstacleColliderRegistry";
 import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 import {
     calculateSnowballScoreValue,
-    INITIAL_SNOWBALL_SCORE,
+    MIN_SNOWBALL_SCORE,
 } from "@/features/snowball/score";
 
 const _playerPos = new THREE.Vector3();
@@ -36,6 +37,7 @@ const _horizontalDisplacement = new THREE.Vector3();
 const _contactDirection = new THREE.Vector3();
 
 const MIN_GROWTH_SPEED = 0.01;
+const SELF_DAMAGE_FLOOR_SCORE = MIN_SNOWBALL_SCORE + 1;
 const MIN_GROWTH_DISTANCE = 0.001;
 
 let collisionCooldown = 0;
@@ -62,7 +64,9 @@ const REMOTE_SNOWBALL_MEMBERSHIP = membershipOf(COLLISION_GROUPS.REMOTE_SNOWBALL
 
 export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, delta: number) => {
     let hasPlayer = false;
+    let playerCharacter: Character | null = null;
     world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
+        playerCharacter = ctrl;
         const playerPosition = ctrl.targetTranslation ?? ctrl.position;
         _playerPos.set(playerPosition.x, playerPosition.y, playerPosition.z);
         _playerUp.copy(ctrl.up);
@@ -156,9 +160,9 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         }
 
         const breaksObstacles = currentScore >= snowballSettings.obstacleBreakMinScore;
-        let isCollidingObstacle = snowball.rigCollisionThisFrame;
+        let isCollidingObstacle = snowball.rigObstacleCollisionThisFrame;
         let isDamageCollision = snowball.rigDamageCollisionThisFrame;
-        let isCollidingRemotePlayer = false;
+        let isCollidingRemotePlayer = snowball.rigRemoteCollisionThisFrame;
         const contactedPeers = new Set<string>();
         const frontalPeers = new Map<string, { x: number; y: number; z: number }>();
         const registerRemoteContact = (peerId: string, fallback: { x: number; y: number; z: number }) => {
@@ -219,15 +223,35 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         for (const peerId of activeAttackContacts) {
             if (!contactedPeers.has(peerId)) activeAttackContacts.delete(peerId);
         }
+        let dashClashDraw = false;
         if (isSnowDashAttackActive() && impactSpeed >= snowballSettings.minCollisionDamageSpeed) {
+            const localPlayerId = useNetworkStore.getState().playerId;
             for (const [peerId, direction] of frontalPeers) {
                 if (activeAttackContacts.has(peerId)) continue;
                 const now = Date.now();
+                // 이 상대에게 확정 피격을 넣은 지 3초가 안 됐으면 서버가 어차피 거부한다.
+                // 보내지도, lastAttackAt을 소모하지도 않는다.
+                if (getHitCooldownRemainingMs(localPlayerId, peerId, now) > 0) continue;
                 if (now - (lastAttackAt.get(peerId) ?? -Infinity) < snowballSettings.collisionCooldown * 1000) continue;
                 activeAttackContacts.add(peerId);
                 lastAttackAt.set(peerId, now);
-                // 양쪽 모두 대시 중이면 상호 충돌로 판정해 피격 대미지 생략
-                if (remoteNetworkSnowballs.get(peerId)?.isDashing === true) continue;
+                const remote = remoteNetworkSnowballs.get(peerId);
+                if (remote?.isDashing === true) {
+                    // 양쪽 모두 대시 — 질량비로 판정한다. 역할은 여전히 대시가 정하지만 둘 다
+                    // 대시했으니 크기로 가른다. 양쪽이 같은 동기화 점수로 같은 결론을 낸다.
+                    const remoteScore = remote.totalScore ?? currentScore;
+                    const ratio = remoteScore > 0 ? currentScore / remoteScore : 1;
+                    if (ratio < 1 / snowballSettings.dashClashDrawRatio) continue; // 상대가 가격자
+                    if (ratio <= snowballSettings.dashClashDrawRatio) {
+                        // 무승부: 양쪽 무피해, 각자 자기 몸을 상대 반대쪽으로 튕긴다.
+                        dashClashDraw = true;
+                        (playerCharacter as Character | null)?.knockbackVelocity.addScaledVector(
+                            _contactDirection.set(direction.x, direction.y, direction.z),
+                            -snowballSettings.dashClashKnockbackSpeed,
+                        );
+                        continue;
+                    }
+                }
                 const impact = {
                     id: `${now}:${++attackSequence}`,
                     targetPeerId: peerId,
@@ -236,6 +260,7 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
                     impactSpeed,
                     wasDashing: true,
                     direction,
+                    attackerScore: currentScore,
                 };
                 useNetworkStore.getState().syncSnowballImpact?.(impact);
             }
@@ -248,14 +273,26 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         if (collisionCooldown > 0) collisionCooldown -= delta;
 
         if (anyCollision) {
-            const isPlayerAttackCollision = isCollidingRemotePlayer && isSnowDashAttackActive();
-            // 이동 차단으로 확인된 장애물 충돌도 기존과 동일하게 자해 판정에 포함
-            const shouldDamage = isCollidingObstacle || isDamageCollision || isPlayerAttackCollision;
-            if (shouldDamage && hasDamageSpeed && collisionCooldown <= 0) {
-                const damage = currentScore * snowballSettings.attackerSelfDamageRatio;
+            // 원격 충돌 자해는 대시로 들이받은 가격자에게만 붙는다. 대시 안 한 쪽(피격자, 진로에
+            // 끼어든 쪽)은 자해 없음 — 피격 피해는 서버가 확정한 impact로 따로 받는다.
+            const isPlayerAttackCollision = isCollidingRemotePlayer && isSnowDashAttackActive() && !dashClashDraw;
+            const isObstacleDamage = isCollidingObstacle || isDamageCollision;
+            if ((isObstacleDamage || isPlayerAttackCollision) && hasDamageSpeed && collisionCooldown <= 0) {
+                // 공격 반동은 질량비 역수로 — 작은 쪽이 큰 쪽을 받으면 자기가 더 아프다.
+                let recoilTargetScore = 0;
+                if (!isObstacleDamage) {
+                    for (const peerId of frontalPeers.keys()) {
+                        recoilTargetScore = Math.max(recoilTargetScore, remoteNetworkSnowballs.get(peerId)?.totalScore ?? 0);
+                    }
+                }
+                const massFactor = recoilTargetScore > 0 ? calcMassRatioFactor(recoilTargetScore, currentScore) : 1;
+                const damage = currentScore * snowballSettings.attackerSelfDamageRatio * massFactor;
 
                 if (damage > 0) {
-                    updatedScore = Math.max(INITIAL_SNOWBALL_SCORE, currentScore - damage);
+                    // 자해로는 죽지 않는다. 사망은 전투(피격)와 환경으로만 온다.
+                    updatedScore = currentScore > SELF_DAMAGE_FLOOR_SCORE
+                        ? Math.max(SELF_DAMAGE_FLOOR_SCORE, currentScore - damage)
+                        : currentScore;
                     const actualDamage = currentScore - updatedScore;
                     if (actualDamage > 0) {
                         lastDamage = actualDamage;
@@ -313,7 +350,8 @@ export const updateSnowballSystem = (world: World, rapierWorld: RapierWorld, del
         snowball.isCollidingRemotePlayer = isCollidingRemotePlayer;
         snowball.kineticEnergy = kineticEnergy;
         snowball.lastDamage = lastDamage;
-        snowball.rigCollisionThisFrame = false;
+        snowball.rigObstacleCollisionThisFrame = false;
+        snowball.rigRemoteCollisionThisFrame = false;
         snowball.rigDamageCollisionThisFrame = false;
         snowball.rigImpactSpeed = 0;
         snowball.obstacleHitHandles.clear();

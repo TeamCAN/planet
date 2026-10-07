@@ -18,6 +18,8 @@ import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { SnowballMaterial } from '@/features/graphic/materials/SnowballMaterial';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { useHitCooldownRemaining } from '@/features/snowball/stores/useHitCooldownStore';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 const _rDelta = new THREE.Vector3();
@@ -67,6 +69,8 @@ function RemoteSnowballRenderer({
     const colliderRef = useRef<Collider | null>(null);
     const colliderEnabledRef = useRef(true);
     const recoveryBallRef = useRef<{ radius: number; ball: Ball } | null>(null);
+    const localPlayerId = useNetworkStore(state => state.playerId);
+    const isImmuneToViewer = useHitCooldownRemaining(localPlayerId, ownerPeerId) > 0;
     const localIsInvulnerable = useSnowballStore(
         state => state.invulnerableUntil > Date.now(),
     );
@@ -268,7 +272,7 @@ function RemoteSnowballRenderer({
                     geometry={noisyGeometry}
                     dispose={null}
                 >
-                    <SnowballMaterial color="#b0e0ff" isInvulnerable={isInvulnerable} />
+                    <SnowballMaterial color="#b0e0ff" isInvulnerable={isInvulnerable} isImmuneToViewer={isImmuneToViewer} />
                 </mesh>
             </group>
         </>
