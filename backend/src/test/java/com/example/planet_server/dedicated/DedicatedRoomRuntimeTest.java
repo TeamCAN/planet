@@ -285,7 +285,8 @@ class DedicatedRoomRuntimeTest {
 
 	@Test
 	void contactDamageAppliesIndependentlyToEachPlayerWithCooldown() throws Exception {
-		DedicatedRoomRuntime runtime = new DedicatedRoomRuntime();
+		AtomicLong now = new AtomicLong(10_000);
+		DedicatedRoomRuntime runtime = new DedicatedRoomRuntime(now::get);
 		String sessionId = "session-contact-damage";
 		runtime.createRoom(sessionId);
 		setPlayerPosition(runtime, sessionId, "spawn-anchor", 0, 500, 0);
@@ -296,6 +297,10 @@ class DedicatedRoomRuntimeTest {
 		// Pin the enemy at a known point so both players can be placed within contact radius
 		// deterministically, instead of depending on the random spawn position.
 		setEnemyPosition(runtime, sessionId, enemyId, 0, 500, 0);
+		setPlayerPosition(runtime, sessionId, "player-a", 0.5, 500, 0);
+		setPlayerPosition(runtime, sessionId, "player-b", -0.5, 500, 0);
+		// Fresh Ember spawns are protected; contact damage starts once that window has passed.
+		now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS);
 		setPlayerPosition(runtime, sessionId, "player-a", 0.5, 500, 0);
 		setPlayerPosition(runtime, sessionId, "player-b", -0.5, 500, 0);
 

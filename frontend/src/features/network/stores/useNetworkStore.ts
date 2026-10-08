@@ -48,6 +48,9 @@ export const useNetworkStore = create<{
   requestSnowImpactHillCarve: ((p: SnowImpactHillCarveRequest) => void) | null;
   requestPlayerRespawn: (() => void) | null;
   broadcastPlayerLeave: (() => void) | null; disconnectAll: (() => Promise<void>) | null;
+  requestBalanceSync: (() => void) | null;
+  // null resets the server balance to its built-in defaults.
+  saveBalance: ((enemy: Record<string, unknown> | null) => void) | null;
 }>(() => ({ playerId: '', roomId: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '', playerColors: {},
   pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '',
   canSendActivity: null,
@@ -58,6 +61,7 @@ export const useNetworkStore = create<{
   syncGrenadeThrow: null, syncGrenadeExplode: null,
   requestSnowImpactHillCreate: null, requestSnowImpactHillCarve: null,
   requestPlayerRespawn: null, broadcastPlayerLeave: null, disconnectAll: null,
+  requestBalanceSync: null, saveBalance: null,
 }));
 
 export const canPerformNetworkActivity = () => {

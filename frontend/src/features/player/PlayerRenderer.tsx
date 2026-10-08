@@ -12,12 +12,14 @@ import { endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { WeaponRef } from '@/core/traits/WeaponRef';
+import { useWeaponInputStore } from '@/features/weapon/stores/useWeaponInputStore';
 import { ThrowableRef } from '@/core/traits/ThrowableRef';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
 import type { RespawnPlayerHandler } from '@/features/player/death';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
+import { useSpawnProtectionStore } from '@/features/spawn/stores/useSpawnProtectionStore';
 import * as THREE from 'three';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
@@ -86,6 +88,7 @@ const Player = ({
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
   const isInvulnerable = useSnowballStore(state => state.invulnerableUntil > Date.now());
+  const isSpawnProtected = useSpawnProtectionStore(state => Boolean(playerId && state.protectedPlayers[playerId]));
   const requestRespawn = useSpawnStore(state => state.requestRespawn);
 
   const prepareInvisibleReveal = useCallback(() => {
@@ -287,6 +290,14 @@ const Player = ({
           WeaponRef(),
           ThrowableRef(),
         );
+        // 리스폰으로 새로 만든 WeaponRef가 이전 생의 입력을 새 입력으로 오인하지 않도록 맞춘다
+        const weapon = playerEntity.get(WeaponRef);
+        const weaponInput = useWeaponInputStore.getState();
+        if (weapon) {
+          weapon.lastConsumedTriggerSeq = weaponInput.triggerPressSeq;
+          weapon.lastConsumedReloadSeq = weaponInput.reloadPressSeq;
+          weapon.lastConsumedSwitchSeq = weaponInput.switchWeaponRequestSeq;
+        }
         resetBasicCameraState();
         useLoadingStore.getState().completePlayerSpawn();
         markLoading('player-spawn-ready');
@@ -411,7 +422,7 @@ const Player = ({
               jumpMotionRef={characterAnimationRef}
               bodyColor={playerColor}
               isDead={isDead}
-              isInvulnerable={isInvulnerable}
+              isInvulnerable={isInvulnerable || isSpawnProtected}
             />
             <StunStars playerId={playerId} />
           </RigidBody>

@@ -3,6 +3,8 @@ import { useProgressionStore } from '@/features/progression/useProgressionStore'
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { clearSkillEffects } from '@/features/progression/skillEffectQueue';
 import { usePlayerDeathStore } from "@/features/player/death/stores/usePlayerDeathStore";
+import { useSpawnProtectionStore } from "@/features/spawn/stores/useSpawnProtectionStore";
+import { clearEnemyProjectiles } from "@/features/enemy/enemyProjectileFeed";
 import { pendingHits } from "@/features/weapon/pendingHits";
 import { resetServerSnapshots } from "./networkEventQueue";
 import { useEnemySpawnStore } from "@/features/enemy/stores/useEnemySpawnStore";
@@ -46,6 +48,8 @@ export const clearRemoteNetworkState = () => {
     usePlayerDeathStore.setState({ respawnPending: false });
     useHitCooldownStore.getState().reset();
     useKillFeedStore.getState().reset();
+    useSpawnProtectionStore.getState().clear();
+    clearEnemyProjectiles();
     clearSlimeFragments();
     pendingHits.clear(); resetServerSnapshots();
     const { remotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();

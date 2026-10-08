@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import com.corundumstudio.socketio.SocketIOClient;
 import com.corundumstudio.socketio.SocketIOServer;
+import com.example.planet_server.auth.AdminAccounts;
 import com.example.planet_server.dedicated.DedicatedClientRegistry.ClientState;
 import com.example.planet_server.dedicated.dto.DedicatedCreateSessionPayload;
 import com.example.planet_server.dedicated.dto.DedicatedJoinSessionPayload;
@@ -78,8 +79,18 @@ public class DedicatedSocketHandler {
 		this.activityLeases = activityLeases;
 	}
 
+	private EnemyBalanceStore balance;
+	private AdminAccounts admins;
+
+	@Autowired(required = false)
+	void useBalanceEditing(EnemyBalanceStore balance, AdminAccounts admins) {
+		this.balance = balance;
+		this.admins = admins;
+	}
+
 	@PostConstruct
 	void register() {
+		if (balance != null) registerBalanceEditing();
 		server.addConnectListener(this::connect);
 		server.addDisconnectListener(this::disconnect);
 		server.addEventListener(DedicatedSocketEvents.SESSION_LIST, Object.class, (client, ignored, ack) -> sendSessionList(client));
@@ -643,6 +654,7 @@ public class DedicatedSocketHandler {
 
 				runtime.tickEnemies(sessionId);
 				runtime.tickEnemyMovement(sessionId);
+				runtime.tickEnemyProjectiles(sessionId);
                 runtime.tickProgression(sessionId);
                 for (var skill : runtime.drainSkills(sessionId)) {
                     server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.SKILL_CAST, wire(sessionId, skill));
@@ -653,6 +665,10 @@ public class DedicatedSocketHandler {
                 var enemies = runtime.drainEnemyState(sessionId);
 				if (enemies != null) {
 					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_STATE, wire(sessionId, Map.of("enemies", enemies)));
+				}
+				var projectiles = runtime.drainProjectileState(sessionId);
+				if (projectiles != null) {
+					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_PROJECTILES, wire(sessionId, projectiles));
 				}
 
 				for (var death : runtime.drainEnemyDeaths(sessionId)) {
@@ -711,6 +727,42 @@ public class DedicatedSocketHandler {
 			return token == null ? null : token.toString();
 		}
 		return auth instanceof String token ? token : null;
+	}
+
+	// The debug Leva panel edits the live balance. Everyone receives the current values; only
+	// development-mode users (same rule as the client's Leva gate) may change them.
+	private void registerBalanceEditing() {
+		balance.onChange(next -> server.getBroadcastOperations().sendEvent(DedicatedSocketEvents.BALANCE_STATE, balanceState(next, null)));
+		server.addEventListener(DedicatedSocketEvents.BALANCE_SYNC, Object.class, (client, ignored, ack) ->
+				client.sendEvent(DedicatedSocketEvents.BALANCE_STATE, balanceState(balance.current(), null)));
+		server.addEventListener(DedicatedSocketEvents.BALANCE_UPDATE, JsonNode.class, (client, payload, ack) -> {
+			String playerId = clients.get(client).map(ClientState::playerId).orElse(null);
+			if (playerId == null || !canEditBalance(playerId)) {
+				client.sendEvent(DedicatedSocketEvents.BALANCE_STATE, balanceState(balance.current(), "Only admins can edit the balance."));
+				return;
+			}
+			try {
+				boolean reset = payload != null && payload.path("reset").asBoolean(false);
+				JsonNode enemy = payload == null ? null : payload.get("enemy");
+				if (!reset && (enemy == null || !enemy.isObject())) throw new IllegalArgumentException("enemy must be an object");
+				EnemyBalance applied = balance.save(reset ? null : mapper.convertValue(enemy, new TypeReference<Map<String, Object>>() {}));
+				log.info("Ember balance edited by {}{}", playerId, reset ? " (reset to defaults)" : "");
+				// Unchanged edits do not trigger the broadcast, so always answer the editor.
+				client.sendEvent(DedicatedSocketEvents.BALANCE_STATE, balanceState(applied, null));
+			} catch (IllegalArgumentException error) {
+				client.sendEvent(DedicatedSocketEvents.BALANCE_STATE, balanceState(balance.current(), error.getMessage()));
+			}
+		});
+	}
+
+	private boolean canEditBalance(String playerId) {
+		return admins == null || !admins.useAdmin() || "admin".equals(admins.roleFor(playerId));
+	}
+
+	private static Map<String, Object> balanceState(EnemyBalance current, String error) {
+		Map<String, Object> state = new java.util.HashMap<>(current.toDocument());
+		if (error != null) state.put("error", error);
+		return state;
 	}
 
 	private void error(SocketIOClient client, String code, String message) {

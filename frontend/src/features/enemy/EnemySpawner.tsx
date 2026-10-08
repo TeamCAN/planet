@@ -21,6 +21,7 @@ export function EnemySpawner() {
           id={enemy.id}
           position={enemy.position}
           isElite={enemy.isElite}
+          type={enemy.type}
         />
       ))}
     </>
