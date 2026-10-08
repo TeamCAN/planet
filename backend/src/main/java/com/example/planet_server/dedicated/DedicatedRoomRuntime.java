@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,6 +20,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
@@ -32,15 +34,13 @@ public class DedicatedRoomRuntime {
 	// Enemy gameplay values are server-owned. Client constants contain presentation values only.
 	private static final double PLANET_RADIUS = 500;
 	private static final double ENEMY_SURFACE_OFFSET = 1.2;
-	private static final double ENEMY_SPAWN_MIN_RADIUS = 18;
-	private static final double ENEMY_SPAWN_MAX_RADIUS = 42;
+	// Spawn counts, intervals, radii and level scaling are live-tunable: see EnemyBalance.
 	private static final double ENEMY_SPAWN_MIN_SEPARATION = 3.2;
-	private static final int ENEMY_SPAWN_MAX_ATTEMPTS = 10;
-	private static final int ENEMY_INITIAL_COUNT = 12;
-	private static final int ENEMY_MAX_COUNT = 16;
-	private static final long ENEMY_RESPAWN_INTERVAL_MS = 2000;
-	private static final double ENEMY_ELITE_CHANCE = 0.15;
+	private static final int ENEMY_SPAWN_MAX_ATTEMPTS = 16;
+	// Ember seaLevel(-7.5)보다 약간 위. 이보다 낮은 지면(호수)에는 생성하지 않는다.
+	private static final double ENEMY_SPAWN_MIN_ELEVATION = -6.5;
 	private static final double ENEMY_BASE_HP = 100;
+	private static final int MAX_ENEMY_PROJECTILES = 128;
 	private static final double ENEMY_ELITE_HP_MULTIPLIER = 4;
 	private static final double ENEMY_BASE_MOVE_SPEED = 3.2;
 	private static final double ENEMY_ELITE_MOVE_SPEED = 2.4;
@@ -76,6 +76,8 @@ public class DedicatedRoomRuntime {
 	private static final long SNOWBALL_ATTACKER_HIT_COOLDOWN_MS = 3_000;
 	// A death within this window after a confirmed snowball hit is credited to that attacker.
 	private static final long SNOWBALL_KILL_CREDIT_WINDOW_MS = 5_000;
+	// Ember 스폰·리스폰 직후 무적 시간. 클라이언트는 남은 시간을 서버에서 받아 쓰므로 이 값만 바꾸면 된다.
+	static final long EMBER_SPAWN_PROTECTION_MS = 3_000;
 
 	record Vec3(double x, double y, double z) {
 		Vec3 normalizeOrDefault(Vec3 fallback) {
@@ -130,22 +132,48 @@ public class DedicatedRoomRuntime {
 	}
 
 	public record EnemySnapshot(String id, Position position, Rotation rotation,
-            double hp, double maxHp, boolean isElite, double moveSpeed,
+            double hp, double maxHp, boolean isElite, double moveSpeed, EnemyType type,
             long hitSequence, String hitWeapon, Position hitDirection) {
         public EnemySnapshot(String id, Position position, Rotation rotation,
                 double hp, double maxHp, boolean isElite, double moveSpeed) {
-            this(id, position, rotation, hp, maxHp, isElite, moveSpeed, 0, "RIFLE", new Position(0, 0, 1));
+            this(id, position, rotation, hp, maxHp, isElite, moveSpeed, EnemyType.MELEE);
+        }
+        public EnemySnapshot(String id, Position position, Rotation rotation,
+                double hp, double maxHp, boolean isElite, double moveSpeed, EnemyType type) {
+            this(id, position, rotation, hp, maxHp, isElite, moveSpeed, type, 0, "RIFLE", new Position(0, 0, 1));
         }
         EnemySnapshot withPose(Position position, Rotation rotation) {
-            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, hitSequence, hitWeapon, hitDirection);
+            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, type, hitSequence, hitWeapon, hitDirection);
         }
         EnemySnapshot withHp(double hp) {
-            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, hitSequence, hitWeapon, hitDirection);
+            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, type, hitSequence, hitWeapon, hitDirection);
         }
         EnemySnapshot hit(double hp, String weapon, Position direction) {
-            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, hitSequence + 1, weapon, direction);
+            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, type, hitSequence + 1, weapon, direction);
         }
     }
+
+	public record EnemyProjectileState(String id, Position position, Position direction, double speed) {}
+
+	public record EnemyProjectileImpact(String id, Position position) {}
+
+	/** Server-simulated homing shot. Tuning is captured at fire time so a balance patch never bends shots in flight. */
+	private static final class EnemyProjectile {
+		final String id, targetId;
+		final EnemyBalance.Projectile tuning;
+		Vec3 position, direction;
+		double traveled;
+
+		EnemyProjectile(String id, String targetId, Vec3 position, Vec3 direction, EnemyBalance.Projectile tuning) {
+			this.id = id; this.targetId = targetId; this.position = position; this.direction = direction; this.tuning = tuning;
+		}
+	}
+
+	/** Damage a player dealt to one enemy, decaying with the targeting half-life. */
+	private static final class Threat {
+		double amount;
+		long at;
+	}
 
 	public record ItemSnapshot(String id, String itemType, Position position, Position up, boolean active) {
 		ItemSnapshot withActive(boolean active) {
@@ -201,6 +229,8 @@ public class DedicatedRoomRuntime {
         final Map<String, PlayerProgression> progression = new HashMap<>();
         final Queue<SkillEvent> pendingSkills = new ConcurrentLinkedQueue<>();
 		final Map<String, Long> playerDeathAt = new HashMap<>();
+		final Map<String, Long> spawnProtectedUntil = new HashMap<>();
+		final Set<String> pendingSpawnProtection = new HashSet<>();
 		final Map<String, CombatBudget> budgets = new ConcurrentHashMap<>();
 		final Map<String, Long> itemCreatedAt = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> players = new ConcurrentHashMap<>();
@@ -222,8 +252,15 @@ public class DedicatedRoomRuntime {
 		final Map<String, AtomicReference<ItemSnapshot>> items = new ConcurrentHashMap<>();
 		final AtomicInteger nextEnemyId = new AtomicInteger();
 		final AtomicInteger nextItemId = new AtomicInteger();
-		volatile long nextEnemySpawnAt;
-		volatile boolean enemiesInitialized;
+		final Map<String, Long> nextEnemySpawnAt = new HashMap<>();
+		final Map<String, String> enemyTargets = new HashMap<>();
+		final Map<String, Map<String, Threat>> enemyThreat = new HashMap<>();
+		final Map<String, Long> nextEnemyFireAt = new HashMap<>();
+		final Map<String, EnemyProjectile> projectiles = new java.util.LinkedHashMap<>();
+		final List<EnemyProjectileImpact> projectileImpacts = new ArrayList<>();
+		boolean projectilesDirty;
+		long nextProjectileId;
+		long lastProjectileTickAt;
 		final AtomicBoolean enemiesDirty = new AtomicBoolean();
 		final AtomicBoolean itemsDirty = new AtomicBoolean();
 		final Queue<EnemyHitEvent> pendingHits = new ConcurrentLinkedQueue<>();
@@ -238,6 +275,10 @@ public class DedicatedRoomRuntime {
 	private final LongSupplier clock;
 	public DedicatedRoomRuntime() { this(() -> System.nanoTime() / 1_000_000); }
 	DedicatedRoomRuntime(LongSupplier clock) { this.clock = clock; }
+	private volatile Supplier<EnemyBalance> balance = () -> EnemyBalance.DEFAULT;
+	@Autowired(required = false)
+	void useBalanceStore(EnemyBalanceStore store) { balance = store::current; }
+	void setBalance(EnemyBalance fixed) { balance = () -> fixed; }
 	public void createRoom(String sessionId) { rooms.computeIfAbsent(sessionId, ignored -> new RoomState()); }
 	private final Map<String, RoomState> rooms = new ConcurrentHashMap<>();
     private CombatCollisionWorld terrain = CombatCollisionWorld.emberTerrain();
@@ -265,9 +306,14 @@ public class DedicatedRoomRuntime {
 					String pendingAck = room.pendingKnockbackAcks.get(playerId);
 					if (pendingAck != null && !pendingAck.equals(message.data().path("knockbackAckId").asText())) return;
 					if (pendingAck != null) room.pendingKnockbackAcks.remove(playerId);
-					room.players.put(playerId, message.data().deepCopy());
+					JsonNode previous = room.players.put(playerId, message.data().deepCopy());
 					room.playerHealth.putIfAbsent(playerId, 100.0);
                     room.progression.computeIfAbsent(playerId, ignored -> new PlayerProgression());
+					// Entering the Ember scene is a spawn; respawns are granted in requestPlayerRespawn.
+					if (inEnemyScene(room, playerId) && room.playerHealth.get(playerId) > 0
+							&& (previous == null || !"EMBER_PLANET".equals(previous.path("scene").asText()))) {
+						grantSpawnProtection(room, playerId);
+					}
 					room.transformAt.put(playerId, clock.getAsLong());
 					room.pendingPlayers.put(playerId, room.players.get(playerId));
 				}
@@ -423,6 +469,7 @@ public class DedicatedRoomRuntime {
 			snapshot.put("itemPickups", fixedItemPickupSnapshot(room));
 			snapshot.put("playerHealth", Map.copyOf(room.playerHealth));
 			snapshot.put("healthRevisions", Map.copyOf(room.healthRevisions));
+			snapshot.put("spawnProtection", spawnProtectionRemaining(room, room.spawnProtectedUntil.keySet()));
 			return snapshot;
 		}
 	}
@@ -463,22 +510,45 @@ public class DedicatedRoomRuntime {
 			long now = clock.getAsLong();
 			List<PlayerPosition> activePlayers = collectPlayerPositions(room);
 			if (activePlayers.isEmpty()) return;
-			Vec3 reference = activePlayers.get(ThreadLocalRandom.current().nextInt(activePlayers.size())).position();
+			EnemyBalance tuning = balance.get();
 
-			if (!room.enemiesInitialized) {
-				for (int i = 0; i < ENEMY_INITIAL_COUNT; i++) {
-					if (spawnEnemy(room, reference)) room.enemiesDirty.set(true);
-				}
-				room.enemiesInitialized = true;
-				room.nextEnemySpawnAt = now + ENEMY_RESPAWN_INTERVAL_MS;
-				return;
+			Map<String, Integer> engagedCounts = new HashMap<>();
+			for (AtomicReference<EnemySnapshot> ref : room.enemies.values()) {
+				Vec3 position = Vec3.fromPosition(ref.get().position());
+				PlayerPosition nearest = findNearestPlayer(position, activePlayers);
+				if (position.distanceTo(nearest.position()) <= tuning.aggroRadius()) engagedCounts.merge(nearest.playerId(), 1, Integer::sum);
 			}
 
-			if (room.enemies.size() < ENEMY_MAX_COUNT && now >= room.nextEnemySpawnAt) {
-				if (spawnEnemy(room, reference)) room.enemiesDirty.set(true);
-				room.nextEnemySpawnAt = now + ENEMY_RESPAWN_INTERVAL_MS;
+			// Each player fills up independently at a pace set by their own level, so a respawn
+			// elsewhere is repopulated instead of waiting for stranded enemies to walk over.
+			for (PlayerPosition player : activePlayers) {
+				int level = progression(room, player.playerId()).level();
+				if (engagedCounts.getOrDefault(player.playerId(), 0) >= tuning.maxPerPlayerAt(level)
+						|| now < room.nextEnemySpawnAt.getOrDefault(player.playerId(), 0L)) continue;
+				if (room.enemies.size() >= tuning.roomMaxCount()
+						&& !removeFarthestIdleEnemy(room, activePlayers, tuning.aggroRadius())) continue;
+				if (spawnEnemy(room, player.position(), tuning, level)) room.enemiesDirty.set(true);
+				room.nextEnemySpawnAt.put(player.playerId(), now + (long) tuning.spawnIntervalMs().at(level));
 			}
 		}
+	}
+
+	/** Frees a room slot from the enemy no player can currently reach; engaged enemies are never taken. */
+	private static boolean removeFarthestIdleEnemy(RoomState room, List<PlayerPosition> players, double aggroRadius) {
+		String farthestId = null;
+		double farthestDistance = aggroRadius;
+		for (var entry : room.enemies.entrySet()) {
+			Vec3 position = Vec3.fromPosition(entry.getValue().get().position());
+			double distance = position.distanceTo(findNearestPlayer(position, players).position());
+			if (distance > farthestDistance) {
+				farthestDistance = distance;
+				farthestId = entry.getKey();
+			}
+		}
+		if (farthestId == null) return false;
+		forgetEnemy(room, farthestId);
+		room.enemiesDirty.set(true);
+		return true;
 	}
 
 	public List<EnemySnapshot> drainEnemyState(String sessionId) {
@@ -551,6 +621,7 @@ public class DedicatedRoomRuntime {
 
 			List<PlayerPosition> players = collectPlayerPositions(room);
 			if (players.isEmpty()) return;
+			EnemyBalance tuning = balance.get();
 
 			// Snapshot every enemy's position once at tick start so separation is computed against a
 			// single consistent moment, not against positions other enemies are updating mid-loop.
@@ -582,12 +653,23 @@ public class DedicatedRoomRuntime {
 
 				if (deltaSeconds <= 0) continue;
 
-				PlayerPosition nearest = findNearestPlayer(position, players);
-				if (nearest == null) continue;
+				PlayerPosition target = selectTarget(room, enemyId, position, players, tuning, now);
+				// Enemies left behind by a respawn stay put until a player comes within aggro range or hits them.
+				if (target == null && !room.knockbacks.containsKey(enemyId)) continue;
 
 				Vec3 up = position.normalizeOrDefault(new Vec3(0, 1, 0));
-				Vec3 toPlayer = nearest.position().subtract(position);
-				Vec3 moveDirection = toPlayer.subtract(up.scale(toPlayer.dot(up)));
+				Vec3 toTarget = target == null ? new Vec3(0, 0, 0) : target.position().subtract(position);
+				toTarget = toTarget.subtract(up.scale(toTarget.dot(up)));
+				Vec3 moveDirection = toTarget;
+				double speedScale = target == null ? 0 : 1;
+				if (target != null && currentSnapshot.type() == EnemyType.RANGED) {
+					var ranged = tuning.ranged();
+					double distance = position.distanceTo(target.position());
+					// Hold a band around the target: back off when crowded, close in when out of reach.
+					if (distance < ranged.preferredMinDistance()) moveDirection = toTarget.scale(-1);
+					else if (distance <= ranged.preferredMaxDistance()) speedScale = 0;
+					tryFireProjectile(room, enemyId, currentSnapshot, position, target, distance, tuning, now);
+				}
 
 				Vec3 separation = new Vec3(0, 0, 0);
 				for (PlayerPosition other : enemyPositions) {
@@ -614,21 +696,173 @@ public class DedicatedRoomRuntime {
 
 				Vec3 moveDirectionNorm = moveDirection.normalizeOrDefault(new Vec3(0, 0, 0));
 				Vec3 impulse = room.knockbacks.getOrDefault(enemyId, new Vec3(0, 0, 0));
-                double chaseSpeed = now < room.staggerUntil.getOrDefault(enemyId, 0L) ? 0 : currentSnapshot.moveSpeed();
+                double chaseSpeed = now < room.staggerUntil.getOrDefault(enemyId, 0L) ? 0 : currentSnapshot.moveSpeed() * speedScale;
                 Vec3 candidatePosition = position.add(moveDirectionNorm.scale(chaseSpeed * deltaSeconds)).add(impulse.scale(deltaSeconds));
                 Vec3 nextPosition = CombatStructures.move(position, groundPosition(candidatePosition, currentSnapshot.isElite()), currentSnapshot.isElite());
                 Vec3 remainingImpulse = impulse.scale(Math.exp(-7 * deltaSeconds));
                 if (remainingImpulse.lengthSq() < 0.01) { room.knockbacks.remove(enemyId); room.staggerUntil.remove(enemyId); }
                 else room.knockbacks.put(enemyId, remainingImpulse);
 
-				Vec3 right = up.cross(moveDirectionNorm).normalizeOrDefault(new Vec3(1, 0, 0));
-				Vec3 forward = right.cross(up).normalizeOrDefault(moveDirectionNorm);
+				// Face the target even while retreating or holding, so ranged enemies keep aiming.
+				Vec3 facing = toTarget.lengthSq() > 1e-6 ? toTarget.normalizeOrDefault(moveDirectionNorm) : moveDirectionNorm;
+				Vec3 right = up.cross(facing).normalizeOrDefault(new Vec3(1, 0, 0));
+				Vec3 forward = right.cross(up).normalizeOrDefault(facing);
 				Rotation rotation = quaternionFromBasis(right, up, forward);
 
 				Position nextPositionRecord = nextPosition.toPosition();
 				ref.updateAndGet(old -> old.hp() <= 0 ? old : old.withPose(nextPositionRecord, rotation));
 				room.enemiesDirty.set(true);
 			}
+		}
+	}
+
+	private PlayerPosition selectTarget(RoomState room, String enemyId, Vec3 position, List<PlayerPosition> players,
+			EnemyBalance tuning, long now) {
+		var targeting = tuning.targeting();
+		Map<String, Threat> threats = room.enemyThreat.get(enemyId);
+		if (threats != null) {
+			threats.values().removeIf(threat -> decayedThreat(threat, targeting, now) < 1);
+			if (threats.isEmpty()) { room.enemyThreat.remove(enemyId); threats = null; }
+		}
+		String currentId = room.enemyTargets.get(enemyId);
+		PlayerPosition best = null, current = null;
+		double bestScore = Double.NEGATIVE_INFINITY, currentScore = Double.NEGATIVE_INFINITY;
+		for (PlayerPosition player : players) {
+			double distance = position.distanceTo(player.position());
+			Threat threat = threats == null ? null : threats.get(player.playerId());
+			// Being hit pulls an enemy in from any distance; otherwise only players in aggro range count.
+			if (distance > tuning.aggroRadius() && threat == null) continue;
+			double closeness = 1 - Math.min(distance, tuning.aggroRadius()) / tuning.aggroRadius();
+			double damage = threat == null ? 0 : decayedThreat(threat, targeting, now);
+			double score = targeting.distanceWeight() * closeness + targeting.damageWeight() * damage / ENEMY_BASE_HP;
+			if (score > bestScore) { best = player; bestScore = score; }
+			if (player.playerId().equals(currentId)) { current = player; currentScore = score; }
+		}
+		// Stickiness: a rival must beat the current target by switchMargin, or targets flicker every tick.
+		PlayerPosition chosen = current != null && bestScore < currentScore + targeting.switchMargin() ? current : best;
+		if (chosen == null) room.enemyTargets.remove(enemyId);
+		else room.enemyTargets.put(enemyId, chosen.playerId());
+		return chosen;
+	}
+
+	private static double decayedThreat(Threat threat, EnemyBalance.Targeting targeting, long now) {
+		return threat.amount * Math.pow(0.5, Math.max(0, now - threat.at) / targeting.threatHalfLifeMs());
+	}
+
+	private void addThreat(RoomState room, String enemyId, String playerId, double damage) {
+		if (damage <= 0 || !room.enemies.containsKey(enemyId)) return;
+		long now = clock.getAsLong();
+		Threat threat = room.enemyThreat.computeIfAbsent(enemyId, ignored -> new HashMap<>())
+				.computeIfAbsent(playerId, ignored -> new Threat());
+		threat.amount = decayedThreat(threat, balance.get().targeting(), now) + damage;
+		threat.at = now;
+	}
+
+	private static void forgetEnemy(RoomState room, String enemyId) {
+		room.enemies.remove(enemyId); room.knockbacks.remove(enemyId); room.staggerUntil.remove(enemyId);
+		room.enemyTargets.remove(enemyId); room.enemyThreat.remove(enemyId); room.nextEnemyFireAt.remove(enemyId);
+	}
+
+	private void tryFireProjectile(RoomState room, String enemyId, EnemySnapshot enemy, Vec3 position,
+			PlayerPosition target, double distance, EnemyBalance tuning, long now) {
+		if (distance > tuning.ranged().fireRange() || now < room.nextEnemyFireAt.getOrDefault(enemyId, 0L)
+				|| room.projectiles.size() >= MAX_ENEMY_PROJECTILES) return;
+		Vec3 up = position.normalizeOrDefault(new Vec3(0, 1, 0));
+		Vec3 muzzle = position.add(up.scale(enemy.isElite() ? 1.6 : 0.9));
+		// No line of sight: keep repositioning and retry next tick instead of wasting the shot on a wall.
+		if (terrain().trace(muzzle, target.position()) != null) return;
+		room.nextEnemyFireAt.put(enemyId, now + (long) tuning.ranged().fireIntervalMs());
+		String id = "enemy-shot-" + room.nextProjectileId++;
+		room.projectiles.put(id, new EnemyProjectile(id, target.playerId(), muzzle,
+				target.position().subtract(muzzle).normalizeOrDefault(up), tuning.projectile()));
+		room.projectilesDirty = true;
+	}
+
+	public void tickEnemyProjectiles(String sessionId) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null) return;
+		synchronized (room) {
+			if (room.closed) return;
+			long now = clock.getAsLong();
+			long last = room.lastProjectileTickAt;
+			room.lastProjectileTickAt = now;
+			if (room.projectiles.isEmpty() || last == 0) return;
+			double deltaSeconds = Math.min(Math.max((now - last) / 1000.0, 0), MAX_ENEMY_TICK_DELTA_SECONDS);
+			if (deltaSeconds <= 0) return;
+
+			List<PlayerPosition> players = collectPlayerPositions(room);
+			var iterator = room.projectiles.values().iterator();
+			while (iterator.hasNext()) {
+				EnemyProjectile shot = iterator.next();
+				var tuning = shot.tuning;
+				if (shot.traveled < tuning.homingDistance()) {
+					for (PlayerPosition player : players) {
+						if (!player.playerId().equals(shot.targetId)) continue;
+						shot.direction = steer(shot.direction, player.position().subtract(shot.position),
+								Math.toRadians(tuning.turnRateDegPerSec()) * deltaSeconds);
+					}
+				}
+				double step = Math.min(tuning.speed() * deltaSeconds, tuning.maxDistance() - shot.traveled);
+				Vec3 next = shot.position.add(shot.direction.scale(step));
+				var wall = terrain().trace(shot.position, next);
+				Vec3 end = wall == null ? next : wall.position();
+				PlayerPosition victim = firstPlayerOnSegment(shot.position, end, players, tuning.hitRadius());
+				shot.traveled += step;
+				if (victim != null) {
+					double armor = progression(room, victim.playerId()).stats().armor();
+					damagePlayer(room, victim.playerId(), tuning.damage() <= 0 ? 0 : Math.max(1, tuning.damage() - armor));
+					room.projectileImpacts.add(new EnemyProjectileImpact(shot.id, victim.position().toPosition()));
+					iterator.remove();
+				} else if (wall != null || shot.traveled >= tuning.maxDistance() - 1e-9) {
+					room.projectileImpacts.add(new EnemyProjectileImpact(shot.id, end.toPosition()));
+					iterator.remove();
+				} else {
+					shot.position = next;
+				}
+			}
+			room.projectilesDirty = true;
+		}
+	}
+
+	/** Turns direction toward desired by at most maxAngle radians (unit vectors in, unit vector out). */
+	private static Vec3 steer(Vec3 direction, Vec3 desired, double maxAngle) {
+		Vec3 wanted = desired.normalizeOrDefault(direction);
+		double cos = Math.max(-1, Math.min(1, direction.dot(wanted)));
+		double angle = Math.acos(cos);
+		if (angle <= maxAngle) return wanted;
+		double sin = Math.sin(angle);
+		if (sin < 1e-6) return direction; // directly behind: no unique turn axis, keep flying
+		double t = maxAngle / angle;
+		return direction.scale(Math.sin((1 - t) * angle) / sin).add(wanted.scale(Math.sin(t * angle) / sin))
+				.normalizeOrDefault(direction);
+	}
+
+	private static PlayerPosition firstPlayerOnSegment(Vec3 start, Vec3 end, List<PlayerPosition> players, double radius) {
+		Vec3 segment = end.subtract(start);
+		double lengthSq = segment.lengthSq();
+		PlayerPosition first = null;
+		double firstAlong = Double.POSITIVE_INFINITY;
+		for (PlayerPosition player : players) {
+			double along = lengthSq < 1e-12 ? 0 : Math.max(0, Math.min(1, player.position().subtract(start).dot(segment) / lengthSq));
+			if (start.add(segment.scale(along)).distanceTo(player.position()) <= radius && along < firstAlong) {
+				first = player; firstAlong = along;
+			}
+		}
+		return first;
+	}
+
+	public Map<String, Object> drainProjectileState(String sessionId) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null) return null;
+		synchronized (room) {
+			if (room.closed || !room.projectilesDirty) return null;
+			room.projectilesDirty = false;
+			List<EnemyProjectileState> shots = room.projectiles.values().stream()
+					.map(shot -> new EnemyProjectileState(shot.id, shot.position.toPosition(), shot.direction.toPosition(), shot.tuning.speed()))
+					.toList();
+			List<EnemyProjectileImpact> impacts = List.copyOf(room.projectileImpacts);
+			room.projectileImpacts.clear();
+			return Map.of("projectiles", shots, "impacts", impacts);
 		}
 	}
 
@@ -785,10 +1019,11 @@ public class DedicatedRoomRuntime {
             room.knockbacks.put(target, tangent.scale(impulseSpeed * (previous.isElite() ? 0.55 : 1)));
             room.staggerUntil.put(target, clock.getAsLong() + ("PISTOL".equals(weapon) ? 220 : 110));
             ref.set(previous.hit(hp, weapon, direction.toPosition())); room.enemiesDirty.set(true);
+            addThreat(room, target, playerId, damage);
 			boolean killed = hp == 0;
             room.pendingHits.add(new EnemyHitEvent(target, previous.hitSequence() + 1, previous.position(), direction.toPosition(), weapon, previous.isElite(), killed));
 			if (killed) {
-				room.enemies.remove(target); room.knockbacks.remove(target); room.staggerUntil.remove(target);
+				forgetEnemy(room, target);
 				room.pendingDeaths.add(new EnemyDeathEvent(target, previous.position(), previous.isElite()));
 				spawnDrop(room, previous);
 			}
@@ -798,6 +1033,7 @@ public class DedicatedRoomRuntime {
 
 	private double damagePlayer(RoomState room, String playerId, double damage) {
         if (progression(room, playerId).shieldUntil > clock.getAsLong()) return 0;
+		if (room.spawnProtectedUntil.getOrDefault(playerId, 0L) > clock.getAsLong()) return 0;
 		double previous = room.playerHealth.getOrDefault(playerId, 0.0);
 		double applied = Math.min(previous, Math.max(0, damage));
 		if (applied <= 0) return 0;
@@ -822,9 +1058,25 @@ public class DedicatedRoomRuntime {
 		synchronized (room) {
             if (!room.closed && room.playerHealth.containsKey(playerId)) {
                 progression(room, playerId).shieldUntil = 0;
+                room.spawnProtectedUntil.remove(playerId);
                 damagePlayer(room, playerId, room.playerHealth.get(playerId));
             }
         }
+	}
+
+	private void grantSpawnProtection(RoomState room, String playerId) {
+		room.spawnProtectedUntil.put(playerId, clock.getAsLong() + EMBER_SPAWN_PROTECTION_MS);
+		room.pendingSpawnProtection.add(playerId);
+	}
+
+	/** Remaining protection per player in ms, so clients need neither the duration nor the server clock. */
+	private Map<String, Long> spawnProtectionRemaining(RoomState room, Set<String> playerIds) {
+		Map<String, Long> remaining = new HashMap<>();
+		for (String playerId : playerIds) {
+			long left = room.spawnProtectedUntil.getOrDefault(playerId, 0L) - clock.getAsLong();
+			if (left > 0) remaining.put(playerId, left);
+		}
+		return remaining;
 	}
 
 	public Optional<ContactDamageEvent> requestPlayerRespawn(String sessionId, String playerId) {
@@ -843,6 +1095,7 @@ public class DedicatedRoomRuntime {
             double max = progression(room, playerId).stats().maxHealth();
 			room.playerDeathAt.remove(playerId); room.playerHealth.put(playerId, max);
 			room.transformAt.remove(playerId);
+			if (inEnemyScene(room, playerId)) grantSpawnProtection(room, playerId);
 			return Optional.of(healthEvent(room, playerId, 0));
 		}
 	}
@@ -942,7 +1195,7 @@ public class DedicatedRoomRuntime {
                 int pulse = p.rank(PlayerProgression.Upgrade.PULSE);
                 if (pulse > 0 && now >= p.nextPulseAt) {
                     p.nextPulseAt = now + 4000 - 250L * (pulse - 1);
-                    autoAttack(room, playerId, origin, "PULSE", 5 + .75 * (pulse - 1), 15 + 10 * (pulse - 1), ENEMY_MAX_COUNT);
+                    autoAttack(room, playerId, origin, "PULSE", 5 + .75 * (pulse - 1), 15 + 10 * (pulse - 1), balance.get().roomMaxCount());
                 }
             }
         }
@@ -968,9 +1221,10 @@ public class DedicatedRoomRuntime {
             // Existing hit particles use the firearm visual vocabulary; the separate skill event renders the attack itself.
             ref.set(previous.hit(hp, "RIFLE", direction));
             room.enemiesDirty.set(true);
+            addThreat(room, previous.id(), playerId, previous.hp() - hp);
             room.pendingHits.add(new EnemyHitEvent(previous.id(), previous.hitSequence() + 1, previous.position(), direction, "RIFLE", previous.isElite(), hp == 0));
             if (hp == 0) {
-                room.enemies.remove(previous.id()); room.knockbacks.remove(previous.id()); room.staggerUntil.remove(previous.id());
+                forgetEnemy(room, previous.id());
                 room.pendingDeaths.add(new EnemyDeathEvent(previous.id(), previous.position(), previous.isElite()));
                 spawnDrop(room, previous);
             }
@@ -1201,23 +1455,35 @@ public class DedicatedRoomRuntime {
 		return player == null ? null : vec3(player.get("position"));
 	}
 
-	private boolean spawnEnemy(RoomState room, Vec3 reference) {
+	private boolean spawnEnemy(RoomState room, Vec3 reference, EnemyBalance tuning, int level) {
 		ThreadLocalRandom random = ThreadLocalRandom.current();
 		for (int attempt = 0; attempt < ENEMY_SPAWN_MAX_ATTEMPTS; attempt++) {
-			Vec3 candidate = randomSpawnPosition(reference, random);
-			if (!isClearOfEnemies(room, candidate)) continue;
+			Vec3 candidate = randomSpawnPosition(reference, random, tuning.spawnMinRadius(), tuning.spawnMaxRadius());
+			if (!isClearOfEnemies(room, candidate) || !isAboveWater(candidate)) continue;
 
-			boolean isElite = random.nextDouble() < ENEMY_ELITE_CHANCE;
+			boolean isElite = random.nextDouble() < tuning.eliteChance().at(level);
+			EnemyType type = tuning.pickType(level, random);
 			candidate = groundPosition(candidate, isElite);
-			double maxHp = isElite ? ENEMY_BASE_HP * ENEMY_ELITE_HP_MULTIPLIER : ENEMY_BASE_HP;
-			double moveSpeed = isElite ? ENEMY_ELITE_MOVE_SPEED : ENEMY_BASE_MOVE_SPEED;
+			boolean ranged = type == EnemyType.RANGED;
+			double maxHp = ENEMY_BASE_HP * (ranged ? tuning.ranged().hpMultiplier() : 1)
+					* (isElite ? ENEMY_ELITE_HP_MULTIPLIER : 1) * tuning.hpMultiplier().at(level);
+			double moveSpeed = (ranged ? tuning.ranged().moveSpeed() : ENEMY_BASE_MOVE_SPEED)
+					* (isElite ? ENEMY_ELITE_MOVE_SPEED / ENEMY_BASE_MOVE_SPEED : 1) * tuning.moveSpeedMultiplier().at(level);
 			String id = "enemy-server-" + room.nextEnemyId.getAndIncrement();
 			EnemySnapshot snapshot = new EnemySnapshot(id, candidate.toPosition(), uprightRotation(candidate),
-					maxHp, maxHp, isElite, moveSpeed);
+					maxHp, maxHp, isElite, moveSpeed, type);
 			room.enemies.put(id, new AtomicReference<>(snapshot));
+			// The first shot waits a full interval, so a ranged enemy never fires on the frame it appears.
+			if (ranged) room.nextEnemyFireAt.put(id, clock.getAsLong() + (long) tuning.ranged().fireIntervalMs());
 			return true;
 		}
 		return false;
+	}
+
+	private boolean isAboveWater(Vec3 position) {
+		Vec3 radial = position.normalizeOrDefault(new Vec3(0, 1, 0));
+		var hit = terrain().trace(radial.scale(PLANET_RADIUS + 150), radial.scale(PLANET_RADIUS - 150));
+		return hit == null || Math.sqrt(hit.position().lengthSq()) >= PLANET_RADIUS + ENEMY_SPAWN_MIN_ELEVATION;
 	}
 
 	private static Rotation uprightRotation(Vec3 position) {
@@ -1226,9 +1492,9 @@ public class DedicatedRoomRuntime {
         return quaternionFromBasis(right, up, right.cross(up));
     }
 
-    private static Vec3 randomSpawnPosition(Vec3 reference, ThreadLocalRandom random) {
+    private static Vec3 randomSpawnPosition(Vec3 reference, ThreadLocalRandom random, double minRadius, double maxRadius) {
 		Vec3 up = reference.normalizeOrDefault(new Vec3(0, 1, 0));
-		double distance = ENEMY_SPAWN_MIN_RADIUS + random.nextDouble() * (ENEMY_SPAWN_MAX_RADIUS - ENEMY_SPAWN_MIN_RADIUS);
+		double distance = minRadius + random.nextDouble() * (maxRadius - minRadius);
 		double angle = distance / PLANET_RADIUS;
 		double azimuth = random.nextDouble() * Math.PI * 2;
 
@@ -1311,8 +1577,10 @@ public class DedicatedRoomRuntime {
 			if (room.closed) return null;
 			Map<String, JsonNode> players = drainPending(room.pendingPlayers);
 			Map<String, JsonNode> snowballs = drainPending(room.pendingSnowballs);
-			if (players.isEmpty() && snowballs.isEmpty()) return null;
-			return Map.of("transforms", players, "snowballs", snowballs);
+			Map<String, Long> spawnProtection = spawnProtectionRemaining(room, room.pendingSpawnProtection);
+			room.pendingSpawnProtection.clear();
+			if (players.isEmpty() && snowballs.isEmpty() && spawnProtection.isEmpty()) return null;
+			return Map.of("transforms", players, "snowballs", snowballs, "spawnProtection", spawnProtection);
 		}
 	}
 
@@ -1325,6 +1593,10 @@ public class DedicatedRoomRuntime {
 			room.pendingKnockbackAcks.remove(playerId);
 			room.pendingPlayers.remove(playerId); room.pendingSnowballs.remove(playerId);
 			room.playerHealth.remove(playerId); room.playerDeathAt.remove(playerId);
+			room.spawnProtectedUntil.remove(playerId); room.pendingSpawnProtection.remove(playerId);
+			room.nextEnemySpawnAt.remove(playerId);
+			room.enemyTargets.values().removeIf(playerId::equals);
+			room.enemyThreat.values().forEach(threats -> threats.remove(playerId));
             room.progression.remove(playerId);
             room.healthRevisions.remove(playerId);
             room.pendingSkills.removeIf(event -> event.playerId().equals(playerId));
@@ -1349,10 +1621,13 @@ public class DedicatedRoomRuntime {
 			room.players.clear(); room.pendingPlayers.clear(); room.pendingKnockbackAcks.clear();
 			room.appliedSnowballImpacts.clear(); room.pendingSnowballs.clear(); room.transformAt.clear(); room.budgets.clear();
 			room.playerHealth.clear(); room.playerDeathAt.clear();
+			room.spawnProtectedUntil.clear(); room.pendingSpawnProtection.clear();
             room.progression.clear(); room.pendingSkills.clear();
             room.healthRevisions.clear();
 			room.knockbacks.clear(); room.staggerUntil.clear();
-			room.enemies.clear(); room.items.clear(); room.itemCreatedAt.clear();
+			room.enemies.clear(); room.nextEnemySpawnAt.clear();
+			room.enemyTargets.clear(); room.enemyThreat.clear(); room.nextEnemyFireAt.clear();
+			room.projectiles.clear(); room.projectileImpacts.clear(); room.items.clear(); room.itemCreatedAt.clear();
 			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();
 			room.snowballs.clear(); room.snowballInvulnerableUntil.clear(); room.snowballInvulnerabilityExpired.clear();
 			room.snowballAttackerCooldownUntil.clear(); room.lastSnowballHit.clear();

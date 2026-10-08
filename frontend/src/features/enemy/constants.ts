@@ -7,3 +7,6 @@ export const ENEMY_COLLIDER = {
   halfExtent: 0.7,
   centerY: -0.3,
 };
+export const ENEMY_RANGED_BODY_COLOR = "#b98cff";
+export const ENEMY_RANGED_ELITE_BODY_COLOR = "#e6c8ff";
+export const ENEMY_PROJECTILE_COLOR = "#ff6ad5";

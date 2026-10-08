@@ -11,12 +11,15 @@ import SnowballDummy from '@/features/snowball/debug/SnowballDummy';
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import { CameraSound } from "@/features/audio/CameraSound";
-import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
+import { useLocalPlayerSpawn, type LocalPlayerSpawnPlanners } from "@/features/spawn/hooks/useLocalPlayerSpawn";
+import { planSnowRespawn } from "@/features/spawn/playerSpawn";
 import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 import { GlobalWindSystem, LowPolyWeather } from "@/features/weather";
 import CloudField from '@/features/cloud/CloudField';
 import { ItemField } from '@/features/items/components/ItemField';
 import { planetSettings } from '@/features/planet/constants';
+
+const SNOW_SPAWN_PLANNERS: LocalPlayerSpawnPlanners = { respawn: planSnowRespawn };
 
 // 눈 행성 플레이 시스템과 멀티플레이어 렌더링 구성
 export function SnowPlanetGameplaySystems({
@@ -32,7 +35,7 @@ export function SnowPlanetGameplaySystems({
   deferWeather?: boolean;
   active?: boolean;
 }) {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active, true);
+  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active, SNOW_SPAWN_PLANNERS);
   const [coreActive, setCoreActive] = useState(active);
   const [networkActive, setNetworkActive] = useState(active);
 

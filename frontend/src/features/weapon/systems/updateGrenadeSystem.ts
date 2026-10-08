@@ -8,6 +8,7 @@ import { pendingGrenadeExplosions } from "@/features/network/networkEventQueue";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
+import { isLocalPlayerSpawnProtected } from "@/features/spawn/stores/useSpawnProtectionStore";
 import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
@@ -41,7 +42,7 @@ function hasLineOfSightToLocalPlayer(grenade: Grenade, rapierWorld: RapierWorld,
 }
 
 function applyLocalExplosionDamage(world: World, rapierWorld: RapierWorld, grenade: Grenade) {
-  if (usePlayerDeathStore.getState().status === "dead") return;
+  if (usePlayerDeathStore.getState().status === "dead" || isLocalPlayerSpawnProtected()) return;
 
   const localCharacters: Character[] = [];
   world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {

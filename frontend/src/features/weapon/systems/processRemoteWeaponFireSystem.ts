@@ -6,6 +6,7 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { pendingWeaponFires } from "@/features/network/networkEventQueue";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
+import { isLocalPlayerSpawnProtected } from "@/features/spawn/stores/useSpawnProtectionStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 
 // Ray hits GROUND(0x0001), PLAYER(0x0002), OBSTACLE(0x0008).
@@ -36,7 +37,8 @@ export function processRemoteWeaponFireSystem(world: World, rapierWorld: RapierW
 
   payloads.forEach((payload) => {
     addFire(payload, true);
-    if (localPlayerRigidBodyHandle === null || usePlayerDeathStore.getState().status === "dead") return;
+    if (localPlayerRigidBodyHandle === null || usePlayerDeathStore.getState().status === "dead"
+      || isLocalPlayerSpawnProtected()) return;
 
     _origin.set(payload.origin.x, payload.origin.y, payload.origin.z);
     _direction.set(payload.direction.x, payload.direction.y, payload.direction.z).normalize();
