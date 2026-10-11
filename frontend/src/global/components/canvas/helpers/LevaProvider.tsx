@@ -14,6 +14,7 @@ import { useWeatherLeva } from '@/global/hooks/leva/useWeatherLeva';
 import { useItemLeva } from '@/global/hooks/leva/useItemLeva';
 import { useSnowballDummyLeva } from '@/global/hooks/leva/useSnowballDummyLeva';
 import { useHitFeelLeva } from '@/global/hooks/leva/useHitFeelLeva';
+import { useEnemyBalanceLeva } from '@/global/hooks/leva/useEnemyBalanceLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
@@ -41,6 +42,7 @@ export default function LevaProvider() {
       <HitFeelControls />
       <ItemControls />
       <SnowballDummyControls />
+      <EnemyBalanceControls />
       <Leva hidden={hidden} />
     </>
   );
@@ -48,6 +50,11 @@ export default function LevaProvider() {
 
 function ItemControls() {
   useItemLeva();
+  return null;
+}
+
+function EnemyBalanceControls() {
+  useEnemyBalanceLeva();
   return null;
 }
 

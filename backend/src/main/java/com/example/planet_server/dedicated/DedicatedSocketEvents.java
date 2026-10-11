@@ -25,6 +25,10 @@ public final class DedicatedSocketEvents {
 	public static final String ITEM_STATE = "item:state";
 	public static final String ITEM_PICKUP_RESULT = "item:pickupResult";
 	public static final String ENEMY_HIT = "enemy:hit";
+	public static final String ENEMY_PROJECTILES = "enemy:projectiles";
+	public static final String BALANCE_SYNC = "balance:sync";
+	public static final String BALANCE_UPDATE = "balance:update";
+	public static final String BALANCE_STATE = "balance:state";
 	public static final String HITSCAN_RESULT = "weapon:hitscanResult";
 	public static final String PLAYER_DAMAGE = "player:damage";
     public static final String PROGRESSION_STATE = "progression:state";

@@ -11,7 +11,8 @@ export function processEnemyServerStateSystem() {
 
   const current = useEnemySpawnStore.getState().enemies;
   if (current.length === pendingEnemyServerState.length
-      && current.every(enemy => pendingEnemyServerState!.some(next => next.id === enemy.id && next.isElite === enemy.isElite))) {
+      && current.every(enemy => pendingEnemyServerState!.some(next => next.id === enemy.id
+        && next.isElite === enemy.isElite && (next.type ?? "MELEE") === enemy.type))) {
     clearPendingEnemyServerState();
     return;
   }
@@ -19,6 +20,7 @@ export function processEnemyServerStateSystem() {
     id: enemy.id,
     position: [enemy.position.x, enemy.position.y, enemy.position.z],
     isElite: enemy.isElite,
+    type: enemy.type ?? "MELEE",
   }));
 
   useEnemySpawnStore.getState().setEnemies(enemies);

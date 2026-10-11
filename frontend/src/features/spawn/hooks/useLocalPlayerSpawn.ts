@@ -5,10 +5,10 @@ import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers'
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import {
   getRandomPlanetDirection,
-  planSnowRespawn,
   pickSpawnDirection,
   resolveSpawnPosition,
   resolveSpawnPositionFromTerrain,
+  type PlayerSpawnPlanner,
   type PlayerSpawnPosition,
 } from "@/features/spawn/playerSpawn";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
@@ -17,7 +17,14 @@ import * as THREE from 'three';
 
 const RESOLVE_RETRY_MS = 8000;
 
-export function useLocalPlayerSpawn(active = true, snowBiomeRespawn = false): {
+/** 행성별 스폰 지점 선정 규칙. 없으면 물리 레이캐스트로 지면을 찾는다. */
+export interface LocalPlayerSpawnPlanners {
+  spawn?: PlayerSpawnPlanner;
+  respawn?: PlayerSpawnPlanner;
+}
+const NO_PLANNERS: LocalPlayerSpawnPlanners = {};
+
+export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
   position: PlayerSpawnPosition | null;
   key: string | undefined;
 } {
@@ -45,7 +52,7 @@ export function useLocalPlayerSpawn(active = true, snowBiomeRespawn = false): {
   const previousSpawnRequestIdRef = useRef(spawnRequestId);
   const previousRespawnRequestIdRef = useRef(respawnRequestId);
   const respawnPendingRef = useRef(false);
-  const plannedRespawnPositionRef = useRef<PlayerSpawnPosition | null>(null);
+  const plannedSpawnPositionRef = useRef<PlayerSpawnPosition | null>(null);
   const networkSpawnPendingRef = useRef(Boolean(roomId));
   const preparedSpawnSequenceRef = useRef(-1);
 
@@ -85,13 +92,13 @@ export function useLocalPlayerSpawn(active = true, snowBiomeRespawn = false): {
 
     previousRespawnRequestIdRef.current = respawnRequestId;
     plannedLandingDirectionRef.current = null;
-    respawnPendingRef.current = snowBiomeRespawn;
+    respawnPendingRef.current = true;
     networkSpawnPendingRef.current = Boolean(roomId);
     queueMicrotask(() => {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [respawnRequestId, roomId, snowBiomeRespawn]);
+  }, [respawnRequestId, roomId]);
 
   useLayoutEffect(() => {
     if (position || preparedSpawnSequenceRef.current === spawnSequence) return;
@@ -99,13 +106,12 @@ export function useLocalPlayerSpawn(active = true, snowBiomeRespawn = false): {
     preparedSpawnSequenceRef.current = spawnSequence;
     const shouldUseNetworkSpawn = Boolean(roomId) || networkSpawnPendingRef.current;
     spawnStartedAtRef.current = performance.now();
-    const respawnPlan = respawnPendingRef.current
-      ? planSnowRespawn(getNetworkSpawnPlayers(), shouldUseNetworkSpawn)
-      : null;
+    const planSpawn = respawnPendingRef.current ? planners.respawn : planners.spawn;
+    const spawnPlan = planSpawn?.(getNetworkSpawnPlayers(), shouldUseNetworkSpawn) ?? null;
     respawnPendingRef.current = false;
-    plannedRespawnPositionRef.current = respawnPlan?.position ?? null;
-    spawnDirectionRef.current = respawnPlan
-      ? new THREE.Vector3(...respawnPlan.direction)
+    plannedSpawnPositionRef.current = spawnPlan?.position ?? null;
+    spawnDirectionRef.current = spawnPlan
+      ? new THREE.Vector3(...spawnPlan.direction)
       : plannedLandingDirectionRef.current
       ? new THREE.Vector3(...plannedLandingDirectionRef.current).normalize()
       : shouldUseNetworkSpawn
@@ -114,15 +120,15 @@ export function useLocalPlayerSpawn(active = true, snowBiomeRespawn = false): {
     plannedLandingDirectionRef.current = null;
     useSpawnStore.getState().setPhysicsAnchor(spawnDirectionRef.current.toArray());
     useLoadingStore.getState().beginPlayerSpawn();
-  }, [position, roomId, spawnSequence]);
+  }, [planners, position, roomId, spawnSequence]);
 
   useEffect(() => {
     if (position) return;
 
     return scheduleLoadingRetry(() => {
-      if (plannedRespawnPositionRef.current) {
-        const plannedPosition = plannedRespawnPositionRef.current;
-        plannedRespawnPositionRef.current = null;
+      if (plannedSpawnPositionRef.current) {
+        const plannedPosition = plannedSpawnPositionRef.current;
+        plannedSpawnPositionRef.current = null;
         networkSpawnPendingRef.current = false;
         setPosition(plannedPosition);
         return true;
