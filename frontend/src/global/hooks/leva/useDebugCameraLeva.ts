@@ -7,7 +7,7 @@ import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 // 디버그 카메라 전환 및 설정 제어
 export const useDebugCameraLeva = () => {
   const developmentMode = useDevelopmentMode();
-  const { isActive, speed, showCulling } = useControls('Debug Camera', {
+  const { isActive, speed, showCulling, showCullingBounds } = useControls('Debug Camera', {
       isActive: false,
       speed: {
         value: debugCameraSettings.moveSpeed,
@@ -17,6 +17,9 @@ export const useDebugCameraLeva = () => {
       },
       showCulling: {
         value: true,
+      },
+      showCullingBounds: {
+        value: false,
       }
     }, { collapsed: true });
 
@@ -28,5 +31,5 @@ export const useDebugCameraLeva = () => {
     useCameraStore.getState().setIsDebugCamera(isActive && developmentMode);
   }, [isActive, developmentMode]);
 
-  return { isDebugCameraActive: isActive && developmentMode, showCulling };
+  return { isDebugCameraActive: isActive && developmentMode, showCulling, showCullingBounds };
 }
