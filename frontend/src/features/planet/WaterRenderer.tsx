@@ -54,7 +54,7 @@ interface WaterChunkProps {
 
 function WaterChunk({ geometry, material, renderOrder }: WaterChunkProps) {
   const meshRef = useRef<THREE.Mesh>(null);
-  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show', frustumCulling: true });
 
   return (
     <mesh

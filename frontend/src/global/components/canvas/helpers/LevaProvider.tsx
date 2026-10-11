@@ -57,14 +57,15 @@ function SnowballDummyControls() {
 }
 
 function DebugCameraControls() {
-  const { isDebugCameraActive, showCulling } = useDebugCameraLeva();
+  const { isDebugCameraActive, showCulling, showCullingBounds } = useDebugCameraLeva();
 
   useEffect(() => {
     useLevaRuntimeStore.setState({
       debugCamera: isDebugCameraActive,
       showCulling,
+      showCullingBounds,
     });
-  }, [isDebugCameraActive, showCulling]);
+  }, [isDebugCameraActive, showCulling, showCullingBounds]);
   return null;
 }
 

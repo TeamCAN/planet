@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three/webgpu';
 import { useGraphicsRuntime } from '@/features/graphic/settings/GraphicsRuntimeContext';
-import { NEAR_SHADOW_ONLY_LAYER } from './shadowLayers';
+import { NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER } from './shadowLayers';
 import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { GraphicsCSMShadowNode } from './GraphicsCSMShadowNode';
 
@@ -53,7 +53,7 @@ export function CSMProvider({
         csm = new GraphicsCSMShadowNode(light, settings);
         (light.shadow as unknown as { shadowNode: GraphicsCSMShadowNode }).shadowNode = csm;
       } else if (settings.enabled) {
-        for (const layer of [VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER, NEAR_SHADOW_ONLY_LAYER]) {
+        for (const layer of [VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER, NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER]) {
           light.shadow.camera.layers.enable(layer);
         }
         const camera = light.shadow.camera;
