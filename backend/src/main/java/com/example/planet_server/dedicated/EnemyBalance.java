@@ -24,7 +24,8 @@ public record EnemyBalance(
 		Map<EnemyType, TypeSpawn> spawnTable,
 		Ranged ranged,
 		Projectile projectile,
-		Targeting targeting) {
+		Targeting targeting,
+		Melee melee) {
 
 	/** value(level) = clamp(base + perLevel * (level - 1), min, max). */
 	public record LevelCurve(double base, double perLevel, double min, double max) {
@@ -64,6 +65,13 @@ public record EnemyBalance(
 	/** score = distanceWeight * closeness(0..1) + damageWeight * (recent damage / 100), damage decaying by halfLife. */
 	public record Targeting(double distanceWeight, double damageWeight, double threatHalfLifeMs, double switchMargin) {}
 
+	/**
+	 * Inside claimRadius melee enemies reserve one of slotCount spots at slotRadius and attack from
+	 * there within attackRange; the rest queue on waitSlotCount spots at waitRadius.
+	 */
+	public record Melee(double attackRange, int slotCount, double slotRadius, int waitSlotCount,
+			double waitRadius, double claimRadius) {}
+
 	public static final EnemyBalance DEFAULT = new EnemyBalance(
 			26, 54, 70, 48,
 			// +1 enemy every 5 levels, 8 → 16
@@ -77,7 +85,9 @@ public record EnemyBalance(
 			Map.of(EnemyType.RANGED, new TypeSpawn(10, new LevelCurve(0.1, 0.02, 0, 0.3))),
 			new Ranged(0.7, 2.8, 14, 22, 32, 2200),
 			new Projectile(14, 20, 45, 90, 10, 0.9),
-			new Targeting(1, 1.5, 5000, 0.25));
+			new Targeting(1, 1.5, 5000, 0.25),
+			// Bodies are 1.4 wide: six fit side by side on a 1.7 ring, ten on the 4.6 ring behind it.
+			new Melee(2, 6, 1.7, 10, 4.6, 14));
 
 	public EnemyBalance {
 		if (!(spawnMinRadius > 0 && spawnMinRadius < spawnMaxRadius))
@@ -122,6 +132,14 @@ public record EnemyBalance(
 		requireRange("targeting.damageWeight", targeting.damageWeight, 0, 100);
 		requireRange("targeting.threatHalfLifeMs", targeting.threatHalfLifeMs, 100, 600_000);
 		requireRange("targeting.switchMargin", targeting.switchMargin, 0, 100);
+
+		requireRange("melee.slotCount", melee.slotCount, 1, 16);
+		requireRange("melee.waitSlotCount", melee.waitSlotCount, 0, 32);
+		// An enemy standing on its spot must be able to reach the player from it.
+		if (!(0 < melee.slotRadius && melee.slotRadius <= melee.attackRange && melee.attackRange <= 10))
+			throw new IllegalArgumentException("melee needs 0 < slotRadius <= attackRange <= 10");
+		if (!(melee.slotRadius < melee.waitRadius && melee.waitRadius < melee.claimRadius && melee.claimRadius <= 100))
+			throw new IllegalArgumentException("melee needs slotRadius < waitRadius < claimRadius <= 100");
 	}
 
 	public int maxPerPlayerAt(int level) { return (int) Math.floor(maxPerPlayer.at(level)); }
@@ -176,6 +194,12 @@ public record EnemyBalance(
 				number(targeting, "damageWeight", t.damageWeight), number(targeting, "threatHalfLifeMs", t.threatHalfLifeMs),
 				number(targeting, "switchMargin", t.switchMargin));
 
+		Melee m = DEFAULT.melee;
+		Map<?, ?> melee = section(map.get("melee"), "melee");
+		if (melee != null) m = new Melee(number(melee, "attackRange", m.attackRange), integer(melee, "slotCount", m.slotCount),
+				number(melee, "slotRadius", m.slotRadius), integer(melee, "waitSlotCount", m.waitSlotCount),
+				number(melee, "waitRadius", m.waitRadius), number(melee, "claimRadius", m.claimRadius));
+
 		return new EnemyBalance(
 				number(map, "spawnMinRadius", DEFAULT.spawnMinRadius),
 				number(map, "spawnMaxRadius", DEFAULT.spawnMaxRadius),
@@ -186,7 +210,7 @@ public record EnemyBalance(
 				LevelCurve.from(map.get("eliteChance"), DEFAULT.eliteChance),
 				LevelCurve.from(map.get("hpMultiplier"), DEFAULT.hpMultiplier),
 				LevelCurve.from(map.get("moveSpeedMultiplier"), DEFAULT.moveSpeedMultiplier),
-				table, r, p, t);
+				table, r, p, t, m);
 	}
 
 	/** The inverse of {@link #fromDocument}: every field, in the same shape the Firestore document uses. */
@@ -212,6 +236,9 @@ public record EnemyBalance(
 				"damage", projectile.damage, "hitRadius", projectile.hitRadius));
 		enemy.put("targeting", Map.of("distanceWeight", targeting.distanceWeight, "damageWeight", targeting.damageWeight,
 				"threatHalfLifeMs", targeting.threatHalfLifeMs, "switchMargin", targeting.switchMargin));
+		enemy.put("melee", Map.of("attackRange", melee.attackRange, "slotCount", melee.slotCount,
+				"slotRadius", melee.slotRadius, "waitSlotCount", melee.waitSlotCount,
+				"waitRadius", melee.waitRadius, "claimRadius", melee.claimRadius));
 		return Map.of("enemy", enemy);
 	}
 
@@ -234,6 +261,12 @@ public record EnemyBalance(
 	private static void requireRange(String name, double value, double lowest, double highest) {
 		if (!(value >= lowest && value <= highest))
 			throw new IllegalArgumentException(name + " must be within [" + lowest + ", " + highest + "]");
+	}
+
+	private static int integer(Map<?, ?> map, String key, int fallback) {
+		double value = number(map, key, fallback);
+		if (value != Math.rint(value)) throw new IllegalArgumentException(key + " must be an integer");
+		return (int) value;
 	}
 
 	private static double number(Map<?, ?> map, String key, double fallback) {

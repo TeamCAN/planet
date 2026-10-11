@@ -167,4 +167,77 @@ class EnemyBehaviourTest {
         ticks(1, () -> playerAt("shooter", 0, 500, 0));
         assertThat(targets).containsEntry("e", "shooter");
     }
+
+    /** Places a melee enemy on the ground at the given distance and bearing from the north pole. */
+    void meleeAt(String id, double distance, double bearing) {
+        enemies.put(id, new AtomicReference<>(new EnemySnapshot(id, runtime.groundPosition(new DedicatedRoomRuntime.Vec3(
+                Math.cos(bearing) * distance, 500, Math.sin(bearing) * distance), false).toPosition(),
+                Rotation.IDENTITY, 100, 100, false, 3.2, EnemyType.MELEE)));
+    }
+
+    long countInRing(MeleeSlots slots, MeleeSlots.Ring ring) {
+        return enemies.keySet().stream().filter(id -> slots.ringOf(id) == ring).count();
+    }
+
+    @Test void meleeCrowdsSplitIntoAttackersWaitersAndAHeldBackRest() throws Exception {
+        MeleeSlots slots = CombatAuthorityTest.field(runtime, "a", "meleeSlots");
+        var melee = EnemyBalance.DEFAULT.melee();
+        playerAt("p", 0, 500, 0);
+        for (int i = 0; i < 24; i++) meleeAt("m" + i, 8 + i % 3, 2 * Math.PI * i / 24);
+        // Kept alive while the crowd settles: a dead player has no ring at all.
+        ticks(200, () -> { playerAt("p", 0, 500, 0); health.put("p", 100.0); });
+
+        assertThat(countInRing(slots, MeleeSlots.Ring.APPROACH)).isEqualTo(melee.slotCount());
+        assertThat(countInRing(slots, MeleeSlots.Ring.WAITING)).isEqualTo(melee.waitSlotCount());
+        // Attackers stand on their ring, everyone else stays out of touching range.
+        for (String id : enemies.keySet()) {
+            if (slots.ringOf(id) == MeleeSlots.Ring.APPROACH) assertThat(distanceToPole(id)).as(id).isLessThan(melee.attackRange() + 0.5);
+            else assertThat(distanceToPole(id)).as(id).isGreaterThan(melee.waitRadius() - 0.5);
+        }
+        // No two enemies end up inside each other.
+        List<Position> positions = enemies.values().stream().map(ref -> ref.get().position()).toList();
+        for (int a = 0; a < positions.size(); a++) for (int b = a + 1; b < positions.size(); b++) {
+            Position p = positions.get(a), q = positions.get(b);
+            assertThat(Math.sqrt(Math.pow(p.x() - q.x(), 2) + Math.pow(p.y() - q.y(), 2) + Math.pow(p.z() - q.z(), 2)))
+                    .as("%s vs %s", a, b).isGreaterThan(1.3);
+        }
+
+        // One 800ms cooldown window: every attacker lands exactly one hit, nobody else lands any.
+        runtime.drainContactDamage("a");
+        ticks(16, () -> playerAt("p", 0, 500, 0));
+        assertThat(runtime.drainContactDamage("a")).hasSize(melee.slotCount());
+    }
+
+    @Test void aWaiterTakesOverWhenAnAttackerDiesAndClaimsFollowTheTarget() throws Exception {
+        MeleeSlots slots = CombatAuthorityTest.field(runtime, "a", "meleeSlots");
+        int attackers = EnemyBalance.DEFAULT.melee().slotCount();
+        playerAt("p", 0, 500, 0);
+        for (int i = 0; i < attackers + 2; i++) meleeAt("m" + i, 8, 2 * Math.PI * i / (attackers + 2));
+        Runnable alive = () -> { playerAt("p", 0, 500, 0); health.put("p", 100.0); };
+        ticks(120, alive);
+        assertThat(countInRing(slots, MeleeSlots.Ring.WAITING)).isEqualTo(2);
+
+        String dead = enemies.keySet().stream().filter(id -> slots.ringOf(id) == MeleeSlots.Ring.APPROACH).findFirst().orElseThrow();
+        enemies.remove(dead);
+        ticks(1, alive);
+        assertThat(slots.ringOf(dead)).isNull();
+        assertThat(countInRing(slots, MeleeSlots.Ring.APPROACH)).isEqualTo(attackers);
+        assertThat(countInRing(slots, MeleeSlots.Ring.WAITING)).isEqualTo(1);
+
+        // The player leaves Ember: every reservation on them is dropped.
+        runtime.removePlayer("a", "p");
+        playerAt("other", 0, -500, 0);
+        ticks(1, () -> playerAt("other", 0, -500, 0));
+        assertThat(enemies.keySet()).allSatisfy(id -> assertThat(slots.ringOf(id)).isNull());
+    }
+
+    @Test void rangedEnemiesNeverTakeAMeleeSpot() throws Exception {
+        MeleeSlots slots = CombatAuthorityTest.field(runtime, "a", "meleeSlots");
+        playerAt("p", 0, 500, 0);
+        enemyAt("r", EnemyType.RANGED, 6);
+        meleeAt("m", 6, 2);
+        ticks(5, () -> playerAt("p", 0, 500, 0));
+        assertThat(slots.ringOf("r")).isNull();
+        assertThat(slots.ringOf("m")).isEqualTo(MeleeSlots.Ring.APPROACH);
+    }
 }

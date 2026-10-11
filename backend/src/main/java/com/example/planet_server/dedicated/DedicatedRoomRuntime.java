@@ -50,6 +50,9 @@ public class DedicatedRoomRuntime {
 	private static final double ENEMY_CONTACT_DAMAGE = 12;
 	private static final long ENEMY_CONTACT_DAMAGE_INTERVAL_MS = 800;
 	private static final double ENEMY_CONTACT_RADIUS = 1.35;
+	// Melee reach is measured along the ground; this bounds the height gap so a ledge is not in reach.
+	private static final double ENEMY_MELEE_REACH_HEIGHT = 3;
+	private static final double ENEMY_SLOT_MAX_HEIGHT_GAP = 3.5;
 	private static final double HITSCAN_RIFLE_RANGE = 900;
 	private static final double HITSCAN_PISTOL_RANGE = 1200;
 
@@ -256,6 +259,7 @@ public class DedicatedRoomRuntime {
 		final Map<String, String> enemyTargets = new HashMap<>();
 		final Map<String, Map<String, Threat>> enemyThreat = new HashMap<>();
 		final Map<String, Long> nextEnemyFireAt = new HashMap<>();
+		final MeleeSlots meleeSlots = new MeleeSlots();
 		final Map<String, EnemyProjectile> projectiles = new java.util.LinkedHashMap<>();
 		final List<EnemyProjectileImpact> projectileImpacts = new ArrayList<>();
 		boolean projectilesDirty;
@@ -629,6 +633,11 @@ public class DedicatedRoomRuntime {
 					.map(entry -> new PlayerPosition(entry.getKey(), Vec3.fromPosition(entry.getValue().get().position())))
 					.toList();
 
+			Map<String, Vec3> slotPlayers = new HashMap<>(), slotEnemies = new HashMap<>();
+			players.forEach(player -> slotPlayers.put(player.playerId(), player.position()));
+			enemyPositions.forEach(enemy -> slotEnemies.put(enemy.playerId(), enemy.position()));
+			room.meleeSlots.begin(slotPlayers, slotEnemies, tuning.melee(), now, this::isSlotStandable);
+
 			for (var entry : room.enemies.entrySet()) {
 				String enemyId = entry.getKey();
 				AtomicReference<EnemySnapshot> ref = entry.getValue();
@@ -641,11 +650,16 @@ public class DedicatedRoomRuntime {
 
 				Vec3 position = Vec3.fromPosition(currentSnapshot.position());
 
-				// Contact damage is independent of the chase target: every player within range of this
-				// enemy takes damage on cooldown, not just the one it happens to be chasing.
+				// Touching is independent of the chase target: every player this enemy overlaps takes
+				// damage on cooldown. Beyond that, only the holder of an approach spot may strike, and
+				// only the player that spot belongs to, so the ring size caps how many attack at once.
+				String attackTarget = room.meleeSlots.attackTarget(enemyId);
 				for (PlayerPosition player : players) {
-					if (position.distanceTo(player.position()) <= ENEMY_CONTACT_RADIUS
-							&& isContactDamageOffCooldown(room, enemyId, player.playerId(), now)) {
+					boolean touching = position.distanceTo(player.position()) <= ENEMY_CONTACT_RADIUS;
+					if (!touching && !(player.playerId().equals(attackTarget)
+							&& inMeleeReach(position, player.position(), currentSnapshot.isElite(), tuning.melee()))) continue;
+					if (isContactDamageOffCooldown(room, enemyId, player.playerId(), now)
+							&& (touching || hasClearLine(position, player.position()))) {
 						room.contactCooldowns.put(contactKey(enemyId, player.playerId()), now);
                         damagePlayer(room, player.playerId(), Math.max(1, ENEMY_CONTACT_DAMAGE - progression(room, player.playerId()).stats().armor()));
 					}
@@ -655,6 +669,10 @@ public class DedicatedRoomRuntime {
 
 				PlayerPosition target = selectTarget(room, enemyId, position, players, tuning, now);
 				// Enemies left behind by a respawn stay put until a player comes within aggro range or hits them.
+				boolean melee = currentSnapshot.type() != EnemyType.RANGED;
+				MeleeSlots.Assignment spot = target == null || !melee ? null
+						: room.meleeSlots.assign(enemyId, target.playerId(), position, currentSnapshot.isElite(), now);
+				if (target == null || !melee) room.meleeSlots.release(enemyId);
 				if (target == null && !room.knockbacks.containsKey(enemyId)) continue;
 
 				Vec3 up = position.normalizeOrDefault(new Vec3(0, 1, 0));
@@ -670,6 +688,19 @@ public class DedicatedRoomRuntime {
 					else if (distance <= ranged.preferredMaxDistance()) speedScale = 0;
 					tryFireProjectile(room, enemyId, currentSnapshot, position, target, distance, tuning, now);
 				}
+				// Melee enemies walk to their reserved spot. With every spot taken they hold outside
+				// the waiting ring instead of piling onto the player.
+				boolean overflow = false;
+				if (spot != null) {
+					moveDirection = spot.position().subtract(position);
+					moveDirection = moveDirection.subtract(up.scale(moveDirection.dot(up)));
+				} else if (melee && target != null && position.distanceTo(target.position()) <= tuning.melee().claimRadius()) {
+					overflow = true;
+					double distance = Math.sqrt(toTarget.lengthSq());
+					double holdRadius = tuning.melee().waitRadius() + ENEMY_MOVE_SEPARATION_RADIUS;
+					if (distance > 1e-3) moveDirection = toTarget.scale(1 - holdRadius / distance);
+				}
+				boolean holding = spot != null || overflow;
 
 				Vec3 separation = new Vec3(0, 0, 0);
 				for (PlayerPosition other : enemyPositions) {
@@ -688,17 +719,23 @@ public class DedicatedRoomRuntime {
 				// Bound the aggregate, not each neighbor's contribution: crowd size must never
 				// let separation cancel pursuit and leave a damage-free ring around the player.
 				double maxSeparation = Math.sqrt(moveDirection.lengthSq()) * ENEMY_MAX_SEPARATION_TO_CHASE_RATIO;
+				// Without a spot of their own, held enemies still need room to spread out.
+				if (overflow) maxSeparation = Math.max(maxSeparation, 1);
 				if (separation.lengthSq() > maxSeparation * maxSeparation) {
 					separation = separation.scale(maxSeparation / Math.sqrt(separation.lengthSq()));
 				}
 				moveDirection = moveDirection.add(separation);
+				// Arriving, not chasing: never step past the spot.
+				double maxStep = holding ? Math.sqrt(moveDirection.lengthSq()) : Double.POSITIVE_INFINITY;
 				if (moveDirection.lengthSq() < 1e-6) moveDirection = up.cross(new Vec3(1, 0, 0));
 
 				Vec3 moveDirectionNorm = moveDirection.normalizeOrDefault(new Vec3(0, 0, 0));
 				Vec3 impulse = room.knockbacks.getOrDefault(enemyId, new Vec3(0, 0, 0));
                 double chaseSpeed = now < room.staggerUntil.getOrDefault(enemyId, 0L) ? 0 : currentSnapshot.moveSpeed() * speedScale;
-                Vec3 candidatePosition = position.add(moveDirectionNorm.scale(chaseSpeed * deltaSeconds)).add(impulse.scale(deltaSeconds));
+                double chaseStep = Math.min(chaseSpeed * deltaSeconds, maxStep);
+                Vec3 candidatePosition = position.add(moveDirectionNorm.scale(chaseStep)).add(impulse.scale(deltaSeconds));
                 Vec3 nextPosition = CombatStructures.move(position, groundPosition(candidatePosition, currentSnapshot.isElite()), currentSnapshot.isElite());
+                if (spot != null) room.meleeSlots.reportProgress(enemyId, chaseStep > 1e-3 && nextPosition.distanceTo(position) < chaseStep * 0.25, now);
                 Vec3 remainingImpulse = impulse.scale(Math.exp(-7 * deltaSeconds));
                 if (remainingImpulse.lengthSq() < 0.01) { room.knockbacks.remove(enemyId); room.staggerUntil.remove(enemyId); }
                 else room.knockbacks.put(enemyId, remainingImpulse);
@@ -714,6 +751,30 @@ public class DedicatedRoomRuntime {
 				room.enemiesDirty.set(true);
 			}
 		}
+	}
+
+	private static boolean inMeleeReach(Vec3 enemy, Vec3 player, boolean elite, EnemyBalance.Melee melee) {
+		Vec3 up = enemy.normalizeOrDefault(new Vec3(0, 1, 0));
+		Vec3 offset = player.subtract(enemy);
+		double height = offset.dot(up);
+		double reach = melee.attackRange() + (elite ? MeleeSlots.ELITE_EXTRA_RADIUS : 0);
+		return Math.abs(height) <= ENEMY_MELEE_REACH_HEIGHT && offset.lengthSq() - height * height <= reach * reach;
+	}
+
+	private boolean hasClearLine(Vec3 from, Vec3 to) {
+		return terrain().trace(from, to) == null && CombatStructures.trace(from, to, 0) == null;
+	}
+
+	/** A spot is usable when it has dry ground near the player's height and nothing stands between the two. */
+	private boolean isSlotStandable(Vec3 player, Vec3 spot) {
+		Vec3 radial = spot.normalizeOrDefault(new Vec3(0, 1, 0));
+		var ground = terrain().trace(radial.scale(PLANET_RADIUS + 150), radial.scale(PLANET_RADIUS - 150));
+		double groundRadius = ground == null ? PLANET_RADIUS : Math.sqrt(ground.position().lengthSq());
+		if (groundRadius < PLANET_RADIUS + ENEMY_SPAWN_MIN_ELEVATION) return false;
+		if (Math.abs(groundRadius - Math.sqrt(player.lengthSq())) > ENEMY_SLOT_MAX_HEIGHT_GAP) return false;
+		Vec3 body = radial.scale(groundRadius + 1.02);
+		Vec3 chest = player.add(player.normalizeOrDefault(radial));
+		return terrain().trace(chest, body) == null && CombatStructures.trace(chest, body, 1.02) == null;
 	}
 
 	private PlayerPosition selectTarget(RoomState room, String enemyId, Vec3 position, List<PlayerPosition> players,
