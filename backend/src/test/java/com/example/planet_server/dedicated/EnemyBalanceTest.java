@@ -72,7 +72,9 @@ class EnemyBalanceTest {
                 Map.of("spawnTable", Map.of("RANGED", Map.of("share", Map.of("max", 1.5)))),
                 Map.of("ranged", Map.of("preferredMinDistance", 30)), // above preferredMaxDistance
                 Map.of("projectile", Map.of("homingDistance", 80)), // beyond maxDistance
-                Map.of("targeting", Map.of("threatHalfLifeMs", 0)))) {
+                Map.of("targeting", Map.of("threatHalfLifeMs", 0)),
+                Map.of("melee", Map.of("slotRadius", 3)), // beyond attackRange
+                Map.of("melee", Map.of("slotCount", 6.5)))) {
             assertThatThrownBy(() -> EnemyBalance.fromDocument(Map.of("enemy", enemy)))
                     .as(enemy.toString()).isInstanceOf(IllegalArgumentException.class);
         }

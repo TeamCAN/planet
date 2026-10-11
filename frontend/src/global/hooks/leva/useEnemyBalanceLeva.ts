@@ -64,6 +64,14 @@ const GROUPS: Record<string, Field[]> = {
     field(['projectile', 'damage'], 'Damage', 0, 200, 1),
     field(['projectile', 'hitRadius'], 'Hit Radius', 0.1, 5, 0.05),
   ],
+  'Melee Slots': [
+    field(['melee', 'attackRange'], 'Attack Range', 0.5, 10, 0.05),
+    field(['melee', 'slotCount'], 'Attack Slots', 1, 16, 1),
+    field(['melee', 'slotRadius'], 'Attack Slot Dist', 0.5, 10, 0.05),
+    field(['melee', 'waitSlotCount'], 'Wait Slots', 0, 32, 1),
+    field(['melee', 'waitRadius'], 'Wait Slot Dist', 1, 50, 0.1),
+    field(['melee', 'claimRadius'], 'Claim Radius', 2, 100, 0.5),
+  ],
   Targeting: [
     field(['targeting', 'distanceWeight'], 'Distance Weight', 0, 10, 0.1),
     field(['targeting', 'damageWeight'], 'Damage Weight', 0, 10, 0.1),
