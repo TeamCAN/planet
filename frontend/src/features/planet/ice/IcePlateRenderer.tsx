@@ -100,6 +100,7 @@ function IcePlateChunkMesh({ chunk, material }: IcePlateChunkMeshProps) {
   useCullableGeometry(meshRef, chunk.geometry, {
     insideBehavior: 'show',
     isEnabled,
+    frustumCulling: true,
   });
 
   return (
@@ -123,7 +124,7 @@ interface PreviewIcePlateChunkMeshProps {
 
 function PreviewIcePlateChunkMesh({ geometry, material }: PreviewIcePlateChunkMeshProps) {
   const meshRef = useRef<THREE.Mesh>(null);
-  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show', frustumCulling: true });
 
   return (
     <mesh

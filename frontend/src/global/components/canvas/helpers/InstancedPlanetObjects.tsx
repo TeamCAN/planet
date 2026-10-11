@@ -4,6 +4,7 @@ import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEnt
 import { useCullableInstancedMeshes } from '@/features/planet/hooks/useCullableObject';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { useBrokenObstacleStore } from '@/features/planet/objects/stores/useBrokenObstacleStore';
+import { NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER } from '@/features/shadow/shadowLayers';
 import {
   createPlanetInstanceMatrices,
   type PlanetInstanceTransform,
@@ -45,7 +46,8 @@ export function InstancedPlanetObjects({
   name = 'instanced-planet-objects',
   cullable = false,
 }: InstancedPlanetObjectsProps) {
-  const refs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const mainRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
+  const shadowRefs = useRef<(THREE.InstancedMesh | null)[]>([]);
   const groupRef = useRef<THREE.Group>(null);
   const gpuRevealedRef = useRef(false);
   const registerGpuPreparation = useGpuPreparationRegistration();
@@ -75,24 +77,22 @@ export function InstancedPlanetObjects({
 
   useLayoutEffect(() => {
     instanceMatrices.forEach((matrix, instanceIndex) => {
-      refs.current.forEach((mesh) => mesh?.setMatrixAt(instanceIndex, matrix));
+      mainRefs.current.forEach((mesh) => mesh?.setMatrixAt(instanceIndex, matrix));
+      shadowRefs.current.forEach((mesh) => mesh?.setMatrixAt(instanceIndex, matrix));
     });
 
-    refs.current.forEach((mesh) => {
-      if (!mesh) return;
+    for (const mesh of [...mainRefs.current, ...shadowRefs.current]) {
+      if (!mesh) continue;
       mesh.count = instanceMatrices.length;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
-    });
+    }
   }, [instanceMatrices, meshes]);
 
   useLayoutEffect(() => {
     const group = groupRef.current;
     if (!registerGpuPreparation || !group) return;
-    // Material/mesh arrays may be recreated when gameplay-only props (such as
-    // colliders or culling) change. Hide only for the initial GPU preparation;
-    // hiding an already revealed batch here can leave it invisible because the
-    // compile tracker intentionally skips an already completed loading session.
+    // 이미 공개된 배치는 GPU 준비가 재등록돼도 표시 상태 유지
     if (!gpuRevealedRef.current) group.visible = false;
     return registerGpuPreparation({
       label: name,
@@ -104,11 +104,14 @@ export function InstancedPlanetObjects({
     });
   }, [meshes, name, registerGpuPreparation]);
 
-  useCullableInstancedMeshes(refs, instanceMatrices, cullable, {
-    // Gameplay cameras can sit below the sea-level occluder radius while
-    // remaining above the actual terrain. Hiding in that state removed every
-    // tree, bush, and rock as soon as landing enabled culling.
+  useCullableInstancedMeshes(mainRefs, instanceMatrices, cullable, {
+    // 해수면 반경 안쪽 카메라에서도 지형 위 식생 표시 유지
     insideBehavior: 'show',
+    viewRole: 'main',
+  });
+  useCullableInstancedMeshes(shadowRefs, instanceMatrices, cullable, {
+    insideBehavior: 'show',
+    viewRole: 'shadow',
   });
 
   // WebGPU에서 0개 인스턴스의 행렬 버퍼가 0바이트 UBO로 생성되는 문제 방지
@@ -116,19 +119,38 @@ export function InstancedPlanetObjects({
 
   return (
     <group ref={groupRef} name={name} visible={!registerGpuPreparation} matrixAutoUpdate={false}>
-      {meshes.map((mesh, index) => (
-        <instancedMesh
-          matrixAutoUpdate={false}
-          key={mesh.key}
-          ref={(instance) => {
-            refs.current[index] = instance;
-            instance?.layers.set(mesh.renderLayer ?? 0);
-          }}
-          args={[mesh.geometry, mesh.material, instances.length]}
-          castShadow={mesh.castShadow ?? castShadow}
-          receiveShadow={mesh.receiveShadow ?? receiveShadow}
-        />
-      ))}
+      {meshes.map((mesh, index) => {
+        const castsShadow = mesh.castShadow ?? castShadow;
+        const shadowOnly = mesh.renderLayer === NEAR_SHADOW_ONLY_LAYER || mesh.renderLayer === SHADOW_ONLY_LAYER;
+        const shadowProxy = cullable && castsShadow && !shadowOnly;
+        return (
+          <group key={mesh.key} matrixAutoUpdate={false}>
+            <instancedMesh
+              matrixAutoUpdate={false}
+              ref={(instance) => {
+                if (shadowOnly) shadowRefs.current[index] = instance;
+                else mainRefs.current[index] = instance;
+                instance?.layers.set(mesh.renderLayer ?? 0);
+              }}
+              args={[mesh.geometry, mesh.material, instances.length]}
+              castShadow={castsShadow && !shadowProxy}
+              receiveShadow={mesh.receiveShadow ?? receiveShadow}
+            />
+            {shadowProxy && (
+              <instancedMesh
+                matrixAutoUpdate={false}
+                ref={(instance) => {
+                  shadowRefs.current[meshes.length + index] = instance;
+                  instance?.layers.set(SHADOW_ONLY_LAYER);
+                }}
+                args={[mesh.geometry, mesh.material, instances.length]}
+                castShadow
+                receiveShadow={false}
+              />
+            )}
+          </group>
+        );
+      })}
     </group>
   );
 }

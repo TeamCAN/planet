@@ -51,7 +51,7 @@ function EmberTerrainChunkMesh({
   setChunkRef: (index: number, element: THREE.Mesh | null) => void;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
-  useCullableGeometry(meshRef, geometry, { insideBehavior: "show" });
+  useCullableGeometry(meshRef, geometry, { insideBehavior: "show", frustumCulling: true });
 
   return (
     <mesh

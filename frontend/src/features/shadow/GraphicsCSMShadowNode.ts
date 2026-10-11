@@ -3,7 +3,7 @@ import { PCFSoftShadowFilter } from 'three/tsl';
 import type { DirectionalLight, LightShadow, OrthographicCamera } from 'three/webgpu';
 import type { GraphicsValues } from '@/features/graphic/settings/types';
 import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
-import { NEAR_SHADOW_ONLY_LAYER } from './shadowLayers';
+import { NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER } from './shadowLayers';
 
 export class GraphicsCSMShadowNode extends CSMShadowNode {
   private disposed = false;
@@ -43,6 +43,7 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
       shadow.bias = this.light.shadow!.bias * (index + 1);
       shadow.normalBias = Math.max(this.light.shadow!.normalBias, worldUnitsPerTexel * 1.5);
       shadow.camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
+      shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
       if (index < 2) shadow.camera.layers.enable(VEGETATION_RENDER_LAYER);
       else shadow.camera.layers.disable(VEGETATION_RENDER_LAYER);
       if (index === 0) shadow.camera.layers.enable(NEAR_SHADOW_ONLY_LAYER);

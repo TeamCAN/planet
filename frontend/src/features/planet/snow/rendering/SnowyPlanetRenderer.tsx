@@ -62,7 +62,7 @@ interface TerrainChunkProps {
 
 function TerrainChunkMesh({ geometry, index, material, setChunkRef }: TerrainChunkProps) {
   const meshRef = useRef<THREE.Mesh>(null);
-  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show', frustumCulling: true });
 
   return (
     <mesh
