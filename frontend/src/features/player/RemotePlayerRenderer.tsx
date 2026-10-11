@@ -25,6 +25,7 @@ import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import type { NetworkTransform } from '@/features/network/types';
 import { StunStars } from '@/features/graphic/effects/StunStars';
 import { useRemotePlayerStore } from './stores/useRemotePlayerStore';
+import { useSpawnProtectionStore } from '@/features/spawn/stores/useSpawnProtectionStore';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -87,6 +88,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
     const isInvulnerable = useRemoteSnowballStore(
         state => state.snowballs[peerId]?.isInvulnerable === true,
     );
+    const isSpawnProtected = useSpawnProtectionStore(state => state.protectedPlayers[peerId] === true);
     const isDead = useRemotePlayerStore(state => state.remoteHealth[peerId]?.hp === 0);
 
     useEffect(() => {
@@ -245,7 +247,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
                 motionSpeedRef={motionSpeedRef}
                 bodyColor={getPlayerColor(peerId, playerColors)}
                 sampleGround={false}
-                isInvulnerable={isInvulnerable}
+                isInvulnerable={isInvulnerable || isSpawnProtected}
                 isDead={isDead}
             />
             <StunStars playerId={peerId} />

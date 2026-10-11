@@ -17,9 +17,12 @@ import { GrenadeRenderer } from "@/features/weapon/GrenadeRenderer";
 import { GrenadeTrajectoryPreview } from "@/features/weapon/components/GrenadeTrajectoryPreview";
 import PlayerHeldWeaponRenderer from "@/features/weapon/PlayerHeldWeaponRenderer";
 import { EnemySpawner } from "@/features/enemy/EnemySpawner";
+import { EnemyProjectileRenderer } from "@/features/enemy/EnemyProjectileRenderer";
 import { EnemyGameplayTick } from "@/features/enemy/lifecycles/EnemyGameplayTick";
 import { EnemyDropItemBridge } from "@/features/enemy/lifecycles/EnemyDropItemBridge";
-import { sampleEmberElevation } from '@/features/planet/ember/emberTerrain';
+import { useLocalPlayerSpawn, type LocalPlayerSpawnPlanners } from '@/features/spawn/hooks/useLocalPlayerSpawn';
+import { planEmberSpawn } from '@/features/spawn/playerSpawn';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import EmberWind from '@/features/planet/ember/EmberWind';
 import EmberLeafWeather from '@/features/planet/ember/EmberLeafWeather';
 import { planetSettings } from '@/features/planet/constants';
@@ -30,21 +33,12 @@ import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTextur
 import Geometry from '@/features/planet/Geometry';
 import CloudField from '@/features/cloud/CloudField';
 
-const EMBER_PLAYER_SPAWN = (() => {
-  for (let index = 0; index < 256; index++) {
-    const y = 1 - 2 * (index + 0.5) / 256;
-    const horizontal = Math.sqrt(1 - y * y);
-    const angle = index * Math.PI * (3 - Math.sqrt(5));
-    const direction: [number, number, number] = [Math.cos(angle) * horizontal, y, Math.sin(angle) * horizontal];
-    const elevation = sampleEmberElevation(...direction);
-    if (elevation <= planetSettings.seaLevel + 6) continue;
-    const surfaceRadius = planetSettings.radius + elevation + 2;
-    return direction.map((coordinate) => coordinate * surfaceRadius) as [number, number, number];
-  }
-  throw new Error('Ember planet has no valid land spawn');
-})();
+const EMBER_SPAWN_PLANNERS: LocalPlayerSpawnPlanners = { spawn: planEmberSpawn, respawn: planEmberSpawn };
 
 export default function EmberPlanetScene() {
+  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(true, EMBER_SPAWN_PLANNERS);
+  // 서버의 스폰 무적은 첫 transform부터 흐르므로 로딩 화면이 걷힌 뒤에 동기화를 시작한다
+  const gameplayRevealed = useLoadingStore(state => state.isTransitionComplete);
   useLayoutEffect(() => {
     updatePlanetBounceTexture(getEmberBounceMap());
     return () => updatePlanetBounceTexture(new Geometry().planetBounceMapData);
@@ -62,13 +56,14 @@ export default function EmberPlanetScene() {
       <WeaponGameplayTick />
       <SkillEffects />
       <EnemyGameplayTick />
-      <NetworkTick />
+      <NetworkTick active={gameplayRevealed} />
       <NetworkEventDrainer />
-      <PlayerRenderer position={EMBER_PLAYER_SPAWN} />
+      {localSpawnPosition && <PlayerRenderer key={localSpawnKey} position={localSpawnPosition} />}
       <EmberPlanetWorldRenderer />
       <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
       <PlayerBiomeTracker terrain={getEmberTerrainChunks()} />
       <EnemySpawner />
+      <EnemyProjectileRenderer />
       <EnemyDropItemBridge />
       <SlimeFragmentRenderer />
       <PlayerHeldWeaponRenderer />

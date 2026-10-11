@@ -59,6 +59,7 @@ import type {
   EnemyDeathServerEvent,
   InitialSyncPayload,
   EnemyHitServerEvent,
+  EnemyProjectilesPayload,
   EnemyStatePayload,
   GrenadeExplodePayload,
   GrenadeThrowPayload,
@@ -88,6 +89,9 @@ import type { ChatMessage } from '@/features/social/chat/types';
 import { SnowSyncController, SNOW_ALGORITHM_VERSION, selectSnowChunks, type SnowChunkSnapshot } from '../snowSync';
 
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
+import { useSpawnProtectionStore } from '@/features/spawn/stores/useSpawnProtectionStore';
+import { receiveEnemyProjectiles } from '@/features/enemy/enemyProjectileFeed';
+import { useEnemyBalanceStore, type EnemyBalanceStatePayload } from '@/features/enemy/stores/useEnemyBalanceStore';
 import type { ProgressionResult, SkillCast } from '@/features/progression/types';
 import { queueSkillEffect } from '@/features/progression/skillEffectQueue';
 import { markLoading } from '@/global/utils/loadingMetrics';
@@ -331,6 +335,8 @@ export const useServerNetwork = () => {
       maxHealth: payload.progression?.stats.maxHealth ?? 100, healthRevision: payload.healthRevisions?.[mine] ?? 0, initialSync: true });
     if (payload.enemies) queueEnemyServerState(payload.enemies);
     if (payload.items) queueItemServerState(payload.items);
+    useSpawnProtectionStore.getState().clear();
+    useSpawnProtectionStore.getState().protect(payload.spawnProtection ?? {});
     if (mine && payload.knockbackAcks?.[mine]) {
       useNetworkStore.setState({ lastKnockbackAckId: payload.knockbackAcks[mine] });
     }
@@ -359,6 +365,7 @@ export const useServerNetwork = () => {
       addConnectedPlayer(setConnectedPlayers, value.ownerPeerId, mine);
       queueSnowball(value);
     });
+    useSpawnProtectionStore.getState().protect(payload.spawnProtection ?? {});
   }, []);
 
   const handleSessionList = useCallback((payload: { sessions?: RoomDocument[] }) => {
@@ -514,6 +521,9 @@ export const useServerNetwork = () => {
       socket.on(socketEvents.enemyState, (payload: EnemyStatePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyServerState(payload.enemies); });
       socket.on(socketEvents.enemyHit, (payload: EnemyHitServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyHitEvent(payload); });
       socket.on(socketEvents.enemyDeath, (payload: EnemyDeathServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueEnemyDeathEvent(payload); });
+      socket.on(socketEvents.enemyProjectiles, (payload: EnemyProjectilesPayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) receiveEnemyProjectiles(payload); });
+      // Server-wide, not per session: no envelope gate.
+      socket.on(socketEvents.balanceState, (payload: EnemyBalanceStatePayload) => useEnemyBalanceStore.getState().receive(payload));
       socket.on(socketEvents.itemState, (payload: ItemStatePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemServerState(payload.items); });
       socket.on(socketEvents.itemPickupResult, (payload: ItemPickupResultServerEvent & SessionEnvelope) => { if (eventGate.current.accept(payload)) queueItemPickupResultEvent(payload); });
       socket.on(socketEvents.playerDamage, (payload: PlayerDamagePayload & SessionEnvelope) => { if (eventGate.current.accept(payload)) queuePlayerDamage(payload); });
@@ -729,7 +739,9 @@ export const useServerNetwork = () => {
       selectProgression: data => emitMessage({ type: 'progressionSelectRequest', data }),
       syncProgression: () => emitMessage({ type: 'progressionSyncRequest', data: {} }),
       activateSkill: () => emitMessage({ type: 'activeSkillRequest', data: {} }),
-      broadcastPlayerLeave: () => emitMessage({type:'playerDeathRequest', data:{}}), disconnectAll });
+      broadcastPlayerLeave: () => emitMessage({type:'playerDeathRequest', data:{}}), disconnectAll,
+      requestBalanceSync: () => socketRef.current?.emit(socketEvents.balanceSync, {}),
+      saveBalance: enemy => socketRef.current?.emit(socketEvents.balanceUpdate, enemy ? { enemy } : { reset: true }) });
   }, [canSendActivity, connectionState, disconnectAll, emitMessage, playerId]);
 
   return { playerId, roomId, connectionState,

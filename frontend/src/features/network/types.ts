@@ -112,10 +112,31 @@ export interface EnemyServerState {
     maxHp: number;
     isElite: boolean;
     moveSpeed: number;
+    type?: EnemyType;
 }
+
+export type EnemyType = "MELEE" | "RANGED";
 
 export interface EnemyStatePayload {
     enemies: EnemyServerState[];
+}
+
+// 서버가 시뮬레이션하는 원거리 몹 유도탄 (DedicatedRoomRuntime.EnemyProjectileState와 계약 일치)
+export interface EnemyProjectileState {
+    id: string;
+    position: { x: number; y: number; z: number };
+    direction: { x: number; y: number; z: number };
+    speed: number;
+}
+
+export interface EnemyProjectileImpact {
+    id: string;
+    position: { x: number; y: number; z: number };
+}
+
+export interface EnemyProjectilesPayload {
+    projectiles: EnemyProjectileState[];
+    impacts: EnemyProjectileImpact[];
 }
 
 // 서버 authoritative enemy 사망 이벤트 (DedicatedRoomRuntime.EnemyDeathEvent와 계약 일치)
@@ -220,6 +241,8 @@ export interface InitialSyncPayload {
     healthRevisions?: Record<string, number>;
     progression?: ProgressionSnapshot;
     playerHealth?: Record<string, number>;
+    // 스폰 무적 중인 플레이어별 남은 시간(ms)
+    spawnProtection?: Record<string, number>;
     players: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
     nameTags: Record<string, NameTagSyncPayload>;
@@ -233,6 +256,8 @@ export interface InitialSyncPayload {
 export interface WorldStateData {
     transforms: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
+    // 이번 틱에 새로 부여된 스폰 무적의 남은 시간(ms)
+    spawnProtection?: Record<string, number>;
 }
 
 export interface RoomDocument {
