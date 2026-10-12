@@ -6,6 +6,7 @@ import { ProgressionHud } from '@/features/progression/ProgressionHud';
 import { PositionDisplay } from './PositionDisplay';
 import { SnowHud } from './SnowHud';
 import { WeaponHud } from './WeaponHud';
+import { SniperScopeOverlay } from './SniperScopeOverlay';
 import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
@@ -56,6 +57,7 @@ function EmberHud({ developmentMode }: { developmentMode: boolean }) {
       <ProgressionHud />
       {/* Touch shows ammo and weapon state in the MobileControls slot bar instead. */}
       {!isMobileBrowser() && <WeaponHud />}
+      <SniperScopeOverlay />
       <Crosshair />
     </>
   );

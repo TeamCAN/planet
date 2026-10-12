@@ -1,70 +1,18 @@
 import type { World } from "koota";
 import * as THREE from "three";
-import { Ray, type World as RapierWorld } from "@dimforge/rapier3d-compat";
-import { Character, CharacterRef } from "@/core/traits/CharacterRef";
 import { Grenade, GrenadeRef } from "@/core/traits/GrenadeRef";
-import { IsPlayer } from "@/core/traits/IsPlayer";
 import { pendingGrenadeExplosions } from "@/features/network/networkEventQueue";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { usePlayerDeathStore } from "@/features/player/death";
-import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
-import { isLocalPlayerSpawnProtected } from "@/features/spawn/stores/useSpawnProtectionStore";
+import { useProgressionStore } from "@/features/progression/useProgressionStore";
 import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
 import { COLLISION_GROUPS } from "@/global/constants";
 
-const GRENADE_LOS_RAY_GROUPS = (0x8000 << 16) | 0x0009;
-
 const _explosionPosition = new THREE.Vector3();
-const _playerPosition = new THREE.Vector3();
-const _direction = new THREE.Vector3();
-const _rayOrigin = new THREE.Vector3();
 
-function getColliderRigidBodyHandle(collider: { parent?: () => { handle: number } | null }) {
-  return collider.parent?.()?.handle ?? null;
-}
-
-function hasLineOfSightToLocalPlayer(grenade: Grenade, rapierWorld: RapierWorld, distance: number, localRigidBodyHandle: number) {
-  _direction.subVectors(_playerPosition, _explosionPosition).normalize();
-  _rayOrigin.copy(_explosionPosition).addScaledVector(_direction, 0.08);
-  const hit = rapierWorld.castRay(
-    new Ray(_rayOrigin, _direction),
-    Math.max(0, distance - 0.08),
-    true,
-    undefined,
-    GRENADE_LOS_RAY_GROUPS,
-    undefined,
-    grenade.rigidBody,
-  );
-  if (!hit) return true;
-  return getColliderRigidBodyHandle(hit.collider) === localRigidBodyHandle;
-}
-
-function applyLocalExplosionDamage(world: World, rapierWorld: RapierWorld, grenade: Grenade) {
-  if (usePlayerDeathStore.getState().status === "dead" || isLocalPlayerSpawnProtected()) return;
-
-  const localCharacters: Character[] = [];
-  world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
-    localCharacters.push(character);
-  });
-  const localCharacter = localCharacters[0];
-  if (!localCharacter) return;
-
-  const position = localCharacter.position;
-  _playerPosition.set(position.x, position.y, position.z);
-  const def = THROWABLE_DEFS[grenade.throwableId];
-  const distance = _playerPosition.distanceTo(_explosionPosition);
-  if (distance > def.explosionRadius) return;
-  if (!hasLineOfSightToLocalPlayer(grenade, rapierWorld, distance, localCharacter.rigidBody.handle)) return;
-
-  const ratio = THREE.MathUtils.clamp(distance / def.explosionRadius, 0, 1);
-  const damage = THREE.MathUtils.lerp(def.maxDamage, def.minDamage, ratio);
-  const nextHealth = usePlayerStatsStore.getState().applyDamage(damage);
-  if (nextHealth <= 0) usePlayerDeathStore.getState().triggerDeath("combat");
-}
-
-function explodeGrenade(world: World, rapierWorld: RapierWorld, grenade: Grenade, shouldSync: boolean) {
+// 폭발 피해(적, 다른 플레이어, 던진 본인)는 서버가 판정해 체력 스냅샷으로 내려준다. 여기서는 터뜨리고 알리기만 한다.
+function explodeGrenade(grenade: Grenade, shouldSync: boolean) {
   if (grenade.exploded) return;
   grenade.exploded = true;
 
@@ -72,8 +20,10 @@ function explodeGrenade(world: World, rapierWorld: RapierWorld, grenade: Grenade
   _explosionPosition.set(translation.x, translation.y, translation.z);
   const payloadPosition = { x: _explosionPosition.x, y: _explosionPosition.y, z: _explosionPosition.z };
 
-  useGrenadeFxStore.getState().addExplosion(payloadPosition);
-  applyLocalExplosionDamage(world, rapierWorld, grenade);
+  // 내 수류탄은 강화된 폭발 반경만큼 크게 보인다. 남의 수류탄은 강화 정도를 알 수 없어 기본 크기다.
+  const blastScale = grenade.isRemote ? 1
+    : useProgressionStore.getState().snapshot.stats.grenadeRadius / THROWABLE_DEFS[grenade.throwableId].explosionRadius;
+  useGrenadeFxStore.getState().addExplosion(payloadPosition, blastScale);
 
   if (shouldSync) {
     useNetworkStore.getState().syncGrenadeExplode?.({
@@ -87,7 +37,7 @@ function explodeGrenade(world: World, rapierWorld: RapierWorld, grenade: Grenade
   useGrenadeStore.getState().removeGrenade(grenade.grenadeId);
 }
 
-function consumeRemoteExplosions(world: World, rapierWorld: RapierWorld) {
+function consumeRemoteExplosions(world: World) {
   if (pendingGrenadeExplosions.length === 0) return;
   const payloads = pendingGrenadeExplosions.splice(0);
 
@@ -96,7 +46,7 @@ function consumeRemoteExplosions(world: World, rapierWorld: RapierWorld) {
     world.query(GrenadeRef).updateEach(([grenade]) => {
       if (matched || grenade.grenadeId !== payload.grenadeId) return;
       matched = true;
-      explodeGrenade(world, rapierWorld, grenade, false);
+      explodeGrenade(grenade, false);
     });
 
     if (!matched) {
@@ -106,9 +56,9 @@ function consumeRemoteExplosions(world: World, rapierWorld: RapierWorld) {
   });
 }
 
-export function updateGrenadeSystem(world: World, rapierWorld: RapierWorld) {
+export function updateGrenadeSystem(world: World) {
   const now = performance.now();
-  consumeRemoteExplosions(world, rapierWorld);
+  consumeRemoteExplosions(world);
 
   world.query(GrenadeRef).updateEach(([grenade]) => {
     if (grenade.exploded) return;
@@ -124,7 +74,7 @@ export function updateGrenadeSystem(world: World, rapierWorld: RapierWorld) {
     }
 
     if (now - grenade.spawnedAt >= grenade.remainingFuseMs) {
-      explodeGrenade(world, rapierWorld, grenade, !grenade.isRemote);
+      explodeGrenade(grenade, !grenade.isRemote);
     }
   });
 }

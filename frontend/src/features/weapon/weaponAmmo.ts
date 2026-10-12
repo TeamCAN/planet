@@ -7,7 +7,8 @@ export function isInfiniteReserveAmmo(reserveAmmo: number) {
 }
 
 export function canReloadAmmo(ammo: WeaponAmmo, def: FirearmWeaponDefinition) {
-  return ammo.magazineAmmo < def.magazineSize
+  // 재장전 시간이 없는 무기(에너지, 근접)는 재장전하지 않는다.
+  return def.reloadTime > 0 && ammo.magazineAmmo < def.magazineSize
     && (isInfiniteReserveAmmo(ammo.reserveAmmo) || ammo.reserveAmmo > 0);
 }
 

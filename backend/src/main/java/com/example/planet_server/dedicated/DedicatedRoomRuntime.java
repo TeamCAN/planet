@@ -71,6 +71,33 @@ public class DedicatedRoomRuntime {
 	private static final long ITEM_TTL_MS = 120000;
 	private static final int MAX_ITEMS = 256;
 	private static final long FIXED_ITEM_RESPAWN_MS = 15_000;
+	static final String HEALTH_PACK = "HEALTH_PACK";
+	// Enemy weak point: a sphere in the upper body (the body spans -1..0.4), in body-scale units. Mirrors ENEMY_WEAK_POINT on the client.
+	static final double WEAK_POINT_HEIGHT = 0.1, WEAK_POINT_RADIUS = 0.3, WEAK_POINT_MULTIPLIER = 2;
+	// The client aims at an interpolated pose, so the server sphere is slightly forgiving.
+	private static final double WEAK_POINT_TOLERANCE = 1.1;
+	static final double HEALTH_PACK_HEAL = 40;
+	static final long HEALTH_PACK_INTERVAL_MS = 25_000;
+	private static final int HEALTH_PACKS_PER_PLAYER = 2;
+	static final String GRENADE_PACK = "GRENADE_PACK";
+	// Katana bleed: every cut target keeps losing health once a second. A new cut restarts it.
+	static final double KATANA_BLEED_DAMAGE = 15;
+	static final int KATANA_BLEED_TICKS = 4;
+	static final long KATANA_BLEED_INTERVAL_MS = 1000;
+	// Boss hunter: appears once someone reaches this level and chases the highest-level player in the room.
+	static final int BOSS_MIN_LEVEL = 8;
+	static final long BOSS_RESPAWN_MS = 90_000;
+	static final double BOSS_HP_MULTIPLIER = 5, BOSS_DAMAGE_MULTIPLIER = 2.5, BOSS_MOVE_SPEED = 5.4;
+	private static final int BOSS_DROP_COUNT = 5;
+	static final long GRENADE_PACK_INTERVAL_MS = 40_000;
+	private static final int GRENADE_PACKS_PER_PLAYER = 1;
+	// A thrown grenade may explode for this long, and no farther than this from its thrower.
+	private static final long GRENADE_LIFETIME_MS = 10_000;
+	private static final double GRENADE_MAX_DISTANCE = 150;
+	private static final int MAX_LIVE_GRENADES = 8;
+	private static final double HEALTH_PACK_MIN_DISTANCE = 20, HEALTH_PACK_MAX_DISTANCE = 60;
+	private static final double HEALTH_PACK_NEARBY_RADIUS = 90;
+	private static final int HEALTH_PACK_SPAWN_ATTEMPTS = 8;
 	// Mirrors snowballSettings.invulnerabilityDuration / attackerHitCooldown in
 	// frontend/src/features/snowball/constants.ts. A hit makes the target briefly immune to
 	// everyone (so simultaneous hits do not stack), then immune only to that same attacker for
@@ -220,6 +247,13 @@ public class DedicatedRoomRuntime {
 		}
 	}
 
+	private static final class Bleed {
+		final String attackerId;
+		long nextAt;
+		int ticksLeft = KATANA_BLEED_TICKS;
+		Bleed(String attackerId, long nextAt) { this.attackerId = attackerId; this.nextAt = nextAt; }
+	}
+
 	private static final class RoomState {
 		boolean closed;
 		final String generation = UUID.randomUUID().toString();
@@ -256,6 +290,14 @@ public class DedicatedRoomRuntime {
 		final AtomicInteger nextEnemyId = new AtomicInteger();
 		final AtomicInteger nextItemId = new AtomicInteger();
 		final Map<String, Long> nextEnemySpawnAt = new HashMap<>();
+		final Map<String, Long> nextHealthPackAt = new HashMap<>();
+		final Map<String, Long> nextGrenadePackAt = new HashMap<>();
+		String bossId, bossTargetId;
+		// "enemy:<id>" or "player:<id>" -> running katana bleed
+		final Map<String, Bleed> bleeds = new HashMap<>();
+		long nextBossAt;
+		// thrower -> (grenade id -> thrown at): only a grenade the server saw thrown can deal damage.
+		final Map<String, Map<String, Long>> liveGrenades = new HashMap<>();
 		final Map<String, String> enemyTargets = new HashMap<>();
 		final Map<String, Map<String, Threat>> enemyThreat = new HashMap<>();
 		final Map<String, Long> nextEnemyFireAt = new HashMap<>();
@@ -534,6 +576,74 @@ public class DedicatedRoomRuntime {
 				if (spawnEnemy(room, player.position(), tuning, level)) room.enemiesDirty.set(true);
 				room.nextEnemySpawnAt.put(player.playerId(), now + (long) tuning.spawnIntervalMs().at(level));
 			}
+			for (PlayerPosition player : activePlayers) {
+				spawnSupply(room, player, now, HEALTH_PACK, room.nextHealthPackAt, HEALTH_PACK_INTERVAL_MS, HEALTH_PACKS_PER_PLAYER);
+				spawnSupply(room, player, now, GRENADE_PACK, room.nextGrenadePackAt, GRENADE_PACK_INTERVAL_MS, GRENADE_PACKS_PER_PLAYER);
+			}
+			tickBoss(room, activePlayers, tuning, now);
+		}
+	}
+
+	/** Keeps at most one boss alive, always hunting the highest-level player at or above BOSS_MIN_LEVEL. */
+	private void tickBoss(RoomState room, List<PlayerPosition> activePlayers, EnemyBalance tuning, long now) {
+		PlayerPosition hunted = null;
+		int huntedLevel = BOSS_MIN_LEVEL - 1;
+		for (PlayerPosition player : activePlayers) {
+			int level = progression(room, player.playerId()).level();
+			if (level > huntedLevel) { hunted = player; huntedLevel = level; }
+		}
+		AtomicReference<EnemySnapshot> boss = room.bossId == null ? null : room.enemies.get(room.bossId);
+		if (boss != null && boss.get().hp() > 0) {
+			// A dead or departed quarry hands the hunt to the next strongest player; with nobody left the boss leaves.
+			boolean targetActive = activePlayers.stream().anyMatch(player -> player.playerId().equals(room.bossTargetId));
+			if (targetActive) return;
+			if (hunted != null) { room.bossTargetId = hunted.playerId(); return; }
+			forgetEnemy(room, room.bossId); room.enemiesDirty.set(true);
+			room.bossId = null; room.bossTargetId = null;
+			return;
+		}
+		if (room.bossId != null) {
+			room.bossId = null; room.bossTargetId = null;
+			room.nextBossAt = now + BOSS_RESPAWN_MS;
+		}
+		if (hunted == null || now < room.nextBossAt) return;
+		ThreadLocalRandom random = ThreadLocalRandom.current();
+		for (int attempt = 0; attempt < ENEMY_SPAWN_MAX_ATTEMPTS; attempt++) {
+			Vec3 candidate = randomSpawnPosition(hunted.position(), random, tuning.spawnMinRadius(), tuning.spawnMaxRadius());
+			if (!isClearOfEnemies(room, candidate) || !isAboveWater(candidate)) continue;
+			candidate = groundPosition(candidate, true);
+			double maxHp = ENEMY_BASE_HP * ENEMY_ELITE_HP_MULTIPLIER * BOSS_HP_MULTIPLIER * tuning.hpMultiplier().at(huntedLevel);
+			String id = "enemy-server-" + room.nextEnemyId.getAndIncrement();
+			room.enemies.put(id, new AtomicReference<>(new EnemySnapshot(id, candidate.toPosition(), uprightRotation(candidate),
+					maxHp, maxHp, true, BOSS_MOVE_SPEED, EnemyType.BOSS)));
+			room.bossId = id; room.bossTargetId = hunted.playerId();
+			room.enemiesDirty.set(true);
+			return;
+		}
+	}
+
+	/** Keeps a few supply packs within walking distance of each player; unclaimed packs expire with ITEM_TTL_MS. */
+	private void spawnSupply(RoomState room, PlayerPosition player, long now, String itemType,
+			Map<String, Long> nextAt, long intervalMs, int perPlayer) {
+		// The first pack also waits a full interval, so a fresh spawn does not start beside one.
+		Long dueAt = nextAt.putIfAbsent(player.playerId(), now + intervalMs);
+		if (dueAt == null || now < dueAt) return;
+		nextAt.put(player.playerId(), now + intervalMs);
+		long nearby = room.items.values().stream().map(AtomicReference::get)
+				.filter(item -> itemType.equals(item.itemType())
+						&& Vec3.fromPosition(item.position()).distanceTo(player.position()) <= HEALTH_PACK_NEARBY_RADIUS).count();
+		if (nearby >= perPlayer) return;
+		ThreadLocalRandom random = ThreadLocalRandom.current();
+		for (int attempt = 0; attempt < HEALTH_PACK_SPAWN_ATTEMPTS; attempt++) {
+			Vec3 candidate = randomSpawnPosition(player.position(), random, HEALTH_PACK_MIN_DISTANCE, HEALTH_PACK_MAX_DISTANCE);
+			if (!isAboveWater(candidate)) continue;
+			Vec3 position = groundPosition(candidate, false);
+			String id = "item-server-" + room.nextItemId.getAndIncrement();
+			room.items.put(id, new AtomicReference<>(new ItemSnapshot(id, itemType, position.toPosition(),
+					position.normalizeOrDefault(new Vec3(0, 1, 0)).toPosition(), true)));
+			room.itemCreatedAt.put(id, now);
+			pruneItems(room); room.itemsDirty.set(true);
+			return;
 		}
 	}
 
@@ -542,6 +652,8 @@ public class DedicatedRoomRuntime {
 		String farthestId = null;
 		double farthestDistance = aggroRadius;
 		for (var entry : room.enemies.entrySet()) {
+			// The boss is always on a hunt, however far away it is.
+			if (entry.getKey().equals(room.bossId)) continue;
 			Vec3 position = Vec3.fromPosition(entry.getValue().get().position());
 			double distance = position.distanceTo(findNearestPlayer(position, players).position());
 			if (distance > farthestDistance) {
@@ -655,13 +767,15 @@ public class DedicatedRoomRuntime {
 				// only the player that spot belongs to, so the ring size caps how many attack at once.
 				String attackTarget = room.meleeSlots.attackTarget(enemyId);
 				for (PlayerPosition player : players) {
-					boolean touching = position.distanceTo(player.position()) <= ENEMY_CONTACT_RADIUS;
+					boolean touching = position.distanceTo(player.position())
+							<= ENEMY_CONTACT_RADIUS * progression(room, player.playerId()).stats().bodyScale();
 					if (!touching && !(player.playerId().equals(attackTarget)
 							&& inMeleeReach(position, player.position(), currentSnapshot.isElite(), tuning.melee()))) continue;
 					if (isContactDamageOffCooldown(room, enemyId, player.playerId(), now)
 							&& (touching || hasClearLine(position, player.position()))) {
 						room.contactCooldowns.put(contactKey(enemyId, player.playerId()), now);
-                        damagePlayer(room, player.playerId(), Math.max(1, ENEMY_CONTACT_DAMAGE - progression(room, player.playerId()).stats().armor()));
+                        damagePlayer(room, player.playerId(), Math.max(1, ENEMY_CONTACT_DAMAGE * (enemyId.equals(room.bossId) ? BOSS_DAMAGE_MULTIPLIER : 1)
+                                - progression(room, player.playerId()).stats().armor()));
 					}
 				}
 
@@ -779,6 +893,14 @@ public class DedicatedRoomRuntime {
 
 	private PlayerPosition selectTarget(RoomState room, String enemyId, Vec3 position, List<PlayerPosition> players,
 			EnemyBalance tuning, long now) {
+		// The boss ignores aggro range and threat: it follows its quarry across the planet.
+		if (enemyId.equals(room.bossId)) {
+			for (PlayerPosition player : players) {
+				if (!player.playerId().equals(room.bossTargetId)) continue;
+				room.enemyTargets.put(enemyId, player.playerId());
+				return player;
+			}
+		}
 		var targeting = tuning.targeting();
 		Map<String, Threat> threats = room.enemyThreat.get(enemyId);
 		if (threats != null) {
@@ -867,7 +989,8 @@ public class DedicatedRoomRuntime {
 				Vec3 next = shot.position.add(shot.direction.scale(step));
 				var wall = terrain().trace(shot.position, next);
 				Vec3 end = wall == null ? next : wall.position();
-				PlayerPosition victim = firstPlayerOnSegment(shot.position, end, players, tuning.hitRadius());
+				PlayerPosition victim = firstPlayerOnSegment(shot.position, end, players,
+						player -> tuning.hitRadius() * progression(room, player.playerId()).stats().bodyScale());
 				shot.traveled += step;
 				if (victim != null) {
 					double armor = progression(room, victim.playerId()).stats().armor();
@@ -898,14 +1021,15 @@ public class DedicatedRoomRuntime {
 				.normalizeOrDefault(direction);
 	}
 
-	private static PlayerPosition firstPlayerOnSegment(Vec3 start, Vec3 end, List<PlayerPosition> players, double radius) {
+	private static PlayerPosition firstPlayerOnSegment(Vec3 start, Vec3 end, List<PlayerPosition> players,
+			java.util.function.ToDoubleFunction<PlayerPosition> radius) {
 		Vec3 segment = end.subtract(start);
 		double lengthSq = segment.lengthSq();
 		PlayerPosition first = null;
 		double firstAlong = Double.POSITIVE_INFINITY;
 		for (PlayerPosition player : players) {
 			double along = lengthSq < 1e-12 ? 0 : Math.max(0, Math.min(1, player.position().subtract(start).dot(segment) / lengthSq));
-			if (start.add(segment.scale(along)).distanceTo(player.position()) <= radius && along < firstAlong) {
+			if (start.add(segment.scale(along)).distanceTo(player.position()) <= radius.applyAsDouble(player) && along < firstAlong) {
 				first = player; firstAlong = along;
 			}
 		}
@@ -1031,10 +1155,159 @@ public class DedicatedRoomRuntime {
             if (origin.subtract(requesterPosition(room, playerId)).lengthSq() > 20 * 20) return false;
             String shotId = data.path("shotId").asText("");
             CombatBudget budget = budget(room, playerId);
-            if (!budget.fire(shotId, data.path("weaponId").asText(""), clock.getAsLong(), progression(room, playerId).stats().fireRateMultiplier())) return false;
-            budget.setRay(shotId, origin, direction.normalizeOrDefault(new Vec3(0, 0, 1)));
+            PlayerProgression progress = progression(room, playerId);
+            PlayerProgression.SecondaryStats secondary = progress.secondaryStats();
+            String weapon = data.path("weaponId").asText("");
+            if (!budget.fire(shotId, weapon, clock.getAsLong(), progress.stats().fireRateMultiplier(),
+                    secondary.weapon() == PlayerProgression.Secondary.PISTOL ? 0 : secondary.intervalMs())) return false;
+            Vec3 ray = direction.normalizeOrDefault(new Vec3(0, 0, 1));
+            budget.setRay(shotId, origin, ray);
+            if ("PISTOL".equals(weapon) && secondary.areaRadius() > 0 && inEnemyScene(room, playerId)) {
+                if (secondary.dashDistance() > 0) dashSlash(room, playerId, secondary, ray);
+                else rocketBlast(room, playerId, secondary, origin, ray);
+            }
             return true;
 		}
+	}
+
+	/** Spends one grenade. False means the thrower has none, so the throw must not be relayed. */
+	public boolean applyGrenadeThrow(String sessionId, String playerId, JsonNode data) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null || data == null) return false;
+		synchronized (room) {
+			if (room.closed) return false;
+			// Stock and enemy damage only exist on the combat planet.
+			if (!inEnemyScene(room, playerId)) return true;
+			String id = data.path("grenadeId").asText("");
+			if (id.isBlank() || id.length() > 128 || room.playerHealth.getOrDefault(playerId, 0.0) <= 0) return false;
+			long now = clock.getAsLong();
+			Map<String, Long> live = room.liveGrenades.computeIfAbsent(playerId, ignored -> new HashMap<>());
+			live.values().removeIf(thrownAt -> now - thrownAt >= GRENADE_LIFETIME_MS);
+			if (live.containsKey(id) || live.size() >= MAX_LIVE_GRENADES || !progression(room, playerId).useGrenade()) return false;
+			live.put(id, now);
+			return true;
+		}
+	}
+
+	/** Damages enemies around a grenade this player really threw. The explosion itself is always relayed. */
+	public void applyGrenadeExplode(String sessionId, String playerId, JsonNode data) {
+		RoomState room = rooms.get(sessionId);
+		if (room == null || data == null) return;
+		synchronized (room) {
+			if (room.closed || !inEnemyScene(room, playerId)) return;
+			Map<String, Long> live = room.liveGrenades.get(playerId);
+			Long thrownAt = live == null ? null : live.remove(data.path("grenadeId").asText(""));
+			Vec3 center = vec3(data.get("position"));
+			Vec3 thrower = lastKnownPosition(room, playerId);
+			if (thrownAt == null || clock.getAsLong() - thrownAt >= GRENADE_LIFETIME_MS || center == null || thrower == null
+					|| center.distanceTo(thrower) > GRENADE_MAX_DISTANCE) return;
+			var stats = progression(room, playerId).stats();
+			for (AtomicReference<EnemySnapshot> ref : List.copyOf(room.enemies.values())) {
+				Vec3 position = Vec3.fromPosition(ref.get().position());
+				double distance = position.distanceTo(center);
+				if (distance > stats.grenadeRadius()) continue;
+				strikeEnemy(room, playerId, ref, stats.grenadeDamage() * (1 - .6 * distance / stats.grenadeRadius()),
+						position.subtract(center).normalizeOrDefault(new Vec3(0, 1, 0)));
+			}
+			// Players in the open take the blast too, the thrower included. The grenade upgrade scales it like the enemy damage.
+			double upgrade = stats.grenadeDamage() / new PlayerProgression().stats().grenadeDamage();
+			Vec3 blast = center.add(center.normalizeOrDefault(new Vec3(0, 1, 0)).scale(.3)); // lifted off the ground it rests on
+			for (PlayerPosition player : collectPlayerPositions(room)) {
+				double distance = player.position().distanceTo(center);
+				if (distance > stats.grenadeRadius() || !hasClearLine(blast, player.position())) continue;
+				double ratio = distance / stats.grenadeRadius();
+				damagePlayerByPlayer(room, player.playerId(), upgrade
+						* (PvpBalance.GRENADE_MAX_DAMAGE + (PvpBalance.GRENADE_MIN_DAMAGE - PvpBalance.GRENADE_MAX_DAMAGE) * ratio));
+			}
+		}
+	}
+
+	/** The rocket detonates on the first enemy or surface along the recorded camera ray. */
+	private void rocketBlast(RoomState room, String playerId, PlayerProgression.SecondaryStats weapon, Vec3 origin, Vec3 ray) {
+		double range = weapon.weapon().range;
+		var wall = terrain().trace(origin, origin.add(ray.scale(range)));
+		double reach = wall == null ? range : wall.position().distanceTo(origin);
+		Vec3 impact = wall == null ? null : wall.position();
+		for (AtomicReference<EnemySnapshot> ref : room.enemies.values()) {
+			EnemySnapshot enemy = ref.get();
+			Vec3 offset = Vec3.fromPosition(enemy.position()).subtract(origin);
+			double along = offset.dot(ray), envelope = (enemy.isElite() ? 1.7 : 1) * 2.3;
+			if (enemy.hp() <= 0 || along <= 0 || along >= reach
+					|| offset.subtract(ray.scale(along)).lengthSq() > envelope * envelope) continue;
+			reach = along; impact = Vec3.fromPosition(enemy.position());
+		}
+		List<PlayerPosition> others = collectPlayerPositions(room).stream().filter(player -> !player.playerId().equals(playerId)).toList();
+		for (PlayerPosition player : others) {
+			Vec3 offset = player.position().subtract(origin);
+			double along = offset.dot(ray), envelope = 2.3 * progression(room, player.playerId()).stats().bodyScale();
+			if (along <= 0 || along >= reach || offset.subtract(ray.scale(along)).lengthSq() > envelope * envelope) continue;
+			reach = along; impact = player.position();
+		}
+		if (impact == null) return;
+		Vec3 center = impact;
+		double playerBlast = progression(room, playerId).secondaryPlayerDamage();
+		for (PlayerPosition player : others) {
+			double distance = player.position().distanceTo(center);
+			if (distance <= weapon.areaRadius()) damagePlayerByPlayer(room, player.playerId(), playerBlast * (1 - .6 * distance / weapon.areaRadius()));
+		}
+		for (AtomicReference<EnemySnapshot> ref : List.copyOf(room.enemies.values())) {
+			Vec3 position = Vec3.fromPosition(ref.get().position());
+			double distance = position.distanceTo(center);
+			if (distance > weapon.areaRadius()) continue;
+			strikeEnemy(room, playerId, ref, weapon.areaDamage() * (1 - .6 * distance / weapon.areaRadius()),
+					position.subtract(center).normalizeOrDefault(ray));
+		}
+		room.pendingSkills.add(new SkillEvent(UUID.randomUUID().toString(), playerId, "ROCKET", center.toPosition(), List.of(), weapon.areaRadius()));
+	}
+
+	/** The dash cuts every enemy along the ground path, which stops at the first wall. */
+	private void dashSlash(RoomState room, String playerId, PlayerProgression.SecondaryStats weapon, Vec3 ray) {
+		Vec3 player = requesterPosition(room, playerId);
+		if (player == null) return;
+		Vec3 up = player.normalizeOrDefault(new Vec3(0, 1, 0));
+		Vec3 forward = ray.subtract(up.scale(ray.dot(up))).normalizeOrDefault(null);
+		if (forward == null) return;
+		Vec3 start = player.add(up.scale(.6));
+		// A mastered blade shields its wielder through the dash and a moment after it.
+		if (weapon.dashInvulnerableMs() > 0) progression(room, playerId).dashInvulnerableUntil =
+				clock.getAsLong() + PlayerProgression.KATANA_DASH_MS + weapon.dashInvulnerableMs();
+		var wall = terrain().trace(start, start.add(forward.scale(weapon.dashDistance())));
+		Vec3 end = wall == null ? start.add(forward.scale(weapon.dashDistance())) : wall.position();
+		Vec3 path = end.subtract(start);
+		double lengthSq = path.lengthSq();
+		for (AtomicReference<EnemySnapshot> ref : List.copyOf(room.enemies.values())) {
+			EnemySnapshot enemy = ref.get();
+			Vec3 position = Vec3.fromPosition(enemy.position());
+			double along = lengthSq < 1e-9 ? 0 : Math.max(0, Math.min(1, position.subtract(start).dot(path) / lengthSq));
+			double reach = weapon.areaRadius() + (enemy.isElite() ? MeleeSlots.ELITE_EXTRA_RADIUS : 0);
+			if (start.add(path.scale(along)).distanceTo(position) > reach) continue;
+			strikeEnemy(room, playerId, ref, weapon.areaDamage(), forward);
+			room.bleeds.put("enemy:" + enemy.id(), new Bleed(playerId, clock.getAsLong() + KATANA_BLEED_INTERVAL_MS));
+		}
+		double playerCut = progression(room, playerId).secondaryPlayerDamage();
+		for (PlayerPosition other : collectPlayerPositions(room)) {
+			if (other.playerId().equals(playerId)) continue;
+			double along = lengthSq < 1e-9 ? 0 : Math.max(0, Math.min(1, other.position().subtract(start).dot(path) / lengthSq));
+			double reach = weapon.areaRadius() * progression(room, other.playerId()).stats().bodyScale();
+			if (start.add(path.scale(along)).distanceTo(other.position()) > reach) continue;
+			damagePlayerByPlayer(room, other.playerId(), playerCut);
+			room.bleeds.put("player:" + other.playerId(), new Bleed(playerId, clock.getAsLong() + KATANA_BLEED_INTERVAL_MS));
+		}
+		room.pendingSkills.add(new SkillEvent(UUID.randomUUID().toString(), playerId, "SLASH", start.toPosition(), List.of(end.toPosition()), weapon.areaRadius()));
+	}
+
+	/** Server-decided damage outside the hitscan candidate path (splash, sweep). */
+	private void strikeEnemy(RoomState room, String playerId, AtomicReference<EnemySnapshot> ref, double damage, Vec3 direction) {
+		EnemySnapshot previous = ref.get();
+		if (previous.hp() <= 0 || damage <= 0 || room.enemies.get(previous.id()) != ref) return;
+		double hp = Math.max(0, previous.hp() - damage);
+		ref.set(previous.hit(hp, "PISTOL", direction.toPosition())); room.enemiesDirty.set(true);
+		addThreat(room, previous.id(), playerId, previous.hp() - hp);
+		room.pendingHits.add(new EnemyHitEvent(previous.id(), previous.hitSequence() + 1, previous.position(), direction.toPosition(), "PISTOL", previous.isElite(), hp == 0));
+		if (hp > 0) return;
+		forgetEnemy(room, previous.id());
+		room.pendingDeaths.add(new EnemyDeathEvent(previous.id(), previous.position(), previous.isElite()));
+		spawnDrop(room, previous);
 	}
 	private CombatBudget budget(RoomState room, String playerId) {
 		return room.budgets.computeIfAbsent(playerId, ignored -> new CombatBudget(clock.getAsLong()));
@@ -1055,7 +1328,8 @@ public class DedicatedRoomRuntime {
 				if (target.equals(playerId) || targetPosition == null || room.playerHealth.getOrDefault(target, 0.0) <= 0
 						|| !isValidHitscanCandidate(room, playerId, new EnemySnapshot(target, targetPosition.toPosition(),
 							Rotation.IDENTITY, 100, 100, false, 0), weapon, data)) return Optional.of(rejected);
-				double applied = damagePlayer(room, target, "PISTOL".equals(weapon) ? 35 : 18);
+				double applied = damagePlayerByPlayer(room, target, "PISTOL".equals(weapon)
+						? progression(room, playerId).secondaryPlayerDamage() : progression(room, playerId).riflePlayerDamage());
 				double hp = room.playerHealth.get(target);
 				return Optional.of(new HitscanResult(id, target, weapon, applied > 0, applied, hp, hp == 0));
 			}
@@ -1067,18 +1341,23 @@ public class DedicatedRoomRuntime {
 			if (previous.hp() <= 0 || !isValidHitscanCandidate(room, playerId, previous, weapon, data))
 				return Optional.of(rejected);
             var stats = progression(room, playerId).stats();
-			double damage = Math.min(previous.hp(), "PISTOL".equals(weapon) ? stats.pistolDamage() : stats.rifleDamage());
+			double base = "PISTOL".equals(weapon) ? stats.pistolDamage() : stats.rifleDamage();
+			if ("PISTOL".equals(weapon) && progression(room, playerId).secondary().hitsWeakPoints()
+					&& rayHitsWeakPoint(budget(room, playerId).shot(id), previous, progression(room, playerId).weakPointScale())) base *= WEAK_POINT_MULTIPLIER;
+			double damage = Math.min(previous.hp(), base);
 			if (damage <= 0) return Optional.of(rejected);
 			double hp = previous.hp() - damage;
 			Vec3 direction = vec3(data.get("hitDirection")).normalizeOrDefault(new Vec3(0, 0, 1));
             Vec3 up = Vec3.fromPosition(previous.position()).normalizeOrDefault(new Vec3(0, 1, 0));
             Vec3 tangent = direction.subtract(up.scale(direction.dot(up))).normalizeOrDefault(new Vec3(0, 0, 0));
-            double impulseSpeed = "PISTOL".equals(weapon) ? 13 : 6;
+            // Rapid capstone weapons reuse the pistol id but must not stack the pistol's heavy knockback per bullet.
+            boolean heavy = "PISTOL".equals(weapon) && progression(room, playerId).secondary().fireRate <= 3;
+            double impulseSpeed = heavy ? 13 : "PISTOL".equals(weapon) ? 2 : 6;
             double knockbackMultiplier = finiteNumber(data.get("knockbackMultiplier"))
                     ? Math.max(0, Math.min(100, data.get("knockbackMultiplier").doubleValue())) : 3;
             impulseSpeed *= knockbackMultiplier;
             room.knockbacks.put(target, tangent.scale(impulseSpeed * (previous.isElite() ? 0.55 : 1)));
-            room.staggerUntil.put(target, clock.getAsLong() + ("PISTOL".equals(weapon) ? 220 : 110));
+            room.staggerUntil.put(target, clock.getAsLong() + (heavy ? 220 : 110));
             ref.set(previous.hit(hp, weapon, direction.toPosition())); room.enemiesDirty.set(true);
             addThreat(room, target, playerId, damage);
 			boolean killed = hp == 0;
@@ -1092,8 +1371,14 @@ public class DedicatedRoomRuntime {
 		}
 	}
 
+	/** A hit from another player: the victim's PvP armor share applies before the common health path. */
+	private double damagePlayerByPlayer(RoomState room, String victimId, double damage) {
+		return damagePlayer(room, victimId, damage * progression(room, victimId).pvpDamageTaken());
+	}
+
 	private double damagePlayer(RoomState room, String playerId, double damage) {
-        if (progression(room, playerId).shieldUntil > clock.getAsLong()) return 0;
+        if (progression(room, playerId).shieldUntil > clock.getAsLong()
+                || progression(room, playerId).dashInvulnerableUntil > clock.getAsLong()) return 0;
 		if (room.spawnProtectedUntil.getOrDefault(playerId, 0L) > clock.getAsLong()) return 0;
 		double previous = room.playerHealth.getOrDefault(playerId, 0.0);
 		double applied = Math.min(previous, Math.max(0, damage));
@@ -1118,7 +1403,7 @@ public class DedicatedRoomRuntime {
 		if (room == null) return;
 		synchronized (room) {
             if (!room.closed && room.playerHealth.containsKey(playerId)) {
-                progression(room, playerId).shieldUntil = 0;
+                progression(room, playerId).shieldUntil = 0; progression(room, playerId).dashInvulnerableUntil = 0;
                 room.spawnProtectedUntil.remove(playerId);
                 damagePlayer(room, playerId, room.playerHealth.get(playerId));
             }
@@ -1192,6 +1477,15 @@ public class DedicatedRoomRuntime {
                             data.path("expectedRevision").isIntegralNumber() ? data.path("expectedRevision").asLong(-1) : -1);
                     if ("OK".equals(result)) healPlayer(room, playerId,
                             "HEAL".equals(data.path("upgradeId").asText()) ? 25 : progress.stats().maxHealth() - previousMax);
+                } else if ("progressionDebugGrant".equals(type)) {
+                    double previousMax = progress.stats().maxHealth();
+                    int experience = data.path("experience").asInt(0);
+                    if (experience > 0) progress.addExperience(experience);
+                    // One message carries every rank change, so a bulk grant is not cut short by the request budget.
+                    for (var entry : data.path("ranks").properties()) {
+                        if (!progress.debugSetRank(entry.getKey(), entry.getValue().asInt(0))) result = "INVALID_CHOICE";
+                    }
+                    healPlayer(room, playerId, progress.stats().maxHealth() - previousMax);
                 } else if ("activeSkillRequest".equals(type)) {
                     if (!progress.activateShield(now)) result = "NOT_READY";
                     else room.pendingSkills.add(new SkillEvent(UUID.randomUUID().toString(), playerId, "SHIELD",
@@ -1236,6 +1530,7 @@ public class DedicatedRoomRuntime {
         synchronized (room) {
             if (room.closed) return;
             long now = clock.getAsLong();
+            tickBleeds(room, now);
             for (var entry : room.progression.entrySet()) {
                 String playerId = entry.getKey();
                 var p = entry.getValue();
@@ -1259,6 +1554,25 @@ public class DedicatedRoomRuntime {
                     autoAttack(room, playerId, origin, "PULSE", 5 + .75 * (pulse - 1), 15 + 10 * (pulse - 1), balance.get().roomMaxCount());
                 }
             }
+        }
+    }
+
+    /** One bleed tick per interval; a bleed ends with its ticks or with its target. */
+    private void tickBleeds(RoomState room, long now) {
+        for (var iterator = room.bleeds.entrySet().iterator(); iterator.hasNext();) {
+            var entry = iterator.next();
+            Bleed bleed = entry.getValue();
+            String targetId = entry.getKey().substring(entry.getKey().indexOf(':') + 1);
+            boolean enemy = entry.getKey().startsWith("enemy:");
+            AtomicReference<EnemySnapshot> ref = enemy ? room.enemies.get(targetId) : null;
+            boolean alive = enemy ? ref != null && ref.get().hp() > 0 : room.playerHealth.getOrDefault(targetId, 0.0) > 0;
+            if (!alive) { iterator.remove(); continue; }
+            if (now < bleed.nextAt) continue;
+            bleed.nextAt += KATANA_BLEED_INTERVAL_MS;
+            if (enemy) strikeEnemy(room, bleed.attackerId, ref, KATANA_BLEED_DAMAGE,
+                    Vec3.fromPosition(ref.get().position()).normalizeOrDefault(new Vec3(0, 1, 0)));
+            else damagePlayerByPlayer(room, targetId, KATANA_BLEED_DAMAGE);
+            if (--bleed.ticksLeft == 0) iterator.remove();
         }
     }
 
@@ -1309,6 +1623,12 @@ public class DedicatedRoomRuntime {
 		String id = "item-server-" + room.nextItemId.getAndIncrement();
 		room.items.put(id, new AtomicReference<>(new ItemSnapshot(id, itemType, deadEnemy.position(), up, true)));
 		room.itemCreatedAt.put(id, clock.getAsLong());
+		// A boss leaves a pile of elite crystals where it fell.
+		for (int extra = 1; deadEnemy.type() == EnemyType.BOSS && extra < BOSS_DROP_COUNT; extra++) {
+			String extraId = "item-server-" + room.nextItemId.getAndIncrement();
+			room.items.put(extraId, new AtomicReference<>(new ItemSnapshot(extraId, itemType, deadEnemy.position(), up, true)));
+			room.itemCreatedAt.put(extraId, clock.getAsLong());
+		}
 		pruneItems(room); room.itemsDirty.set(true);
 	}
 	private void pruneItems(RoomState room) {
@@ -1343,7 +1663,7 @@ public class DedicatedRoomRuntime {
 
 		Vec3 toEnemy = Vec3.fromPosition(enemy.position()).subtract(shooter);
 		double distance = Math.sqrt(toEnemy.lengthSq());
-		double range = hitscanRange(weaponId);
+		double range = "PISTOL".equals(weaponId) ? progression(room, shooterPlayerId).secondary().range : hitscanRange(weaponId);
 		if (distance <= 1e-6 || range <= 0 || distance > range) return false;
 
         CombatBudget.Shot shot = budget(room, shooterPlayerId).shot(data.path("shotId").asText(""));
@@ -1353,10 +1673,24 @@ public class DedicatedRoomRuntime {
         // camera ray and a model envelope (including animation/network interpolation).
         Vec3 fromCamera = Vec3.fromPosition(enemy.position()).subtract(shot.origin());
         double alongRay = fromCamera.dot(shot.direction());
-        double envelope = (enemy.isElite() ? 1.7 : 1) * 2.3;
+        // A player target is passed in as a stand-in snapshot; its shrink upgrade narrows the envelope.
+        double envelope = (enemy.isElite() ? 1.7 : 1) * 2.3
+                * (room.players.containsKey(enemy.id()) ? progression(room, enemy.id()).stats().bodyScale() : 1);
         if (alongRay < -envelope || alongRay > range + envelope) return false;
         return fromCamera.subtract(shot.direction().scale(Math.max(0, alongRay))).lengthSq()
                 <= envelope * envelope;
+	}
+
+	/** Judged from the recorded camera ray, never from a client claim. */
+	private static boolean rayHitsWeakPoint(CombatBudget.Shot shot, EnemySnapshot enemy, double weakPointScale) {
+		if (shot == null || shot.origin() == null || shot.direction() == null) return false;
+		double scale = enemy.isElite() ? 1.7 : 1;
+		Vec3 body = Vec3.fromPosition(enemy.position());
+		Vec3 center = body.add(body.normalizeOrDefault(new Vec3(0, 1, 0)).scale(WEAK_POINT_HEIGHT * scale));
+		Vec3 offset = center.subtract(shot.origin());
+		double along = offset.dot(shot.direction());
+		double radius = WEAK_POINT_RADIUS * scale * weakPointScale * WEAK_POINT_TOLERANCE;
+		return along > 0 && offset.subtract(shot.direction().scale(along)).lengthSq() <= radius * radius;
 	}
 
 	private static boolean finiteNumber(JsonNode node) {
@@ -1401,6 +1735,14 @@ public class DedicatedRoomRuntime {
             double radius = current.itemType().startsWith("DUMMY_DROP") ? progression(room, requesterPlayerId).stats().pickupRadius() : ITEM_PICKUP_RADIUS;
 			if (requester.distanceTo(Vec3.fromPosition(current.position())) > radius) return Optional.empty();
 
+			// A full-health player leaves the pack for someone who needs it.
+			if (HEALTH_PACK.equals(current.itemType()) && room.playerHealth.getOrDefault(requesterPlayerId, 0.0)
+					>= progression(room, requesterPlayerId).stats().maxHealth()) return Optional.empty();
+
+			// A full pouch leaves the grenades for someone who needs them.
+			if (GRENADE_PACK.equals(current.itemType())
+					&& progression(room, requesterPlayerId).stats().grenades() >= progression(room, requesterPlayerId).maxGrenades()) return Optional.empty();
+
 			// Only the caller that actually flips active true -> false wins the pickup; a concurrent
 			// winner for the same item makes this CAS fail and this caller is rejected instead.
 			if (!ref.compareAndSet(current, current.withActive(false))) return Optional.empty();
@@ -1411,6 +1753,8 @@ public class DedicatedRoomRuntime {
             progression(room, requesterPlayerId).addExperience(switch (current.itemType()) {
                 case "DUMMY_DROP" -> 10; case "DUMMY_DROP_ELITE" -> 40; default -> 0;
             });
+			if (HEALTH_PACK.equals(current.itemType())) healPlayer(room, requesterPlayerId, HEALTH_PACK_HEAL);
+			if (GRENADE_PACK.equals(current.itemType())) progression(room, requesterPlayerId).refillGrenades();
 			return Optional.of(new ItemPickupResult(itemId, current.itemType()));
 		}
 	}
@@ -1655,7 +1999,10 @@ public class DedicatedRoomRuntime {
 			room.pendingPlayers.remove(playerId); room.pendingSnowballs.remove(playerId);
 			room.playerHealth.remove(playerId); room.playerDeathAt.remove(playerId);
 			room.spawnProtectedUntil.remove(playerId); room.pendingSpawnProtection.remove(playerId);
-			room.nextEnemySpawnAt.remove(playerId);
+			room.nextEnemySpawnAt.remove(playerId); room.nextHealthPackAt.remove(playerId);
+			room.nextGrenadePackAt.remove(playerId); room.liveGrenades.remove(playerId);
+			if (playerId.equals(room.bossTargetId)) room.bossTargetId = null;
+			room.bleeds.remove("player:" + playerId);
 			room.enemyTargets.values().removeIf(playerId::equals);
 			room.enemyThreat.values().forEach(threats -> threats.remove(playerId));
             room.progression.remove(playerId);

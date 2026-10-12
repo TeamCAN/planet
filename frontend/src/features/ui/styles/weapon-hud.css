@@ -177,3 +177,45 @@
   60% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1); }
 }
+
+.weapon-hud__bar--energy span {
+  background: #6cf2ff;
+}
+
+.weapon-hud__bar--heat span {
+  background: #ff9b35;
+}
+
+.weapon-hud__bar--locked span {
+  background: #ff5536;
+}
+
+.sniper-scope {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 0, transparent 38vmin, rgba(0, 0, 0, 0.92) 39.5vmin);
+}
+
+.sniper-scope__line {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: rgba(10, 14, 16, 0.8);
+  transform: translate(-50%, -50%);
+}
+
+.sniper-scope__line--horizontal {
+  width: 76vmin;
+  height: 1px;
+}
+
+.sniper-scope__line--vertical {
+  width: 1px;
+  height: 76vmin;
+}
+
+.weapon-hud__bar--cooldown span {
+  background: #c8f6ff;
+}
