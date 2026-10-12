@@ -12,6 +12,7 @@ import { processItemPickupResultSystem } from "@/features/items/systems/processI
 import { processItemServerStateSystem } from "@/features/items/systems/processItemServerStateSystem";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
+import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 
 const _playerPos = new THREE.Vector3();
 const _itemPos = new THREE.Vector3();
@@ -50,6 +51,8 @@ export function EnemyDropItemBridge() {
 
     const now = performance.now();
     const currentItems = useItemSpawnStore.getState().items;
+    const stats = usePlayerStatsStore.getState();
+    const grenadeStock = useProgressionStore.getState().snapshot.stats;
     if (nextRetryAt.size > 0) {
       const currentItemIds = new Set(currentItems.map(item => item.id));
       for (const itemId of nextRetryAt.keys()) {
@@ -58,7 +61,14 @@ export function EnemyDropItemBridge() {
     }
 
     currentItems.forEach(item => {
-      if (!item.active || (item.type !== "DUMMY_DROP" && item.type !== "DUMMY_DROP_ELITE")) {
+      // 체력이 가득하면 서버가 회복 아이템을 내주지 않으므로 요청도 보내지 않는다.
+      // 수류탄 팩도 주머니가 가득하면 남겨 둔다.
+      const wanted = item.type === "HEALTH_PACK"
+        ? stats.health < stats.maxHealth
+        : item.type === "GRENADE_PACK"
+          ? grenadeStock.grenades < grenadeStock.maxGrenades
+          : item.type === "DUMMY_DROP" || item.type === "DUMMY_DROP_ELITE";
+      if (!item.active || !wanted) {
         nextRetryAt.delete(item.id);
         return;
       }

@@ -3,7 +3,8 @@ import type { NameTagSyncPayload } from "@/features/nameTag/types";
 import type { SnowImpactHillData } from "@/features/planet/snow";
 import type { HitscanTargetCandidatePayload } from "@/core/events/HitscanHit";
 import type { ItemType } from "@/features/items/types";
-import type { ProgressionSelectRequest, ProgressionSnapshot } from '@/features/progression/types';
+import type { SecondaryWeaponId } from "@/features/weapon/weaponDefs";
+import type { ProgressionDebugGrant, ProgressionSelectRequest, ProgressionSnapshot } from '@/features/progression/types';
 
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
@@ -12,6 +13,8 @@ export interface NetworkTransform {
     position: { x: number; y: number; z: number };
     rotation: { x: number; y: number; z: number; w: number };
     isProne?: boolean;
+    // 작아지기 증강으로 줄어든 몸 크기 배율(1이 기본)
+    bodyScale?: number;
 }
 
 // 눈덩이 오브젝트의 네트워크 동기화 페이로드
@@ -91,6 +94,8 @@ export interface SnowTrailSyncPayload {
 export interface WeaponFirePayload {
     shotId: string;
     weaponId: "RIFLE" | "PISTOL";
+    // 보조무기 슬롯이 종결 무기일 때만 실린다. 받는 쪽의 피해 예측과 이펙트 구분에 쓴다.
+    secondary?: SecondaryWeaponId;
     origin: { x: number; y: number; z: number };
     tracerTarget?: { x: number; y: number; z: number };
     muzzleOrigin?: { x: number; y: number; z: number };
@@ -115,7 +120,7 @@ export interface EnemyServerState {
     type?: EnemyType;
 }
 
-export type EnemyType = "MELEE" | "RANGED";
+export type EnemyType = "MELEE" | "RANGED" | "BOSS";
 
 export interface EnemyStatePayload {
     enemies: EnemyServerState[];
@@ -308,6 +313,7 @@ export type NetworkMessage =
     | { type: "itemPickupRequest"; data: ItemPickupRequestPayload; senderId?: string }
     | { type: 'progressionSelectRequest'; data: ProgressionSelectRequest; senderId?: string }
     | { type: 'progressionSyncRequest' | 'activeSkillRequest'; data: Record<string, never>; senderId?: string }
+    | { type: 'progressionDebugGrant'; data: ProgressionDebugGrant; senderId?: string }
     | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
     | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }
     | { type: "initialSync"; data: InitialSyncPayload; senderId?: string }

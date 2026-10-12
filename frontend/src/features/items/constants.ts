@@ -43,6 +43,8 @@ export const ITEM_COLORS: Record<ItemType, string> = {
   HANDLING: '#cc44ff',
   DUMMY_DROP: '#7ddf8e',
   DUMMY_DROP_ELITE: '#d6ff6f',
+  HEALTH_PACK: '#ff5a6e',
+  GRENADE_PACK: '#6f8f3a',
 } as const;
 
 export const ITEM_SIZE = 1.6;
@@ -68,6 +70,8 @@ export const ITEM_TYPE_WEIGHTS: Record<ItemType, number> = {
   HANDLING: 3,
   DUMMY_DROP: 0,
   DUMMY_DROP_ELITE: 0,
+  HEALTH_PACK: 0,
+  GRENADE_PACK: 0,
 } as const;
 
 export const ITEM_SCALES: Record<ItemType, number> = {
@@ -76,4 +80,6 @@ export const ITEM_SCALES: Record<ItemType, number> = {
   HANDLING: 1,
   DUMMY_DROP: 1,
   DUMMY_DROP_ELITE: 1.5,
+  HEALTH_PACK: 1.2,
+  GRENADE_PACK: 1.2,
 } as const;

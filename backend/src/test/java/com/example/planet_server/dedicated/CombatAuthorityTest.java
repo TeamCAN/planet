@@ -30,6 +30,12 @@ class CombatAuthorityTest {
         data.putObject("origin").put("x", 0).put("y", 500).put("z", 0);
         return data;
     }
+    static void setField(DedicatedRoomRuntime runtime, String room, String name, Object value) throws Exception {
+        Field rooms = DedicatedRoomRuntime.class.getDeclaredField("rooms"); rooms.setAccessible(true);
+        Object state = ((Map<?, ?>) rooms.get(runtime)).get(room);
+        Field field = state.getClass().getDeclaredField(name); field.setAccessible(true);
+        field.set(state, value);
+    }
     void player(String room, String player) {
         runtime.apply(room, player, new DedicatedNetworkMessage("transform", transform(0, 500, 0), "forged"));
     }

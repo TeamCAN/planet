@@ -4,7 +4,7 @@ import { WeaponRef } from "@/core/traits/WeaponRef";
 import { getCrosshairNdc } from "@/features/weapon/crosshairScreenPoint";
 import { resolveScreenAim, type ScreenAim } from "@/features/weapon/screenAim";
 import { publishScreenAim } from "@/features/weapon/stores/useScreenAimStore";
-import { isFirearmWeaponDefinition, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { getWeaponDef, isFirearmWeaponDefinition } from "@/features/weapon/weaponDefs";
 import { FRAME_PRIORITY } from "@/global/framePriorities";
 import { useEffect } from "react";
 import { useFrame } from "@react-three/fiber";
@@ -23,6 +23,9 @@ import { updateHitscanFireSystem } from "@/features/weapon/systems/updateHitscan
 import { updateReloadSystem } from "@/features/weapon/systems/updateReloadSystem";
 import { updateWeaponInputSystem } from "@/features/weapon/systems/updateWeaponInputSystem";
 import { updateWeaponSwitchSystem } from "@/features/weapon/systems/updateWeaponSwitchSystem";
+import { syncSecondaryWeaponSystem } from "@/features/weapon/systems/syncSecondaryWeaponSystem";
+import { updateSecondaryGaugeSystem } from "@/features/weapon/systems/updateSecondaryGaugeSystem";
+import { syncGrenadeStockSystem } from "@/features/weapon/systems/syncGrenadeStockSystem";
 import { processRemoteWeaponFireSystem } from "@/features/weapon/systems/processRemoteWeaponFireSystem";
 import { processRemoteGrenadeSystem } from "@/features/weapon/systems/processRemoteGrenadeSystem";
 import { useWeaponInputListener } from "@/features/weapon/hooks/useWeaponInputListener";
@@ -55,7 +58,10 @@ export default function WeaponGameplayTick() {
     };
   }, []);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    syncSecondaryWeaponSystem(world);
+    updateSecondaryGaugeSystem(world, delta);
+    syncGrenadeStockSystem(world);
     updateWeaponInputSystem(world);
     updateWeaponSwitchSystem(world);
     routeGrenadeInputSystem(world);
@@ -68,7 +74,7 @@ export default function WeaponGameplayTick() {
     updateThrowableSystem(world);
     processRemoteWeaponFireSystem(world, rapierWorld);
     processRemoteGrenadeSystem();
-    updateGrenadeSystem(world, rapierWorld);
+    updateGrenadeSystem(world);
   }, FRAME_PRIORITY.weaponSimulation);
 
   // Default-priority monster animation and Rapier interpolation have completed.
@@ -77,7 +83,7 @@ export default function WeaponGameplayTick() {
     const ndc = getCrosshairNdc(gl.domElement);
     let screenAim: ScreenAim | undefined;
     if (ndc) world.query(IsPlayer, WeaponRef, CharacterRef).updateEach(([, weapon, character]) => {
-      const def = WEAPON_DEFS[weapon.currentWeaponId];
+      const def = getWeaponDef(weapon.currentWeaponId);
       if (!weapon.isAiming || !isFirearmWeaponDefinition(def)) return;
       screenAim = resolveScreenAim(world, rapierWorld, camera, ndc, def.range, character.rigidBody);
     });
