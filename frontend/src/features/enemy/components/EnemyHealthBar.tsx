@@ -1,5 +1,6 @@
 import { Html } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
+import type { Entity } from "koota";
 import { useWorld } from "koota/react";
 import { useRef, useState } from "react";
 import * as THREE from "three";
@@ -19,23 +20,24 @@ export function EnemyHealthBar({ enemyId }: { enemyId: string }) {
   const world = useWorld();
   const camera = useThree((state) => state.camera);
   const groupRef = useRef<THREE.Group>(null);
+  const entityRef = useRef<Entity | null>(null);
   const [barState, setBarState] = useState<EnemyHealthBarState>({ visible: false, ratio: 1 });
 
   useFrame(() => {
     if (!groupRef.current) return;
 
-    let hp = 0;
-    let maxHp = 1;
-    let lastHitAt = 0;
-    let found = false;
-
-    world.query(EnemyRef).updateEach(([enemy]) => {
-      if (enemy.id !== enemyId) return;
-      hp = enemy.hp;
-      maxHp = enemy.maxHp;
-      lastHitAt = enemy.lastHitAt;
-      found = true;
-    });
+    // Look the entity up once and keep it: scanning every enemy from every bar each frame
+    // was O(enemies^2).
+    let entity = entityRef.current;
+    if (!entity?.isAlive() || entity.get(EnemyRef)?.id !== enemyId) {
+      entity = world.query(EnemyRef).find((candidate) => candidate.get(EnemyRef)?.id === enemyId) ?? null;
+      entityRef.current = entity;
+    }
+    const enemy = entity?.get(EnemyRef);
+    const found = enemy !== undefined;
+    const hp = enemy?.hp ?? 0;
+    const maxHp = enemy?.maxHp ?? 1;
+    const lastHitAt = enemy?.lastHitAt ?? 0;
 
     groupRef.current.getWorldPosition(_worldPosition);
     const distance = _worldPosition.distanceTo(camera.position);

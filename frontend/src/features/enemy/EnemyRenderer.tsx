@@ -3,6 +3,7 @@ import { latestEnemySnapshots, latestEnemyHits } from "@/features/network/networ
 import { CuboidCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import type { Entity } from "koota";
 import { useWorld } from "koota/react";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
@@ -37,6 +38,7 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
   const serverRotation = useRef(new THREE.Quaternion());
   const localHit = useRef(new THREE.Vector3());
   const inverseRotation = useRef(new THREE.Quaternion());
+  const entityRef = useRef<Entity | null>(null);
   const scale = isElite ? ENEMY_ELITE_SCALE : ENEMY_NORMAL_SCALE;
 
   const isRanged = type === "RANGED";
@@ -81,8 +83,12 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
       }),
       ThreeRef(meshRef.current ?? undefined),
     );
+    entityRef.current = entity;
 
-    return () => entity.destroy();
+    return () => {
+      entityRef.current = null;
+      entity.destroy();
+    };
   }, [id, isElite, world]);
 
   useFrame((_, delta) => {
@@ -93,8 +99,10 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
     let hitDirection = { x: 0, y: 0, z: 1 };
     let hitWeaponId = "RIFLE";
 
-    world.query(EnemyRef).updateEach(([enemy]) => {
-      if (enemy.id !== id) return;
+    // Read this enemy's own entity directly: querying every enemy from every renderer made
+    // each frame O(enemies^2). AoS traits hand back the stored object, so writes persist.
+    const enemy = entityRef.current?.isAlive() ? entityRef.current.get(EnemyRef) : undefined;
+    if (enemy) {
       const snapshot = latestEnemySnapshots.get(id);
       if (snapshot) {
         const hit = latestEnemyHits.get(id);
@@ -138,7 +146,7 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
       lastHitAt = enemy.lastHitAt;
       hitDirection = enemy.lastHitDirection;
       hitWeaponId = enemy.lastHitWeaponId;
-    });
+    }
 
     const now = performance.now();
     const reactionGroup = hitReactionRef.current;
