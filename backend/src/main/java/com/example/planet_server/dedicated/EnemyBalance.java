@@ -85,7 +85,7 @@ public record EnemyBalance(
 			// Ranged from level 10 at 10%, reaching 30% at level 20.
 			Map.of(EnemyType.RANGED, new TypeSpawn(10, new LevelCurve(0.1, 0.02, 0, 0.3))),
 			new Ranged(0.7, 2.8, 14, 22, 32, 2200),
-			new Projectile(14, 20, 45, 90, 10, 0.9),
+			new Projectile(11.7, 14, 45, 60, 10, 0.9),
 			new Targeting(1, 1.5, 5000, 0.25),
 			// Bodies are 1.4 wide: six fit side by side on a 1.7 ring, ten on the 4.6 ring behind it.
 			new Melee(2, 6, 1.7, 10, 4.6, 14));
@@ -107,6 +107,7 @@ public record EnemyBalance(
 		double maxShare = 0;
 		for (var entry : spawnTable.entrySet()) {
 			if (entry.getKey() == EnemyType.MELEE) throw new IllegalArgumentException("MELEE is the remainder and has no spawnTable row");
+			if (entry.getKey() == EnemyType.BOSS) throw new IllegalArgumentException("BOSS is spawned by the hunt and has no spawnTable row");
 			TypeSpawn row = entry.getValue();
 			if (row.minLevel < 1 || row.minLevel > PlayerProgression.MAX_LEVEL)
 				throw new IllegalArgumentException("spawnTable." + entry.getKey() + ".minLevel must be 1.." + PlayerProgression.MAX_LEVEL);

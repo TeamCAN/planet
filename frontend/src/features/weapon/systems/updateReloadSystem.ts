@@ -2,7 +2,7 @@ import type { World } from "koota";
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
-import { isFirearmWeaponDefinition, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { getWeaponDef, isFirearmWeaponDefinition } from "@/features/weapon/weaponDefs";
 import { canReloadAmmo, completeReloadAmmo } from "@/features/weapon/weaponAmmo";
 
 interface ReloadState {
@@ -21,7 +21,7 @@ export function updateReloadSystem(world: World) {
   const now = performance.now();
 
   world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
-    const def = WEAPON_DEFS[weapon.currentWeaponId];
+    const def = getWeaponDef(weapon.currentWeaponId);
     if (!isFirearmWeaponDefinition(def)) return;
 
     const ammo = weapon.ammoByWeaponId[weapon.currentWeaponId];

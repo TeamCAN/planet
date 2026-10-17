@@ -4,4 +4,6 @@ package com.example.planet_server.dedicated;
 public enum EnemyType {
 	MELEE,
 	RANGED,
+	/** A single melee hunter that tracks the highest-level player in the room. */
+	BOSS,
 }

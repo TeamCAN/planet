@@ -18,6 +18,7 @@ import {
   ENEMY_ELITE_SCALE,
   ENEMY_NORMAL_SCALE,
   ENEMY_PROJECTILE_COLOR,
+  ENEMY_BOSS_BODY_COLOR,
   ENEMY_RANGED_BODY_COLOR,
   ENEMY_RANGED_ELITE_BODY_COLOR,
 } from "@/features/enemy/constants";
@@ -43,7 +44,7 @@ export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite
   const scale = isElite ? ENEMY_ELITE_SCALE : ENEMY_NORMAL_SCALE;
 
   const isRanged = type === "RANGED";
-  const bodyColor = isRanged
+  const bodyColor = type === "BOSS" ? ENEMY_BOSS_BODY_COLOR : isRanged
     ? (isElite ? ENEMY_RANGED_ELITE_BODY_COLOR : ENEMY_RANGED_BODY_COLOR)
     : (isElite ? ENEMY_ELITE_BODY_COLOR : ENEMY_BODY_COLOR);
 

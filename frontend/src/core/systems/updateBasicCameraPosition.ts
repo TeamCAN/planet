@@ -8,6 +8,7 @@ import * as Three from "three";
 import { cameraSettings } from "@/features/camera/constants";
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
 import { mouseLook } from '@/features/camera/mouseLook';
+import { getHeldWeaponAimFov } from '@/features/weapon/heldWeaponAim';
 import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { snowballSettings } from "@/features/snowball/constants";
@@ -18,6 +19,7 @@ import {
   consumeCameraRecoil,
   consumeCameraShake,
   consumeFovPunch,
+  getAimBlend,
   getCameraAbsolutePitch,
   resetCameraInput,
   setCameraAbsolutePitch,
@@ -212,7 +214,9 @@ const updateSceneBasicCameraPosition = (
   const recoil = consumeCameraRecoil(delta);
   const shake = mode === "tps" ? consumeCameraShake() : { x: 0, y: 0 };
 
-  const mouse = mouseLook(dx, dy, useSettingsStore.getState().settings.controls);
+  // 고배율 조준 중에는 화면이 확대된 만큼 시점 이동도 느려져야 조준이 가능하다.
+  const zoomSensitivity = mode === "tps" ? Three.MathUtils.lerp(1, getHeldWeaponAimFov() / cameraSettings.aimFov, getAimBlend()) : 1;
+  const mouse = mouseLook(dx * zoomSensitivity, dy * zoomSensitivity, useSettingsStore.getState().settings.controls);
   const yawDelta = mouse.yaw + recoil.yaw + shake.x;
   const pitchDelta = mouse.pitch + recoil.pitch + shake.y;
 
@@ -338,7 +342,7 @@ const updateSceneBasicCameraPosition = (
       cam.lookAt(_lookAtPos);
       const fovPunch = mode === "tps" ? consumeFovPunch(delta) : 0;
       const targetFov = mode === "tps"
-        ? Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend) + fovPunch
+        ? Three.MathUtils.lerp(cameraSettings.defaultFov, getHeldWeaponAimFov(), aimBlend) + fovPunch
         : cameraSettings.defaultFov;
       if (Math.abs(cam.fov - targetFov) > 0.001) {
         cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);

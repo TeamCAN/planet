@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ProgressionSelectRequest } from '@/features/progression/types';
+import type { ProgressionDebugGrant, ProgressionSelectRequest } from '@/features/progression/types';
 import type { ChatMessage } from '@/features/social/chat/types';
 import type {
   GrenadeExplodePayload,
@@ -41,6 +41,7 @@ export const useNetworkStore = create<{
   requestItemPickup: ((p: ItemPickupRequestPayload) => void) | null;
   selectProgression: ((p: ProgressionSelectRequest) => void) | null;
   syncProgression: (() => void) | null;
+  grantProgression: ((p: ProgressionDebugGrant) => void) | null;
   activateSkill: (() => void) | null;
   syncGrenadeThrow: ((p: GrenadeThrowPayload) => void) | null;
   syncGrenadeExplode: ((p: GrenadeExplodePayload) => void) | null;
@@ -57,7 +58,7 @@ export const useNetworkStore = create<{
   syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null, syncSnowballImpact: null, syncObstacleBreak: null,
   syncSnowImpactHill: null, syncSnowTrail: null, syncItemPickup: null, syncItemDebugSpawn: null, syncWeaponFire: null,
   syncHitscanTargetCandidate: null, requestItemPickup: null,
-  selectProgression: null, syncProgression: null, activateSkill: null,
+  selectProgression: null, syncProgression: null, grantProgression: null, activateSkill: null,
   syncGrenadeThrow: null, syncGrenadeExplode: null,
   requestSnowImpactHillCreate: null, requestSnowImpactHillCarve: null,
   requestPlayerRespawn: null, broadcastPlayerLeave: null, disconnectAll: null,
