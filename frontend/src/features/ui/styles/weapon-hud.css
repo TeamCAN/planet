@@ -1,7 +1,7 @@
 .weapon-hud {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
   z-index: 40;
   min-width: 180px;
   padding: 14px 16px;
@@ -72,53 +72,108 @@
 }
 
 .crosshair {
+  --crosshair-color: #ffbd7d;
   position: fixed;
   left: 50%;
   top: 50%;
   z-index: 39;
-  width: 12px;
-  height: 12px;
-  border: 2px solid #ffbd7d;
-  border-radius: 50%;
+  width: 26px;
+  height: 26px;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  transition: border-color 80ms ease, transform 80ms ease;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.85));
 }
 
+/* Four ticks around an open centre: each bar is transparent through the middle. */
 .crosshair::before,
 .crosshair::after {
   content: "";
   position: absolute;
   left: 50%;
   top: 50%;
-  background: #ffbd7d;
-  transform: translate(-50%, -50%);
-  transition: background 80ms ease;
-}
-
-.crosshair::before {
   width: 2px;
-  height: 20px;
+  height: 100%;
+  background: linear-gradient(
+    to bottom,
+    var(--crosshair-color) 0 8px,
+    transparent 8px calc(100% - 8px),
+    var(--crosshair-color) calc(100% - 8px)
+  );
+  transform: translate(-50%, -50%);
 }
 
 .crosshair::after {
-  width: 20px;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.crosshair__dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
   height: 2px;
+  background: var(--crosshair-color);
+  transform: translate(-50%, -50%);
 }
-
-.crosshair--hit {
-  border-color: #fff6c7;
-  transform: translate(-50%, -50%) scale(1.28);
-}
-
-.crosshair--hit::before,
-.crosshair--hit::after {
-  background: #fff6c7;
-}
-
-.crosshair--kill { border-color: #ff7043; filter: drop-shadow(0 0 4px #ff7043); }
-.crosshair--kill::before, .crosshair--kill::after { background: #ff7043; }
 
 /* Same visible-target pick that ADS fire consumes. */
-.crosshair--target { border-color: #7ddf8e; }
-.crosshair--target::before, .crosshair--target::after { background: #7ddf8e; }
+.crosshair--target { --crosshair-color: #7ddf8e; }
+
+/* Hip-fire has no reticle, but a confirmed hit still shows its marker. */
+.crosshair--marker-only::before,
+.crosshair--marker-only::after {
+  display: none;
+}
+
+/* Diagonal hit marker, sitting in the gaps between the reticle ticks. */
+.crosshair__hit {
+  position: absolute;
+  inset: -4px;
+  color: #ffffff;
+  animation: crosshair-hit-pop 200ms ease-out forwards;
+}
+
+.crosshair__hit::before,
+.crosshair__hit::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(
+    to bottom,
+    currentColor 0 9px,
+    transparent 9px calc(100% - 9px),
+    currentColor calc(100% - 9px)
+  );
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.crosshair__hit::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.crosshair__hit--kill {
+  inset: -9px;
+  color: #ff4b3a;
+  filter: drop-shadow(0 0 3px #ff4b3a);
+}
+
+.crosshair__hit--kill::before,
+.crosshair__hit--kill::after {
+  width: 3px;
+  background: linear-gradient(
+    to bottom,
+    currentColor 0 12px,
+    transparent 12px calc(100% - 12px),
+    currentColor calc(100% - 12px)
+  );
+}
+
+@keyframes crosshair-hit-pop {
+  0% { opacity: 1; transform: scale(0.6); }
+  35% { opacity: 1; transform: scale(1.18); }
+  60% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1); }
+}

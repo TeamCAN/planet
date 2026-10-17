@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRapier } from "@react-three/rapier";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
+import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers';
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import {
   getRandomPlanetDirection,
   pickSpawnDirection,
   resolveSpawnPosition,
   resolveSpawnPositionFromTerrain,
+  type PlayerSpawnPlanner,
   type PlayerSpawnPosition,
 } from "@/features/spawn/playerSpawn";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
@@ -16,7 +17,14 @@ import * as THREE from 'three';
 
 const RESOLVE_RETRY_MS = 8000;
 
-export function useLocalPlayerSpawn(): {
+/** 행성별 스폰 지점 선정 규칙. 없으면 물리 레이캐스트로 지면을 찾는다. */
+export interface LocalPlayerSpawnPlanners {
+  spawn?: PlayerSpawnPlanner;
+  respawn?: PlayerSpawnPlanner;
+}
+const NO_PLANNERS: LocalPlayerSpawnPlanners = {};
+
+export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
   position: PlayerSpawnPosition | null;
   key: string | undefined;
 } {
@@ -29,7 +37,6 @@ export function useLocalPlayerSpawn(): {
     const state = useSpawnStore.getState();
     return { position: state.landingPosition, direction: state.landingDirection };
   });
-  const plannedLandingPositionRef = useRef(initialLandingPlan.position);
   const plannedLandingDirectionRef = useRef(initialLandingPlan.position ? null : initialLandingPlan.direction);
   const [position, setPosition] = useState<PlayerSpawnPosition | null>(
     initialLandingPlan.position,
@@ -44,6 +51,8 @@ export function useLocalPlayerSpawn(): {
   const previousRoomIdRef = useRef(roomId);
   const previousSpawnRequestIdRef = useRef(spawnRequestId);
   const previousRespawnRequestIdRef = useRef(respawnRequestId);
+  const respawnPendingRef = useRef(false);
+  const plannedSpawnPositionRef = useRef<PlayerSpawnPosition | null>(null);
   const networkSpawnPendingRef = useRef(Boolean(roomId));
   const preparedSpawnSequenceRef = useRef(-1);
 
@@ -65,9 +74,9 @@ export function useLocalPlayerSpawn(): {
     if (previousSpawnRequestIdRef.current === spawnRequestId) return;
 
     previousSpawnRequestIdRef.current = spawnRequestId;
-    // 착륙 후 세션 참가 시 기존 플레이어 위치 유지
-    if (plannedLandingPositionRef.current && position) {
-      plannedLandingPositionRef.current = null;
+    // Selection owns the prepared position throughout the camera flight.
+    // Later syncs during gameplay must still use normal network spawning.
+    if (!active && initialLandingPlan.position) {
       networkSpawnPendingRef.current = false;
       return;
     }
@@ -76,14 +85,14 @@ export function useLocalPlayerSpawn(): {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [position, spawnRequestId]);
+  }, [active, initialLandingPlan.position, spawnRequestId]);
 
   useEffect(() => {
     if (previousRespawnRequestIdRef.current === respawnRequestId) return;
 
     previousRespawnRequestIdRef.current = respawnRequestId;
-    plannedLandingPositionRef.current = null;
     plannedLandingDirectionRef.current = null;
+    respawnPendingRef.current = true;
     networkSpawnPendingRef.current = Boolean(roomId);
     queueMicrotask(() => {
       setPosition(null);
@@ -97,20 +106,34 @@ export function useLocalPlayerSpawn(): {
     preparedSpawnSequenceRef.current = spawnSequence;
     const shouldUseNetworkSpawn = Boolean(roomId) || networkSpawnPendingRef.current;
     spawnStartedAtRef.current = performance.now();
-    spawnDirectionRef.current = plannedLandingDirectionRef.current
+    const planSpawn = respawnPendingRef.current ? planners.respawn : planners.spawn;
+    const spawnPlan = planSpawn?.(getNetworkSpawnPlayers(), shouldUseNetworkSpawn) ?? null;
+    respawnPendingRef.current = false;
+    plannedSpawnPositionRef.current = spawnPlan?.position ?? null;
+    spawnDirectionRef.current = spawnPlan
+      ? new THREE.Vector3(...spawnPlan.direction)
+      : plannedLandingDirectionRef.current
       ? new THREE.Vector3(...plannedLandingDirectionRef.current).normalize()
       : shouldUseNetworkSpawn
-        ? pickSpawnDirection(useRemotePlayerStore.getState().remotePlayers)
+        ? pickSpawnDirection(getNetworkSpawnPlayers())
         : getRandomPlanetDirection();
     plannedLandingDirectionRef.current = null;
     useSpawnStore.getState().setPhysicsAnchor(spawnDirectionRef.current.toArray());
     useLoadingStore.getState().beginPlayerSpawn();
-  }, [position, roomId, spawnSequence]);
+  }, [planners, position, roomId, spawnSequence]);
 
   useEffect(() => {
     if (position) return;
 
     return scheduleLoadingRetry(() => {
+      if (plannedSpawnPositionRef.current) {
+        const plannedPosition = plannedSpawnPositionRef.current;
+        plannedSpawnPositionRef.current = null;
+        networkSpawnPendingRef.current = false;
+        setPosition(plannedPosition);
+        return true;
+      }
+
       const direction = spawnDirectionRef.current;
       const resolved = resolveSpawnPosition(direction, rapierWorld);
       if (resolved) {

@@ -1,7 +1,9 @@
 import { Color, DepthTexture, Vector2, Vector3 } from 'three';
+import type Node from 'three/src/nodes/core/Node.js';
 import {
   cameraProjectionMatrixInverse,
   cameraWorldMatrix,
+  cubeTexture,
   floor,
   fract,
   fwidth,
@@ -20,8 +22,9 @@ import {
 } from 'three/tsl';
 import { snowGlobePalette } from '@/features/graphic/visualPalette';
 import { valueNoise3D } from './proceduralNoise';
+import { planetBounceUniforms } from '@/features/graphic/planetBounceTexture';
 
-export function createWaterShader(depthTexture: DepthTexture, depthEnabled = true) {
+export function createWaterShader(depthTexture: DepthTexture, depthEnabled = true, terrainMapFallback = false) {
   const uniforms = {
     uTime: uniform(0),
     uColor: uniform(new Color(snowGlobePalette.water)),
@@ -35,16 +38,29 @@ export function createWaterShader(depthTexture: DepthTexture, depthEnabled = tru
     uDepthEnabled: uniform(0),
     uResolution: uniform(new Vector2()),
     uFoamThickness: uniform(0.01),
+    uFoamReach: uniform(0.8),
     uPlanetCenter: uniform(new Vector3()),
     uEffectScale: uniform(1),
   };
 
   const positionNode = positionLocal;
 
-  if (!depthEnabled) return { uniforms, positionNode, colorNode: uniforms.uColor };
+  if (!depthEnabled && !terrainMapFallback) return { uniforms, positionNode, colorNode: uniforms.uColor };
 
   const colorNode = Fn(() => {
     const worldPosition = modelWorldMatrix.mul(vec4(positionNode, 1)).xyz;
+    const waterOffset = worldPosition.sub(uniforms.uPlanetCenter);
+    const waterRadius = waterOffset.length();
+    const terrainDepth = terrainMapFallback
+      ? waterRadius.sub(
+        uniform(planetBounceUniforms.uSurfaceMinRadius.value)
+          .onFrameUpdate(() => planetBounceUniforms.uSurfaceMinRadius.value)
+          .add(cubeTexture(planetBounceUniforms.uPlanetBounceMap.value).sample(
+            vec3(waterOffset.x.negate(), waterOffset.y, waterOffset.z).normalize(),
+          ).a.mul(uniform(planetBounceUniforms.uSurfaceRadiusRange.value)
+            .onFrameUpdate(() => planetBounceUniforms.uSurfaceRadiusRange.value))),
+      ).max(0)
+      : uniform(0);
     const texelSize = vec2(1).div(uniforms.uResolution.max(1));
     const halfTexel = texelSize.mul(0.5);
     const maxUv = vec2(1).sub(halfTexel);
@@ -56,22 +72,32 @@ export function createWaterShader(depthTexture: DepthTexture, depthEnabled = tru
     const depth10 = uniforms.tDepth.sample(vec2(nextUv.x, baseUv.y)).r;
     const depth01 = uniforms.tDepth.sample(vec2(baseUv.x, nextUv.y)).r;
     const depth11 = uniforms.tDepth.sample(nextUv).r;
-    const rawDepth = mix(
-      mix(depth00, depth10, depthBlend.x),
-      mix(depth01, depth11, depthBlend.x),
+    // 비선형 깊이값 대신 각 텍셀의 수심을 복원해 보간
+    const submergedDepth = (uv: Node, rawDepth: Node) => {
+      const sceneViewPosition = getViewPosition(uv, rawDepth, cameraProjectionMatrixInverse);
+      const sceneWorldPosition = cameraWorldMatrix.mul(vec4(sceneViewPosition, 1)).xyz;
+      const sceneRadius = sceneWorldPosition.sub(uniforms.uPlanetCenter).length();
+      const radialDepth = waterRadius.sub(sceneRadius).div(uniforms.uEffectScale);
+      return radialDepth.greaterThan(0.0001)
+        .and(rawDepth.lessThan(0.999999))
+        .select(radialDepth.max(0), 0);
+    };
+    const screenDepth = mix(
+      mix(
+        submergedDepth(baseUv, depth00),
+        submergedDepth(vec2(nextUv.x, baseUv.y), depth10),
+        depthBlend.x,
+      ),
+      mix(
+        submergedDepth(vec2(baseUv.x, nextUv.y), depth01),
+        submergedDepth(nextUv, depth11),
+        depthBlend.x,
+      ),
       depthBlend.y,
     );
-    const sceneViewPosition = getViewPosition(screenUV, rawDepth, cameraProjectionMatrixInverse);
-    const sceneWorldPosition = cameraWorldMatrix.mul(vec4(sceneViewPosition, 1)).xyz;
-    const waterOffset = worldPosition.sub(uniforms.uPlanetCenter);
-    const waterRadius = waterOffset.length();
-    const sceneRadius = sceneWorldPosition.sub(uniforms.uPlanetCenter).length();
-    const radialDepth = waterRadius.sub(sceneRadius).div(uniforms.uEffectScale);
-    const hasSceneDepth = rawDepth.lessThan(0.999999);
-    const hasSubmergedSurface = radialDepth.greaterThan(0.0001).and(hasSceneDepth);
-    const depthDifference = radialDepth.max(0)
-      .mul(uniforms.uDepthEnabled)
-      .mul(hasSubmergedSurface);
+    const depthDifference = !depthEnabled ? terrainDepth
+      : terrainMapFallback ? mix(terrainDepth, screenDepth, uniforms.uDepthEnabled)
+        : screenDepth.mul(uniforms.uDepthEnabled);
 
     const foamPosition = waterOffset.normalize().mul(waterRadius.div(uniforms.uEffectScale));
     const coastlineNoise = valueNoise3D(foamPosition.mul(0.075));
@@ -97,10 +123,9 @@ export function createWaterShader(depthTexture: DepthTexture, depthEnabled = tru
     ).oneMinus();
     const foam = foamBand
       .mul(smoothstep(0.12, 0.28, tipTaper))
-      .mul(smoothstep(0.576, 0.8, depthDifference).oneMinus())
+      .mul(smoothstep(uniforms.uFoamReach.mul(0.72), uniforms.uFoamReach, depthDifference).oneMinus())
       .mul(smoothstep(0.002, 0.035, depthDifference))
-      .mul(uniforms.uDepthEnabled)
-      .mul(hasSubmergedSurface);
+      .mul(terrainMapFallback ? 1 : uniforms.uDepthEnabled);
     const depthColorFactor = smoothstep(
       0,
       uniforms.uDepthColorDistance,

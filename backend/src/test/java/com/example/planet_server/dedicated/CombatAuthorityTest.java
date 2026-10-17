@@ -205,4 +205,125 @@ class CombatAuthorityTest {
         assertThat(runtime.applyItemPickupRequest("a", "p", pickup)).isPresent();
     }
 
+    @SuppressWarnings("unchecked")
+    static Map<String, Long> spawnProtection(Map<String, Object> payload) { return (Map<String, Long>) payload.get("spawnProtection"); }
+
+    @Test void emberSpawnAndRespawnBlockDamageUntilProtectionExpires() throws Exception {
+        runtime.createRoom("a"); player("a", "p");
+        Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");
+        enemies.put("e", new AtomicReference<>(new EnemySnapshot("e", new Position(0, 500, 0), Rotation.IDENTITY, 100, 100, false, 0)));
+        Map<String, Double> health = field(runtime, "a", "playerHealth");
+        long protection = DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS;
+        assertThat(spawnProtection(runtime.drainWorldState("a"))).containsEntry("p", protection);
+
+        now.addAndGet(protection - 1); player("a", "p"); runtime.tickEnemyMovement("a");
+        assertThat(health.get("p")).isEqualTo(100);
+        assertThat(spawnProtection(runtime.initialSync("a"))).containsEntry("p", 1L);
+        now.addAndGet(2000); player("a", "p"); runtime.tickEnemyMovement("a");
+        assertThat(health.get("p")).isLessThan(100);
+        assertThat(spawnProtection(runtime.initialSync("a"))).isEmpty();
+
+        runtime.requestPlayerDeath("a", "p"); now.addAndGet(1000); runtime.drainWorldState("a");
+        assertThat(runtime.requestPlayerRespawn("a", "p")).isPresent();
+        assertThat(spawnProtection(runtime.drainWorldState("a"))).containsEntry("p", protection);
+        now.addAndGet(protection - 1); player("a", "p"); runtime.tickEnemyMovement("a");
+        assertThat(health.get("p")).isEqualTo(100);
+        // Surrender must still work while protected.
+        runtime.requestPlayerDeath("a", "p");
+        assertThat(health.get("p")).isZero();
+    }
+
+    @Test void spawnProtectionIsLimitedToTheEmberScene() {
+        runtime.createRoom("a");
+        ObjectNode pose = transform(0, 500, 0).put("scene", "PLANET");
+        runtime.apply("a", "p", new DedicatedNetworkMessage("transform", pose, "p"));
+        assertThat(spawnProtection(runtime.drainWorldState("a"))).isEmpty();
+        runtime.requestPlayerDeath("a", "p"); now.addAndGet(1000);
+        assertThat(runtime.requestPlayerRespawn("a", "p")).isPresent();
+        assertThat(spawnProtection(runtime.initialSync("a"))).isEmpty();
+    }
+
+    void playerAt(String player, double x, double y, double z) {
+        runtime.apply("a", player, new DedicatedNetworkMessage("transform", transform(x, y, z), player));
+    }
+    static long enemiesNear(Map<String, AtomicReference<EnemySnapshot>> enemies, double x, double y, double z) {
+        return enemies.values().stream().map(ref -> ref.get().position())
+                .filter(p -> Math.sqrt(Math.pow(p.x() - x, 2) + Math.pow(p.y() - y, 2) + Math.pow(p.z() - z, 2))
+                        <= EnemyBalance.DEFAULT.aggroRadius()).count();
+    }
+
+    @Test void eachPlayerFillsGraduallyToTheirOwnEnemyCap() throws Exception {
+        runtime.setTerrain(new CombatCollisionWorld(List.of()));
+        runtime.createRoom("a");
+        Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");
+        int cap = EnemyBalance.DEFAULT.maxPerPlayerAt(1);
+        for (int tick = 0; tick < cap + 4; tick++) {
+            playerAt("north", 0, 500, 0); playerAt("south", 0, -500, 0);
+            runtime.tickEnemies("a");
+            int expected = Math.min(tick + 1, cap);
+            assertThat(enemiesNear(enemies, 0, 500, 0)).isEqualTo(expected);
+            assertThat(enemiesNear(enemies, 0, -500, 0)).isEqualTo(expected);
+            runtime.tickEnemies("a"); // the per-player interval has not elapsed yet
+            assertThat(enemies).hasSize(expected * 2);
+            now.addAndGet(2000);
+        }
+    }
+
+    @Test void strandedEnemiesWaitUntilAPlayerEntersAggroRange() throws Exception {
+        runtime.setTerrain(new CombatCollisionWorld(List.of()));
+        runtime.createRoom("a");
+        Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");
+        enemies.put("e", new AtomicReference<>(new EnemySnapshot("e", new Position(0, 501.02, 0), Rotation.IDENTITY, 100, 100, false, 3.2)));
+        double outside = EnemyBalance.DEFAULT.aggroRadius() + 5;
+        playerAt("p", outside, 500, 0); runtime.tickEnemyMovement("a");
+        now.addAndGet(50); playerAt("p", outside, 500, 0); runtime.tickEnemyMovement("a");
+        assertThat(enemies.get("e").get().position().x()).isZero();
+
+        playerAt("p", outside - 10, 500, 0);
+        now.addAndGet(50); runtime.tickEnemyMovement("a");
+        assertThat(enemies.get("e").get().position().x()).isGreaterThan(0);
+    }
+
+    @Test void fullRoomRecyclesTheFarthestIdleEnemyButNeverAnEngagedOne() throws Exception {
+        runtime.setTerrain(new CombatCollisionWorld(List.of()));
+        runtime.createRoom("a");
+        Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");
+        for (int i = 0; i < EnemyBalance.DEFAULT.roomMaxCount(); i++) {
+            // Idle enemies on the far side; the higher the index, the farther from the player.
+            enemies.put("idle-" + i, new AtomicReference<>(new EnemySnapshot("idle-" + i,
+                    new Position(i * 5, -500, 0), Rotation.IDENTITY, 100, 100, false, 3.2)));
+        }
+        playerAt("p", 0, 500, 0); runtime.tickEnemies("a");
+        assertThat(enemies).hasSize(EnemyBalance.DEFAULT.roomMaxCount())
+                .doesNotContainKey("idle-" + (EnemyBalance.DEFAULT.roomMaxCount() - 1));
+        assertThat(enemiesNear(enemies, 0, 500, 0)).isEqualTo(1);
+
+        enemies.clear();
+        for (int i = 0; i < EnemyBalance.DEFAULT.roomMaxCount(); i++) {
+            enemies.put("near-" + i, new AtomicReference<>(new EnemySnapshot("near-" + i,
+                    new Position(i, 500, 30), Rotation.IDENTITY, 100, 100, false, 3.2)));
+        }
+        enemies.remove("near-0"); playerAt("other", 0, -500, 0);
+        enemies.put("far", new AtomicReference<>(new EnemySnapshot("far", new Position(0, -500, 30), Rotation.IDENTITY, 100, 100, false, 3.2)));
+        now.addAndGet(2000); playerAt("p", 0, 500, 0); playerAt("other", 0, -500, 0); runtime.tickEnemies("a");
+        // Everything is engaged with someone, so the cap blocks the spawn instead of deleting a live fight.
+        assertThat(enemies).hasSize(EnemyBalance.DEFAULT.roomMaxCount()).containsKey("far");
+    }
+
+    @Test void deathRemovesSnowballAndRejectsLateSyncUntilRespawn() {
+        runtime.createRoom("a"); player("a", "p");
+        ObjectNode snowball = JSON.createObjectNode().put("ownerPeerId", "p").put("radius", 1);
+        runtime.apply("a", "p", new DedicatedNetworkMessage("snowballSync", snowball, "p"));
+        assertThat(((Map<?, ?>) runtime.initialSync("a").get("snowballs")).containsKey("p")).isTrue();
+
+        runtime.requestPlayerDeath("a", "p");
+        runtime.apply("a", "p", new DedicatedNetworkMessage("snowballSync", snowball, "p"));
+        assertThat((Map<?, ?>) runtime.initialSync("a").get("snowballs")).isEmpty();
+
+        now.addAndGet(1000);
+        runtime.requestPlayerRespawn("a", "p");
+        runtime.apply("a", "p", new DedicatedNetworkMessage("snowballSync", snowball, "p"));
+        assertThat(((Map<?, ?>) runtime.initialSync("a").get("snowballs")).containsKey("p")).isTrue();
+    }
+
 }

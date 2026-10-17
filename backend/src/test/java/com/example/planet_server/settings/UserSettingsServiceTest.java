@@ -1,0 +1,148 @@
+package com.example.planet_server.settings;
+import static org.junit.jupiter.api.Assertions.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.UnaryOperator;
+import java.nio.file.Path;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+
+class UserSettingsServiceTest {
+    static class MemoryRepository implements UserSettingsRepository {
+        Map<String, Map<String, Object>> documents = new HashMap<>();
+        boolean profileExists = true;
+        public synchronized Map<String, Object> transact(String uid, boolean requireProfile, UnaryOperator<Map<String, Object>> operation) {
+            if (requireProfile && !profileExists) throw new SettingsApiException(404, "USER_PROFILE_NOT_FOUND", "missing");
+            var next = operation.apply(documents.get(uid));
+            if (((Number) next.get("revision")).longValue() > 0) documents.put(uid, next);
+            return next;
+        }
+    }
+    private UpdateSettingsRequest patch(long revision, Map<String, Object> changes) {
+        return UpdateSettingsRequest.parse(Map.of("schemaVersion", 2, "expectedRevision", revision, "changes", changes));
+    }
+    @Test void defaultsAndSharedContract() throws Exception {
+        var fixture = new ObjectMapper().readValue(Path.of("../docs/contracts/user-settings-v2.json").toFile(), Map.class);
+        assertTrue(UserSettingsValidator.equal(fixture.get("defaults"), UserSettingsDefaults.create()));
+        var repo = new MemoryRepository();
+        var service = new UserSettingsService(repo);
+        assertEquals(0L, service.get("a").get("revision"));
+        assertTrue(repo.documents.isEmpty());
+        var doc = service.patch("a", patch(0, Map.of("audio", Map.of("masterVolume", .6))));
+        assertEquals(1L, doc.get("revision"));
+        assertEquals(Map.of("masterVolume", .6, "sfxVolume", 1.0, "musicVolume", .5), doc.get("audio"));
+        assertTrue(UserSettingsValidator.equal(doc.get("graphics"), UserSettingsDefaults.create().get("graphics")));
+        assertEquals(1L, service.patch("a", patch(1, Map.of("audio", Map.of("masterVolume", .6)))).get("revision"));
+        assertEquals(0L, service.get("b").get("revision"));
+        for (Object invalid : (List<?>) fixture.get("invalidChanges")) {
+            @SuppressWarnings("unchecked") var changes = (Map<String, Object>) invalid;
+            assertThrows(SettingsApiException.class, () -> patch(0, changes));
+        }
+    }
+    @Test void rejectsMalformedAndNestedValues() {
+        for (Object value : Arrays.asList(null, "0.5", -1, 1.1, Double.NaN, Double.POSITIVE_INFINITY)) {
+            var audio = new HashMap<String, Object>(); audio.put("masterVolume", value);
+            assertThrows(SettingsApiException.class, () -> patch(0, Map.of("audio", audio)));
+        }
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of()));
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("audio", Map.of())));
+        var request = new HashMap<String, Object>(Map.of("schemaVersion", 2, "expectedRevision", 0, "changes", Map.of("controls", Map.of("invertY", true))));
+        request.put("uid", "b");
+        assertThrows(SettingsApiException.class, () -> UpdateSettingsRequest.parse(request));
+        var defaults = UserSettingsDefaults.create();
+        @SuppressWarnings("unchecked") var graphics = new HashMap<>((Map<String, Object>) defaults.get("graphics"));
+        graphics.put("preset", "ultra");
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("graphics", graphics)));
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("controls", Map.of("mobileLayout", Map.of("stick", Map.of("x", 2, "y", .5))))));
+        var bad = new HashMap<>(defaults); bad.put("graphics", null);
+        assertThrows(SettingsApiException.class, () -> UserSettingsMigration.normalize(bad, 10));
+    }
+    @Test void savesMobileLayoutAndUpgradesExistingV2Document() {
+        var repo = new MemoryRepository();
+        var old = new LinkedHashMap<>(UserSettingsDefaults.create());
+        old.put("controls", Map.of("mouseSensitivity", .004, "invertY", true));
+        repo.documents.put("a", old);
+        var service = new UserSettingsService(repo);
+        @SuppressWarnings("unchecked") var controls = (Map<String, Object>) service.get("a").get("controls");
+        assertEquals(UserSettingsDefaults.mobileLayout(), controls.get("mobileLayout"));
+        var layout = new LinkedHashMap<>(UserSettingsDefaults.mobileLayout());
+        @SuppressWarnings("unchecked") var snow = new LinkedHashMap<>((Map<String, Object>) layout.get("snow"));
+        snow.put("jump", Map.of("x", .6, "y", .5));
+        layout.put("snow", snow);
+        var saved = service.patch("a", patch(0, Map.of("controls", Map.of("mobileLayout", layout))));
+        @SuppressWarnings("unchecked") var savedControls = (Map<String, Object>) saved.get("controls");
+        assertEquals(layout, savedControls.get("mobileLayout"));
+        assertEquals(1L, saved.get("revision"));
+        var legacy = new LinkedHashMap<>(UserSettingsDefaults.create());
+        @SuppressWarnings("unchecked") var legacyControls = new LinkedHashMap<>((Map<String, Object>) legacy.get("controls"));
+        legacyControls.put("mobileLayout", legacyEmberLayout());
+        legacy.put("controls", legacyControls);
+        repo.documents.put("b", legacy);
+        @SuppressWarnings("unchecked") var upgradedControls = (Map<String, Object>) service.get("b").get("controls");
+        assertEquals(UserSettingsDefaults.mobileLayout(), upgradedControls.get("mobileLayout"));
+    }
+    @Test void resetsEmberLayoutSavedWithPreBattleRoyaleButtons() {
+        var repo = new MemoryRepository();
+        var old = new LinkedHashMap<>(UserSettingsDefaults.create());
+        @SuppressWarnings("unchecked") var controls = new LinkedHashMap<>((Map<String, Object>) old.get("controls"));
+        var snow = new LinkedHashMap<String, Object>();
+        for (String id : UserSettingsDefaults.SNOW_CONTROL_IDS) snow.put(id, Map.of("x", .3, "y", .4));
+        controls.put("mobileLayout", Map.of("snow", snow, "ember", legacyEmberLayout()));
+        old.put("controls", controls);
+        repo.documents.put("a", old);
+        @SuppressWarnings("unchecked") var upgraded = (Map<String, Object>) ((Map<String, Object>) new UserSettingsService(repo).get("a").get("controls")).get("mobileLayout");
+        assertEquals(snow, upgraded.get("snow"));
+        assertEquals(UserSettingsDefaults.emberLayout(), upgraded.get("ember"));
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("controls", Map.of("mobileLayout", Map.of("snow", snow, "ember", legacyEmberLayout())))));
+    }
+    private static Map<String, Object> legacyEmberLayout() {
+        var ember = new LinkedHashMap<String, Object>();
+        ember.put("stick", Map.of("x", .16, "y", .79));
+        ember.put("jump", Map.of("x", .86, "y", .58));
+        ember.put("boost", Map.of("x", .72, "y", .71));
+        ember.put("prone", Map.of("x", .86, "y", .71));
+        ember.put("switch", Map.of("x", .72, "y", .58));
+        ember.put("reload", Map.of("x", .58, "y", .71));
+        ember.put("aim", Map.of("x", .72, "y", .84));
+        ember.put("fire", Map.of("x", .86, "y", .84));
+        return ember;
+    }
+    @Test void concurrentCompareAndSwapAndConflictBody() throws Exception {
+        var repo = new MemoryRepository(); var service = new UserSettingsService(repo);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var tasks = List.<Callable<Integer>>of(
+                () -> update(service, .2), () -> update(service, .8));
+            var result = executor.invokeAll(tasks);
+            assertEquals(Set.of(200, 409), Set.of(result.get(0).get(), result.get(1).get()));
+        }
+        var error = assertThrows(SettingsApiException.class, () -> service.patch("a", patch(0, Map.of("controls", Map.of("invertY", true)))));
+        assertEquals("SETTINGS_REVISION_CONFLICT", error.code);
+        assertEquals(1L, error.current.get("revision"));
+    }
+    private int update(UserSettingsService service, double volume) {
+        try { service.patch("a", patch(0, Map.of("audio", Map.of("masterVolume", volume)))); return 200; }
+        catch (SettingsApiException e) { return e.status; }
+    }
+    @Test void migrationPreservesOnlyValidFieldsAndRunsOnce() {
+        var repo = new MemoryRepository();
+        repo.documents.put("a", Map.of("audio", Map.of("masterVolume", .7, "musicVolume", 2),
+            "controls", Map.of("mouseSensitivity", .004, "invertY", true, "movementSpeed", 100)));
+        var service = new UserSettingsService(repo);
+        var migrated = service.get("a");
+        assertEquals(1L, migrated.get("revision"));
+        assertEquals(Map.of("masterVolume", .7, "musicVolume", .5, "sfxVolume", 1.0), migrated.get("audio"));
+        assertEquals(Map.of("mouseSensitivity", .004, "invertY", true, "mobileLayout", UserSettingsDefaults.mobileLayout()), migrated.get("controls"));
+        assertEquals(migrated, service.get("a"));
+    }
+    @Test void protectsFutureAndCorruptDocumentsAndDeletedProfile() {
+        var repo = new MemoryRepository(); var service = new UserSettingsService(repo);
+        repo.documents.put("a", Map.of("schemaVersion", 3));
+        assertEquals("SETTINGS_SCHEMA_UNSUPPORTED", assertThrows(SettingsApiException.class, () -> service.get("a")).code);
+        assertEquals(Map.of("schemaVersion", 3), repo.documents.get("a"));
+        repo.documents.put("a", Map.of("schemaVersion", 2));
+        assertEquals("SETTINGS_DATA_INVALID", assertThrows(SettingsApiException.class, () -> service.get("a")).code);
+        repo.profileExists = false;
+        assertEquals(404, assertThrows(SettingsApiException.class, () -> service.patch("b", patch(0, Map.of("controls", Map.of("invertY", true))))).status);
+        assertFalse(repo.documents.containsKey("b"));
+    }
+}

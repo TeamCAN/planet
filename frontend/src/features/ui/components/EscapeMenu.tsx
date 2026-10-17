@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { requestCameraPointerLock } from '@/features/camera/requestCameraPointerLock';
 import GraphicsSettingsPanel from '@/features/graphic/settings/GraphicsSettingsPanel';
 import AudioSettingsPanel from '@/features/ui/components/AudioSettingsPanel';
+import ControlsSettingsPanel from '@/features/ui/components/ControlsSettingsPanel';
 import LoadingScreen from '@/features/ui/components/LoadingScreen';
 import { useAuth } from '@/features/accounts/auth/hooks/useAuth';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
@@ -14,6 +15,7 @@ import '@/features/ui/styles/escape-menu.css';
 import { usePlayerDeathStore } from '@/features/player/death';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
@@ -26,7 +28,7 @@ export default function EscapeMenu() {
   const user = useAuthStore((state) => state.user);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const { logout } = useAuth();
-  const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'user'>('general');
+  const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'controls' | 'user'>('general');
   const [entryTransition, setEntryTransition] = useState<'login' | 'logout' | null>(null);
   const previousPointerLockElementRef = useRef<HTMLCanvasElement | null>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
@@ -37,6 +39,11 @@ export default function EscapeMenu() {
     const previousElement = previousPointerLockElementRef.current;
     if (previousElement?.isConnected) void requestCameraPointerLock(previousElement);
     setOpenedScene(null);
+  };
+
+  const handleRespawn = () => {
+    if (!window.confirm('현재 위치에서 벗어나 리스폰 화면으로 이동할까요?')) return;
+    usePlayerDeathStore.getState().triggerDeath('environment');
   };
 
   const moveToEntry = async (mode: 'login' | 'logout') => {
@@ -61,6 +68,16 @@ export default function EscapeMenu() {
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     setEntryTransition(null);
   };
+
+  useEffect(() => {
+    const openMobileSettings = () => {
+      if (hidden || !isMobileBrowser()) return;
+      setTab('controls');
+      setOpenedScene(currentScene);
+    };
+    window.addEventListener('mobile-controls-open-settings', openMobileSettings);
+    return () => window.removeEventListener('mobile-controls-open-settings', openMobileSettings);
+  }, [currentScene, hidden]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -112,6 +129,7 @@ export default function EscapeMenu() {
     general: ['게임', '게임으로 돌아가거나 기본 조작을 확인합니다.'],
     graphics: ['화면', '행성의 품질과 렌더링 효과를 설정합니다.'],
     audio: ['소리', '음악과 효과음의 크기를 설정합니다.'],
+    controls: ['조작', isMobileBrowser() ? '시점 감도와 터치 버튼 배치를 설정합니다.' : '마우스 감도와 시점 방향을 설정합니다.'],
     user: ['유저', '계정 정보를 확인하거나 로그인 상태를 변경합니다.'],
   } as const;
 
@@ -138,9 +156,10 @@ export default function EscapeMenu() {
             <button type="button" role="tab" aria-selected={tab === 'general'} onClick={() => setTab('general')}><span>01</span> 게임</button>
             <button type="button" role="tab" aria-selected={tab === 'graphics'} onClick={() => setTab('graphics')}><span>02</span> 화면</button>
             <button type="button" role="tab" aria-selected={tab === 'audio'} onClick={() => setTab('audio')}><span>03</span> 소리</button>
-            <button type="button" role="tab" aria-selected={tab === 'user'} onClick={() => setTab('user')}><span>04</span> 유저</button>
+            <button type="button" role="tab" aria-selected={tab === 'controls'} onClick={() => setTab('controls')}><span>04</span> 조작</button>
+            <button type="button" role="tab" aria-selected={tab === 'user'} onClick={() => setTab('user')}><span>05</span> 유저</button>
           </nav>
-          <p className="escape-menu__hint"><kbd>ESC</kbd> 눌러서 돌아가기</p>
+          {!isMobileBrowser() && <p className="escape-menu__hint"><kbd>ESC</kbd> 눌러서 돌아가기</p>}
         </aside>
 
         <main className="escape-menu__content">
@@ -155,6 +174,11 @@ export default function EscapeMenu() {
                   <div><span className="settings-eyebrow">EXPLORATION</span><h3>다시, 행성으로</h3><p>준비가 되면 탐험을 이어가세요.</p></div>
                   <button className="settings-resume" type="button" onClick={resume}>게임으로 돌아가기 <span aria-hidden="true">↗</span></button>
                 </div>
+                <div className="settings-row general-settings__unstuck">
+                  <span className="settings-row__copy"><strong>캐릭터가 끼었나요?</strong><small>리스폰 화면에서 새 위치로 다시 시작할 수 있습니다.</small></span>
+                  <button type="button" onClick={handleRespawn}>리스폰하기</button>
+                </div>
+                {isMobileBrowser() ? <div className="settings-row"><span className="settings-row__copy"><strong>터치 조작</strong><small>조작 탭에서 모바일 버튼 위치를 변경할 수 있습니다.</small></span><button type="button" className="mobile-layout-open" onClick={() => setTab('controls')}>조작 설정</button></div> : <>
                 <div className="settings-section-heading"><h3>기본 조작</h3><span>KEYBOARD</span></div>
                 <div className="settings-list controls-grid">
                   <div className="settings-row"><span className="settings-row__copy"><strong>이동</strong><small>행성 표면을 이동합니다.</small></span><span className="settings-keyboard"><kbd>W</kbd><span><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></span></div>
@@ -167,10 +191,12 @@ export default function EscapeMenu() {
                   </>}
                   <div className="settings-row"><span className="settings-row__copy"><strong>메뉴</strong><small>설정 화면을 열고 닫습니다.</small></span><kbd>ESC</kbd></div>
                 </div>
+                </>}
               </section>
             )}
             {tab === 'graphics' && <GraphicsSettingsPanel />}
             {tab === 'audio' && <AudioSettingsPanel />}
+            {tab === 'controls' && <ControlsSettingsPanel />}
             {tab === 'user' && (
               <section className="settings-page account-settings">
                 <div className="account-settings__profile">

@@ -4,31 +4,39 @@ export const snowballSettings = {
     growthFactor: 0.1, // Growth per second (radius/s)
     maxRadius: 3.0, // Used as reference for max UI/penalty progress
     pushOffset: 1.85, // Distance from player center
+    collisionMargin: 0.15,
     energyThreshold: 2.0,
     baseDamage: 0.09,
     energyScale: 0.05,
     maxDamage: 10,
     collisionCooldown: 0.5,
+    // 피격 직후 모두에게 무적인 짧은 창. 동시타가 겹쳐 한순간에 녹는 걸 막는다.
+    // 서버 SNOWBALL_GLOBAL_INVULNERABILITY_MS와 같은 값이어야 한다.
+    invulnerabilityDuration: 0.75,
+    // 같은 가격자에게만 무적인 시간. 대시 쿨다운(3초)과 맞춰 1:1 연타는 막고 교대타는 허용한다.
+    // 서버 SNOWBALL_ATTACKER_HIT_COOLDOWN_MS와 같은 값이어야 한다.
+    attackerHitCooldown: 3,
     minCollisionDamageSpeed: 5,
+    attackerSelfDamageRatio: 0.03, // 공격자 현재 점수 기준 자해 비율 (질량비 역수가 곱해진다)
+    targetDamageRatio: 0.1, // 피격자 현재 점수 기준 피해 비율 (질량비가 곱해진다)
+    targetDamageFloorRatio: 0.05, // 질량비와 무관하게 항상 들어가는 피격 피해 비율
+    // 질량비(가격자 점수 / 피격자 점수)를 피해에 반영하는 방식. 점수 차가 수십 배까지 벌어져서
+    // 선형이면 큰 쪽이 한 방에 끝내므로 제곱근으로 누르고, 양 끝을 잘라 눈덩이 효과를 막는다.
+    massRatioExponent: 0.5,
+    massRatioMinFactor: 0.3,
+    massRatioMaxFactor: 2.0,
+    impactHillDropRatio: 0.5, // 실제 피해 점수 대비 impact-hill 생성 비율
     groundProbeUp: 4,
     groundProbeDepth: 50,
     groundSnapBase: 0.75,
     airGravity: 30,
-    // impactRadius(공격자 반지름)에 따른 대미지 가중치. log1p(radius)에 곱해지므로 반지름이
-    // 커질수록 대미지 증가폭이 점점 완만해진다(선형이 아님) — 튜닝 가능
-    remoteHitSizeScale: 1.5,
-    // impactSpeed(공격자 접근 속도, world unit/s)에 따른 추가 대미지 가중치. 빠르게 돌진해서
-    // 부딪힐수록 유효타가 되도록 — 공격자는 대쉬로 무적이라 리스크가 적은 반면, 피격자 입장에서는
-    // 빠른 돌진일수록 더 아파야 공격자/피격자 역할이 체감상 구분된다 — 튜닝 가능
-    remoteHitSpeedScale: 0.05,
-    // 공격자가 실제로 대쉬 중이었다고 네트워크로 보고된 경우(SnowballSyncPayload.isDashing)
-    // 최종 대미지에 곱하는 배율(<1 = 감소).
-    // 대쉬는 이미 공격자 자기 피해가 없는 데다 속도 보너스로 대미지가 커지기 쉬우므로,
-    // 대쉬가 "안전하면서 가장 강력한" 선택이 되지 않도록 추가로 낮춰준다 — 튜닝 가능
-    dashAttackDamageMultiplier: 0.6,
-    remoteHitKnockbackDistance: 2.0, // 피격 시 뒤로 밀려나는 거리 — 튜닝 가능
-    // 공격자가 대쉬 중이었다고 보고된 경우 remoteHitKnockbackDistance에 곱하는 배율(>1 = 강화).
-    // 대쉬는 데미지는 낮춰뒀지만(dashAttackDamageMultiplier), 대신 "부딪히면 세게 튕겨나간다"는
-    // 체감을 살리기 위해 넉백은 오히려 더 강하게 — 튜닝 가능
+    remoteHitKnockbackSpeed: 35, // 피격 시 접선 방향 초기 속도
+    remoteHitKnockbackDistance: 2.0,
     dashKnockbackMultiplier: 2.5,
+    // 양쪽이 동시에 대시로 부딪힌 경우. 질량비가 이 배수 안쪽이면 무승부(양쪽 무피해 + 튕겨남),
+    // 벗어나면 큰 쪽만 가격자가 된다. 양쪽 클라이언트가 같은 동기화 점수로 같은 결론을 낸다.
+    dashClashDrawRatio: 1.25,
+    dashClashKnockbackSpeed: 25,
+    obstacleBreakMinScore: 1000, // 이 점수 이상이면 부딪힌 소형 장애물(나무/돌)을 부순다
+    obstacleRespawnDelay: 60, // 부서진 장애물이 다시 생길 때까지의 시간(초)
 }

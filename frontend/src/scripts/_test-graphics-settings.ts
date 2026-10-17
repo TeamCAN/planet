@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { DirectionalLight, PerspectiveCamera, WebGPUCoordinateSystem } from 'three/webgpu';
+import type { LightShadow } from 'three/webgpu';
+import { PCFSoftShadowFilter } from 'three/tsl';
 import { GRAPHICS_PRESET_IDS, GRAPHICS_SNAPSHOTS, cloneGraphics, graphicsEqual } from '@/features/graphic/settings/snapshots';
 import { validateGraphicsSettings, parseGraphicsSnapshots } from '@/features/graphic/settings/validateGraphicsSettings';
 import { resolveGraphicsSettings } from '@/features/graphic/settings/resolveGraphicsSettings';
@@ -152,12 +154,20 @@ assert.doesNotThrow(() => saveGraphicsPreset(storage, 'medium'));
 
 // 첫 초기화의 map 크기와 미부착 cascade 해제 회귀 검사
 const light = new DirectionalLight();
+light.shadow.bias = -0.0001;
+light.shadow.normalBias = 0.01;
 const csm = new GraphicsCSMShadowNode(light, GRAPHICS_SNAPSHOTS.high.values.shadows);
+assert.equal(csm.fade, false);
 csm.updateFrustums();
 assert.equal(csm.camera, null);
 const initialize = csm as unknown as { _init: (builder: object) => void };
 initialize._init({ camera: new PerspectiveCamera(60, 1, 0.1, 1000), renderer: { coordinateSystem: WebGPUCoordinateSystem } });
 assert.deepEqual(csm.lights.map((cascade) => cascade.shadow?.mapSize.x), [4096, 2048, 2048]);
+assert.ok(csm.lights.every((cascade, index) =>
+  Math.abs((cascade.shadow?.bias ?? 0) - light.shadow.bias * (index + 1)) < Number.EPSILON));
+assert.ok(csm.lights.every((cascade) => (cascade.shadow?.normalBias ?? 0) >= light.shadow.normalBias));
+assert.ok(csm.lights.every((cascade) =>
+  (cascade.shadow as LightShadow & { filterNode?: typeof PCFSoftShadowFilter }).filterNode === PCFSoftShadowFilter));
 csm.dispose();
 csm.dispose();
 assert.equal(csm.lights.length, 0);

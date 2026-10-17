@@ -7,17 +7,22 @@ import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
+import SnowballDummy from '@/features/snowball/debug/SnowballDummy';
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
 import { CameraSound } from "@/features/audio/CameraSound";
-import { useLocalPlayerSpawn } from "@/features/spawn/hooks/useLocalPlayerSpawn";
+import { useLocalPlayerSpawn, type LocalPlayerSpawnPlanners } from "@/features/spawn/hooks/useLocalPlayerSpawn";
+import { planSnowRespawn } from "@/features/spawn/playerSpawn";
 import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 import { GlobalWindSystem, LowPolyWeather } from "@/features/weather";
 import CloudField from '@/features/cloud/CloudField';
+import { ItemField } from '@/features/items/components/ItemField';
 import { planetSettings } from '@/features/planet/constants';
 
-// Test scene for the snowy planet world renderer with basic multiplayer (remote players) support.
-export function PlanetGameplaySystems({
+const SNOW_SPAWN_PLANNERS: LocalPlayerSpawnPlanners = { respawn: planSnowRespawn };
+
+// 눈 행성 플레이 시스템과 멀티플레이어 렌더링 구성
+export function SnowPlanetGameplaySystems({
   renderPlanet = true,
   renderBackground = true,
   renderWeather = true,
@@ -30,7 +35,7 @@ export function PlanetGameplaySystems({
   deferWeather?: boolean;
   active?: boolean;
 }) {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
+  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active, SNOW_SPAWN_PLANNERS);
   const [coreActive, setCoreActive] = useState(active);
   const [networkActive, setNetworkActive] = useState(active);
 
@@ -56,7 +61,7 @@ export function PlanetGameplaySystems({
 
   return <>
     {renderBackground && <color attach="background" args={[snowGlobePalette.space]} />}
-    {active && <CameraSound soundName="wind" volume={1} />}
+    {active && <CameraSound soundName="frozen" volume={1} />}
     <SphericalGravitySystem gravityStrength={9.81} active={coreActive} />
     {coreActive && <GlobalWindSystem />}
     <WorldTick active={coreActive} />
@@ -70,9 +75,11 @@ export function PlanetGameplaySystems({
       </PlayerRenderer>
     )}
     {renderPlanet && <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />}
+    <ItemField active={active} />
     {renderWeather && active && <DeferredWeather deferred={deferWeather} />}
     {renderWeather && <CloudField radius={planetSettings.radius + 680} opacity={0.23} />}
     {networkActive && <RemotePlayersRenderer />}
+    {active && <SnowballDummy />}
   </>
 }
 
@@ -97,6 +104,6 @@ function DeferredWeather({ deferred }: { deferred: boolean }) {
   return !deferred || ready ? <LowPolyWeather /> : null;
 }
 
-export default function PlanetTestScene() {
-  return <PlanetGameplaySystems />;
+export default function SnowPlanetScene() {
+  return <SnowPlanetGameplaySystems />;
 }

@@ -7,7 +7,11 @@ import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { HeldWeaponModel } from "@/features/weapon/HeldWeaponModel";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
-import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
+import {
+  getHeldWeaponForward,
+  getHeldWeaponMuzzleWorldPosition,
+  HELD_WEAPON_MUZZLE_LENGTH,
+} from "@/features/weapon/weaponMuzzle";
 
 const _muzzlePosition = new THREE.Vector3();
 const _bodyPosition = new THREE.Vector3();
@@ -30,12 +34,9 @@ export default function PlayerHeldWeaponRenderer() {
     world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
       getHeldWeaponMuzzleWorldPosition(character, isAiming, _muzzlePosition);
       _up.copy(character.up).normalize();
-      _forward.copy(character.aimForward).normalize();
-      if (_forward.lengthSq() < 0.000001) _forward.copy(character.planarForward).projectOnPlane(_up).normalize();
-      if (_forward.lengthSq() < 0.000001) _forward.set(0, 0, -1).projectOnPlane(_up).normalize();
+      getHeldWeaponForward(character, _forward);
 
-      // Both firearm models end at local z = 0.84 + 0.03 (muzzle cap).
-      _bodyPosition.copy(_muzzlePosition).addScaledVector(_forward, -0.87);
+      _bodyPosition.copy(_muzzlePosition).addScaledVector(_forward, -HELD_WEAPON_MUZZLE_LENGTH);
       group.position.copy(_bodyPosition);
       _rotationMatrix.lookAt(_forward, _zero, _up);
       group.quaternion.setFromRotationMatrix(_rotationMatrix);

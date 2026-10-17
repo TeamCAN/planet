@@ -1,20 +1,20 @@
 import { useMemo, type CSSProperties } from "react";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { snowballSettings } from "@/features/snowball/constants";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
-import { calculateSnowballScore } from "@/features/snowball/score";
+import { calculateSnowballScoreValue } from "@/features/snowball/score";
 import { DEFAULT_PLAYER_COLOR, getPlayerColor } from "@/features/player/playerColor";
 import '@/features/ui/styles/snowball-scoreboard.css';
 
 // HUD overlay listing all players (local + remote) ranked by snowball size/score
 export default function SnowballScoreboard() {
     const radius = useSnowballStore((state) => state.radius);
-    const bonusScore = useSnowballStore((state) => state.bonusScore);
+    const score = useSnowballStore((state) => state.score);
     const remoteSnowballs = useRemoteSnowballStore((state) => state.snowballs);
     const peerId = useNetworkStore((state) => state.playerId);
     const roomId = useNetworkStore((state) => state.roomId);
+    const playerColors = useNetworkStore((state) => state.playerColors);
     const localName = useNameTagStore((state) => state.localName);
     const nameTags = useNameTagStore((state) => state.nameTags);
 
@@ -26,8 +26,8 @@ export default function SnowballScoreboard() {
                 id: peerId || "local",
                 name: localName || "Player",
                 radius,
-                bonusScore,
-                color: roomId && peerId ? getPlayerColor(peerId) : DEFAULT_PLAYER_COLOR,
+                score,
+                color: roomId && peerId ? getPlayerColor(peerId, playerColors) : DEFAULT_PLAYER_COLOR,
                 isLocal: true,
             },
             ...Object.entries(remoteSnowballs)
@@ -36,23 +36,22 @@ export default function SnowballScoreboard() {
                     id: ownerPeerId,
                     name: nameTags[ownerPeerId]?.displayName ?? `${ownerPeerId.slice(0, 8)}...`,
                     radius: snowball.radius,
-                    bonusScore: snowball.bonusScore ?? 0,
                     syncedTotalScore: snowball.totalScore,
-                    color: getPlayerColor(ownerPeerId),
+                    color: getPlayerColor(ownerPeerId, playerColors),
                     isLocal: false,
                 })),
         ];
 
-        // Score is derived from radius; sort descending so biggest snowball ranks first
+        // 점수를 원본으로 정렬하고 구버전 페이로드만 반지름에서 복원
         return players
             .map((player) => ({
                 ...player,
-                score: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
+                scoreValue: 'syncedTotalScore' in player && player.syncedTotalScore !== undefined
                     ? player.syncedTotalScore
-                    : calculateSnowballScore(player.radius, player.bonusScore),
+                    : 'score' in player ? player.score : calculateSnowballScoreValue(player.radius),
             }))
-            .sort((a, b) => b.score - a.score);
-    }, [bonusScore, localName, nameTags, peerId, radius, remoteSnowballs, roomId]);
+            .sort((a, b) => b.scoreValue - a.scoreValue);
+    }, [localName, nameTags, peerId, playerColors, radius, remoteSnowballs, roomId, score]);
 
     // Keep the playfield clear: show the leaders and always preserve the local player's context.
     const visibleRankings = useMemo(() => {
@@ -64,6 +63,8 @@ export default function SnowballScoreboard() {
         return leaders;
     }, [rankings]);
 
+    const leaderScore = rankings[0]?.scoreValue ?? 0;
+
     return (
         <section className="snowball-scoreboard" aria-label="눈덩이 순위">
             <header className="snowball-scoreboard__header">
@@ -72,8 +73,10 @@ export default function SnowballScoreboard() {
 
             <div className="snowball-scoreboard__list">
                 {visibleRankings.map(({ player, rank }) => {
-                    // Progress bar fill percentage relative to the maximum allowed snowball radius
-                    const progress = Math.min(player.radius / snowballSettings.maxRadius, 1) * 100;
+                    // Use the leader's score as the full gauge for every player.
+                    const progress = leaderScore > 0
+                        ? Math.max(0, Math.min(player.scoreValue / leaderScore, 1)) * 100
+                        : 100;
 
                     return (
                         <div
@@ -91,7 +94,7 @@ export default function SnowballScoreboard() {
                                 <span className="snowball-scoreboard__name">
                                     {player.name}{player.isLocal ? <small>나</small> : null}
                                 </span>
-                                <strong>{player.score.toLocaleString()}</strong>
+                                <strong>{Math.round(player.scoreValue).toLocaleString()}</strong>
                             </div>
                             <div className="snowball-scoreboard__track">
                                 <div

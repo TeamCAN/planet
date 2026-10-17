@@ -3,10 +3,11 @@ import { planetSettings } from '@/features/planet/constants';
 import {
     ICOSAHEDRON_FACE_COUNT,
     findChunkForSphereUp,
+    getSphereBarycentricForFace,
     getChunkCorners,
 } from '../geometry/IndexedIcosahedron';
 
-// chunk별 snow 누적량 CPU store (영구 데이터의 source of truth)
+// 청크별 눈 잔량의 로컬 CPU 캐시
 
 // chunk 한 변 텍셀 수
 export const SNOW_CHUNK_RES = 1024;
@@ -23,6 +24,7 @@ class SnowChunkStoreImpl {
 
     // scratch
     private _baryScratch = new Float32Array(3);
+    private _lastSampleChunkId = -1;
 
     constructor() {
         for (let i = 0; i < ICOSAHEDRON_FACE_COUNT; i++) {
@@ -86,82 +88,84 @@ class SnowChunkStoreImpl {
         const invLen = 1 / Math.hypot(wx, wy, wz);
         const sx = wx * invLen, sy = wy * invLen, sz = wz * invLen;
 
-        const chunkId = findChunkForSphereUp(sx, sy, sz, this._baryScratch);
-        if (chunkId < 0) return;
-
-        const bj = this._baryScratch[1];
-        const bk = this._baryScratch[2];
-
         // brush의 각도 반경
         const angRadius = worldRadius / PLANET_R;
         const cosThreshold = Math.cos(angRadius);
         const baryHalfRange = angRadius * 2;
+        for (let chunkId = 0; chunkId < ICOSAHEDRON_FACE_COUNT; chunkId++) {
+            if (!getSphereBarycentricForFace(chunkId, sx, sy, sz, this._baryScratch)) continue;
+            const bi = this._baryScratch[0];
+            const bj = this._baryScratch[1];
+            const bk = this._baryScratch[2];
+            if (bi < -baryHalfRange || bj < -baryHalfRange || bk < -baryHalfRange) continue;
 
-        const jLo = Math.max(0, bj - baryHalfRange);
-        const jHi = Math.min(1, bj + baryHalfRange);
-        const kLo = Math.max(0, bk - baryHalfRange);
-        const kHi = Math.min(1, bk + baryHalfRange);
+            const jLo = Math.max(0, bj - baryHalfRange);
+            const jHi = Math.min(1, bj + baryHalfRange);
+            const kLo = Math.max(0, bk - baryHalfRange);
+            const kHi = Math.min(1, bk + baryHalfRange);
 
-        // brush 영향 범위의 텍셀 bounding box
-        const R = SNOW_CHUNK_RES;
-        const xMin = Math.max(0, Math.floor(jLo * R));
-        const xMax = Math.min(R - 1, Math.ceil(jHi * R));
-        const yMin = Math.max(0, Math.floor(kLo * R));
-        const yMax = Math.min(R - 1, Math.ceil(kHi * R));
+            // brush 영향 범위의 텍셀 bounding box
+            const R = SNOW_CHUNK_RES;
+            const xMin = Math.max(0, Math.floor(jLo * R));
+            const xMax = Math.min(R - 1, Math.ceil(jHi * R));
+            const yMin = Math.max(0, Math.floor(kLo * R));
+            const yMax = Math.min(R - 1, Math.ceil(kHi * R));
 
-        const corners = getChunkCorners(chunkId);
-        const c0 = corners[0], c1 = corners[1], c2 = corners[2];
-        const c0x = c0[0], c0y = c0[1], c0z = c0[2];
-        const c1x = c1[0], c1y = c1[1], c1z = c1[2];
-        const c2x = c2[0], c2y = c2[1], c2z = c2[2];
-        const invR = 1 / R;
+            const corners = getChunkCorners(chunkId);
+            const c0 = corners[0], c1 = corners[1], c2 = corners[2];
+            const c0x = c0[0], c0y = c0[1], c0z = c0[2];
+            const c1x = c1[0], c1y = c1[1], c1z = c1[2];
+            const c2x = c2[0], c2y = c2[1], c2z = c2[2];
+            const invR = 1 / R;
 
-        const buf = this._chunks[chunkId];
-        const invAngRadius = 1 / angRadius;
-        const invFalloffRange = 1 / (1 - hardness);
-        let modified = false;
+            const buf = this._chunks[chunkId];
+            const invAngRadius = 1 / angRadius;
+            const invFalloffRange = 1 / (1 - hardness);
+            let modified = false;
 
-        // 각 텍셀에 대한 brush carve (GPU brush와 동일한 sharp 모양)
-        for (let y = yMin; y <= yMax; y++) {
-            const k = (y + 0.5) * invR;
-            const baseIdx = y * R;
-            for (let x = xMin; x <= xMax; x++) {
-                const j = (x + 0.5) * invR;
-                const i = 1 - j - k;
-                if (i < 0) continue;
+            // 각 텍셀에 대한 brush carve (GPU brush와 동일한 sharp 모양)
+            for (let y = yMin; y <= yMax; y++) {
+                const k = (y + 0.5) * invR;
+                const baseIdx = y * R;
+                for (let x = xMin; x <= xMax; x++) {
+                    const idx = baseIdx + x;
+                    if (buf[idx] === 0) continue;
+                    const j = (x + 0.5) * invR;
+                    const i = 1 - j - k;
+                    if (i < 0) continue;
 
-                // 텍셀의 sphereUp 방향
-                const dx = c0x * i + c1x * j + c2x * k;
-                const dy = c0y * i + c1y * j + c2y * k;
-                const dz = c0z * i + c1z * j + c2z * k;
-                const dInv = 1 / Math.hypot(dx, dy, dz);
-                const cosAng = (dx * sx + dy * sy + dz * sz) * dInv;
-                if (cosAng < cosThreshold) continue;
+                    // 텍셀의 sphereUp 방향
+                    const dx = c0x * i + c1x * j + c2x * k;
+                    const dy = c0y * i + c1y * j + c2y * k;
+                    const dz = c0z * i + c1z * j + c2z * k;
+                    const dInv = 1 / Math.hypot(dx, dy, dz);
+                    const cosAng = (dx * sx + dy * sy + dz * sz) * dInv;
+                    if (cosAng < cosThreshold) continue;
 
-                // 중심부터 hardness까지 완전 carve, 외곽만 smoothstep
-                const ang = cosAng >= 1 ? 0 : Math.acos(cosAng);
-                const distNorm = ang * invAngRadius;
-                let erase: number;
-                if (distNorm <= hardness) {
-                    erase = 0;
-                } else {
-                    const u = (distNorm - hardness) * invFalloffRange;
-                    erase = u * u * (3 - 2 * u);
-                }
+                    // 중심부터 hardness까지 완전 carve, 외곽만 smoothstep
+                    const ang = cosAng >= 1 ? 0 : Math.acos(cosAng);
+                    const distNorm = ang * invAngRadius;
+                    let erase: number;
+                    if (distNorm <= hardness) {
+                        erase = 0;
+                    } else {
+                        const u = (distNorm - hardness) * invFalloffRange;
+                        erase = u * u * (3 - 2 * u);
+                    }
 
-                // min-blend
-                const target = (erase * 255) | 0;
-                const idx = baseIdx + x;
-                if (buf[idx] > target) {
-                    buf[idx] = target;
-                    modified = true;
+                    // min-blend
+                    const target = (erase * 255) | 0;
+                    if (buf[idx] > target) {
+                        buf[idx] = target;
+                        modified = true;
+                    }
                 }
             }
-        }
 
-        if (modified) {
-            this._dirty[chunkId] = true;
-            this._notify(chunkId);
+            if (modified) {
+                this._dirty[chunkId] = true;
+                this._notify(chunkId);
+            }
         }
     }
 
@@ -176,6 +180,10 @@ class SnowChunkStoreImpl {
         if (worldRadius <= 0) return;
         const dx = bx - ax, dy = by - ay, dz = bz - az;
         const dist = Math.hypot(dx, dy, dz);
+        if (dist < 1e-6) {
+            this.stampPoint(ax, ay, az, worldRadius, hardness);
+            return;
+        }
         const stepSize = Math.max(0.001, worldRadius * subdivRatio);
         const steps = Math.max(1, Math.ceil(dist / stepSize));
         for (let i = 0; i <= steps; i++) {
@@ -188,60 +196,60 @@ class SnowChunkStoreImpl {
         if (worldRadius <= 0) return;
         const invLen = 1 / Math.hypot(wx, wy, wz);
         const sx = wx * invLen, sy = wy * invLen, sz = wz * invLen;
-        const chunkId = findChunkForSphereUp(sx, sy, sz, this._baryScratch);
-        if (chunkId < 0) return;
-
-        const bj = this._baryScratch[1];
-        const bk = this._baryScratch[2];
         const angRadius = worldRadius / PLANET_R;
         const cosThreshold = Math.cos(angRadius);
         const baryHalfRange = angRadius * 2;
         const R = SNOW_CHUNK_RES;
-        const xMin = Math.max(0, Math.floor(Math.max(0, bj - baryHalfRange) * R));
-        const xMax = Math.min(R - 1, Math.ceil(Math.min(1, bj + baryHalfRange) * R));
-        const yMin = Math.max(0, Math.floor(Math.max(0, bk - baryHalfRange) * R));
-        const yMax = Math.min(R - 1, Math.ceil(Math.min(1, bk + baryHalfRange) * R));
-
-        const [c0, c1, c2] = getChunkCorners(chunkId);
         const invR = 1 / R;
-        const buf = this._chunks[chunkId];
-        let modified = false;
+        for (let chunkId = 0; chunkId < ICOSAHEDRON_FACE_COUNT; chunkId++) {
+            if (!getSphereBarycentricForFace(chunkId, sx, sy, sz, this._baryScratch)) continue;
+            const [bi, bj, bk] = this._baryScratch;
+            if (bi < -baryHalfRange || bj < -baryHalfRange || bk < -baryHalfRange) continue;
+            const xMin = Math.max(0, Math.floor(Math.max(0, bj - baryHalfRange) * R));
+            const xMax = Math.min(R - 1, Math.ceil(Math.min(1, bj + baryHalfRange) * R));
+            const yMin = Math.max(0, Math.floor(Math.max(0, bk - baryHalfRange) * R));
+            const yMax = Math.min(R - 1, Math.ceil(Math.min(1, bk + baryHalfRange) * R));
+            const [c0, c1, c2] = getChunkCorners(chunkId);
+            const buf = this._chunks[chunkId];
+            let modified = false;
 
-        for (let y = yMin; y <= yMax; y++) {
-            const k = (y + 0.5) * invR;
-            const baseIdx = y * R;
-            for (let x = xMin; x <= xMax; x++) {
-                const j = (x + 0.5) * invR;
-                const i = 1 - j - k;
-                if (i < 0) continue;
-
-                const dx = c0[0] * i + c1[0] * j + c2[0] * k;
-                const dy = c0[1] * i + c1[1] * j + c2[1] * k;
-                const dz = c0[2] * i + c1[2] * j + c2[2] * k;
-                const dInv = 1 / Math.hypot(dx, dy, dz);
-                if ((dx * sx + dy * sy + dz * sz) * dInv < cosThreshold) continue;
-
-                const idx = baseIdx + x;
-                if (buf[idx] !== 255) {
-                    buf[idx] = 255;
-                    modified = true;
+            for (let y = yMin; y <= yMax; y++) {
+                const k = (y + 0.5) * invR;
+                const baseIdx = y * R;
+                for (let x = xMin; x <= xMax; x++) {
+                    const j = (x + 0.5) * invR;
+                    const i = 1 - j - k;
+                    if (i < 0) continue;
+                    const dx = c0[0] * i + c1[0] * j + c2[0] * k;
+                    const dy = c0[1] * i + c1[1] * j + c2[1] * k;
+                    const dz = c0[2] * i + c1[2] * j + c2[2] * k;
+                    const dInv = 1 / Math.hypot(dx, dy, dz);
+                    if ((dx * sx + dy * sy + dz * sz) * dInv < cosThreshold) continue;
+                    const idx = baseIdx + x;
+                    if (buf[idx] !== 255) {
+                        buf[idx] = 255;
+                        modified = true;
+                    }
                 }
             }
-        }
-
-        if (modified) {
-            this._dirty[chunkId] = true;
-            this._notify(chunkId);
+            if (modified) {
+                this._dirty[chunkId] = true;
+                this._notify(chunkId);
+            }
         }
     }
 
     // 월드 좌표의 snow 잔량 샘플 (0~1, bilinear)
     sample(wx: number, wy: number, wz: number): number {
-        const invLen = 1 / Math.hypot(wx, wy, wz);
-        const sx = wx * invLen, sy = wy * invLen, sz = wz * invLen;
-
-        const chunkId = findChunkForSphereUp(sx, sy, sz, this._baryScratch);
+        if (wx * wx + wy * wy + wz * wz < 1e-16) return 1;
+        let chunkId = this._lastSampleChunkId;
+        if (chunkId < 0 || !getSphereBarycentricForFace(chunkId, wx, wy, wz, this._baryScratch)
+            || this._baryScratch[0] <= 1e-5 || this._baryScratch[1] <= 1e-5
+            || this._baryScratch[2] <= 1e-5) {
+            chunkId = findChunkForSphereUp(wx, wy, wz, this._baryScratch);
+        }
         if (chunkId < 0) return 1;
+        this._lastSampleChunkId = chunkId;
 
         const j = this._baryScratch[1];
         const k = this._baryScratch[2];

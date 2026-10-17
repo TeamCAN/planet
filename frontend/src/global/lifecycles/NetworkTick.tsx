@@ -10,8 +10,9 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
-import { calculateSnowballScore } from "@/features/snowball/score";
 import { NETWORK_UPDATE_INTERVAL } from "@/features/network/constants";
+import { recoverCharacter, recoverSnowball } from '@/features/network/applyLocalRecovery';
+import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import type { NetworkTransform, SnowballSyncPayload } from "@/features/network/types";
 // 재사용을 위한 THREE 객체들 (성능 최적화)
 const _vec3 = new THREE.Vector3();
@@ -47,8 +48,10 @@ function transformChanged(
 function snowballChanged(previous: SnowballSyncPayload | null, next: SnowballSyncPayload) {
     if (!previous || previous.snowballId !== next.snowballId) return true;
     if (Math.abs(previous.radius - next.radius) > RADIUS_EPSILON) return true;
-    if (previous.bonusScore !== next.bonusScore || previous.totalScore !== next.totalScore) return true;
+    if (previous.totalScore !== next.totalScore) return true;
     if (previous.isDashing !== next.isDashing) return true;
+    if (previous.isAirborne !== next.isAirborne) return true;
+    if (previous.isInvulnerable !== next.isInvulnerable) return true;
     if (Math.abs((previous.velocity ?? 0) - (next.velocity ?? 0)) > VELOCITY_EPSILON) return true;
     if (!previous.position || !next.position || !previous.rotation || !next.rotation) return true;
     const dx = previous.position.x - next.position.x;
@@ -83,15 +86,59 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
     const lastSnowballRef = useRef<SnowballSyncPayload | null>(null);
     const lastTransformSentAtRef = useRef(-Infinity);
     const lastSnowballSentAtRef = useRef(-Infinity);
+    const knockbackRunRef = useRef<{ ackId: string; elapsed: number } | null>(null);
 
     useFrame((state, delta) => {
         if (!active) return;
+        const recovery = useNetworkStore.getState().pendingLocalRecovery;
+        if (recovery) {
+            let applied = false;
+            world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
+                recoverCharacter(character, recovery.transform, recovery.preserveHeading);
+                applied = true;
+            });
+            if (!applied) return;
+            world.query(SnowballRef).updateEach(([snowball]) => recoverSnowball(snowball, recovery.snowball));
+            lastTransformRef.current = null; lastSnowballRef.current = null;
+            useNetworkStore.setState({ pendingLocalRecovery: null });
+            resetBasicCameraState();
+            // Let the physics/snowball systems settle at the corrected position before publishing it.
+            return;
+        }
+        const knockback = useNetworkStore.getState().pendingKnockback;
+        if (knockback) {
+            if (knockbackRunRef.current?.ackId !== knockback.ackId) {
+                world.query(IsPlayer, CharacterRef).updateEach(() => {
+                    knockbackRunRef.current = { ackId: knockback.ackId, elapsed: 0 };
+                });
+                return;
+            }
+            let reached = false;
+            knockbackRunRef.current.elapsed += Math.min(delta, 1 / 20);
+            world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
+                const position = character.position;
+                _vec3.set(
+                    position.x - knockback.position.x,
+                    position.y - knockback.position.y,
+                    position.z - knockback.position.z,
+                ).projectOnPlane(character.up);
+                reached = _vec3.lengthSq() < 0.25 * 0.25;
+            });
+            if (reached || knockbackRunRef.current.elapsed > 0.6) {
+                useNetworkStore.setState({ pendingKnockback: null, lastKnockbackAckId: knockback.ackId });
+                knockbackRunRef.current = null;
+                lastTransformRef.current = null;
+                lastSnowballRef.current = null;
+            }
+        } else {
+            knockbackRunRef.current = null;
+        }
         tickAccRef.current += delta * 1000;
         if (tickAccRef.current < NETWORK_UPDATE_INTERVAL) return;
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지
         if (usePlayerDeathStore.getState().status === 'dead') return;
 
-        if (syncTransform) {
+        if (syncTransform && !knockback) {
             world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
                 const pos = ctrl.position;
                 _vec3.set(pos.x, pos.y, pos.z);
@@ -115,17 +162,17 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
 
         if (syncSnowball && playerId) {
             world.query(SnowballRef).updateEach(([snowball]) => {
-                const bonusScore = useSnowballStore.getState().bonusScore;
                 // 피격 대미지 계산에 쓰이는 정확한 값 — 상대 클라이언트가 위치 변화로 속도를
                 // 역산하거나 속도 임계치로 대쉬 여부를 추정하지 않아도 되도록 직접 실어 보낸다.
                 const payload: SnowballSyncPayload = {
                     snowballId:  snowball.id,
                     ownerPeerId: playerId,
                     radius:      snowball.radius,
-                    bonusScore,
-                    totalScore: calculateSnowballScore(snowball.radius, bonusScore),
+                    totalScore: snowball.score,
                     velocity: Math.abs(snowball.currentVelocity),
+                    isAirborne: snowball.isAirborne,
                     isDashing: usePlayerStatsStore.getState().isDashing,
+                    isInvulnerable: useSnowballStore.getState().invulnerableUntil > Date.now(),
                     position: {
                         x: snowball.targetPosition.x,
                         y: snowball.targetPosition.y,
