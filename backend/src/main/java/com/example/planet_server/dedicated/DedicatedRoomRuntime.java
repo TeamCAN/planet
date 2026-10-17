@@ -1,5 +1,6 @@
 package com.example.planet_server.dedicated;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,8 +25,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 
 @Component
 public class DedicatedRoomRuntime {
@@ -128,10 +133,37 @@ public class DedicatedRoomRuntime {
 		}
 	}
 
+	@JsonSerialize(using = WireVectorSerializer.class)
 	public record Position(double x, double y, double z) {}
 
+	@JsonSerialize(using = WireVectorSerializer.class)
 	public record Rotation(double x, double y, double z, double w) {
 		static final Rotation IDENTITY = new Rotation(0, 0, 0, 1);
+	}
+
+	/**
+	 * Enemy, projectile and item snapshots go out at 20 Hz; full-precision doubles more than double
+	 * their JSON size. 1e-4 is a tenth of a millimetre on positions and far below visible on rotations.
+	 * Only the wire copy is rounded; the simulation keeps its full-precision records.
+	 */
+	static final class WireVectorSerializer extends StdSerializer<Record> {
+		private static final double SCALE = 1e4;
+		WireVectorSerializer() { super(Record.class); }
+
+		@Override
+		public void serialize(Record value, JsonGenerator generator, SerializerProvider provider) throws IOException {
+			generator.writeStartObject();
+			if (value instanceof Position p) {
+				write(generator, "x", p.x()); write(generator, "y", p.y()); write(generator, "z", p.z());
+			} else if (value instanceof Rotation r) {
+				write(generator, "x", r.x()); write(generator, "y", r.y()); write(generator, "z", r.z()); write(generator, "w", r.w());
+			}
+			generator.writeEndObject();
+		}
+
+		private static void write(JsonGenerator generator, String name, double value) throws IOException {
+			generator.writeNumberField(name, Double.isFinite(value) ? Math.round(value * SCALE) / SCALE : value);
+		}
 	}
 
 	public record EnemySnapshot(String id, Position position, Rotation rotation,
