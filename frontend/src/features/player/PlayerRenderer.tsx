@@ -347,6 +347,9 @@ const Player = ({
             snowball.obstacleHitHandles.clear();
           });
 
+          // Hold transforms until the new spawn point is ready: the server starts spawn protection
+          // with the first transform it gets after the respawn, so it must come from there.
+          useLoadingStore.getState().beginPlayerSpawn();
           requestRespawn();
           return true;
         };

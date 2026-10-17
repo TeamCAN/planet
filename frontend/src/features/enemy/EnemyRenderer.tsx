@@ -1,8 +1,9 @@
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
 import { latestEnemySnapshots, latestEnemyHits } from "@/features/network/networkEventQueue";
 import { CuboidCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import type { Entity } from "koota";
 import { useWorld } from "koota/react";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
@@ -24,7 +25,8 @@ import {
 import type { EnemySpawnConfig } from "@/features/enemy/types";
 import { EnemyHealthBar } from "@/features/enemy/components/EnemyHealthBar";
 
-export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }: EnemySpawnConfig) {
+// Memoized: the spawner re-renders on every spawn or death, and each enemy is a full model.
+export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }: EnemySpawnConfig) {
   const world = useWorld();
   const rbRef = useRef<RapierRigidBody>(null);
   const colliderRef = useRef<RapierCollider | null>(null);
@@ -38,6 +40,7 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
   const serverRotation = useRef(new THREE.Quaternion());
   const localHit = useRef(new THREE.Vector3());
   const inverseRotation = useRef(new THREE.Quaternion());
+  const entityRef = useRef<Entity | null>(null);
   const scale = isElite ? ENEMY_ELITE_SCALE : ENEMY_NORMAL_SCALE;
 
   const isRanged = type === "RANGED";
@@ -82,8 +85,12 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
       }),
       ThreeRef(meshRef.current ?? undefined),
     );
+    entityRef.current = entity;
 
-    return () => entity.destroy();
+    return () => {
+      entityRef.current = null;
+      entity.destroy();
+    };
   }, [id, isElite, world]);
 
   useFrame((_, delta) => {
@@ -94,8 +101,10 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
     let hitDirection = { x: 0, y: 0, z: 1 };
     let hitWeaponId = "RIFLE";
 
-    world.query(EnemyRef).updateEach(([enemy]) => {
-      if (enemy.id !== id) return;
+    // Read this enemy's own entity directly: querying every enemy from every renderer made
+    // each frame O(enemies^2). AoS traits hand back the stored object, so writes persist.
+    const enemy = entityRef.current?.isAlive() ? entityRef.current.get(EnemyRef) : undefined;
+    if (enemy) {
       const snapshot = latestEnemySnapshots.get(id);
       if (snapshot) {
         const hit = latestEnemyHits.get(id);
@@ -139,7 +148,7 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
       lastHitAt = enemy.lastHitAt;
       hitDirection = enemy.lastHitDirection;
       hitWeaponId = enemy.lastHitWeaponId;
-    });
+    }
 
     const now = performance.now();
     const reactionGroup = hitReactionRef.current;
@@ -205,9 +214,13 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
             motionSpeedRef={motionSpeedRef}
             sampleGround={false}
             bodyColor={bodyColor}
+            // Enemies come in crowds; one shadow caster each in every cascade is too many draws.
+            castShadow={false}
+            // Enemies mount constantly; per-enemy shader graphs recompiled every material each spawn.
+            sharedShaders
           />
         </group>
       </group>
     </RigidBody>
   );
-}
+});

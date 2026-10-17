@@ -110,7 +110,9 @@ public class DedicatedSocketHandler {
 			}
 		});
 		server.addEventListener(DedicatedSocketEvents.SNOW_SUBSCRIBE, JsonNode.class, (client, payload, ack) -> subscribeSnow(client, payload));
-		broadcaster.scheduleAtFixedRate(
+		// Fixed delay, not fixed rate: after a stall (GC, slow tick) the next tick waits a full
+		// interval instead of firing the missed ticks back to back as one burst of packets.
+		broadcaster.scheduleWithFixedDelay(
 				this::flushWorldStates,
 				WORLD_STATE_INTERVAL_MS,
 				WORLD_STATE_INTERVAL_MS,
@@ -653,19 +655,31 @@ public class DedicatedSocketHandler {
 
 	// Local membership commits and packet stamping/sending share this monitor.
 	// Firebase/RTDB work is serialized separately so it cannot stall all combat ticks.
-	private synchronized void flushWorldStates() {
+	// Simulation only needs each room's own lock, so it runs before taking this monitor:
+	// incoming client messages (which also take it) never wait on enemy AI or terrain traces.
+	private void flushWorldStates() {
+		for (String sessionId : runtime.sessionIds()) {
+			try {
+				runtime.expirePlayerActivity(sessionId);
+				runtime.tickEnemies(sessionId);
+				runtime.tickEnemyMovement(sessionId);
+				runtime.tickEnemyProjectiles(sessionId);
+				runtime.tickProgression(sessionId);
+			} catch (RuntimeException error) {
+				log.error("Failed to tick world/enemy state for session: {}", sessionId, error);
+			}
+		}
+		sendWorldStates();
+	}
+
+	private synchronized void sendWorldStates() {
 		flushSnowSnapshots();
 		flushSnowDeltas();
 		for (String sessionId : runtime.sessionIds()) {
 			try {
-				runtime.expirePlayerActivity(sessionId);
 				Map<String, Object> state = runtime.drainWorldState(sessionId);
 				if (state != null) server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.WORLD_STATE, wire(sessionId, state));
 
-				runtime.tickEnemies(sessionId);
-				runtime.tickEnemyMovement(sessionId);
-				runtime.tickEnemyProjectiles(sessionId);
-                runtime.tickProgression(sessionId);
                 for (var skill : runtime.drainSkills(sessionId)) {
                     server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.SKILL_CAST, wire(sessionId, skill));
                 }
