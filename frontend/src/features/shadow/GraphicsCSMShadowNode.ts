@@ -1,9 +1,9 @@
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import { BasicShadowFilter } from 'three/tsl';
-import type { DirectionalLight, LightShadow } from 'three/webgpu';
+import { PCFSoftShadowFilter } from 'three/tsl';
+import type { DirectionalLight, LightShadow, OrthographicCamera } from 'three/webgpu';
 import type { GraphicsValues } from '@/features/graphic/settings/types';
 import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
-import { NEAR_SHADOW_ONLY_LAYER } from './shadowLayers';
+import { NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER } from './shadowLayers';
 
 export class GraphicsCSMShadowNode extends CSMShadowNode {
   private disposed = false;
@@ -22,28 +22,34 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
   constructor(light: DirectionalLight, settings: GraphicsValues['shadows']) {
     super(light, { cascades: settings.cascades, maxFar: settings.maxDistance, mode: 'practical' });
     this.settings = settings;
+    // 갱신 시점이 다른 캐스케이드의 그림자 혼합 방지
+    this.fade = false;
   }
 
   override updateFrustums(): void {
     if (!this.mainFrustum) return;
+    super.updateFrustums();
     // r182 지연 초기화 중 첫 shadow target 생성 전에 cascade 설정 반영
     this.lights.forEach((light, index) => {
       if (!light.shadow) return;
-      const shadow = light.shadow as LightShadow & { filterNode?: typeof BasicShadowFilter };
+      const shadow = light.shadow as LightShadow & { filterNode?: typeof PCFSoftShadowFilter };
+      shadow.camera.name = `planet-csm-shadow-${index}`;
       shadow.autoUpdate = false;
       shadow.needsUpdate = this.shadowUpdatesActive;
       const size = this.settings.mapSizes[index];
       shadow.mapSize.set(size, size);
-      shadow.bias = this.light.shadow!.bias;
-      shadow.normalBias = this.light.shadow!.normalBias;
+      const camera = shadow.camera as OrthographicCamera;
+      const worldUnitsPerTexel = (camera.right - camera.left) / size;
+      shadow.bias = this.light.shadow!.bias * (index + 1);
+      shadow.normalBias = Math.max(this.light.shadow!.normalBias, worldUnitsPerTexel * 1.5);
       shadow.camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
-      for (const layer of [VEGETATION_RENDER_LAYER, NEAR_SHADOW_ONLY_LAYER]) {
-        if (index < 2) shadow.camera.layers.enable(layer);
-        else shadow.camera.layers.disable(layer);
-      }
-      if (index > 0) shadow.filterNode = BasicShadowFilter;
+      shadow.camera.layers.enable(SHADOW_ONLY_LAYER);
+      if (index < 2) shadow.camera.layers.enable(VEGETATION_RENDER_LAYER);
+      else shadow.camera.layers.disable(VEGETATION_RENDER_LAYER);
+      if (index === 0) shadow.camera.layers.enable(NEAR_SHADOW_ONLY_LAYER);
+      else shadow.camera.layers.disable(NEAR_SHADOW_ONLY_LAYER);
+      shadow.filterNode = PCFSoftShadowFilter;
     });
-    super.updateFrustums();
   }
 
   override dispose(): void {

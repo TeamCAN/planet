@@ -7,10 +7,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 
 import java.lang.reflect.Method;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +26,110 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 class DedicatedSocketHandlerTest {
 	private static final ObjectMapper mapper = new ObjectMapper();
+
+	@Test void acceptedSnowballHitBroadcastsServerPosition() throws Exception {
+		var fixture = new ActivityFixture();
+		try {
+			fixture.runtime.apply("room", "player", new DedicatedNetworkMessage("transform",
+					CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "player"));
+			fixture.runtime.apply("room", "target", new DedicatedNetworkMessage("transform",
+					CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW"), "target"));
+			fixture.runtime.apply("room", "player", new DedicatedNetworkMessage("snowballSync",
+					mapper.createObjectNode().put("isDashing", true), "player"));
+			var impact = mapper.createObjectNode().put("id", "hit-1").put("targetPeerId", "target")
+					.put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5);
+			impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 0);
+			impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+			fixture.send("snowballImpact", impact, fixture.leases.issue(fixture.client.getSessionId()));
+			verify(fixture.server.getRoomOperations("room")).sendEvent(eq(DedicatedSocketEvents.NETWORK_MESSAGE),
+					org.mockito.ArgumentMatchers.argThat((Object value) -> value instanceof Map<?, ?> envelope
+							&& "snowballImpact".equals(envelope.get("type"))
+							&& envelope.get("data") instanceof Map<?, ?> data
+							&& data.get("targetPosition") instanceof Map<?, ?>));
+		} finally {
+			fixture.handler.shutdown();
+		}
+	}
+
+	@Test void activityExpiryDoesNotRemoveOrDisconnectPlayer() throws Exception {
+		var fixture = new ActivityFixture();
+		try {
+			String lease = fixture.leases.issue(fixture.client.getSessionId());
+			fixture.send("transform", CombatAuthorityTest.transform(0, 500, 0), lease);
+			fixture.now.addAndGet(5000);
+			var flush = DedicatedSocketHandler.class.getDeclaredMethod("flushWorldStates");
+			flush.setAccessible(true);
+			flush.invoke(fixture.handler);
+			verify(fixture.server.getRoomOperations("room"), never()).sendEvent(eq(DedicatedSocketEvents.PLAYER_LEFT), any(Object.class));
+			verify(fixture.client, never()).disconnect();
+			verify(fixture.server.getRoomOperations("room")).sendEvent(eq(DedicatedSocketEvents.WORLD_STATE), any(Object.class));
+		} finally {
+			fixture.handler.shutdown();
+		}
+	}
+
+	@Test void outageBurstCannotMoveAttackOrChangeSharedWorldEvenWithFreshClientTimestamps() throws Exception {
+		var fixture = new ActivityFixture();
+		String lease = fixture.leases.issue(fixture.client.getSessionId());
+		fixture.send("transform", CombatAuthorityTest.transform(0, 500, 0), lease);
+		fixture.now.addAndGet(5000);
+		for (String type : new String[] { "transform", "snowballSync", "snowballImpact", "snowTrail", "snowImpactHill",
+				"snowImpactHillCarveResult", "snowImpactHillRemove", "weaponFire", "weaponHitscanCandidate",
+				"grenadeThrow", "grenadeExplode", "itemPickup", "itemPickupRequest", "itemDebugSpawn",
+				"activeSkillRequest", "playerDeathRequest", "playerRespawnRequest" }) {
+			ObjectNode data = CombatAuthorityTest.transform(100, 500, 0).put("firedAt", System.currentTimeMillis());
+			fixture.send(type, data, lease);
+		}
+		var positions = CombatAuthorityTest.<Map<String, ObjectNode>>field(fixture.runtime, "room", "players");
+		assertThat(positions.get("player").path("position").path("x").asDouble()).isZero();
+		assertThat(CombatAuthorityTest.<Map<String, Object>>field(fixture.runtime, "room", "snowballs")).isEmpty();
+		assertThat(CombatAuthorityTest.<Map<String, Object>>field(fixture.runtime, "room", "budgets")).isEmpty();
+		verifyNoInteractions(fixture.server);
+		verify(fixture.client, never()).sendEvent(any(), org.mockito.ArgumentMatchers.<Object[]>any());
+		fixture.handler.shutdown();
+	}
+
+	@Test void freshTransformFireAndHitInTheSameTickStillApplyAndOldLeaseCannotResume() throws Exception {
+		var fixture = new ActivityFixture();
+		String old = fixture.leases.issue(fixture.client.getSessionId());
+		fixture.now.addAndGet(ActivityLeases.LIFETIME_MS);
+		String fresh = fixture.leases.issue(fixture.client.getSessionId());
+		fixture.send("transform", CombatAuthorityTest.transform(99, 500, 0), old);
+		assertThat(CombatAuthorityTest.<Map<String, Object>>field(fixture.runtime, "room", "players")).isEmpty();
+		fixture.send("transform", CombatAuthorityTest.transform(0, 500, 0), fresh);
+		Map<String, AtomicReference<DedicatedRoomRuntime.EnemySnapshot>> enemies = CombatAuthorityTest.field(fixture.runtime, "room", "enemies");
+		enemies.put("enemy", new AtomicReference<>(new DedicatedRoomRuntime.EnemySnapshot("enemy",
+				new DedicatedRoomRuntime.Position(0, 510, 0), DedicatedRoomRuntime.Rotation.IDENTITY, 100, 100, false, 3.2)));
+		ObjectNode shot = CombatAuthorityTest.shot(1, "enemy", "RIFLE");
+		fixture.send("weaponFire", shot, fresh);
+		fixture.send("weaponHitscanCandidate", shot, fresh);
+		assertThat(enemies.get("enemy").get().hp()).isEqualTo(75);
+		fixture.leases.clear(fixture.client.getSessionId());
+		fixture.send("transform", CombatAuthorityTest.transform(100, 500, 0), fresh);
+		assertThat(CombatAuthorityTest.<Map<String, ObjectNode>>field(fixture.runtime, "room", "players")
+				.get("player").path("position").path("x").asDouble()).isZero();
+		fixture.handler.shutdown();
+	}
+
+	private static final class ActivityFixture {
+		final AtomicLong now = new AtomicLong(10000);
+		final ActivityLeases leases = new ActivityLeases(now::get);
+		final SocketIOServer server = mock(SocketIOServer.class, RETURNS_DEEP_STUBS);
+		final DedicatedClientRegistry clients = new DedicatedClientRegistry();
+		final DedicatedRoomRuntime runtime = new DedicatedRoomRuntime(now::get);
+		final SocketIOClient client = mock(SocketIOClient.class);
+		final DedicatedSocketHandler handler = new DedicatedSocketHandler(server, null, clients, null, runtime, leases);
+		ActivityFixture() {
+			runtime.createRoom("room");
+			when(client.getSessionId()).thenReturn(UUID.randomUUID());
+			clients.authenticate(client, "player"); clients.join(client, "room");
+		}
+		void send(String type, ObjectNode data, String lease) throws Exception {
+			var method = DedicatedSocketHandler.class.getDeclaredMethod("message", SocketIOClient.class, DedicatedNetworkMessage.class);
+			method.setAccessible(true);
+			method.invoke(handler, client, new DedicatedNetworkMessage(type, data, "player", runtime.generation("room"), lease));
+		}
+	}
 
     @Test void progressionIsPrivateUsesAuthenticatedPlayerAndSurvivesInitialSync() throws Exception {
         var server = mock(SocketIOServer.class);
@@ -76,6 +184,13 @@ class DedicatedSocketHandlerTest {
 	}
 
 	@Test
+	void obstacleBreakEventsAreRelayed() throws Exception {
+		DedicatedSocketHandler handler = new DedicatedSocketHandler(null, null, null, null, null);
+
+		assertThat(invokeSupported(handler, "obstacleBreak")).isTrue();
+	}
+
+	@Test
 	void grenadeEventsAreSupportedAndOwnerPeerIdIsTrustedFromServerPlayer() throws Exception {
 		DedicatedSocketHandler handler = new DedicatedSocketHandler(null, null, null, null, null);
 
@@ -98,8 +213,8 @@ class DedicatedSocketHandlerTest {
 	}
 
 	@Test
-	void playerDamageIsOnlyDeliveredWhenTargetSocketIsStillInThatSession() throws Exception {
-		SocketIOServer server = mock(SocketIOServer.class);
+	void playerDamageIsBroadcastToItsSessionWithoutFollowingTheTargetSocket() throws Exception {
+		SocketIOServer server = mock(SocketIOServer.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
 		DedicatedClientRegistry clients = new DedicatedClientRegistry();
 		DedicatedRoomRuntime runtime = new DedicatedRoomRuntime();
         runtime.createRoom("session-A");
@@ -120,9 +235,10 @@ class DedicatedSocketHandlerTest {
 		// still resolves player-1 -> this exact socket.
 		invokeSendPlayerDamage(handler, "session-B", damage);
 		verify(client, never()).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
+		verify(server.getRoomOperations("session-B")).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), any());
 
 		invokeSendPlayerDamage(handler, "session-A", damage);
-		verify(client).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
+		verify(server.getRoomOperations("session-A")).sendEvent(eq(DedicatedSocketEvents.PLAYER_DAMAGE), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
                 && map.get("damage").equals(12.0) && map.get("sessionId").equals("session-A")));
 	}
 

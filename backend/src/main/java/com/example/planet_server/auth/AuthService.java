@@ -20,15 +20,18 @@ public class AuthService {
 
 	private final FirebaseAdminProvider firebaseAdminProvider;
 	private final UserProfileService userProfileService;
+	private final AdminAccounts adminAccounts;
 	private final RestClient identityToolkitClient;
 	private final String firebaseWebApiKey;
 
 	public AuthService(
 			FirebaseAdminProvider firebaseAdminProvider,
 			UserProfileService userProfileService,
+			AdminAccounts adminAccounts,
 			@Value("${firebase.web-api-key}") String firebaseWebApiKey) {
 		this.firebaseAdminProvider = firebaseAdminProvider;
 		this.userProfileService = userProfileService;
+		this.adminAccounts = adminAccounts;
 		this.firebaseWebApiKey = firebaseWebApiKey;
 		this.identityToolkitClient = RestClient.create("https://identitytoolkit.googleapis.com");
 	}
@@ -103,7 +106,8 @@ public class AuthService {
 				user.getUid(),
 				user.getEmail(),
 				user.getDisplayName(),
-				user.getPhotoUrl()));
+				user.getPhotoUrl(),
+				adminAccounts.roleFor(user.getUid())), adminAccounts.useAdmin());
 	}
 
 	private FirebaseAuth getFirebaseAuth() {

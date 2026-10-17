@@ -7,7 +7,8 @@ import type { NetworkTransform } from '@/features/network/types';
 import Geometry from '@/features/planet/Geometry';
 import { samplePlanetColliderSurface } from '@/features/planet/planetColliderGeometry';
 import { BiomeId } from '@/features/biome';
-import { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { getSharedTerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { sampleEmberElevation } from '@/features/planet/ember/emberTerrain';
 
 export const PLAYER_SPAWN_RADIUS = 90;
 export const PLAYER_SPAWN_SURFACE_OFFSET = 1.1;
@@ -15,6 +16,9 @@ export const PLAYER_SPAWN_SURFACE_OFFSET = 1.1;
 export const PLAYER_LANDING_CLEARANCE = 0.9;
 const RAY_START_OFFSET = 150;
 const MAX_RANDOM_LAND_ATTEMPTS = 64;
+const MAX_SNOW_FALLBACK_SAMPLES = 512;
+const MIN_SNOW_WATER_CLEARANCE = 3;
+const MIN_EMBER_WATER_CLEARANCE = 6;
 const GUARANTEED_LAND_DIRECTIONS = [
   new THREE.Vector3(0, -1, 0),
   new THREE.Vector3(1, 0.1, 0).normalize(),
@@ -26,17 +30,14 @@ export interface PlannedPlayerSpawn {
   direction: PlayerSpawnPosition;
   position: PlayerSpawnPosition;
 }
+export type PlayerSpawnPlanner = (
+  existingPlayers: Record<string, NetworkTransform>,
+  useNetworkSpawn: boolean,
+) => PlannedPlayerSpawn;
 
 const _rayOrigin = new THREE.Vector3();
 const _rayDirection = new THREE.Vector3();
 const _hitPosition = new THREE.Vector3();
-let terrainSurfaceIndex: TerrainSurfaceIndex | null = null;
-
-function getTerrainSurfaceIndex(): TerrainSurfaceIndex {
-  terrainSurfaceIndex ??= new TerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
-  return terrainSurfaceIndex;
-}
-
 export function getRandomPlanetDirection(): THREE.Vector3 {
   const u = Math.random();
   const v = Math.random();
@@ -122,15 +123,18 @@ export function resolveSpawnPositionFromTerrain(
   return [_hitPosition.x, _hitPosition.y, _hitPosition.z];
 }
 
-function resolveLandSpawn(direction: THREE.Vector3): PlannedPlayerSpawn | null {
+function resolveLandSpawn(direction: THREE.Vector3, requiredBiome?: BiomeId): PlannedPlayerSpawn | null {
   const unitDirection = direction.clone().normalize();
-  const sample = getTerrainSurfaceIndex().sample(
+  const sample = getSharedTerrainSurfaceIndex(new Geometry().snowyPlanetGeometry).sample(
     unitDirection.x,
     unitDirection.y,
     unitDirection.z,
     planetSettings.radius + RAY_START_OFFSET,
   );
-  if (!sample || sample.biomeId === BiomeId.Underwater) return null;
+  if (!sample || sample.biomeId === BiomeId.Underwater
+    || (requiredBiome !== undefined && sample.biomeId !== requiredBiome)) return null;
+  if (requiredBiome === BiomeId.Snow
+    && Math.hypot(...sample.position) < planetSettings.radius + planetSettings.seaLevel + MIN_SNOW_WATER_CLEARANCE) return null;
 
   const terrainPosition = new THREE.Vector3(...sample.position)
     .addScaledVector(unitDirection, PLAYER_SPAWN_SURFACE_OFFSET)
@@ -163,6 +167,76 @@ export function planLandSpawn(
   }
 
   throw new Error('[PlayerSpawn] 육지 생성 지점을 찾지 못했습니다.');
+}
+
+// 다른 플레이어 근처 → 무작위 → 전역 탐색 순으로 resolve가 허용하는 지점을 찾는다
+function planRestrictedSpawn(
+  resolve: (direction: THREE.Vector3) => PlannedPlayerSpawn | null,
+  existingPlayers: Record<string, NetworkTransform>,
+  useNetworkSpawn: boolean,
+): PlannedPlayerSpawn | null {
+  for (let attempt = 0; attempt < MAX_RANDOM_LAND_ATTEMPTS; attempt++) {
+    const direction = useNetworkSpawn
+      ? pickSpawnDirection(existingPlayers)
+      : getRandomPlanetDirection();
+    const planned = resolve(direction);
+    if (planned) return planned;
+  }
+
+  for (let attempt = 0; attempt < MAX_RANDOM_LAND_ATTEMPTS; attempt++) {
+    const planned = resolve(getRandomPlanetDirection());
+    if (planned) return planned;
+  }
+
+  // 무작위 후보가 모두 실패해도 물이나 다른 바이옴으로 내려가지 않도록 전역 탐색
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  for (let index = 0; index < MAX_SNOW_FALLBACK_SAMPLES; index++) {
+    const y = 1 - 2 * (index + 0.5) / MAX_SNOW_FALLBACK_SAMPLES;
+    const radial = Math.sqrt(1 - y * y);
+    const angle = index * goldenAngle;
+    const planned = resolve(new THREE.Vector3(
+      radial * Math.cos(angle), y, radial * Math.sin(angle),
+    ));
+    if (planned) return planned;
+  }
+
+  return null;
+}
+
+export function planSnowRespawn(
+  existingPlayers: Record<string, NetworkTransform>,
+  useNetworkSpawn: boolean,
+): PlannedPlayerSpawn {
+  const planned = planRestrictedSpawn(
+    direction => resolveLandSpawn(direction, BiomeId.Snow),
+    existingPlayers,
+    useNetworkSpawn,
+  );
+  if (planned) return planned;
+
+  throw new Error('[PlayerSpawn] SNOW 바이옴 리스폰 지점을 찾지 못했습니다.');
+}
+
+function resolveEmberSpawn(direction: THREE.Vector3): PlannedPlayerSpawn | null {
+  const unitDirection = direction.clone().normalize();
+  const elevation = sampleEmberElevation(unitDirection.x, unitDirection.y, unitDirection.z);
+  if (elevation <= planetSettings.seaLevel + MIN_EMBER_WATER_CLEARANCE) return null;
+
+  const position = unitDirection.clone()
+    .multiplyScalar(planetSettings.radius + elevation + PLAYER_SPAWN_SURFACE_OFFSET + PLAYER_LANDING_CLEARANCE)
+    .toArray();
+  return { direction: unitDirection.toArray(), position };
+}
+
+/** Ember 지형은 별도 프로필이라 Snow 지형 인덱스 대신 고도 함수로 육지를 고른다. */
+export function planEmberSpawn(
+  existingPlayers: Record<string, NetworkTransform>,
+  useNetworkSpawn: boolean,
+): PlannedPlayerSpawn {
+  const planned = planRestrictedSpawn(resolveEmberSpawn, existingPlayers, useNetworkSpawn);
+  if (planned) return planned;
+
+  throw new Error('[PlayerSpawn] Ember 육지 생성 지점을 찾지 못했습니다.');
 }
 
 export function getFallbackSpawnPosition(direction: THREE.Vector3): PlayerSpawnPosition {

@@ -4,6 +4,10 @@ import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 
 const cache = new WeakMap<BufferGeometry, BufferGeometry | null>();
 
+export function getPreparedIcePlate(source: BufferGeometry): BufferGeometry | null | undefined {
+  return cache.get(source);
+}
+
 export async function prepareIcePlates(sources: readonly BufferGeometry[], signal: AbortSignal): Promise<(BufferGeometry | null)[]> {
   const worker = new Worker(new URL('./icePlate.worker.ts', import.meta.url), { type: 'module' });
   const abort = () => worker.terminate();

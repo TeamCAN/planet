@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +31,48 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 class DedicatedRoomRuntimeTest {
 	private static final ObjectMapper mapper = new ObjectMapper();
     private static final java.util.concurrent.atomic.AtomicLong shotSequence = new java.util.concurrent.atomic.AtomicLong();
+
+	@Test
+	void largeSnowballTrailUsesSyncedSnowballPosition() {
+		AtomicLong now = new AtomicLong(10_000);
+		DedicatedRoomRuntime runtime = new DedicatedRoomRuntime(now::get);
+		String room = "large-snowball-trail";
+		runtime.createRoom(room);
+		ObjectNode transform = mapper.createObjectNode().put("scene", "PLANET");
+		transform.putObject("position").put("x", 0).put("y", 501.5).put("z", 0);
+		transform.putObject("rotation").put("x", 0).put("y", 0).put("z", 0).put("w", 1);
+		runtime.apply(room, "player", new DedicatedNetworkMessage("transform", transform, "player"));
+		ObjectNode snowball = mapper.createObjectNode().put("radius", 24);
+		snowball.putObject("position").put("x", 25.6).put("y", 524).put("z", 0);
+		runtime.apply(room, "player", new DedicatedNetworkMessage("snowballSync", snowball, "player"));
+		ObjectNode trail = mapper.createObjectNode().put("id", "large").put("radius", 24);
+		trail.putObject("from").put("x", 25.6).put("y", 524).put("z", 0);
+		trail.putObject("to").put("x", 25.6).put("y", 524).put("z", 0);
+
+		assertThat(runtime.applySnowTrail(room, "player", trail).revisions()).isNotEmpty();
+		assertThat(runtime.applySnowTrail(room, "player", trail).duplicate()).isTrue();
+		for (int index = 0; index < 3; index++) {
+			trail.put("id", "burst-" + index);
+			assertThat(runtime.applySnowTrail(room, "player", trail)).isNotNull();
+		}
+		trail.put("id", "burst-overflow");
+		assertThat(runtime.applySnowTrailOutcome(room, "player", trail).rejectionReason()).isEqualTo("rate_limit");
+
+		now.addAndGet(100);
+		trail.put("id", "distant");
+		trail.withObject("/from").put("x", 110).put("y", 510);
+		trail.withObject("/to").put("x", 110).put("y", 510);
+		assertThat(runtime.applySnowTrailOutcome(room, "player", trail).rejectionReason())
+				.isEqualTo("snowball_position");
+
+		snowball.withObject("/position").put("x", 200);
+		runtime.apply(room, "player", new DedicatedNetworkMessage("snowballSync", snowball, "player"));
+		trail.put("id", "teleported");
+		trail.withObject("/from").put("x", 200).put("y", 524);
+		trail.withObject("/to").put("x", 200).put("y", 524);
+		assertThat(runtime.applySnowTrailOutcome(room, "player", trail).rejectionReason())
+				.isEqualTo("player_snowball_distance");
+	}
 
 	@Test
 	void hitscanRifleAndPistolDealConfiguredDamageAndIgnoreUnsupportedWeapons() {
@@ -242,7 +285,8 @@ class DedicatedRoomRuntimeTest {
 
 	@Test
 	void contactDamageAppliesIndependentlyToEachPlayerWithCooldown() throws Exception {
-		DedicatedRoomRuntime runtime = new DedicatedRoomRuntime();
+		AtomicLong now = new AtomicLong(10_000);
+		DedicatedRoomRuntime runtime = new DedicatedRoomRuntime(now::get);
 		String sessionId = "session-contact-damage";
 		runtime.createRoom(sessionId);
 		setPlayerPosition(runtime, sessionId, "spawn-anchor", 0, 500, 0);
@@ -253,6 +297,10 @@ class DedicatedRoomRuntimeTest {
 		// Pin the enemy at a known point so both players can be placed within contact radius
 		// deterministically, instead of depending on the random spawn position.
 		setEnemyPosition(runtime, sessionId, enemyId, 0, 500, 0);
+		setPlayerPosition(runtime, sessionId, "player-a", 0.5, 500, 0);
+		setPlayerPosition(runtime, sessionId, "player-b", -0.5, 500, 0);
+		// Fresh Ember spawns are protected; contact damage starts once that window has passed.
+		now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS);
 		setPlayerPosition(runtime, sessionId, "player-a", 0.5, 500, 0);
 		setPlayerPosition(runtime, sessionId, "player-b", -0.5, 500, 0);
 

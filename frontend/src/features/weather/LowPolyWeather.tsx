@@ -21,7 +21,7 @@ import GroundWeatherRegions from './GroundWeatherRegions';
 import { getGroundWeatherAt, GROUND_WEATHER_REGIONS } from './groundWeatherConfig';
 import { WeatherType } from './types';
 import { useGroundWeatherStore } from './useGroundWeatherStore';
-import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
+import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 import { useGpuPreparationRegistration } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
 
@@ -326,7 +326,7 @@ export default function LowPolyWeather({ active = true, prepareParticles = true 
   const manualWeather = useGroundWeatherStore((state) => state.manualWeather);
   const groundWeather = useGroundWeatherStore((state) => state.groundWeather);
   const showWeatherAreas = useGroundWeatherStore((state) => state.showWeatherAreas);
-  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const developmentMode = useDevelopmentMode();
   const testRegions = useGroundWeatherStore((state) => state.testRegions);
   const effectiveWeather = groundWeather ? localWeather : manualWeather;
   const weatherIntensity = groundWeather ? Math.max(1, localIntensity) : 1;
@@ -932,7 +932,7 @@ export default function LowPolyWeather({ active = true, prepareParticles = true 
 
   return (
     <>
-      {planetUiMode === 'development' && showWeatherAreas && <GroundWeatherRegions />}
+      {developmentMode && showWeatherAreas && <GroundWeatherRegions />}
       {prepareParticles && <SnowParticleSystems
         shardGeometry={shardGeometry}
         blizzardGeometry={blizzardGeometry}

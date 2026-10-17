@@ -8,15 +8,18 @@ import { COLLISION_GROUPS } from '@/global/constants';
 import type { ReactNode } from "react";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { scheduleLoadingRetry, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { WeaponRef } from '@/core/traits/WeaponRef';
+import { useWeaponInputStore } from '@/features/weapon/stores/useWeaponInputStore';
 import { ThrowableRef } from '@/core/traits/ThrowableRef';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { useDissolveEntry } from '@/features/graphic/hooks/useDissolveEntry';
 import { usePlayerDeathStore } from '@/features/player/death';
 import type { RespawnPlayerHandler } from '@/features/player/death';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
+import { useSpawnProtectionStore } from '@/features/spawn/stores/useSpawnProtectionStore';
 import * as THREE from 'three';
 import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
 import PlayerMovementVFX from '@/features/player/PlayerMovementVFX';
@@ -30,14 +33,26 @@ import { ProceduralPlayerModel } from '@/features/player/components/ProceduralPl
 import { DEFAULT_PLAYER_COLOR, getPlayerColor } from '@/features/player/playerColor';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { playerSettings } from '@/features/player/constants';
+import { StunStars } from '@/features/graphic/effects/StunStars';
+import { useSnowballStore } from '@/features/snowball/stores/useSnowballStore';
+import { SnowballRef } from '@/core/traits/SnowballRef';
+import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
+import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
+import { resetSnowPlayerMovementState } from '@/core/systems/updateSnowPlayerMovement';
 
 const _playerFramePosition = new THREE.Vector3();
 const _playerFrameDisplacement = new THREE.Vector3();
 const _playerFrameUp = new THREE.Vector3();
+const _standingScale = new THREE.Vector3(1, 1, 1);
+const _proneScale = new THREE.Vector3(
+  playerSettings.proneVisualScale.x,
+  playerSettings.proneVisualScale.y,
+  playerSettings.proneVisualScale.z,
+);
+const _visualOffset = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
-const PLAYER_ENTRY_FREEZE_MS = 1000;
 
 const Player = ({
   position = DEFAULT_PLAYER_POSITION,
@@ -54,6 +69,7 @@ const Player = ({
   const bodyColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const sensorColliderRef = useRef<ReturnType<RapierRigidBody['collider']> | null>(null);
   const meshRef = useRef<THREE.Group>(null!);
+  const weaponAnchorRef = useRef<THREE.Group>(null);
   const playerMaterialRef = useRef<MeshStandardNodeMaterial>(null);
   const playerRootRef = useRef<THREE.Group>(null!);
   const groupRef = useRef<THREE.Group>(null!);
@@ -67,9 +83,12 @@ const Player = ({
   const [spawnRevealReady, setSpawnRevealReady] = useState(false);
   const playerId = useNetworkStore(state => state.playerId);
   const roomId = useNetworkStore(state => state.roomId);
-  const playerColor = roomId && playerId ? getPlayerColor(playerId) : DEFAULT_PLAYER_COLOR;
+  const playerColors = useNetworkStore(state => state.playerColors);
+  const playerColor = roomId && playerId ? getPlayerColor(playerId, playerColors) : DEFAULT_PLAYER_COLOR;
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
+  const isInvulnerable = useSnowballStore(state => state.invulnerableUntil > Date.now());
+  const isSpawnProtected = useSpawnProtectionStore(state => Boolean(playerId && state.protectedPlayers[playerId]));
   const requestRespawn = useSpawnStore(state => state.requestRespawn);
 
   const prepareInvisibleReveal = useCallback(() => {
@@ -134,6 +153,8 @@ const Player = ({
       controller.characterRigidBody.setNextKinematicTranslation(frozenPosition);
     });
     useLoadingStore.getState().setPlayerPhysicsFrozen(false);
+    endLoadingSegment('landing');
+    endLoadingSegment('restore');
   }, [kootaWorld]);
   // 플레이어 입장 시 dissolve 효과로 등장
   useDissolveEntry(groupRef, {
@@ -151,14 +172,21 @@ const Player = ({
 
   useEffect(() => {
     if (!active || !isTransitionComplete) return;
-    const releaseTimer = window.setTimeout(releasePlayerPhysics, PLAYER_ENTRY_FREEZE_MS);
-    return () => window.clearTimeout(releaseTimer);
+    releasePlayerPhysics();
   }, [active, isTransitionComplete, releasePlayerPhysics]);
 
   useEffect(() => {
     bodyColliderRef.current?.setEnabled(!isDead);
     sensorColliderRef.current?.setEnabled(!isDead);
   }, [isDead]);
+
+  useEffect(() => {
+    const collisionGroups = isInvulnerable
+      ? COLLISION_GROUPS.PLAYER_INVULNERABLE
+      : COLLISION_GROUPS.PLAYER;
+    bodyColliderRef.current?.setCollisionGroups(collisionGroups);
+    sensorColliderRef.current?.setCollisionGroups(collisionGroups);
+  }, [isInvulnerable]);
 
   useEffect(() => {
     positionRef.current = position;
@@ -172,6 +200,15 @@ const Player = ({
         2.5,
         delta,
       );
+    }
+
+    if (meshRef.current) {
+      // 엎드리면 원격 플레이어와 같은 비율로 납작하게 눌린다
+      const isProne = characterAnimationRef.current?.isProne ?? false;
+      const postureAlpha = 1 - Math.exp(-delta * 14);
+      meshRef.current.scale.lerp(isProne ? _proneScale : _standingScale, postureAlpha);
+      _visualOffset.set(0, isProne ? playerSettings.proneVisualYOffset : 0, 0);
+      meshRef.current.position.lerp(_visualOffset, postureAlpha);
     }
 
     if (rbRef.current && delta > 0) {
@@ -204,6 +241,7 @@ const Player = ({
           delta,
         );
         dashSpeedLinesUniforms.playerSpeed.value = smoothedPlayerSpeedRef.current;
+
       } else {
         previousFramePositionRef.current = new THREE.Vector3();
       }
@@ -233,10 +271,16 @@ const Player = ({
         if (!rawCollider) return false;
         bodyColliderRef.current = rawCollider;
         sensorColliderRef.current = rbRef.current.collider(1);
+        const collisionGroups = useSnowballStore.getState().invulnerableUntil > Date.now()
+          ? COLLISION_GROUPS.PLAYER_INVULNERABLE
+          : COLLISION_GROUPS.PLAYER;
+        bodyColliderRef.current.setCollisionGroups(collisionGroups);
+        sensorColliderRef.current?.setCollisionGroups(collisionGroups);
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
         characterAnimationRef.current = controller;
         controller.visualObject = meshRef.current ?? null;
+        controller.weaponAnchor = weaponAnchorRef.current ?? null;
 
         playerEntity = kootaWorld.spawn(
           IsPlayer(),
@@ -246,8 +290,17 @@ const Player = ({
           WeaponRef(),
           ThrowableRef(),
         );
+        // 리스폰으로 새로 만든 WeaponRef가 이전 생의 입력을 새 입력으로 오인하지 않도록 맞춘다
+        const weapon = playerEntity.get(WeaponRef);
+        const weaponInput = useWeaponInputStore.getState();
+        if (weapon) {
+          weapon.lastConsumedTriggerSeq = weaponInput.triggerPressSeq;
+          weapon.lastConsumedReloadSeq = weaponInput.reloadPressSeq;
+          weapon.lastConsumedSwitchSeq = weaponInput.switchWeaponRequestSeq;
+        }
         resetBasicCameraState();
         useLoadingStore.getState().completePlayerSpawn();
+        markLoading('player-spawn-ready');
 
         const respawnHandler = () => {
           const [x, y, z] = positionRef.current;
@@ -256,6 +309,7 @@ const Player = ({
           rbRef.current.setTranslation(nextPosition, true);
           rbRef.current.setNextKinematicTranslation(nextPosition);
           controller.verticalVelocity = 0;
+          controller.knockbackVelocity.set(0, 0, 0);
           controller.targetTranslation = nextPosition;
           controller.currentUp.set(x, y, z).normalize();
           if (controller.currentUp.lengthSq() < 0.000001) controller.currentUp.set(0, 1, 0);
@@ -268,6 +322,25 @@ const Player = ({
           dashSpeedLinesUniforms.playerSpeed.value = 0;
           resetBasicCameraState();
           usePlayerStatsStore.getState().resetHealth();
+          useSnowballStore.getState().resetLocalSnowball();
+          useItemEffectStore.getState().reset();
+          resetSnowPlayerMovementState();
+          kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
+            snowball.setScore(INITIAL_SNOWBALL_SCORE);
+            snowball.currentVelocity = 0;
+            snowball.lastPosition = null;
+            snowball.isAirborne = false;
+            snowball.airVerticalVelocity = 0;
+            snowball.isCollidingObstacle = false;
+            snowball.isCollidingRemotePlayer = false;
+            snowball.kineticEnergy = 0;
+            snowball.lastDamage = 0;
+            snowball.rigObstacleCollisionThisFrame = false;
+            snowball.rigRemoteCollisionThisFrame = false;
+            snowball.rigDamageCollisionThisFrame = false;
+            snowball.rigImpactSpeed = 0;
+            snowball.obstacleHitHandles.clear();
+          });
 
           requestRespawn();
           return true;
@@ -330,17 +403,28 @@ const Player = ({
             <CapsuleCollider
               args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
               friction={playerSettings.colliderFriction}
-              collisionGroups={COLLISION_GROUPS.PLAYER}
+              collisionGroups={isInvulnerable
+                ? COLLISION_GROUPS.PLAYER_INVULNERABLE
+                : COLLISION_GROUPS.PLAYER}
             />
-            <CuboidCollider args={[0.5, 1.0, 0.5]} sensor collisionGroups={COLLISION_GROUPS.PLAYER} />
+            <CuboidCollider
+              args={[0.5, 1.0, 0.5]}
+              sensor
+              collisionGroups={isInvulnerable
+                ? COLLISION_GROUPS.PLAYER_INVULNERABLE
+                : COLLISION_GROUPS.PLAYER}
+            />
             <ProceduralPlayerModel
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}
+              weaponAnchorRef={weaponAnchorRef}
               motionSpeedRef={smoothedPlayerSpeedRef}
               jumpMotionRef={characterAnimationRef}
               bodyColor={playerColor}
               isDead={isDead}
+              isInvulnerable={isInvulnerable || isSpawnProtected}
             />
+            <StunStars playerId={playerId} />
           </RigidBody>
           {children}
         </group>

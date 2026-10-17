@@ -35,16 +35,22 @@ import {
   type SnowTrailEvent,
 } from './snowDepthBackend';
 import {
+  mergePixelBounds,
   projectSnowTrail,
+  type PixelBounds,
   type ProjectedSnowTrail,
 } from './snowDepthMath';
+
+interface QueuedSnowBrushEvent extends SnowTrailEvent {
+  readonly restore: boolean;
+}
 
 export class WebGlSnowDepthBackend implements SnowDepthBackend {
   readonly kind = 'webgl' as const;
 
   private readonly targets: [RenderTarget, RenderTarget];
   private activeTargetIndex = 0;
-  private readonly trailQueue: SnowTrailEvent[] = [];
+  private readonly trailQueue: QueuedSnowBrushEvent[] = [];
   private readonly eventAValues = createVector4Array();
   private readonly eventBValues = createVector4Array();
   private readonly eventCountNode = uniform(0, 'uint');
@@ -64,6 +70,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   private readonly refillData: Uint8Array;
   private readonly refillTexture: THREE.DataTexture;
   private activeProjection: SnowDepthProjection | null = null;
+  private pendingRecenter: { active: SnowDepthProjection; next: SnowDepthProjection; row: number } | null = null;
   private readonly renderer: WebGPURenderer;
   private readonly config: SnowDepthBackendConfig;
 
@@ -121,19 +128,36 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
     nextProjection: SnowDepthProjection,
   ): boolean {
     this.flush();
-    this.prepareRefillData(activeProjection, nextProjection);
-    this.updateProjectionUniforms(activeProjection, nextProjection);
+    this.refillData.fill(255);
+    this.pendingRecenter = {
+      active: cloneSnowDepthProjection(activeProjection),
+      next: cloneSnowDepthProjection(nextProjection),
+      row: 0,
+    };
+    return this.continueRecenter();
+  }
+
+  continueRecenter(): boolean {
+    const pending = this.pendingRecenter;
+    if (!pending) return true;
+    const nextRow = Math.min(this.config.rtSize,
+      pending.row + Math.max(1, this.config.recenterRowsPerFrame));
+    this.prepareRefillData(pending.active, pending.next, pending.row, nextRow);
+    pending.row = nextRow;
+    if (nextRow < this.config.rtSize) return false;
+    this.refillTexture.needsUpdate = true;
+    graphicsPerformanceCounters.recordTextureUpload(this.refillData.byteLength);
+    this.flush();
+    const { active, next } = pending;
+    this.pendingRecenter = null;
+    this.updateProjectionUniforms(active, next);
     const nextTargetIndex = this.activeTargetIndex === 0 ? 1 : 0;
     this.renderPass(
       this.targets[nextTargetIndex],
       this.recenterMaterials[this.activeTargetIndex],
     );
     this.activeTargetIndex = nextTargetIndex;
-    this.activeProjection = cloneSnowDepthProjection(nextProjection);
-    return true;
-  }
-
-  continueRecenter(): boolean {
+    this.activeProjection = next;
     return true;
   }
 
@@ -144,10 +168,26 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
       toWorld: event.toWorld.clone(),
       radius: event.radius,
       hardness: event.hardness,
+      restore: false,
+    });
+  }
+
+  restoreSnow(event: SnowTrailEvent): void {
+    if (this.trailQueue.length >= MAX_SNOW_TRAIL_EVENTS) this.flush();
+    this.trailQueue.push({
+      fromWorld: event.fromWorld.clone(),
+      toWorld: event.toWorld.clone(),
+      radius: event.radius,
+      hardness: event.hardness,
+      restore: true,
     });
   }
 
   refresh(projection: SnowDepthProjection): void {
+    if (this.pendingRecenter) {
+      this.pendingRecenter.row = 0;
+      this.refillData.fill(255);
+    }
     this.flush();
     this.prepareFullRefillData(projection);
     this.renderPass(this.targets[this.activeTargetIndex], this.refreshMaterial);
@@ -158,6 +198,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
     if (!projection || this.trailQueue.length === 0) return;
 
     let eventCount = 0;
+    let dirtyBounds: PixelBounds | null = null;
     for (const event of this.trailQueue) {
       const worldProjected = projectSnowTrail(
         event,
@@ -166,6 +207,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
         this.config.orthoHalfSize,
       );
       if (!worldProjected) continue;
+      dirtyBounds = mergePixelBounds(dirtyBounds, worldProjected);
       const projected = flipProjectedTrailY(worldProjected, this.config.rtSize);
 
       this.eventAValues[eventCount].set(
@@ -177,25 +219,26 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
       this.eventBValues[eventCount].set(
         projected.radius,
         projected.hardness,
-        0,
+        event.restore ? 1 : 0,
         0,
       );
       eventCount += 1;
     }
     this.trailQueue.length = 0;
-    if (eventCount === 0) return;
+    if (eventCount === 0 || !dirtyBounds) return;
 
     this.eventCountNode.value = eventCount;
     const source = this.targets[this.activeTargetIndex];
     const target = this.targets[this.activeTargetIndex === 0 ? 1 : 0];
-    this.renderPass(target, this.brushMaterials[this.activeTargetIndex]);
-    this.renderPass(source, this.copyMaterials[this.activeTargetIndex]);
+    this.renderPass(target, this.brushMaterials[this.activeTargetIndex], dirtyBounds);
+    this.renderPass(source, this.copyMaterials[this.activeTargetIndex], dirtyBounds);
     graphicsPerformanceCounters.recordBufferUpload(
       eventCount * 8 * Float32Array.BYTES_PER_ELEMENT,
     );
   }
 
   dispose(): void {
+    this.pendingRecenter = null;
     this.trailQueue.length = 0;
     this.fillMaterial.dispose();
     this.refreshMaterial.dispose();
@@ -245,7 +288,11 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
             .length()
             .div(eventB.x.max(1e-4));
           const erase = smoothstep(eventB.y, float(1), normalizedDistance);
-          depth.assign(depth.min(erase));
+          depth.assign(select(
+            eventB.z.greaterThan(0.5),
+            depth.max(erase.oneMinus()),
+            depth.min(erase),
+          ));
         });
       });
 
@@ -302,6 +349,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   private renderPass(
     target: RenderTarget,
     material: NodeMaterial,
+    bounds?: PixelBounds,
   ): void {
     this.rendererState = RendererUtils.resetRendererState(
       this.renderer,
@@ -310,7 +358,9 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
 
     try {
       target.viewport.set(0, 0, this.config.rtSize, this.config.rtSize);
-      target.scissorTest = false;
+      target.scissorTest = bounds !== undefined;
+      if (bounds) target.scissor.set(bounds.xMin, bounds.yMin,
+        bounds.xMax - bounds.xMin + 1, bounds.yMax - bounds.yMin + 1);
       this.renderer.toneMapping = THREE.NoToneMapping;
       this.renderer.outputColorSpace = THREE.NoColorSpace;
       this.renderer.autoClear = false;
@@ -348,14 +398,15 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   private prepareRefillData(
     activeProjection: SnowDepthProjection,
     nextProjection: SnowDepthProjection,
+    startRow: number,
+    endRow: number,
   ): void {
-    this.refillData.fill(255);
     const size = this.config.rtSize;
     const fullExtent = this.config.orthoHalfSize * 2;
     const inverseSize = 1 / size;
     const inverseFullExtent = 1 / fullExtent;
 
-    for (let y = 0; y < size; y += 1) {
+    for (let y = startRow; y < endRow; y += 1) {
       const localY = ((y + 0.5) * inverseSize - 0.5) * fullExtent;
       for (let x = 0; x < size; x += 1) {
         const localX = ((x + 0.5) * inverseSize - 0.5) * fullExtent;
@@ -386,8 +437,6 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
       }
     }
 
-    this.refillTexture.needsUpdate = true;
-    graphicsPerformanceCounters.recordTextureUpload(this.refillData.byteLength);
   }
 
   private prepareFullRefillData(projection: SnowDepthProjection): void {

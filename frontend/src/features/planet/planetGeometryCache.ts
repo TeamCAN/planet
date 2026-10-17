@@ -4,7 +4,7 @@ import type { PlanetGeometryCompleteResponse } from './planetGeometry.worker';
 const DATABASE_NAME = 'planet-geometry-cache';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'geometry';
-const CACHE_SCHEMA_VERSION = 5;
+const CACHE_SCHEMA_VERSION = 6;
 
 const CACHE_KEY = [
   'snowy-planet',
@@ -83,6 +83,7 @@ function isValidPayload(
       && payload.type === 'complete'
       && payload.terrain.length > 0
       && payload.colliderTiles.length > 0
-      && payload.bounceMap.faces.length > 0,
+      && payload.bounceMap.faces.length > 0
+      && Array.isArray(payload.itemPlacements),
   );
 }

@@ -5,7 +5,9 @@ import * as THREE from "three";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
-import Geometry from "@/features/planet/Geometry";
+import { emberTerrainPalette, getEmberTerrainChunks, sampleEmberElevation } from "./emberTerrain";
+import EmberVegetation from './EmberVegetation';
+import EmberGrass from './EmberGrass';
 import { PlanetCullingRoot } from "@/features/planet/culling/PlanetCullingRoot";
 import { useCullableGeometry } from "@/features/planet/hooks/useCullableObject";
 import { planetSettings } from "@/features/planet/constants";
@@ -13,9 +15,13 @@ import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
-import { TerrainBiomeMaterial } from "@/features/graphic/materials/TerrainBiomeMaterial";
 import { MeshStandardNodeMaterial } from "three/webgpu";
+import { attribute, color, normalLocal, positionLocal } from 'three/tsl';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import WaterRenderer from '@/features/planet/WaterRenderer';
+import { valueNoise3D } from '@/features/graphic/shader/tsl/proceduralNoise';
+
+const EMBER_WATER_PALETTE = { water: '#508b86', deepWater: '#254f61', foam: '#c3bea3' };
 
 interface SurfaceBoxProps {
   x: number;
@@ -28,7 +34,9 @@ const surfaceYAt = (x: number, z: number, heightOffset = 0) => {
   const radius = planetSettings.radius;
   const horizontalDistanceSq = x * x + z * z;
   const surfaceY = Math.sqrt(Math.max(radius * radius - horizontalDistanceSq, 0));
-  return surfaceY + heightOffset;
+  const length = Math.hypot(x, surfaceY, z);
+  const elevation = sampleEmberElevation(x / length, surfaceY / length, z / length);
+  return surfaceY * (radius + elevation) / radius + heightOffset;
 };
 
 function EmberTerrainChunkMesh({
@@ -43,7 +51,7 @@ function EmberTerrainChunkMesh({
   setChunkRef: (index: number, element: THREE.Mesh | null) => void;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
-  useCullableGeometry(meshRef, geometry, { insideBehavior: "show" });
+  useCullableGeometry(meshRef, geometry, { insideBehavior: "show", frustumCulling: true });
 
   return (
     <mesh
@@ -101,17 +109,49 @@ function EmberTerrainChunk({
   );
 }
 
-function EmberTerrainRenderer() {
-  const geo = useMemo(() => new Geometry(), []);
-  const chunks = geo.snowyPlanetGeometry;
-  const terrainMaterial = useMemo(
-    () => new TerrainBiomeMaterial({
+function createEmberTerrainMaterial() {
+    const material = new MeshStandardNodeMaterial({
       roughness: 1,
-      metalness: 0.05,
-      flatShading: true,
-    }),
-    [],
+      metalness: 0,
+    });
+    const broadGrain = valueNoise3D(positionLocal.mul(0.11));
+    const fineGrain = valueNoise3D(positionLocal.mul(0.31));
+    const edgeBreakup = broadGrain.sub(0.5).mul(0.22).add(fineGrain.sub(0.5).mul(0.075));
+    const elevation = positionLocal.length().sub(planetSettings.radius);
+    const slope = normalLocal.dot(positionLocal.normalize()).clamp(0, 1).oneMinus();
+    const forest = attribute('emberForestSignal', 'float').add(edgeBreakup).greaterThan(0);
+    const flecks = fineGrain.add(broadGrain.sub(0.5).mul(0.18)).greaterThan(0.67);
+    const forestColor = flecks.select(color('#a46b45'), color(emberTerrainPalette.forest));
+    const meadowColor = flecks.select(color('#c1a661'), color(emberTerrainPalette.meadow));
+    const rockColor = flecks.select(color('#8b8172'), color(emberTerrainPalette.rock));
+    const shoreColor = flecks.select(color('#826e4c'), color(emberTerrainPalette.shore));
+    const landColor = forest.select(forestColor, meadowColor);
+    const rocky = slope.add(edgeBreakup.mul(0.12)).greaterThan(0.19)
+      .or(elevation.add(edgeBreakup.mul(2)).greaterThan(planetSettings.seaLevel + 13));
+    const shore = elevation.add(edgeBreakup.mul(1.3)).lessThan(planetSettings.seaLevel + 2.4);
+    material.colorNode = elevation.lessThan(planetSettings.seaLevel).select(
+      color(emberTerrainPalette.underwater),
+      shore.select(shoreColor, rocky.select(rockColor, landColor)),
+    );
+    return material;
+}
+
+export function EmberTerrainPreviewRenderer() {
+  const chunks = useMemo(() => getEmberTerrainChunks(), []);
+  const material = useMemo(createEmberTerrainMaterial, []);
+  useEffect(() => () => material.dispose(), [material]);
+  return (
+    <group name="preview-ember-terrain-meshes" userData={{ prepared: true }}>
+      {chunks.map((geometry, index) => (
+        <mesh key={index} geometry={geometry} material={material} receiveShadow />
+      ))}
+    </group>
   );
+}
+
+function EmberTerrainRenderer() {
+  const chunks = useMemo(() => getEmberTerrainChunks(), []);
+  const terrainMaterial = useMemo(createEmberTerrainMaterial, []);
   const [visibleChunkCount, setVisibleChunkCount] = useState(1);
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const confirmedChunkCount = useRef(0);
@@ -120,7 +160,9 @@ function EmberTerrainRenderer() {
     chunkRefs.current[index] = element;
   }, []);
 
-  useEffect(() => () => terrainMaterial.dispose(), [terrainMaterial]);
+  useEffect(() => () => {
+    terrainMaterial.dispose();
+  }, [terrainMaterial, chunks]);
 
   useEffect(() => {
     confirmedChunkCount.current = 0;
@@ -275,6 +317,9 @@ export default function EmberPlanetWorldRenderer() {
     <>
       <PlanetCullingRoot occluderRadius={planetSettings.radius + planetSettings.seaLevel}>
         <EmberTerrainRenderer />
+        <WaterRenderer physics={false} depthEffects opacity={0.62} renderOrder={1} terrainChunks={getEmberTerrainChunks()} palette={EMBER_WATER_PALETTE} />
+        <EmberVegetation />
+        <EmberGrass />
       </PlanetCullingRoot>
 
       {(JSON.parse(structureJson) as SurfaceBoxProps[]).map((box, index) => <SurfaceBox key={index} {...box} />)}

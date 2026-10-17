@@ -1,0 +1,9 @@
+// Local isolated test fixture only. Do not deploy this file to an existing project.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /settings/{uid} {
+      allow read, write: if false;
+    }
+  }
+}

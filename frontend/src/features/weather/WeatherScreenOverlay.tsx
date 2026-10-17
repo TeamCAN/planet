@@ -147,7 +147,7 @@ function moveTowards(current: number, target: number, maximumDelta: number) {
 }
 
 function getWeatherFrostStrength(weather: WeatherKind) {
-  return weather === WeatherType.Clear ? 0 : WEATHER_EDGE_FROST_STRENGTH;
+  return weather === WeatherType.Blizzard ? WEATHER_EDGE_FROST_STRENGTH : 0;
 }
 
 export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOverlayProps) {
@@ -223,6 +223,9 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
     let fullProgress = 0;
     let previousTime = performance.now();
     let animationFrame = 0;
+    let idleTimer = 0;
+    let overlayVisible = false;
+    root.style.visibility = 'hidden';
 
     const render = (now: number) => {
       const delta = Math.min((now - previousTime) / 1000, 0.1);
@@ -258,6 +261,18 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
       root.style.setProperty('--frost-full', fullProgress.toFixed(4));
       root.style.setProperty('--frost-total', totalProgress.toFixed(4));
 
+      const visible = totalProgress > 0 || edgeTarget > 0 || fullTarget > 0;
+      if (visible !== overlayVisible) {
+        overlayVisible = visible;
+        root.style.visibility = visible ? 'visible' : 'hidden';
+      }
+      if (!visible) {
+        idleTimer = window.setTimeout(() => {
+          animationFrame = window.requestAnimationFrame(render);
+        }, 100);
+        return;
+      }
+
       const pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
       const width = Math.max(1, Math.round(canvas.clientWidth * pixelRatio));
       const height = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
@@ -281,6 +296,7 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
 
     return () => {
       window.cancelAnimationFrame(animationFrame);
+      window.clearTimeout(idleTimer);
       image.onload = null;
       gl.deleteBuffer(positionBuffer);
       gl.deleteTexture(texture);
