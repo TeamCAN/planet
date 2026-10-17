@@ -51,6 +51,8 @@ interface RemotePlayerProps {
 // 보간(interpolation) 속도 조절 상수
 // 값이 클수록 빠르게 목표 위치에 도달 (0~1 사이 권장)
 const INTERPOLATION_DAMPING = 13.4;
+// Farther than any player covers between two transforms, even dashing or knocked back.
+const TELEPORT_DISTANCE_SQ = 25 * 25;
 
 function RemoteSnowballSlot({ peerId }: { peerId: string }) {
     const shape = useRemoteSnowballStore(useShallow((state) => {
@@ -142,9 +144,19 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             isProneRef.current = latestTransform.isProne ?? false;
         }
 
-        const interpolationAlpha = 1 - Math.exp(-delta * INTERPOLATION_DAMPING);
-        currentPositionRef.current.lerp(targetPositionRef.current, interpolationAlpha);
-        currentRotationRef.current.slerp(targetRotationRef.current, interpolationAlpha);
+        // A jump this large is a respawn or recovery teleport, not movement: snap instead of
+        // gliding across the planet for the next second.
+        const teleported = currentPositionRef.current.distanceToSquared(targetPositionRef.current) > TELEPORT_DISTANCE_SQ;
+        if (teleported) {
+            currentPositionRef.current.copy(targetPositionRef.current);
+            currentRotationRef.current.copy(targetRotationRef.current);
+            previousPositionRef.current?.copy(targetPositionRef.current);
+            motionSpeedRef.current = 0;
+        } else {
+            const interpolationAlpha = 1 - Math.exp(-delta * INTERPOLATION_DAMPING);
+            currentPositionRef.current.lerp(targetPositionRef.current, interpolationAlpha);
+            currentRotationRef.current.slerp(targetRotationRef.current, interpolationAlpha);
+        }
 
         if (previousPositionRef.current && delta > 0) {
             const measuredSpeed = Math.min(
@@ -191,8 +203,14 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
         surfaceRotationRef.current.copy(_remoteLookObject.quaternion);
 
         if (rbRef.current) {
-            rbRef.current.setNextKinematicTranslation(currentPositionRef.current);
-            rbRef.current.setNextKinematicRotation(surfaceRotationRef.current);
+            if (teleported) {
+                // A kinematic step across the planet would sweep (and shove) everything in between.
+                rbRef.current.setTranslation(currentPositionRef.current, true);
+                rbRef.current.setRotation(surfaceRotationRef.current, true);
+            } else {
+                rbRef.current.setNextKinematicTranslation(currentPositionRef.current);
+                rbRef.current.setNextKinematicRotation(surfaceRotationRef.current);
+            }
         }
 
         if (meshRef.current) {
