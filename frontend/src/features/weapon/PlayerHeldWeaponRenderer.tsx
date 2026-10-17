@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { HeldWeaponModel } from "@/features/weapon/HeldWeaponModel";
+import { useProgressionStore } from "@/features/progression/useProgressionStore";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
 import {
   getHeldWeaponForward,
@@ -25,6 +26,7 @@ export default function PlayerHeldWeaponRenderer() {
   const groupRef = useRef<THREE.Group>(null);
   const weaponId = useWeaponHudStore((state) => state.weaponId);
   const isAiming = useWeaponHudStore((state) => state.isAiming);
+  const secondaryWeaponId = useProgressionStore((state) => state.snapshot.stats.secondaryWeapon);
 
   useFrame(() => {
     const group = groupRef.current;
@@ -48,7 +50,7 @@ export default function PlayerHeldWeaponRenderer() {
 
   return (
     <group ref={groupRef}>
-      <HeldWeaponModel weaponId={weaponId} />
+      <HeldWeaponModel weaponId={weaponId} secondaryWeaponId={secondaryWeaponId} />
     </group>
   );
 }

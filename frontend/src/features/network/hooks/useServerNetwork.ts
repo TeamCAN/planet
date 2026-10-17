@@ -676,6 +676,7 @@ export const useServerNetwork = () => {
     const syncTransform = (position: NetworkTransform['position'], rotation: NetworkTransform['rotation'], isProne?: boolean) => emitMessage({
       type: 'transform',
       data: { position: {...position}, rotation: {...rotation}, isProne: Boolean(isProne),
+        bodyScale: useProgressionStore.getState().snapshot.stats.bodyScale,
         knockbackAckId: useNetworkStore.getState().lastKnockbackAckId,
         scene: useSceneStore.getState().currentScene },
     });
@@ -738,6 +739,7 @@ export const useServerNetwork = () => {
       requestSnowImpactHillCarve, requestPlayerRespawn: () => emitMessage({type:'playerRespawnRequest', data:{}}),
       selectProgression: data => emitMessage({ type: 'progressionSelectRequest', data }),
       syncProgression: () => emitMessage({ type: 'progressionSyncRequest', data: {} }),
+      grantProgression: data => emitMessage({ type: 'progressionDebugGrant', data }),
       activateSkill: () => emitMessage({ type: 'activeSkillRequest', data: {} }),
       broadcastPlayerLeave: () => emitMessage({type:'playerDeathRequest', data:{}}), disconnectAll,
       requestBalanceSync: () => socketRef.current?.emit(socketEvents.balanceSync, {}),

@@ -96,6 +96,8 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
       ref={rbRef}
       type="dynamic"
       colliders={false}
+      // 작고 빠른 공이라 프레임이 떨어지면 한 스텝에 지면을 뚫고 지나가 땅속에서 터진다. 연속 충돌 검사로 막는다.
+      ccd
       position={[request.position.x, request.position.y, request.position.z]}
       linearDamping={GRENADE_LINEAR_DAMPING}
       angularDamping={GRENADE_ANGULAR_DAMPING}

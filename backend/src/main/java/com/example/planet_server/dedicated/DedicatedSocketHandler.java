@@ -288,6 +288,14 @@ public class DedicatedSocketHandler {
 			return;
 		}
 		if ("weaponFire".equals(message.type()) && !runtime.applyWeaponFire(state.sessionId(), state.playerId(), trusted.data())) return;
+		if ("grenadeThrow".equals(message.type())) {
+			boolean thrown = runtime.applyGrenadeThrow(state.sessionId(), state.playerId(), trusted.data());
+			// The thrower always hears the server stock back, so a refused or racing throw cannot leave the counts apart.
+			runtime.progressionState(state.sessionId(), state.playerId()).ifPresent(progress ->
+					client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(state.sessionId(), progress)));
+			if (!thrown) return;
+		}
+		if ("grenadeExplode".equals(message.type())) runtime.applyGrenadeExplode(state.sessionId(), state.playerId(), trusted.data());
 		if ("weaponHitscanCandidate".equals(message.type())) {
 			runtime.applyHitscanCandidate(state.sessionId(), state.playerId(), trusted.data())
 					.ifPresent(result -> client.sendEvent(DedicatedSocketEvents.HITSCAN_RESULT, wire(state.sessionId(), result)));
@@ -309,8 +317,10 @@ public class DedicatedSocketHandler {
                     });
 			return;
 		}
+        // Same gate as the balance panel: only development-mode users may grant themselves upgrades.
+        if ("progressionDebugGrant".equals(message.type()) && !canEditBalance(state.playerId())) return;
         if ("progressionSelectRequest".equals(message.type()) || "progressionSyncRequest".equals(message.type())
-                || "activeSkillRequest".equals(message.type())) {
+                || "activeSkillRequest".equals(message.type()) || "progressionDebugGrant".equals(message.type())) {
             runtime.progressionRequest(state.sessionId(), state.playerId(), message.type(), trusted.data()).ifPresent(result ->
                     client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(state.sessionId(), result)));
             return;
@@ -471,14 +481,14 @@ public class DedicatedSocketHandler {
 					"snowImpactHillRemove", "snowTrail", "weaponFire", "grenadeThrow", "grenadeExplode",
 					"itemPickup", "itemDebugSpawn",
 					"chat", "nameTagSync", "playerDeathRequest", "playerRespawnRequest", "weaponHitscanCandidate", "itemPickupRequest",
-                    "progressionSelectRequest", "progressionSyncRequest", "activeSkillRequest" -> true;
+                    "progressionSelectRequest", "progressionSyncRequest", "activeSkillRequest", "progressionDebugGrant" -> true;
 			default -> false;
 		};
 	}
 
 	private boolean isTransientActivity(String type) {
 		return switch (type) {
-			case "chat", "nameTagSync", "progressionSelectRequest", "progressionSyncRequest" -> false;
+			case "chat", "nameTagSync", "progressionSelectRequest", "progressionSyncRequest", "progressionDebugGrant" -> false;
 			default -> true;
 		};
 	}

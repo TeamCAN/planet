@@ -11,7 +11,7 @@ export interface ActivityProbe {
 }
 
 export const isPlayerActivity = (type: string) => ![
-  'chat', 'nameTagSync', 'progressionSelectRequest', 'progressionSyncRequest',
+  'chat', 'nameTagSync', 'progressionSelectRequest', 'progressionSyncRequest', 'progressionDebugGrant',
 ].includes(type);
 
 /** Renew activity leases independently of session membership and local player pose. */

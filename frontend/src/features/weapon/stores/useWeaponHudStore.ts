@@ -15,6 +15,8 @@ interface WeaponHudState {
   triggerHeld: boolean;
   reloadProgress: number;
   emptyClickUntil: number;
+  // 보조무기 게이지(에너지 잔량, 과열도, 재사용 진행도, 0~1). locked면 과열로 발사가 막힌 상태다.
+  gauge: { kind: "energy" | "heat" | "cooldown"; value: number; locked: boolean; remainingMs?: number } | null;
   setSnapshot: (snapshot: Omit<WeaponHudState, "setSnapshot" | "reset">) => void;
   reset: () => void;
 }
@@ -28,6 +30,7 @@ const initialWeaponHudSnapshot = {
   triggerHeld: false,
   reloadProgress: 0,
   emptyClickUntil: 0,
+  gauge: null as WeaponHudState["gauge"],
 };
 
 export const useWeaponHudStore = create<WeaponHudState>((set) => ({

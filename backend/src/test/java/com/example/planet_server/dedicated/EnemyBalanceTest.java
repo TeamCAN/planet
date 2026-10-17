@@ -113,6 +113,8 @@ class EnemyBalanceTest {
         Map<String, PlayerProgression> progression = CombatAuthorityTest.field(runtime, "a", "progression");
         Map<String, AtomicReference<EnemySnapshot>> enemies = CombatAuthorityTest.field(runtime, "a", "enemies");
         place("veteran");
+        // This test is about ordinary spawns; keep the boss hunt for a high-level player out of the count.
+        CombatAuthorityTest.setField(runtime, "a", "nextBossAt", Long.MAX_VALUE);
         progression.get("veteran").addExperience(100_000);
         int level = progression.get("veteran").level();
         // No elites and no ranged enemies, so hp and speed are deterministic.

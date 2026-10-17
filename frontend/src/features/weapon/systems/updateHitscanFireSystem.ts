@@ -17,12 +17,16 @@ import { WeaponRef } from "@/core/traits/WeaponRef";
 import { canPerformNetworkActivity, useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
-import { getWeaponRecoilSettings, isFirearmWeaponDefinition, isFirearmWeaponId, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { startMovementBurst } from "@/features/player/movementBurst";
+import { showLiveLaserBeam } from "@/features/weapon/liveLaserBeam";
+import { SECONDARY_GAUGE } from "@/features/weapon/systems/updateSecondaryGaugeSystem";
+import { getSecondaryWeaponDef, getSecondaryWeaponId, getWeaponDef, getWeaponRecoilSettings, isFirearmWeaponDefinition, isFirearmWeaponId } from "@/features/weapon/weaponDefs";
 import { canReloadAmmo } from "@/features/weapon/weaponAmmo";
 import { addCameraRecoil } from "@/features/camera/cameraInputBuffer";
 import { sound } from "@/features/audio/sound";
 
 const EMPTY_CLICK_MS = 260;
+const KATANA_DASH_MS = 160;
 const SURFACE_HIT_MEMBERSHIP = 0x0001 | 0x0008;
 
 const _modelRay = new THREE.Raycaster();
@@ -62,6 +66,13 @@ function applyDirectionSpread(direction: THREE.Vector3, spreadDeg: number) {
     .normalize();
 }
 
+// 다음 발사까지의 간격. 탄창이 없는 근접 무기는 장전 증강이 이 재사용 시간을 줄인다.
+export function getFireIntervalMs(
+  def: { fireRate: number }, melee: boolean, stats: { fireRateMultiplier: number; reloadMultiplier: number },
+) {
+  return 1000 / (def.fireRate * stats.fireRateMultiplier) * (melee ? stats.reloadMultiplier : 1);
+}
+
 interface ReloadState {
   isReloading: boolean;
   isAiming: boolean;
@@ -82,16 +93,30 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     const weaponId = weapon.currentWeaponId;
     if (!isFirearmWeaponId(weaponId)) return;
 
-    const def = WEAPON_DEFS[weaponId];
+    const def = getWeaponDef(weaponId);
     if (!isFirearmWeaponDefinition(def)) return;
 
     const ammo = weapon.ammoByWeaponId[weaponId];
+    const secondary = weaponId === "PISTOL" ? getSecondaryWeaponDef() : null;
+    // 레이저는 누르고 있는 동안 발사 간격과 무관하게 매 프레임 광선을 이어 그린다.
+    if (secondary?.gauge === "energy" && weapon.triggerHeld && !weapon.switchedWeaponThisFrame && ammo.magazineAmmo >= 1) {
+      camera.updateWorldMatrix(true, false);
+      _modelRay.setFromCamera(_screenCenter, camera);
+      const beamAim = resolveAimRay(world, rapierWorld, _modelRay.ray.origin, _modelRay.ray.direction, secondary.range, character.rigidBody);
+      getHeldWeaponMuzzleWorldPosition(character, weapon.isAiming, _muzzleOrigin);
+      showLiveLaserBeam(_muzzleOrigin, beamAim.point, now);
+    }
     const shouldFire = def.fireMode === "auto" ? weapon.triggerHeld : weapon.triggerPressedThisFrame;
 
     if (weapon.switchedWeaponThisFrame) return;
     if (!shouldFire || weapon.isReloading || now < weapon.fireCooldownUntil) return;
 
-    if (ammo.magazineAmmo <= 0) {
+    // 근접 돌진 무기는 탄약을 쓰지 않고 발사 간격만 따른다.
+    const dashDistance = secondary?.dashDistance ?? 0;
+    // 과열된 동안에는 식을 때까지 쏘지 못한다.
+    if (secondary?.gauge === "heat" && weapon.secondaryOverheated) return;
+    // 에너지는 소수로 차오르므로 한 발 분량이 모였는지로 판단한다.
+    if (dashDistance === 0 && ammo.magazineAmmo < 1) {
       if (canReloadAmmo(ammo, def)) {
         startReload(weapon, now);
         return;
@@ -102,11 +127,19 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     }
 
     const isAiming = weapon.isAiming;
-    ammo.magazineAmmo -= 1;
-    void sound.play('weaponFire', { volume: 0.45 });
+    if (dashDistance === 0) ammo.magazineAmmo -= 1;
+    if (secondary) {
+      weapon.secondaryFiredAt = now;
+      if (secondary.gauge === "heat") {
+        weapon.secondaryHeat = Math.min(1, weapon.secondaryHeat + SECONDARY_GAUGE.heatPerShot);
+        weapon.secondaryOverheated = weapon.secondaryHeat >= 1;
+      }
+    }
+    if (!secondary?.beam) void sound.play('weaponFire', { volume: 0.45 });
     weapon.shotSequence += 1;
-    weapon.fireCooldownUntil = now + 1000 / (def.fireRate * useProgressionStore.getState().snapshot.stats.fireRateMultiplier);
-    if (ammo.magazineAmmo <= 0 && canReloadAmmo(ammo, def)) {
+    const stats = useProgressionStore.getState().snapshot.stats;
+    weapon.fireCooldownUntil = now + getFireIntervalMs(def, dashDistance > 0, stats);
+    if (dashDistance === 0 && ammo.magazineAmmo < 1 && canReloadAmmo(ammo, def)) {
       startReload(weapon, now);
     }
 
@@ -130,10 +163,19 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       muzzleOrigin: { x: _muzzleOrigin.x, y: _muzzleOrigin.y, z: _muzzleOrigin.z },
       direction: { x: _direction.x, y: _direction.y, z: _direction.z },
       firedAt: Date.now(),
+      ...(weaponId === "PISTOL" && getSecondaryWeaponId() !== "PISTOL" ? { secondary: getSecondaryWeaponId() } : {}),
     };
 
+    if (dashDistance > 0) {
+      // 피해는 서버가 돌진 경로를 따라 판정한다. 여기서는 몸만 내보내고 발사 사실을 알린다.
+      // 돌진 거리는 무기 전용 강화로 늘어나므로 서버가 내려준 값을 쓴다.
+      startMovementBurst(_direction, stats.dashDistance || dashDistance, KATANA_DASH_MS);
+      useNetworkStore.getState().syncWeaponFire?.(payload);
+      return;
+    }
+
     const recoil = getWeaponRecoilSettings(weaponId);
-    const recoilMultiplier = isAiming ? def.adsRecoilMultiplier : 1;
+    const recoilMultiplier = (isAiming ? def.adsRecoilMultiplier : 1) * stats.recoilMultiplier;
     addCameraRecoil(
       recoil.recoilPitch * recoilMultiplier,
       recoil.recoilYaw * recoilMultiplier,
