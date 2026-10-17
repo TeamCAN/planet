@@ -11,6 +11,7 @@ import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import WeaponGameplayTick from "@/features/weapon/lifecycles/WeaponGameplayTick";
 import { SkillEffects } from '@/features/progression/SkillEffects';
+import { AutoAttackDrones } from '@/features/progression/AutoAttackDrones';
 import WeaponFireFxRenderer from "@/features/weapon/WeaponFireFxRenderer";
 import { GrenadeExplosionFxRenderer } from "@/features/weapon/GrenadeExplosionFxRenderer";
 import { GrenadeRenderer } from "@/features/weapon/GrenadeRenderer";
@@ -18,6 +19,7 @@ import { GrenadeTrajectoryPreview } from "@/features/weapon/components/GrenadeTr
 import PlayerHeldWeaponRenderer from "@/features/weapon/PlayerHeldWeaponRenderer";
 import { EnemySpawner } from "@/features/enemy/EnemySpawner";
 import { EnemyProjectileRenderer } from "@/features/enemy/EnemyProjectileRenderer";
+import { EnemyWeakPointMarkers } from "@/features/enemy/EnemyWeakPointMarkers";
 import { EnemyGameplayTick } from "@/features/enemy/lifecycles/EnemyGameplayTick";
 import { EnemyDropItemBridge } from "@/features/enemy/lifecycles/EnemyDropItemBridge";
 import { useLocalPlayerSpawn, type LocalPlayerSpawnPlanners } from '@/features/spawn/hooks/useLocalPlayerSpawn';
@@ -55,6 +57,7 @@ export default function EmberPlanetScene() {
       <PhysicsTick />
       <WeaponGameplayTick />
       <SkillEffects />
+      <AutoAttackDrones />
       <EnemyGameplayTick />
       <NetworkTick active={gameplayRevealed} />
       <NetworkEventDrainer />
@@ -64,6 +67,7 @@ export default function EmberPlanetScene() {
       <PlayerBiomeTracker terrain={getEmberTerrainChunks()} />
       <EnemySpawner />
       <EnemyProjectileRenderer />
+      <EnemyWeakPointMarkers />
       <EnemyDropItemBridge />
       <SlimeFragmentRenderer />
       <PlayerHeldWeaponRenderer />

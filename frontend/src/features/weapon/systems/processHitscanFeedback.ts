@@ -6,6 +6,7 @@ import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { addCameraShake, addFovPunch } from "@/features/camera/cameraInputBuffer";
 import { sound } from "@/features/audio/sound";
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
+import { getSecondaryWeaponDef } from "@/features/weapon/weaponDefs";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 
 const TARGET_FLASH_MS = 140;
@@ -28,8 +29,11 @@ function playHitscanImpactFeedback(hit: HitscanTargetCandidate, settings: HitFee
     kind: "target",
   });
   if (predicted) return;
-  addCameraShake(settings.shakeIntensity, settings.shakeMs);
-  addFovPunch(settings.fovPunch, settings.fovRecovery);
+  // 광선 무기는 초당 수십 번 맞으므로 화면을 흔들지 않는다.
+  if (!(hit.weaponId === "PISTOL" && getSecondaryWeaponDef().beam)) {
+    addCameraShake(settings.shakeIntensity, settings.shakeMs);
+    addFovPunch(settings.fovPunch, settings.fovRecovery);
+  }
   void sound.play(hit.weaponId === "PISTOL" ? "weaponHitHeavy" : "weaponHitConfirm", {
     volume: hit.weaponId === "PISTOL" ? 0.75 : 0.55,
   });

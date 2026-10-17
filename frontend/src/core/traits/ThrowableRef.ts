@@ -15,4 +15,6 @@ export const ThrowableRef = trait(() => ({
   lastConsumedThrowPressSeq: 0,
   lastConsumedThrowReleaseSeq: 0,
   throwSequence: 0,
+  // 마지막으로 반영한 서버 스냅샷 번호. 새로 만들어진 플레이어는 -1이라 곧바로 서버 보유 수를 받는다.
+  appliedStockVersion: -1,
 }));

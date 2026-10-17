@@ -6,7 +6,7 @@ import java.util.Map;
 /** Accessed under the room monitor. All durations use server monotonic milliseconds. */
 final class CombatBudget {
     private double candidateTokens = 10, pickupTokens = 10, fireDebt, fireTokens = 2;
-    private double fireRateMultiplier = 1;
+    private double fireRateMultiplier = 1, fireTokenRate = .009;
     private long lastAt, highestShot;
     private final Map<String, Shot> shots = new LinkedHashMap<>();
     record Shot(String weapon, long expiresAt, boolean consumed,
@@ -25,7 +25,7 @@ final class CombatBudget {
         candidateTokens = Math.min(10, candidateTokens + elapsed * .030);
         pickupTokens = Math.min(10, pickupTokens + elapsed * .010);
         fireDebt = Math.max(0, fireDebt - elapsed);
-        fireTokens = Math.min(2, fireTokens + elapsed * .009 * fireRateMultiplier);
+        fireTokens = Math.min(2, fireTokens + elapsed * fireTokenRate * fireRateMultiplier);
         lastAt = now;
         shots.values().removeIf(shot -> shot.expiresAt() <= now);
     }
@@ -47,10 +47,18 @@ final class CombatBudget {
     }
 
     boolean fire(String id, String weapon, long now, double multiplier) {
+        return fire(id, weapon, now, multiplier, 0);
+    }
+
+    /** secondaryIntervalMs > 0 replaces the pistol interval while a capstone weapon holds the secondary slot. */
+    boolean fire(String id, String weapon, long now, double multiplier, double secondaryIntervalMs) {
         // Refill at the server-owned upgraded rate; retaining the same two-shot burst cap.
         fireRateMultiplier = multiplier;
+        // The burst refill must keep up with the fastest weapon this player may fire.
+        fireTokenRate = secondaryIntervalMs > 0 ? Math.max(.009, 1 / secondaryIntervalMs) : .009;
         refill(now);
         double interval = switch (weapon) { case "RIFLE" -> 1000.0 / 9; case "PISTOL" -> 1000.0 / 3; default -> 0; };
+        if (secondaryIntervalMs > 0 && "PISTOL".equals(weapon)) interval = secondaryIntervalMs;
         interval /= multiplier;
         long sequence;
         try { sequence = Long.parseLong(id); } catch (NumberFormatException invalid) { return false; }

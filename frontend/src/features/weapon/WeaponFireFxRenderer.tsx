@@ -3,6 +3,10 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { getHitFeelSettings, HIT_FEEL_DECAL_LIMIT } from "./hitFeelSettings";
 import { useWeaponFxStore, FIRE_FX_LIMIT, IMPACT_FX_LIMIT } from "./stores/useWeaponFxStore";
+import { liveLaserBeam } from "./liveLaserBeam";
+
+const LASER_BEAM_MAX_LENGTH = 120;
+const REMOTE_LASER_BEAM_MS = 75;
 
 // Allocate GPU resources once. Animation never publishes React state or mounts meshes.
 function createBatch(geometry: THREE.BufferGeometry, capacity: number, opacity = 1) {
@@ -20,7 +24,8 @@ function createBatch(geometry: THREE.BufferGeometry, capacity: number, opacity =
 
 export default function WeaponFireFxRenderer() {
   const pool = useMemo(() => ({
-    tracers: createBatch(new THREE.CylinderGeometry(0.035, 0.01, 1, 8), FIRE_FX_LIMIT),
+    // 발사마다의 궤적에 이어지는 레이저 광선 하나를 더한다.
+    tracers: createBatch(new THREE.CylinderGeometry(0.035, 0.01, 1, 8), FIRE_FX_LIMIT + 1),
     cores: createBatch(new THREE.SphereGeometry(1, 12, 12), FIRE_FX_LIMIT + IMPACT_FX_LIMIT),
     particles: createBatch(new THREE.BoxGeometry(1, 1, 1), IMPACT_FX_LIMIT * 26),
     rings: createBatch(new THREE.RingGeometry(0.2, 0.28, 28), IMPACT_FX_LIMIT, 0.68),
@@ -55,17 +60,33 @@ export default function WeaponFireFxRenderer() {
       const source = fire.muzzleOrigin ?? fire.origin;
       origin.set(source.x, source.y, source.z);
       direction.set(fire.direction.x, fire.direction.y, fire.direction.z).normalize();
-      let length = fire.weaponId === "PISTOL" ? 28 : 20;
+      // 레이저는 날아가는 탄이 아니라 총구에서 맞은 곳까지 이어지는 광선이다.
+      const beam = fire.weaponId === "PISTOL" && fire.secondary === "LASER";
+      // 내 레이저는 아래의 이어지는 광선 하나로 그린다. 남의 레이저는 가장 최근 발사만 남겨 겹쳐 보이지 않게 한다.
+      if (beam && (!fire.remote || age > REMOTE_LASER_BEAM_MS)) continue;
+      let length = beam ? LASER_BEAM_MAX_LENGTH : fire.weaponId === "PISTOL" ? 28 : 20;
       if (fire.tracerTarget) {
         direction.set(fire.tracerTarget.x, fire.tracerTarget.y, fire.tracerTarget.z).sub(origin);
-        length = Math.min(length, direction.length()); direction.normalize();
+        length = beam ? direction.length() : Math.min(length, direction.length()); direction.normalize();
       }
       object.position.copy(origin).addScaledVector(direction, length / 2);
       object.quaternion.setFromUnitVectors(pool.up, direction);
-      object.scale.set(fade, length, fade);
-      put(pool.tracers, fire.remote ? "#7cf3ff" : "#ffbd7d");
+      const width = beam ? 1.4 : fade;
+      object.scale.set(width, length, width);
+      put(pool.tracers, beam ? "#6cf2ff" : fire.remote ? "#7cf3ff" : "#ffbd7d");
       object.position.copy(origin); object.scale.setScalar(0.22 * Math.max(0, 1 - age / 50));
       put(pool.cores, fire.remote ? "#b7f8ff" : "#ffd1a1");
+    }
+    if (now < liveLaserBeam.until) {
+      direction.copy(liveLaserBeam.target).sub(liveLaserBeam.origin);
+      const length = direction.length();
+      if (length > 0.01) {
+        object.position.copy(liveLaserBeam.origin).addScaledVector(direction.normalize(), length / 2);
+        object.quaternion.setFromUnitVectors(pool.up, direction);
+        const width = 1.5 + Math.sin(now * 0.05) * 0.2;
+        object.scale.set(width, length, width);
+        put(pool.tracers, "#6cf2ff");
+      }
     }
     for (const impact of impacts) {
       const age = Math.max(0, now - impact.receivedAt);

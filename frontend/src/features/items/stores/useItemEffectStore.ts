@@ -37,6 +37,10 @@ export const useItemEffectStore = create<ItemEffectState>((set, get) => {
     // Experience crystals update progression through server snapshots, never local effect replay.
     DUMMY_DROP: () => {},
     DUMMY_DROP_ELITE: () => {},
+    // 회복량은 서버가 체력 스냅샷으로 내려준다.
+    HEALTH_PACK: () => {},
+    // 보유 수는 서버가 성장 스냅샷으로 내려준다.
+    GRENADE_PACK: () => {},
   };
 
   return {

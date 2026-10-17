@@ -24,6 +24,7 @@
     "test:network-activity": "tsx src/scripts/_test-network-activity.mjs",
     "test:background-hit": "tsx src/scripts/_test-background-hit.ts",
     "test:progression": "tsx src/scripts/_test-progression.ts",
+    "test:augments": "tsx src/scripts/_test-augments.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
     "test:cloud-webgpu": "node scripts/test-cloud-mask-webgpu.mjs",
     "test:settings": "tsx src/scripts/_test-user-settings.ts",

@@ -39,6 +39,8 @@ import { SnowballRef } from '@/core/traits/SnowballRef';
 import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
 import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
 import { resetSnowPlayerMovementState } from '@/core/systems/updateSnowPlayerMovement';
+import { applyBodyScale, clampBodyScale } from '@/features/player/bodyScale';
+import { useProgressionStore } from '@/features/progression/useProgressionStore';
 
 const _playerFramePosition = new THREE.Vector3();
 const _playerFrameDisplacement = new THREE.Vector3();
@@ -50,6 +52,7 @@ const _proneScale = new THREE.Vector3(
   playerSettings.proneVisualScale.z,
 );
 const _visualOffset = new THREE.Vector3();
+const _targetScale = new THREE.Vector3();
 const PLAYER_SETUP_MAX_ATTEMPTS = 120;
 const DEFAULT_PLAYER_POSITION: [number, number, number] = [0, 5, 0];
 const MAX_DASH_EFFECT_SPEED = 22;
@@ -206,8 +209,10 @@ const Player = ({
       // 엎드리면 원격 플레이어와 같은 비율로 납작하게 눌린다
       const isProne = characterAnimationRef.current?.isProne ?? false;
       const postureAlpha = 1 - Math.exp(-delta * 14);
-      meshRef.current.scale.lerp(isProne ? _proneScale : _standingScale, postureAlpha);
+      _targetScale.copy(isProne ? _proneScale : _standingScale);
       _visualOffset.set(0, isProne ? playerSettings.proneVisualYOffset : 0, 0);
+      applyBodyScale(_targetScale, _visualOffset, clampBodyScale(useProgressionStore.getState().snapshot.stats.bodyScale));
+      meshRef.current.scale.lerp(_targetScale, postureAlpha);
       meshRef.current.position.lerp(_visualOffset, postureAlpha);
     }
 

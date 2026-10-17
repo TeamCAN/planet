@@ -20,4 +20,8 @@ export const WeaponRef = trait(() => ({
   switchWeaponRequested: null as WeaponId | null,
   switchedWeaponThisFrame: false,
   aimHeld: false,
+  // 보조무기 게이지: 개틀링 과열도(0~1)와 마지막 발사 시각
+  secondaryHeat: 0,
+  secondaryOverheated: false,
+  secondaryFiredAt: 0,
 }));
