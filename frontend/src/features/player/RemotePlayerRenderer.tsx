@@ -26,6 +26,7 @@ import type { NetworkTransform } from '@/features/network/types';
 import { StunStars } from '@/features/graphic/effects/StunStars';
 import { useRemotePlayerStore } from './stores/useRemotePlayerStore';
 import { useSpawnProtectionStore } from '@/features/spawn/stores/useSpawnProtectionStore';
+import { applyBodyScale, clampBodyScale } from '@/features/player/bodyScale';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -39,6 +40,7 @@ const _proneScale = new THREE.Vector3(
     playerSettings.proneVisualScale.z,
 );
 const _visualOffset = new THREE.Vector3();
+const _targetScale = new THREE.Vector3();
 const MIN_FORWARD_LENGTH_SQ = 0.000001;
 const MAX_REMOTE_ANIMATION_SPEED = 22;
 
@@ -104,6 +106,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
     const previousPositionRef = useRef<THREE.Vector3 | null>(null);
     const motionSpeedRef = useRef(0);
     const isProneRef = useRef(initialTransform.isProne ?? false);
+    const bodyScaleRef = useRef(clampBodyScale(initialTransform.bodyScale));
 
     const meshRef = useRef<THREE.Group>(null);
     usePlanetLightBounceEntity(meshRef);
@@ -140,6 +143,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
                 latestTransform.rotation.w,
             );
             isProneRef.current = latestTransform.isProne ?? false;
+            bodyScaleRef.current = clampBodyScale(latestTransform.bodyScale);
         }
 
         const interpolationAlpha = 1 - Math.exp(-delta * INTERPOLATION_DAMPING);
@@ -196,9 +200,10 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
         }
 
         if (meshRef.current) {
-            const targetScale = isProneRef.current ? _proneScale : _standingScale;
-            meshRef.current.scale.lerp(targetScale, 1 - Math.exp(-delta * 14));
+            _targetScale.copy(isProneRef.current ? _proneScale : _standingScale);
             _visualOffset.set(0, isProneRef.current ? playerSettings.proneVisualYOffset : 0, 0);
+            applyBodyScale(_targetScale, _visualOffset, bodyScaleRef.current);
+            meshRef.current.scale.lerp(_targetScale, 1 - Math.exp(-delta * 14));
             meshRef.current.position.lerp(_visualOffset, 1 - Math.exp(-delta * 14));
         }
 

@@ -34,7 +34,7 @@ class PlayerProgressionTest {
 
     static void acquire(PlayerProgression p, PlayerProgression.Upgrade upgrade, int rank) {
         p.addExperience(Integer.MAX_VALUE);
-        for (int i = 0; i < 60 && p.rank(upgrade) < rank; i++) {
+        for (int i = 0; i < 90 && p.rank(upgrade) < rank; i++) {
             var s = p.snapshot(0);
             String id = s.offer().options().contains(upgrade.name()) ? upgrade.name() : s.offer().options().getFirst();
             assertThat(p.select(s.offer().offerId(), id, s.revision())).isEqualTo("OK");
@@ -75,26 +75,91 @@ class PlayerProgressionTest {
         assertThat(p.snapshot(0).pendingChoices()).isZero();
     }
     @Test void maxRanksAreExcludedAndExhaustedCatalogOffersRepeatableHeal() {
-        var p = new PlayerProgression(); p.addExperience(Integer.MAX_VALUE);
+        var p = new PlayerProgression(); p.random = capstoneRoll(1, 0); p.addExperience(Integer.MAX_VALUE);
         boolean sawTwo = false, sawOne = false;
-        for (int i = 0; i < 55; i++) {
+        // 15 upgrades x 5 ranks plus the 3-rank recoil line; the capstone roll never succeeds here.
+        for (int i = 0; i < 78; i++) {
             var s = p.snapshot(0);
             if (s.offer().options().size() == 2) sawTwo = true;
             if (s.offer().options().size() == 1) sawOne = true;
-            for (String id : s.offer().options()) assertThat(s.upgradeRanks().getOrDefault(id, 0)).isLessThan(5);
+            for (String id : s.offer().options())
+                assertThat(s.upgradeRanks().getOrDefault(id, 0)).isLessThan(PlayerProgression.Upgrade.valueOf(id).maxRank);
             assertThat(p.select(s.offer().offerId(), s.offer().options().getFirst(), s.revision())).isEqualTo("OK");
         }
         assertThat(sawTwo).isTrue(); assertThat(sawOne).isTrue();
-        var s = p.snapshot(0);
-        assertThat(s.offer().options()).containsExactly("HEAL");
-        p.select(s.offer().offerId(), "HEAL", s.revision());
-        assertThat(p.snapshot(0).offer().options()).containsExactly("HEAL");
-        assertThat(p.snapshot(0).upgradeRanks().values()).allMatch(rank -> rank == 5);
-        assertThat(p.stats().maxHealth()).isEqualTo(200);
+        assertThat(p.snapshot(0).upgradeRanks()).allSatisfy((id, rank) ->
+                assertThat(rank).isEqualTo(PlayerProgression.Upgrade.valueOf(id).maxRank));
+        assertThat(p.stats().recoilMultiplier()).isEqualTo(1 - .15 * 3);
+        assertThat(p.stats().maxHealth()).isEqualTo(300);
         assertThat(p.stats().rifleDamage()).isEqualTo(43.75);
         assertThat(p.stats().pistolDamage()).isEqualTo(90);
         assertThat(p.stats().reloadMultiplier()).isEqualTo(.6);
         assertThat(p.stats().fireRateMultiplier()).isEqualTo(1.5);
+        assertThat(p.stats().moveSpeedMultiplier()).isEqualTo(1.4);
+        assertThat(p.stats().bodyScale()).isEqualTo(.6);
+        assertThat(p.stats().blinkDistance()).isEqualTo(10);
+        assertThat(p.stats().blinkCooldownMs()).isEqualTo(4000);
+        assertThat(p.stats().grenadeDamage()).isEqualTo(562.5);
+        assertThat(p.stats().grenadeRadius()).isEqualTo(10.5);
+        assertThat(p.stats().maxGrenades()).isEqualTo(4);
+        assertThat(p.stats().grenades()).isEqualTo(4); // each new pouch slot arrives filled
+        // With nothing else left, the unlocked capstone is offered without a roll, then only HEAL remains.
+        var s = p.snapshot(0);
+        assertThat(s.offer().options()).containsExactly("ULT_LASER");
+        p.select(s.offer().offerId(), "ULT_LASER", s.revision());
+        // The weapon line opens only for the weapon in hand, three ranks deep.
+        for (int i = 0; i < 3; i++) {
+            s = p.snapshot(0);
+            assertThat(s.offer().options()).containsExactly("MASTER_LASER");
+            p.select(s.offer().offerId(), "MASTER_LASER", s.revision());
+        }
+        assertThat(p.stats().pistolDamage()).isCloseTo(21.8 * 1.3, org.assertj.core.data.Offset.offset(1e-9));
+        assertThat(p.stats().energyRegenMultiplier()).isCloseTo(1.75 / .6, org.assertj.core.data.Offset.offset(1e-9));
+        s = p.snapshot(0);
+        assertThat(s.offer().options()).containsExactly("HEAL");
+        p.select(s.offer().offerId(), "HEAL", s.revision());
+        assertThat(p.snapshot(0).offer().options()).containsExactly("HEAL");
+    }
+    /** A roll source whose capstone chance and capstone index are fixed; shuffles stay valid permutations. */
+    static java.util.Random capstoneRoll(double chanceRoll, int index) {
+        return new java.util.Random() {
+            @Override public double nextDouble() { return chanceRoll; }
+            @Override public int nextInt(int bound) { return Math.min(index, bound - 1); }
+        };
+    }
+    /** Masters the rifle and takes the given capstone through the normal offer path. */
+    static void capstone(PlayerProgression p, PlayerProgression.Upgrade weapon) {
+        p.random = capstoneRoll(1, 0);
+        acquire(p, PlayerProgression.Upgrade.RIFLE_POWER, 5);
+        p.random = capstoneRoll(0, weapon.ordinal() - PlayerProgression.Upgrade.ULT_LASER.ordinal());
+        var stale = p.snapshot(0);
+        assertThat(p.select(stale.offer().offerId(), stale.offer().options().getFirst(), stale.revision())).isEqualTo("OK");
+        var s = p.snapshot(0);
+        assertThat(s.offer().options().getLast()).isEqualTo(weapon.name());
+        assertThat(p.select(s.offer().offerId(), weapon.name(), s.revision())).isEqualTo("OK");
+    }
+    @Test void capstoneNeedsMasteredRifleAndIsFinal() {
+        var p = new PlayerProgression(); p.random = capstoneRoll(0, 2); p.addExperience(Integer.MAX_VALUE);
+        // The roll always succeeds, yet nothing is offered before the rifle is mastered.
+        for (int i = 0; i < 20 && p.rank(PlayerProgression.Upgrade.RIFLE_POWER) < 5; i++) {
+            var s = p.snapshot(0);
+            assertThat(s.offer().options()).noneMatch(id -> id.startsWith("ULT_"));
+            String id = s.offer().options().contains("RIFLE_POWER") ? "RIFLE_POWER" : s.offer().options().getFirst();
+            p.select(s.offer().offerId(), id, s.revision());
+        }
+        capstone(p, PlayerProgression.Upgrade.ULT_RPG);
+        assertThat(p.stats().secondaryWeapon()).isEqualTo("RPG");
+        assertThat(p.stats().pistolDamage()).isEqualTo(230);
+        assertThat(p.secondary().intervalMs()).isEqualTo(1000 / .9);
+        assertThat(p.secondary().areaRadius).isEqualTo(9);
+        for (int i = 0; i < 20; i++) {
+            var s = p.snapshot(0);
+            assertThat(s.offer().options()).noneMatch(id -> id.startsWith("ULT_") || id.equals("PISTOL_POWER")
+                    || (id.startsWith("MASTER_") && !id.equals("MASTER_RPG")));
+            p.select(s.offer().offerId(), s.offer().options().getFirst(), s.revision());
+        }
+        p.resetOnDeath();
+        assertThat(p.stats().secondaryWeapon()).isEqualTo("PISTOL");
     }
     @Test void shieldUsesServerTimeAndRequestBudgetRefills() {
         var p = new PlayerProgression();

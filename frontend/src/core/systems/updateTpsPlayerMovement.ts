@@ -6,6 +6,8 @@ import { WeaponRef } from "@/core/traits/WeaponRef";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
 import { playerSettings } from "@/features/player/constants";
+import { applyMovementBurst, startMovementBurst } from "@/features/player/movementBurst";
+import { useProgressionStore } from "@/features/progression/useProgressionStore";
 
 const _cameraForward = new THREE.Vector3();
 const _cameraRight = new THREE.Vector3();
@@ -16,9 +18,16 @@ const _rotationMatrix = new THREE.Matrix4();
 const _targetQuat = new THREE.Quaternion();
 let _faceCameraUntil = 0;
 
+// 점멸: Shift를 이 간격 안에 두 번 누르면 발동한다.
+const BLINK_DOUBLE_TAP_MS = 280;
+const BLINK_TRAVEL_MS = 90;
+let _boostWasHeld = false;
+let _lastBoostPressAt = -Infinity;
+
 export const updateTpsPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();
   const camera = useCameraStore.getState().basicCameraRef;
+  const stats = useProgressionStore.getState().snapshot.stats;
   let isAiming = false;
   let triggerHeld = false;
   world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
@@ -29,6 +38,16 @@ export const updateTpsPlayerMovement = (world: World, delta: number) => {
   const now = performance.now();
   if (triggerHeld) _faceCameraUntil = now + playerSettings.fireFacingHoldMs;
   const facesCamera = isAiming || now < _faceCameraUntil;
+
+  const boostPressed = inputs.boost && !_boostWasHeld;
+  _boostWasHeld = inputs.boost;
+  let blinkRequested = false;
+  if (boostPressed) {
+    blinkRequested = stats.blinkDistance > 0 && now - _lastBoostPressAt <= BLINK_DOUBLE_TAP_MS
+      && now >= useProgressionStore.getState().blinkReadyAt;
+    // 발동한 누름은 다음 연타의 첫 번째로 세지 않는다.
+    _lastBoostPressAt = blinkRequested ? -Infinity : now;
+  }
 
   world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {
     const forwardInput = (inputs.forward ? 1 : 0) - (inputs.backward ? 1 : 0);
@@ -75,11 +94,20 @@ export const updateTpsPlayerMovement = (world: World, delta: number) => {
     _rotationMatrix.lookAt(_forward, _zero, ctrl.up);
     _targetQuat.setFromRotationMatrix(_rotationMatrix);
 
+    if (blinkRequested && !ctrl.isProne) {
+      // 이동 입력이 있으면 그 방향으로, 없으면 바라보는 방향으로 점멸한다.
+      startMovementBurst(isMoving ? _moveVec : _forward, stats.blinkDistance, BLINK_TRAVEL_MS);
+      useProgressionStore.setState({ blinkReadyAt: now + stats.blinkCooldownMs });
+    }
+
     const speed = playerSettings.movementSpeed
+      * stats.moveSpeedMultiplier
       * (isSprinting ? playerSettings.sprintMultiplier : 1)
       * (ctrl.isProne ? playerSettings.proneSpeedMultiplier : isAiming ? playerSettings.aimSpeedMultiplier : 1)
       * delta;
     ctrl.tryJump(inputs.up, playerSettings.jumpVelocity);
-    ctrl.move(_moveVec.multiplyScalar(speed), delta, _targetQuat);
+    _moveVec.multiplyScalar(speed);
+    applyMovementBurst(_moveVec, ctrl.up, delta);
+    ctrl.move(_moveVec, delta, _targetQuat);
   });
 };
