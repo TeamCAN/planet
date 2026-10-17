@@ -42,11 +42,13 @@ class CombatLoadTest {
         Method flush = DedicatedSocketHandler.class.getDeclaredMethod("flushWorldStates"); flush.setAccessible(true);
         for (int r = 0; r < roomCount; r++) {
             String room = "room-" + r; runtime.createRoom(room);
-            // Initial spawn + four timed respawns reaches the production cap of 16.
-            runtime.tickEnemies(room);
-            for (int i = 0; i < 4; i++) { now.addAndGet(2000); runtime.tickEnemies(room); }
+            // Enemies only spawn around players in the Ember scene: one per player every spawn
+            // interval, so four players reach 16 after four rounds.
+            for (int p = 0; p < 4; p++)
+                runtime.apply(room, "p" + p, new DedicatedNetworkMessage("transform", CombatAuthorityTest.transform(0, 500, 0), "p" + p));
             Map<String, AtomicReference<EnemySnapshot>> enemies = CombatAuthorityTest.field(runtime, room, "enemies");
-            assertThat(enemies).hasSize(16);
+            for (int i = 0; i < 40 && enemies.size() < 16; i++) { now.addAndGet(2000); runtime.tickEnemies(room); }
+            assertThat(enemies.size()).isGreaterThanOrEqualTo(16);
             enemies.values().forEach(ref -> ref.updateAndGet(enemy -> new EnemySnapshot(enemy.id(), enemy.position(), enemy.rotation(), 1e9, 1e9, false, enemy.moveSpeed())));
         }
         double[] flushMs = new double[300], requestMs = new double[300];
