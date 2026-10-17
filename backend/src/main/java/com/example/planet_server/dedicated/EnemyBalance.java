@@ -73,9 +73,10 @@ public record EnemyBalance(
 			double waitRadius, double claimRadius) {}
 
 	public static final EnemyBalance DEFAULT = new EnemyBalance(
-			26, 54, 70, 48,
-			// +1 enemy every 5 levels, 8 → 16
-			new LevelCurve(8, 0.2, 1, 16),
+			// Every enemy is a full model on every client: 48 per room made Ember stutter.
+			26, 54, 70, 24,
+			// +1 enemy every 5 levels, 8 → 10
+			new LevelCurve(8, 0.2, 1, 10),
 			// 2.0s → 0.8s between spawns per player
 			new LevelCurve(2000, -40, 800, 2000),
 			new LevelCurve(0.15, 0.01, 0, 0.45),

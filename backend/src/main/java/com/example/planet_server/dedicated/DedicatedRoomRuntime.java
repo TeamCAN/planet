@@ -68,6 +68,9 @@ public class DedicatedRoomRuntime {
 	// Mirrors ITEM_PICKUP_RADIUS in frontend/src/features/items/constants.ts.
 	private static final double ITEM_PICKUP_RADIUS = 3.5;
 	private static final long MAX_TRANSFORM_AGE_MS = 1000;
+	// An enemy no player has been near for this long is dropped, so respawning elsewhere does not
+	// leave a growing crowd behind that every client keeps simulating and rendering.
+	static final long ENEMY_STRANDED_DESPAWN_MS = 10_000;
 	private static final double SNOWBALL_PUSH_OFFSET = 1.85;
 	private static final double MAX_IMPACT_RADIUS = PLANET_RADIUS / 2;
 	private static final double SNOWBALL_IMPACT_MARGIN = 2;
@@ -266,6 +269,8 @@ public class DedicatedRoomRuntime {
 		final Map<String, Long> playerDeathAt = new HashMap<>();
 		final Map<String, Long> spawnProtectedUntil = new HashMap<>();
 		final Set<String> pendingSpawnProtection = new HashSet<>();
+		// Respawned players whose protection starts with their first transform from the new spawn point.
+		final Set<String> awaitingRespawnTransform = new HashSet<>();
 		final Map<String, CombatBudget> budgets = new ConcurrentHashMap<>();
 		final Map<String, Long> itemCreatedAt = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> players = new ConcurrentHashMap<>();
@@ -288,6 +293,7 @@ public class DedicatedRoomRuntime {
 		final AtomicInteger nextEnemyId = new AtomicInteger();
 		final AtomicInteger nextItemId = new AtomicInteger();
 		final Map<String, Long> nextEnemySpawnAt = new HashMap<>();
+		final Map<String, Long> enemyStrandedSince = new HashMap<>();
 		final Map<String, String> enemyTargets = new HashMap<>();
 		final Map<String, Map<String, Threat>> enemyThreat = new HashMap<>();
 		final Map<String, Long> nextEnemyFireAt = new HashMap<>();
@@ -345,9 +351,11 @@ public class DedicatedRoomRuntime {
 					JsonNode previous = room.players.put(playerId, message.data().deepCopy());
 					room.playerHealth.putIfAbsent(playerId, 100.0);
                     room.progression.computeIfAbsent(playerId, ignored -> new PlayerProgression());
-					// Entering the Ember scene is a spawn; respawns are granted in requestPlayerRespawn.
-					if (inEnemyScene(room, playerId) && room.playerHealth.get(playerId) > 0
-							&& (previous == null || !"EMBER_PLANET".equals(previous.path("scene").asText()))) {
+					// Entering the Ember scene is a spawn. After a respawn the client may spend seconds loading
+					// the new spawn point, so protection starts with its first transform from there.
+					boolean enteredScene = previous == null || !"EMBER_PLANET".equals(previous.path("scene").asText());
+					boolean respawned = room.awaitingRespawnTransform.remove(playerId);
+					if (inEnemyScene(room, playerId) && room.playerHealth.get(playerId) > 0 && (enteredScene || respawned)) {
 						grantSpawnProtection(room, playerId);
 					}
 					room.transformAt.put(playerId, clock.getAsLong());
@@ -549,11 +557,22 @@ public class DedicatedRoomRuntime {
 			EnemyBalance tuning = balance.get();
 
 			Map<String, Integer> engagedCounts = new HashMap<>();
-			for (AtomicReference<EnemySnapshot> ref : room.enemies.values()) {
-				Vec3 position = Vec3.fromPosition(ref.get().position());
+			List<String> stranded = new ArrayList<>();
+			for (var entry : room.enemies.entrySet()) {
+				Vec3 position = Vec3.fromPosition(entry.getValue().get().position());
 				PlayerPosition nearest = findNearestPlayer(position, activePlayers);
-				if (position.distanceTo(nearest.position()) <= tuning.aggroRadius()) engagedCounts.merge(nearest.playerId(), 1, Integer::sum);
+				if (position.distanceTo(nearest.position()) <= tuning.aggroRadius()) {
+					engagedCounts.merge(nearest.playerId(), 1, Integer::sum);
+					room.enemyStrandedSince.remove(entry.getKey());
+				} else if (room.enemyTargets.containsKey(entry.getKey())) {
+					// Still chasing someone who hit it from afar.
+					room.enemyStrandedSince.remove(entry.getKey());
+				} else if (now - room.enemyStrandedSince.computeIfAbsent(entry.getKey(), ignored -> now) >= ENEMY_STRANDED_DESPAWN_MS) {
+					stranded.add(entry.getKey());
+				}
 			}
+			for (String enemyId : stranded) forgetEnemy(room, enemyId);
+			if (!stranded.isEmpty()) room.enemiesDirty.set(true);
 
 			// Each player fills up independently at a pace set by their own level, so a respawn
 			// elsewhere is repopulated instead of waiting for stranded enemies to walk over.
@@ -854,6 +873,7 @@ public class DedicatedRoomRuntime {
 	private static void forgetEnemy(RoomState room, String enemyId) {
 		room.enemies.remove(enemyId); room.knockbacks.remove(enemyId); room.staggerUntil.remove(enemyId);
 		room.enemyTargets.remove(enemyId); room.enemyThreat.remove(enemyId); room.nextEnemyFireAt.remove(enemyId);
+		room.enemyStrandedSince.remove(enemyId);
 	}
 
 	private void tryFireProjectile(RoomState room, String enemyId, EnemySnapshot enemy, Vec3 position,
@@ -990,6 +1010,9 @@ public class DedicatedRoomRuntime {
 	private List<PlayerPosition> collectPlayerPositions(RoomState room) {
 		List<PlayerPosition> players = new ArrayList<>();
 		for (var entry : room.players.entrySet()) {
+			// Until a respawned client reports from its new spawn point, its last transform is still
+			// the spot it died at: enemies there must not chase or hit it.
+			if (room.awaitingRespawnTransform.contains(entry.getKey())) continue;
 			Vec3 position = lastKnownPosition(room, entry.getKey());
 			if (position != null && "EMBER_PLANET".equals(entry.getValue().path("scene").asText())
 					&& room.playerHealth.getOrDefault(entry.getKey(), 100.0) > 0) players.add(new PlayerPosition(entry.getKey(), position));
@@ -1188,6 +1211,7 @@ public class DedicatedRoomRuntime {
             double max = progression(room, playerId).stats().maxHealth();
 			room.playerDeathAt.remove(playerId); room.playerHealth.put(playerId, max);
 			room.transformAt.remove(playerId);
+			room.awaitingRespawnTransform.add(playerId);
 			if (inEnemyScene(room, playerId)) grantSpawnProtection(room, playerId);
 			return Optional.of(healthEvent(room, playerId, 0));
 		}
@@ -1687,7 +1711,7 @@ public class DedicatedRoomRuntime {
 			room.pendingPlayers.remove(playerId); room.pendingSnowballs.remove(playerId);
 			room.playerHealth.remove(playerId); room.playerDeathAt.remove(playerId);
 			room.spawnProtectedUntil.remove(playerId); room.pendingSpawnProtection.remove(playerId);
-			room.nextEnemySpawnAt.remove(playerId);
+			room.awaitingRespawnTransform.remove(playerId); room.nextEnemySpawnAt.remove(playerId);
 			room.enemyTargets.values().removeIf(playerId::equals);
 			room.enemyThreat.values().forEach(threats -> threats.remove(playerId));
             room.progression.remove(playerId);
@@ -1714,11 +1738,11 @@ public class DedicatedRoomRuntime {
 			room.players.clear(); room.pendingPlayers.clear(); room.pendingKnockbackAcks.clear();
 			room.appliedSnowballImpacts.clear(); room.pendingSnowballs.clear(); room.transformAt.clear(); room.budgets.clear();
 			room.playerHealth.clear(); room.playerDeathAt.clear();
-			room.spawnProtectedUntil.clear(); room.pendingSpawnProtection.clear();
+			room.spawnProtectedUntil.clear(); room.pendingSpawnProtection.clear(); room.awaitingRespawnTransform.clear();
             room.progression.clear(); room.pendingSkills.clear();
             room.healthRevisions.clear();
 			room.knockbacks.clear(); room.staggerUntil.clear();
-			room.enemies.clear(); room.nextEnemySpawnAt.clear();
+			room.enemies.clear(); room.nextEnemySpawnAt.clear(); room.enemyStrandedSince.clear();
 			room.enemyTargets.clear(); room.enemyThreat.clear(); room.nextEnemyFireAt.clear();
 			room.projectiles.clear(); room.projectileImpacts.clear(); room.items.clear(); room.itemCreatedAt.clear();
 			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();

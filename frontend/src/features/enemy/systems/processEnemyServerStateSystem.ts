@@ -16,12 +16,19 @@ export function processEnemyServerStateSystem() {
     clearPendingEnemyServerState();
     return;
   }
-  const enemies: SpawnedEnemy[] = pendingEnemyServerState.map((enemy) => ({
-    id: enemy.id,
-    position: [enemy.position.x, enemy.position.y, enemy.position.z],
-    isElite: enemy.isElite,
-    type: enemy.type ?? "MELEE",
-  }));
+  // Keep the existing entries as-is so one spawn or death does not re-render every enemy.
+  const existing = new Map(current.map(enemy => [enemy.id, enemy]));
+  const enemies: SpawnedEnemy[] = pendingEnemyServerState.map((enemy) => {
+    const type = enemy.type ?? "MELEE";
+    const previous = existing.get(enemy.id);
+    if (previous && previous.isElite === enemy.isElite && previous.type === type) return previous;
+    return {
+      id: enemy.id,
+      position: [enemy.position.x, enemy.position.y, enemy.position.z],
+      isElite: enemy.isElite,
+      type,
+    };
+  });
 
   useEnemySpawnStore.getState().setEnemies(enemies);
   clearPendingEnemyServerState();

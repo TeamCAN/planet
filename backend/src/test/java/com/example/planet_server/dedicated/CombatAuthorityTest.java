@@ -284,6 +284,45 @@ class CombatAuthorityTest {
         assertThat(enemies.get("e").get().position().x()).isGreaterThan(0);
     }
 
+    @Test void strandedEnemiesDespawnAfterTheGracePeriod() throws Exception {
+        runtime.setTerrain(new CombatCollisionWorld(List.of()));
+        runtime.createRoom("a");
+        Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");
+        enemies.put("left-behind", new AtomicReference<>(new EnemySnapshot("left-behind", new Position(0, -500, 0), Rotation.IDENTITY, 100, 100, false, 3.2)));
+        playerAt("p", 0, 500, 0); runtime.tickEnemies("a");
+        now.addAndGet(DedicatedRoomRuntime.ENEMY_STRANDED_DESPAWN_MS - 1);
+        playerAt("p", 0, 500, 0); runtime.tickEnemies("a");
+        assertThat(enemies).containsKey("left-behind");
+        now.addAndGet(1); playerAt("p", 0, 500, 0); runtime.tickEnemies("a");
+        assertThat(enemies).doesNotContainKey("left-behind");
+        // The player's own fresh spawns are engaged, so they stay.
+        assertThat(enemiesNear(enemies, 0, 500, 0)).isEqualTo(enemies.size()).isPositive();
+    }
+
+    @Test void respawnedPlayerIsUntargetableUntilItReportsAndProtectedFromThen() throws Exception {
+        runtime.setTerrain(new CombatCollisionWorld(List.of()));
+        runtime.createRoom("a");
+        Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");
+        Map<String, Double> health = field(runtime, "a", "playerHealth");
+        playerAt("p", 0, 501.02, 0);
+        runtime.requestPlayerDeath("a", "p"); now.addAndGet(1000);
+        assertThat(runtime.requestPlayerRespawn("a", "p")).isPresent();
+        // The crowd that killed the player is still standing on its last reported position.
+        enemies.put("killer", new AtomicReference<>(new EnemySnapshot("killer", new Position(0, 501.02, 0), Rotation.IDENTITY, 100, 100, false, 3.2)));
+
+        // The client takes longer than the protection window to load its new spawn point.
+        for (int tick = 0; tick < 100; tick++) { now.addAndGet(50); runtime.tickEnemyMovement("a"); }
+        assertThat(health.get("p")).isEqualTo(100);
+        assertThat(enemies.get("killer").get().position().x()).isZero();
+
+        runtime.drainWorldState("a");
+        playerAt("p", 0, 501.02, 0);
+        assertThat(spawnProtection(runtime.drainWorldState("a")))
+                .containsEntry("p", DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS);
+        now.addAndGet(50); runtime.tickEnemyMovement("a");
+        assertThat(health.get("p")).isEqualTo(100);
+    }
+
     @Test void fullRoomRecyclesTheFarthestIdleEnemyButNeverAnEngagedOne() throws Exception {
         runtime.setTerrain(new CombatCollisionWorld(List.of()));
         runtime.createRoom("a");

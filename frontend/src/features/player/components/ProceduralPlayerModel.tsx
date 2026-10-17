@@ -19,7 +19,34 @@ type ProceduralPlayerModelProps = {
   isDead?: boolean;
   sampleGround?: boolean;
   isInvulnerable?: boolean;
+  castShadow?: boolean;
+  /**
+   * Reuse one shader graph per color instead of building new ones. WebGPU keys compiled shaders by
+   * node identity, so per-instance graphs recompile every material on each mount. Shared graphs
+   * cannot blink per instance, so only models that never use isInvulnerable may opt in.
+   */
+  sharedShaders?: boolean;
 };
+
+type BlinkShader = ReturnType<typeof createInvulnerabilityBlinkShader>;
+const sharedBlinkShaders = new Map<string, BlinkShader>();
+
+function getSharedBlinkShader(baseColor: THREE.ColorRepresentation): BlinkShader {
+  const key = new THREE.Color(baseColor).getHexString();
+  let shader = sharedBlinkShaders.get(key);
+  if (!shader) {
+    shader = createInvulnerabilityBlinkShader({ baseColor });
+    sharedBlinkShaders.set(key, shader);
+  }
+  return shader;
+}
+
+function useBlinkShader(baseColor: THREE.ColorRepresentation, shared: boolean): BlinkShader {
+  return useMemo(
+    () => shared ? getSharedBlinkShader(baseColor) : createInvulnerabilityBlinkShader({ baseColor }),
+    [baseColor, shared],
+  );
+}
 
 const EYE_COLOR = '#202a44';
 const EYE_HIGHLIGHT_COLOR = '#f8fbfc';
@@ -41,23 +68,18 @@ export function ProceduralPlayerModel({
   isDead = false,
   sampleGround = true,
   isInvulnerable = false,
+  castShadow = true,
+  sharedShaders = false,
 }: ProceduralPlayerModelProps) {
   const slimeRef = useRef<THREE.Group>(null);
   const faceRef = useRef<THREE.Group>(null);
-  const bodyBlinkShader = useMemo(
-    () => createInvulnerabilityBlinkShader({ baseColor: bodyColor }),
-    [bodyColor],
-  );
-  const eyeBlinkShader = useMemo(
-    () => createInvulnerabilityBlinkShader({ baseColor: EYE_COLOR }),
-    [],
-  );
-  const highlightBlinkShader = useMemo(
-    () => createInvulnerabilityBlinkShader({ baseColor: EYE_HIGHLIGHT_COLOR }),
-    [],
-  );
+  const bodyBlinkShader = useBlinkShader(bodyColor, sharedShaders);
+  const eyeBlinkShader = useBlinkShader(EYE_COLOR, sharedShaders);
+  const highlightBlinkShader = useBlinkShader(EYE_HIGHLIGHT_COLOR, sharedShaders);
 
   useFrame(({ clock }) => {
+    // Shared graphs keep their uniforms at rest; writing them here would make every sharer blink.
+    if (sharedShaders) return;
     const enabled = isInvulnerable ? 1 : 0;
     for (const shader of [bodyBlinkShader, eyeBlinkShader, highlightBlinkShader]) {
       shader.uniforms.time.value = clock.elapsedTime;
@@ -92,7 +114,7 @@ export function ProceduralPlayerModel({
           args={[BODY_SIZE, BODY_SIZE, BODY_SIZE]}
           radius={0.09}
           smoothness={2}
-          castShadow
+          castShadow={castShadow}
           receiveShadow
         >
           <StandardNodeMaterial
