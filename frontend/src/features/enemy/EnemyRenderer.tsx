@@ -1,7 +1,7 @@
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
 import { latestEnemySnapshots, latestEnemyHits } from "@/features/network/networkEventQueue";
 import { CuboidCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Entity } from "koota";
 import { useWorld } from "koota/react";
@@ -24,7 +24,8 @@ import {
 import type { EnemySpawnConfig } from "@/features/enemy/types";
 import { EnemyHealthBar } from "@/features/enemy/components/EnemyHealthBar";
 
-export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }: EnemySpawnConfig) {
+// Memoized: the spawner re-renders on every spawn or death, and each enemy is a full model.
+export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }: EnemySpawnConfig) {
   const world = useWorld();
   const rbRef = useRef<RapierRigidBody>(null);
   const colliderRef = useRef<RapierCollider | null>(null);
@@ -212,9 +213,13 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
             motionSpeedRef={motionSpeedRef}
             sampleGround={false}
             bodyColor={bodyColor}
+            // Enemies come in crowds; one shadow caster each in every cascade is too many draws.
+            castShadow={false}
+            // Enemies mount constantly; per-enemy shader graphs recompiled every material each spawn.
+            sharedShaders
           />
         </group>
       </group>
     </RigidBody>
   );
-}
+});
