@@ -3,7 +3,6 @@ import { useEffect, useRef } from "react";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
 import type { KeyboardControlType } from "@/global/constants";
 import { emptyMovement, progressionBlocksInput } from '@/features/progression/progressionInput';
-import { useTouchInputStore } from '@/features/player/stores/useTouchInputStore';
 
 // Subscribes to drei's keyboard controls and forwards raw key states into the
 // character input store so gameplay systems can read them each frame.
@@ -17,31 +16,18 @@ export const useInputListener = (active = true) => {
   }, [active]);
 
   useEffect(() => {
-    const pushInputs = () => {
-      if (!activeRef.current || progressionBlocksInput()) {
-        setInputs(emptyMovement);
-        return;
-      }
-      const keyboard = get();
-      const touch = useTouchInputStore.getState();
-      setInputs(Object.fromEntries(Object.keys(emptyMovement).map((key) => [
-        key, Boolean(keyboard[key as KeyboardControlType] || touch[key as keyof typeof emptyMovement]),
-      ])));
-    };
     // Push every keyboard state change into the store; unsubscribe on unmount.
-    const unsubscribe = subscribe(pushInputs);
-    const unsubscribeTouch = useTouchInputStore.subscribe(pushInputs);
+    const unsubscribe = subscribe((state) => {
+      if (!activeRef.current) return;
+      setInputs(progressionBlocksInput() ? emptyMovement : state as unknown as Parameters<typeof setInputs>[0]);
+    });
 
-    return () => { unsubscribe(); unsubscribeTouch(); };
-  }, [subscribe, get, setInputs]);
+    return unsubscribe;
+  }, [subscribe, setInputs]);
 
   useEffect(() => {
     if (active) {
-      const keyboard = get();
-      const touch = useTouchInputStore.getState();
-      setInputs(progressionBlocksInput() ? emptyMovement : Object.fromEntries(Object.keys(emptyMovement).map((key) => [
-        key, Boolean(keyboard[key as KeyboardControlType] || touch[key as keyof typeof emptyMovement]),
-      ])));
+      setInputs(progressionBlocksInput() ? emptyMovement : get() as unknown as Parameters<typeof setInputs>[0]);
       return;
     }
     setInputs({

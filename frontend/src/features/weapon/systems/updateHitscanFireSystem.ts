@@ -14,7 +14,7 @@ import {
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { WeaponRef } from "@/core/traits/WeaponRef";
-import { canPerformNetworkActivity, useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { getHeldWeaponMuzzleWorldPosition } from "@/features/weapon/weaponMuzzle";
 import { getWeaponRecoilSettings, isFirearmWeaponDefinition, isFirearmWeaponId, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
@@ -75,7 +75,6 @@ function startReload(weapon: ReloadState, now: number) {
 }
 
 export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, camera: THREE.Camera, screenAim?: ScreenAim) {
-  if (!canPerformNetworkActivity()) return;
   const now = performance.now();
 
   world.query(IsPlayer, WeaponRef, CharacterRef).updateEach(([, weapon, character]) => {
@@ -103,7 +102,6 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
 
     const isAiming = weapon.isAiming;
     ammo.magazineAmmo -= 1;
-    void sound.play('weaponFire', { volume: 0.45 });
     weapon.shotSequence += 1;
     weapon.fireCooldownUntil = now + 1000 / (def.fireRate * useProgressionStore.getState().snapshot.stats.fireRateMultiplier);
     if (ammo.magazineAmmo <= 0 && canReloadAmmo(ammo, def)) {

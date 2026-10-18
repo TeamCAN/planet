@@ -1,23 +1,20 @@
-import { useEffect } from 'react';
-import { useControls } from 'leva';
-import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
-import type { AudioSettings } from '@/features/accounts/settings/types';
+import { useEffect } from "react";
+import { useControls } from "leva";
+import { useSettingsStore } from "@/features/accounts/settings/stores/useSettingsStore";
 
+// Runtime audio mixer. Changes are reflected in sounds that are already playing.
 export function useAudioLeva() {
-  const [, set] = useControls('Audio', () => {
-    const initial = useSettingsStore.getState().settings.audio;
-    const input = (key: keyof AudioSettings) => ({
-      value: initial[key], min: 0, max: 1, step: 0.01,
-      onChange: (value: number, _path: string, context: { fromPanel: boolean }) => {
-        if (context.fromPanel) useSettingsStore.getState().updateSettings({ audio: { [key]: value } });
-      },
-    });
-    return { masterVolume: input('masterVolume'), sfxVolume: input('sfxVolume'), musicVolume: input('musicVolume') };
+  const initial = useSettingsStore.getState().settings.audio;
+  const { masterVolume, sfxVolume, musicVolume } = useControls("Audio", {
+    masterVolume: { value: initial.masterVolume, min: 0, max: 1, step: 0.01 },
+    sfxVolume: { value: initial.sfxVolume, min: 0, max: 1, step: 0.01 },
+    musicVolume: { value: initial.musicVolume, min: 0, max: 1, step: 0.01 },
   }, { collapsed: true });
+
   useEffect(() => {
-    set(useSettingsStore.getState().settings.audio);
-    return useSettingsStore.subscribe((state, previous) => {
-      if (state.settings.audio !== previous.settings.audio) set(state.settings.audio);
+    const store = useSettingsStore.getState();
+    store.updateSettings({
+      audio: { masterVolume, sfxVolume, musicVolume },
     });
-  }, [set]);
+  }, [masterVolume, musicVolume, sfxVolume]);
 }

@@ -4,7 +4,6 @@ export { getSnowShellChunks, sampleSnowSurfaceRadius, type SnowGeometryConfig, t
 export { default as SnowShellRenderer } from './rendering/SnowShellRenderer';
 export {
   createSnowImpactHillData,
-  getSnowImpactHillRestoreAreas,
   getSnowImpactHillRadialNoise,
   getSnowImpactHillVisuals,
   IMPACT_HILL_ANGULAR_SEGMENTS,

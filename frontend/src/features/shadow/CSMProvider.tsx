@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three/webgpu';
 import { useGraphicsRuntime } from '@/features/graphic/settings/GraphicsRuntimeContext';
-import { NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER } from './shadowLayers';
+import { NEAR_SHADOW_ONLY_LAYER } from './shadowLayers';
 import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { GraphicsCSMShadowNode } from './GraphicsCSMShadowNode';
 
@@ -39,6 +39,7 @@ export function CSMProvider({
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const csmRef = useRef<GraphicsCSMShadowNode | null>(null);
   const cameraProjectionKeyRef = useRef('');
+  const shadowElapsedRef = useRef(0);
 
   useLayoutEffect(() => {
     const light = new THREE.DirectionalLight(lightColor, lightIntensity);
@@ -47,13 +48,13 @@ export function CSMProvider({
       light.position.set(...lightDirection).normalize().multiplyScalar(-1000);
       light.castShadow = settings.enabled;
       light.shadow.mapSize.set(settings.mapSizes[0], settings.mapSizes[0]);
-      light.shadow.bias = -0.0001;
-      light.shadow.normalBias = 0.01;
+      light.shadow.bias = -0.001;
+      light.shadow.normalBias = 0.03;
       if (settings.enabled && supportsCsm) {
         csm = new GraphicsCSMShadowNode(light, settings);
         (light.shadow as unknown as { shadowNode: GraphicsCSMShadowNode }).shadowNode = csm;
       } else if (settings.enabled) {
-        for (const layer of [VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER, NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER]) {
+        for (const layer of [VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER, NEAR_SHADOW_ONLY_LAYER]) {
           light.shadow.camera.layers.enable(layer);
         }
         const camera = light.shadow.camera;
@@ -87,22 +88,24 @@ export function CSMProvider({
     light.castShadow = settings.enabled;
     light.shadow.autoUpdate = false;
     light.shadow.needsUpdate = shadowsActive;
+    shadowElapsedRef.current = 0;
     csmRef.current?.setShadowUpdatesActive(shadowsActive);
   }, [settings, shadowsActive, runtime]);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera }, delta) => {
     runtime.run(() => {
       const light = lightRef.current;
       if (!light) return;
       // WebGPU는 renderer 대신 개별 shadow의 갱신 플래그 참조
+      shadowElapsedRef.current = shadowsActive ? shadowElapsedRef.current + Math.min(delta, 0.1) : 0;
+      const updateShadows = shadowsActive && shadowElapsedRef.current >= 1 / 60;
+      if (updateShadows) shadowElapsedRef.current %= 1 / 60;
       light.shadow.autoUpdate = false;
-      light.shadow.needsUpdate = shadowsActive;
-      // 움직이는 태양과 그림자 카메라에 맞춘 캐스케이드 갱신
+      light.shadow.needsUpdate = updateShadows;
       csmRef.current?.lights.forEach((cascadeLight) => {
-        const shadow = cascadeLight.shadow;
-        if (!shadow) return;
-        shadow.autoUpdate = false;
-        shadow.needsUpdate = shadowsActive;
+        if (!cascadeLight.shadow) return;
+        cascadeLight.shadow.autoUpdate = false;
+        cascadeLight.shadow.needsUpdate = updateShadows;
       });
       const state = getLightState?.();
       if (state) {

@@ -13,9 +13,7 @@ export function AudioManager() {
   useEffect(() => {
     camera.add(listener);
     sound.setListener(listener);
-    const unlock = () => void listener.context.resume().catch((error: unknown) => {
-      console.warn('[sound] 오디오 시작 실패', error);
-    });
+    const unlock = () => void listener.context.resume();
     window.addEventListener("pointerdown", unlock, { once: true });
     window.addEventListener("keydown", unlock, { once: true });
     return () => {

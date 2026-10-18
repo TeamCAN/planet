@@ -58,9 +58,7 @@ export function createFoliageShader(scale: number, snowCoverage: number) {
   const vertexNode = cameraProjectionMatrix.mul(
     viewCenter.add(vec4(motion.billboardOffset, 0, 0)),
   );
-  const colorNode = snowCoverage === 0
-    ? attribute('color', 'vec3')
-    : createSnowCoveredVertexColorNode({ coverage: snowCoverage });
+  const colorNode = createSnowCoveredVertexColorNode({ coverage: snowCoverage });
 
   return { vertexNode, colorNode };
 }

@@ -12,22 +12,3 @@
 .network-dev-panel input:focus { border-color:rgba(131,217,232,.52) !important; }
 .network-dev-panel button { border-radius:5px !important; font-family:inherit !important; transition:border-color 150ms ease,background 150ms ease,transform 150ms ease; }
 .network-dev-panel button:not(:disabled):hover { border-color:rgba(131,217,232,.48) !important; transform:translateY(-1px); }
-@media (max-width:680px) {
-  .network-dev-panel {
-    top:max(10px,env(safe-area-inset-top)) !important;
-    left:max(10px,env(safe-area-inset-left)) !important;
-    box-sizing:border-box;
-    width:max-content;
-    max-width:calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
-    max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    min-width:0 !important;
-    overflow:auto;
-    padding:9px 10px !important;
-  }
-  .network-dev-panel input { min-width:0; }
-  .network-dev-panel h3 { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-}
-html.gameplay-aspect-locked .network-dev-panel {
-  max-width:calc(100cqw - 20px);
-  max-height:calc(100cqh - 20px);
-}

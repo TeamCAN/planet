@@ -16,26 +16,4 @@
 .snowball-scoreboard__track { height:2px; margin:4px 0 0 34px; overflow:hidden; background:rgba(255,255,255,.08); }
 .snowball-scoreboard__progress { height:100%; background:var(--player-color); box-shadow:0 0 7px var(--player-color); transition:width 220ms ease-out; }
 @media (max-width:680px) { .snowball-scoreboard { top:max(72px,calc(env(safe-area-inset-top) + 62px)); right:max(14px,env(safe-area-inset-right)); width:205px; } .snowball-scoreboard__header { margin-bottom:8px; } .snowball-scoreboard__list { gap:7px; } .snowball-scoreboard__track { height:2px; margin-top:3px; } .snowball-scoreboard__name { font-size:11px; } }
-@media (max-width:680px) {
-  .snowball-scoreboard { width:min(205px, 46vw); }
-  .snowball-scoreboard__player { grid-template-columns:14px 7px minmax(0,1fr) auto; gap:4px; }
-  .snowball-scoreboard__player strong { min-width:30px; font-size:13px; }
-  .snowball-scoreboard__rank { font-size:10px; }
-  .snowball-scoreboard__header h2 { font-size:13px; }
-}
-@media (max-height:430px) and (orientation:landscape) {
-  .snowball-scoreboard { top:max(12px,env(safe-area-inset-top)); width:min(175px, 24vw); }
-  .snowball-scoreboard__list { gap:4px; }
-}
-html.gameplay-aspect-locked .snowball-scoreboard { width:min(165px, 30cqw); }
-html.gameplay-aspect-locked .snowball-scoreboard__header { margin-bottom:4px; }
-html.gameplay-aspect-locked .snowball-scoreboard__header h2 { font-size:11px; }
-html.gameplay-aspect-locked .snowball-scoreboard__list { gap:4px; }
-html.gameplay-aspect-locked .snowball-scoreboard__player { grid-template-columns:12px 6px minmax(0,1fr) auto; gap:3px; }
-html.gameplay-aspect-locked .snowball-scoreboard__rank { font-size:9px; }
-html.gameplay-aspect-locked .snowball-scoreboard__color { width:5px; height:5px; }
-html.gameplay-aspect-locked .snowball-scoreboard__name { gap:3px; font-size:10px; }
-html.gameplay-aspect-locked .snowball-scoreboard__name small { font-size:8px; }
-html.gameplay-aspect-locked .snowball-scoreboard__player strong { min-width:26px; font-size:11px; }
-html.gameplay-aspect-locked .snowball-scoreboard__track { margin-left:24px; }
 @media (prefers-reduced-motion:reduce) { .snowball-scoreboard__row,.snowball-scoreboard__progress { transition:none; } }

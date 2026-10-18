@@ -6,19 +6,18 @@ import { ProgressionHud } from '@/features/progression/ProgressionHud';
 import { PositionDisplay } from './PositionDisplay';
 import { SnowHud } from './SnowHud';
 import { WeaponHud } from './WeaponHud';
-import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 function MovementControlsHint() {
   return (
     <div
       style={{
         position: 'fixed',
-        left: 'max(20px, env(safe-area-inset-left))',
-        bottom: 'max(22px, env(safe-area-inset-bottom))',
+        left: 20,
+        bottom: 22,
         display: 'flex',
         gap: 8,
         alignItems: 'center',
@@ -43,24 +42,6 @@ function MovementControlsHint() {
   );
 }
 
-function SnowDebugHud({ showPosition }: { showPosition: boolean }) {
-  return <>{showPosition && <PositionDisplay />}</>;
-}
-
-function EmberHud({ developmentMode }: { developmentMode: boolean }) {
-  return (
-    <>
-      {developmentMode && !isMobileBrowser() && <PositionDisplay />}
-      {developmentMode && !isMobileBrowser() && <MovementControlsHint />}
-      <PlayerHealthHud />
-      <ProgressionHud />
-      {/* Touch shows ammo and weapon state in the MobileControls slot bar instead. */}
-      {!isMobileBrowser() && <WeaponHud />}
-      <Crosshair />
-    </>
-  );
-}
-
 export function DebugHudManager() {
   const [container] = useState(() => {
     const element = document.createElement('div');
@@ -68,23 +49,32 @@ export function DebugHudManager() {
     return element;
   });
   const currentScene = useSceneStore((state) => state.currentScene);
-  const developmentMode = useDevelopmentMode();
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
   const ready = useLoadingStore((state) => state.isTransitionComplete);
   const returning = usePlanetReturnStore((state) => state.phase !== 'idle');
 
   useEffect(() => {
-    const host = document.getElementById('root') ?? document.body;
-    host.appendChild(container);
-    return () => { host.removeChild(container); };
+    document.body.appendChild(container);
+    return () => { document.body.removeChild(container); };
   }, [container]);
+
+  const isSnowGameplay = currentScene === 'PLANET' || currentScene === 'GAME';
+  const isTpsGameplay = currentScene === 'EMBER_PLANET';
+  const showDebug = currentScene !== 'PLANET' || planetUiMode === 'development';
 
   return ready && !returning ? createPortal(
     <>
-      {(currentScene === 'PLANET' || currentScene === 'GAME') && (
-        <SnowDebugHud showPosition={developmentMode} />
-      )}
+      {showDebug && (isSnowGameplay || isTpsGameplay) && <PositionDisplay />}
+      {(isSnowGameplay || isTpsGameplay) && <MovementControlsHint />}
       {currentScene === 'GAME' && <SnowHud />}
-      {currentScene === 'EMBER_PLANET' && <EmberHud developmentMode={developmentMode} />}
+      {isTpsGameplay && (
+        <>
+          <PlayerHealthHud />
+          <ProgressionHud />
+          <WeaponHud />
+          <Crosshair />
+        </>
+      )}
     </>,
     container,
   ) : null;

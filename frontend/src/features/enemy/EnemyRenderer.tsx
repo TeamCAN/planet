@@ -16,14 +16,11 @@ import {
   ENEMY_ELITE_BODY_COLOR,
   ENEMY_ELITE_SCALE,
   ENEMY_NORMAL_SCALE,
-  ENEMY_PROJECTILE_COLOR,
-  ENEMY_RANGED_BODY_COLOR,
-  ENEMY_RANGED_ELITE_BODY_COLOR,
 } from "@/features/enemy/constants";
 import type { EnemySpawnConfig } from "@/features/enemy/types";
 import { EnemyHealthBar } from "@/features/enemy/components/EnemyHealthBar";
 
-export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }: EnemySpawnConfig) {
+export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfig) {
   const world = useWorld();
   const rbRef = useRef<RapierRigidBody>(null);
   const colliderRef = useRef<RapierCollider | null>(null);
@@ -39,10 +36,7 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
   const inverseRotation = useRef(new THREE.Quaternion());
   const scale = isElite ? ENEMY_ELITE_SCALE : ENEMY_NORMAL_SCALE;
 
-  const isRanged = type === "RANGED";
-  const bodyColor = isRanged
-    ? (isElite ? ENEMY_RANGED_ELITE_BODY_COLOR : ENEMY_RANGED_BODY_COLOR)
-    : (isElite ? ENEMY_ELITE_BODY_COLOR : ENEMY_BODY_COLOR);
+  const bodyColor = isElite ? ENEMY_ELITE_BODY_COLOR : ENEMY_BODY_COLOR;
 
   useEffect(() => {
     const colliderHandle = colliderRef.current?.handle ?? null;
@@ -190,13 +184,6 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
         <group position={[0, 2.25, 0]}>
           <EnemyHealthBar enemyId={id} />
         </group>
-        {/* 원거리 몹은 투사체와 같은 색의 코어를 띄워 멀리서도 구분되게 한다 */}
-        {isRanged && (
-          <mesh position={[0, 1.55, 0]}>
-            <icosahedronGeometry args={[0.22, 1]} />
-            <meshBasicMaterial color={ENEMY_PROJECTILE_COLOR} toneMapped={false} />
-          </mesh>
-        )}
         <group ref={hitReactionRef}>
           <ProceduralPlayerModel
             rootRef={meshRef}

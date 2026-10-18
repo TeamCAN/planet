@@ -34,7 +34,6 @@ final class PlayerProgression {
         shieldUntil = 0; shieldReadyAt = 0;
     }
 
-    int level() { return level; }
     int rank(Upgrade id) { return ranks.getOrDefault(id, 0); }
     int required() { return level == MAX_LEVEL ? 0 : 20 + 10 * (level - 1); }
     boolean allowRequest(long now) {

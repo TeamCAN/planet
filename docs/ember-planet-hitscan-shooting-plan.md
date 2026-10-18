@@ -82,7 +82,7 @@
 - `features/snowball/lifecycles/SnowGameplayTick.tsx` (신규): 빼낸 두 로직 이동
 - `features/weapon/lifecycles/WeaponGameplayTick.tsx` (신규): 무기 입력/발사/재장전 시스템 배치,
   내부에서 `useWeaponInputListener()` 마운트
-- `SnowGameplayTick` 적용 대상 씬: `scenes/Game.tsx`, `scenes/SnowPlanetScene.tsx`,
+- `SnowGameplayTick` 적용 대상 씬: `scenes/Game.tsx`, `scenes/test/PlanetTestScene.tsx`,
   `scenes/test/SnowTestScene.tsx`(snowball 사용 여부 확인 후 필요 시 추가) — 누락 시
   스노우볼이 조용히 동작 안 하는 회귀가 발생하므로 Phase 8에서 반드시 재확인
 

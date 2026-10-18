@@ -8,9 +8,6 @@ export const playerSettings = {
   groundProbe: { radius: 0.42, lift: 0.08, depth: 0.18 },
   sprintMultiplier: 1.6,
   proneSpeedMultiplier: 0.35,
-  aimSpeedMultiplier: 0.75,
-  fireFacingHoldMs: 450, // 사격 후 몸이 카메라 방향을 유지하는 시간
-  aimTurnLerpFactor: 18, // 조준 시 몸이 카메라 방향으로 돌아가는 속도
   proneVisualScale: { x: 1.35, y: 0.45, z: 1.35 },
   proneVisualYOffset: -0.28,
   // Keep the standing capsule 2 units tall while widening it to the 1.4-unit body mesh.

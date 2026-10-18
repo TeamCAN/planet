@@ -10,15 +10,14 @@ const fallbackDepth = new DepthTexture(1, 1);
 export class WaterNodeMaterial extends MeshLambertNodeMaterial {
   readonly uniforms;
 
-  constructor(depthTexture: DepthTexture = fallbackDepth, depthEnabled = true, terrainMapFallback = false, opacity = 0.98) {
-    // 해안에서 거의 겹치는 지형과 물의 깊이 경쟁 방지
-    super({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  constructor(depthTexture: DepthTexture = fallbackDepth, depthEnabled = true) {
+    super({ transparent: true, depthWrite: false });
 
-    const shader = createWaterShader(depthTexture, depthEnabled, terrainMapFallback);
+    const shader = createWaterShader(depthTexture, depthEnabled);
     this.uniforms = shader.uniforms;
     this.positionNode = shader.positionNode;
     this.colorNode = shader.colorNode;
-    this.opacityNode = uniform(opacity);
+    this.opacityNode = uniform(0.98);
   }
 }
 

@@ -418,10 +418,8 @@ function MiniatureIceCrystalClusters({ placements }: { placements: readonly Clus
           <group key={`ice-crystal-${placement.id}`} position={placement.position} quaternion={quaternion}>
             <mesh position={[0, height * 0.48, 0]} rotation={[0.04, placement.variantRandom * Math.PI, 0.08]} castShadow>
               <coneGeometry args={[2.5, height, 5]} />
-              {/* Transmission copies the menu framebuffer into a BGRA8 texture,
-                  but WebGPU renders the source as RGBA16F. */}
               <meshPhysicalMaterial color="#bfe9ef" roughness={0.34} metalness={0}
-                clearcoat={0.22} />
+                transmission={0.08} thickness={0.8} clearcoat={0.22} />
             </mesh>
             <mesh position={[4.2, height * 0.29, 1.5]} rotation={[-0.12, 0.5, -0.24]} castShadow>
               <coneGeometry args={[1.7, height * 0.62, 5]} />
