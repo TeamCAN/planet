@@ -130,7 +130,6 @@ class ProgressionAuthorityTest {
         enemy("e", 100, 3);
         assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
         assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().damage()).isEqualTo(43.75);
-        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); // past the Ember spawn protection
         enemy("contact", 100, .5); health().put("p", 100.0);
         runtime.tickEnemyMovement("a");
         assertThat(health().get("p")).isEqualTo(93);

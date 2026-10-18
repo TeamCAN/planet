@@ -10,7 +10,6 @@ interface CullingObjectTargetBase {
   readonly occluderRadius: number;
   readonly insideBehavior: CullingInsideBehavior;
   readonly localOccludeePoint: THREE.Vector3;
-  readonly localBoundingSphere?: THREE.Sphere;
   readonly isEnabled: () => boolean;
 }
 
@@ -32,7 +31,6 @@ export type CullingObjectTarget =
 export interface CullingInstance {
   readonly matrix: THREE.Matrix4;
   readonly localOccludeePoint: THREE.Vector3;
-  readonly localBoundingSphere: THREE.Sphere;
 }
 
 export interface CullingInstancedTarget {
@@ -42,12 +40,9 @@ export interface CullingInstancedTarget {
   readonly occluderRadius: number;
   readonly insideBehavior: CullingInsideBehavior;
   readonly instances: readonly CullingInstance[];
-  readonly viewRole: 'main' | 'shadow';
   readonly isEnabled: () => boolean;
   readonly lastCameraPosition: THREE.Vector3;
   lastEnabled: boolean | undefined;
-  lastDebugMainView: boolean | undefined;
-  readonly lastProjectionView: THREE.Matrix4;
   visibleIndices: number[];
 }
 

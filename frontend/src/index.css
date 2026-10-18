@@ -22,51 +22,12 @@ a:hover {
   color: #535bf2;
 }
 
-html,
-body,
-#root {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-html,
-body {
-  overscroll-behavior: none;
-}
-
-html.gameplay-aspect-locked,
-html.gameplay-aspect-locked body {
-  background: #000;
-}
-
-html.gameplay-aspect-locked #root {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  width: min(100vw, 216.666667dvh);
-  height: min(100dvh, 46.153846vw);
-  transform: translate(-50%, -50%);
-  container-type: size;
-  overflow: hidden;
-}
-
-html.gameplay-touch-lock,
-html.gameplay-touch-lock body,
-html.gameplay-touch-lock #root {
-  touch-action: pan-x pan-y;
-}
-
 body {
   margin: 0;
-}
-
-/* Game canvases: block pinch/double-tap zoom and pull-to-refresh that start on the world. */
-.game-touch-surface {
-  touch-action: none;
-  -webkit-touch-callout: none;
-  -webkit-user-select: none;
-  user-select: none;
+  display: flex;
+  place-items: center;
+  min-width: 320px;
+  min-height: 100vh;
 }
 
 h1 {
@@ -381,72 +342,4 @@ button:focus-visible {
 
 .user-profile__logout:hover {
   background: #cc3333;
-}
-
-html.gameplay-aspect-locked #root .snowball-scoreboard {
-  top: calc(26px * var(--game-ui-scale, 1));
-  right: calc(28px * var(--game-ui-scale, 1));
-  width: 300px;
-  scale: var(--game-ui-scale, 1);
-  transform-origin: top right;
-}
-html.gameplay-aspect-locked #root .snowball-scoreboard__header { margin-bottom: 12px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__header h2 { font-size: 17px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__list { gap: 12px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__player { grid-template-columns: 18px 9px minmax(0,1fr) auto; gap: 7px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__rank { font-size: 13px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__color { width: 7px; height: 7px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__name { gap: 8px; font-size: 16px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__name small { font-size: 11px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__player strong { min-width: 52px; font-size: 17px; }
-html.gameplay-aspect-locked #root .snowball-scoreboard__track { margin: 4px 0 0 34px; }
-
-html.gameplay-aspect-locked #root .player-compass {
-  top: calc(10px * var(--game-ui-scale, 1));
-  left: 50%;
-  width: 540px;
-  height: 80px;
-  scale: none;
-  transform: translateX(-50%) scale(var(--game-ui-scale, 1));
-  transform-origin: top center;
-}
-html.gameplay-aspect-locked #root .player-compass__scale { top: 31px; }
-html.gameplay-aspect-locked #root .player-compass__center { top: 24px; }
-html.gameplay-aspect-locked #root .player-compass__center strong { margin-top: 30px; }
-
-html.gameplay-aspect-locked #root .network-dev-panel {
-  top: calc(18px * var(--game-ui-scale, 1)) !important;
-  left: calc(18px * var(--game-ui-scale, 1)) !important;
-  scale: var(--game-ui-scale, 1);
-  transform-origin: top left;
-}
-html.gameplay-aspect-locked #root .snow-hud {
-  bottom: calc(26px * var(--game-ui-scale, 1));
-  scale: none;
-  transform: translateX(-50%) scale(var(--game-ui-scale, 1));
-  transform-origin: bottom center;
-}
-html.gameplay-aspect-locked #root .snow-hud__dash-ring { width: 56px; height: 56px; }
-html.gameplay-aspect-locked #root .planet-ui-mode-switch {
-  bottom: calc(24px * var(--game-ui-scale, 1));
-  right: calc(24px * var(--game-ui-scale, 1));
-  scale: var(--game-ui-scale, 1);
-  transform-origin: bottom right;
-}
-html.gameplay-aspect-locked #root .position-display {
-  top: calc(18px * var(--game-ui-scale, 1));
-  scale: none;
-  transform: translateX(-50%) scale(var(--game-ui-scale, 1));
-  transform-origin: top center;
-}
-html.gameplay-aspect-locked #root .player-health-hud--touch {
-  top: auto;
-  bottom: 12cqh;
-  scale: none;
-  transform: translateX(-50%) scale(var(--game-ui-scale, 1));
-  transform-origin: bottom center;
-}
-html.gameplay-aspect-locked #root .crosshair {
-  scale: none;
-  transform: translate(-50%, -50%) scale(var(--game-ui-scale, 1));
 }

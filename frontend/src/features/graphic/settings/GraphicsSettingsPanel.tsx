@@ -1,5 +1,4 @@
 import type { CSSProperties } from 'react';
-import SettingsSyncStatus from '@/features/accounts/settings/components/SettingsSyncStatus';
 import { graphicsEqual } from './snapshots';
 import { useGraphicsSettingsStore } from './useGraphicsSettingsStore';
 import type { GraphicsPresetId, GraphicsValues, ShadowMapSize } from './types';
@@ -161,7 +160,6 @@ export default function GraphicsSettingsPanel() {
         <button type="button" onClick={() => action(() => store.getState().undo())}>이전 적용값</button>
       </div>
       {(state.error || state.message) && <p role="status">{[state.error, state.message].filter(Boolean).join(' / ')}</p>}
-      <SettingsSyncStatus />
     </section>
   );
 }

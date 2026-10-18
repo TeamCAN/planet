@@ -7,7 +7,6 @@ import { IceBiomeEffect } from './effects/IceBiomeEffect';
 import { RockBiomeEffect } from './effects/RockBiomeEffect';
 import { WaterBiomeEffect } from './effects/WaterBiomeEffect';
 import { IslandBiomeEffect } from './effects/IslandBiomeEffect';
-import { AutumnBiomeEffect } from './effects/AutumnBiomeEffect';
 
 // Drives biome onEnter/onStay/onExit lifecycle and keeps useBiomeStore in sync.
 // To add a new biome later: add its BiomeId in types.ts, write a BiomeEffect subclass,
@@ -51,6 +50,3 @@ biomeManager.register(new IceBiomeEffect());
 biomeManager.register(new RockBiomeEffect());
 biomeManager.register(new WaterBiomeEffect());
 biomeManager.register(new IslandBiomeEffect());
-biomeManager.register(new AutumnBiomeEffect(BiomeId.AutumnForest));
-biomeManager.register(new AutumnBiomeEffect(BiomeId.GoldenMeadow));
-biomeManager.register(new AutumnBiomeEffect(BiomeId.Lakeshore));

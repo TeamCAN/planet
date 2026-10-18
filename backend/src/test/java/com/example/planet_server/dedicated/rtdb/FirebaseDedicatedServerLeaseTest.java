@@ -1,165 +1,46 @@
 package com.example.planet_server.dedicated.rtdb;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
-
-import com.example.planet_server.firebase.FirebaseAdminProvider;
-import com.google.firebase.database.DataSnapshot;
-import com.google.firebase.database.DatabaseReference;
-import com.google.firebase.database.FirebaseDatabase;
-import com.google.firebase.database.MutableData;
-import com.google.firebase.database.Transaction;
-import com.google.firebase.database.ValueEventListener;
 
 class FirebaseDedicatedServerLeaseTest {
-	private static final String OWNER = "planet-prod-01";
-	private static final String HASH = FirebaseDedicatedServerLease.sha256("a-long-random-secret");
 
 	@Test
 	void heartbeatFailureKeepsServerActiveForTransientError() {
 		CloseCountingContext context = new CloseCountingContext();
-		FirebaseDedicatedServerLease lease = lease(context);
+		FirebaseDedicatedServerLease lease = new FirebaseDedicatedServerLease(null, context, paths(), 30000L, 10000L, false, 10L);
+
 		lease.handleHeartbeatFailure(new IllegalStateException("transient RTDB failure"));
+
 		assertThat(context.closeCount).isZero();
-		lease.destroy();
 	}
 
 	@Test
 	void heartbeatFailureClosesContextWhenLockIsLost() throws InterruptedException {
 		CloseCountingContext context = new CloseCountingContext();
-		FirebaseDedicatedServerLease lease = lease(context);
+		FirebaseDedicatedServerLease lease = new FirebaseDedicatedServerLease(null, context, paths(), 30000L, 10000L, false, 10L);
+
 		lease.handleHeartbeatFailure(new ServerLockLostException("Dedicated server lock was lost"));
+
 		Thread.sleep(100L);
 		assertThat(context.closeCount).isEqualTo(1);
-		lease.destroy();
 	}
 
 	@Test
-	void sameIdentityCanImmediatelyReplaceItsLease() {
-		ServerLockRecord current = lock(OWNER, HASH, "old", 10_000L);
-		assertThat(FirebaseDedicatedServerLease.acquisitionFailure(current, OWNER, HASH, 10_001L, 60_000L)).isNull();
+	void nullHeartbeatLockSnapshotIsNotTreatedAsLockMismatch() {
+		DedicatedServerLeaseState state = new DedicatedServerLeaseState("server-current", 3L, null);
+
+		assertThat(FirebaseDedicatedServerLease.isLockMismatch(state, null)).isFalse();
 	}
 
 	@Test
-	void liveOtherOwnerCannotTakeOver() {
-		ServerLockRecord current = lock("other", HASH, "old", 10_000L);
-		assertThatThrownBy(() -> { throw FirebaseDedicatedServerLease.acquisitionFailure(current, OWNER, HASH, 10_001L, 60_000L); })
-				.hasMessageContaining("another server: other");
-	}
+	void heartbeatLockMismatchRequiresDifferentServerIdOrLeaseVersion() {
+		DedicatedServerLeaseState state = new DedicatedServerLeaseState("server-current", 3L, null);
 
-	@Test
-	void staleOtherOwnerCanTakeOverOnlyAfterTimeout() {
-		ServerLockRecord current = lock("other", HASH, "old", 10_000L);
-		assertThat(FirebaseDedicatedServerLease.acquisitionFailure(current, OWNER, HASH, 70_000L, 60_000L)).isNotNull();
-		assertThat(FirebaseDedicatedServerLease.acquisitionFailure(current, OWNER, HASH, 70_001L, 60_000L)).isNull();
-	}
-
-	@Test
-	void sameOwnerWithWrongSecretIsAlwaysRejected() {
-		ServerLockRecord current = lock(OWNER, "another-hash", "old", 10_000L);
-		assertThatThrownBy(() -> { throw FirebaseDedicatedServerLease.acquisitionFailure(current, OWNER, HASH, 100_000L, 60_000L); })
-				.hasMessageContaining("identity verification failed");
-	}
-
-	@Test
-	void missingHeartbeatCannotBeTakenOver() {
-		ServerLockRecord current = lock("other", HASH, "old", 0L);
-		assertThat(FirebaseDedicatedServerLease.acquisitionFailure(current, OWNER, HASH, 100_000L, 60_000L)).isNotNull();
-	}
-
-	@Test
-	void legacyLockCanBeReplacedOnlyWhenItsHeartbeatIsStale() {
-		ServerLockRecord current = new ServerLockRecord();
-		current.setServerId("legacy-process");
-		current.setLastHeartbeatAt(10_000L);
-		assertThat(current.sessionOwnerId()).isEqualTo("legacy-process");
-		assertThat(FirebaseDedicatedServerLease.acquisitionFailure(current, OWNER, HASH, 10_001L, 60_000L)).isNotNull();
-		assertThat(FirebaseDedicatedServerLease.acquisitionFailure(current, OWNER, HASH, 70_001L, 60_000L)).isNull();
-	}
-
-	@Test
-	void oldProcessCannotHeartbeatOrDeleteReplacementLease() {
-		DedicatedServerLeaseState old = new DedicatedServerLeaseState("old", OWNER, HASH, null);
-		ServerLockRecord replacement = lock(OWNER, HASH, "new", 10_000L);
-		assertThat(FirebaseDedicatedServerLease.isLockMismatch(old, replacement)).isTrue();
-		assertThat(FirebaseDedicatedServerLease.isLockMismatch(old, null)).isTrue();
-		assertThat(FirebaseDedicatedServerLease.isLockMismatch(old, lock(OWNER, HASH, "old", 10_000L))).isFalse();
-	}
-
-	@Test
-	void emptyInitialTransactionCacheDoesNotFalselyReportLockLoss() {
-		assertAbortedHeartbeat(lock(OWNER, HASH, "lease-current", 10_000L), IllegalStateException.class);
-	}
-
-	@Test
-	void abortedHeartbeatReportsConfirmedLeaseReplacement() {
-		assertAbortedHeartbeat(lock(OWNER, HASH, "lease-new", 10_000L), ServerLockLostException.class);
-	}
-
-	@Test
-	void ownerSecretIsStoredOnlyAsHash() {
-		assertThat(HASH).hasSize(64).doesNotContain("a-long-random-secret");
-	}
-
-	private static FirebaseDedicatedServerLease lease(CloseCountingContext context) {
-		return new FirebaseDedicatedServerLease(null, context, new DedicatedRtdbPaths(""), OWNER,
-				"a-long-random-secret", 10L, 60L, 10L);
-	}
-
-	private static ServerLockRecord lock(String owner, String hash, String leaseId, long heartbeatAt) {
-		return new ServerLockRecord(owner, hash, leaseId, heartbeatAt, heartbeatAt);
-	}
-
-	private static void assertAbortedHeartbeat(ServerLockRecord secondRead, Class<? extends Throwable> expectedCause) {
-		FirebaseAdminProvider firebase = mock(FirebaseAdminProvider.class);
-		FirebaseDatabase database = mock(FirebaseDatabase.class);
-		DatabaseReference reference = mock(DatabaseReference.class);
-		when(firebase.getDatabase()).thenReturn(database);
-		when(database.getReference("serverLock")).thenReturn(reference);
-		AtomicInteger reads = new AtomicInteger();
-		doAnswer(invocation -> {
-			ValueEventListener listener = invocation.getArgument(0);
-			DataSnapshot snapshot = mock(DataSnapshot.class);
-			when(snapshot.getValue(ServerLockRecord.class)).thenReturn(lock(OWNER, HASH, "lease-current", 10_000L));
-			reads.incrementAndGet();
-			listener.onDataChange(snapshot);
-			return listener;
-		}).when(reference).addValueEventListener(any(ValueEventListener.class));
-		doAnswer(invocation -> {
-			ValueEventListener listener = invocation.getArgument(0);
-			DataSnapshot snapshot = mock(DataSnapshot.class);
-			when(snapshot.getValue(ServerLockRecord.class)).thenReturn(secondRead);
-			reads.incrementAndGet();
-			listener.onDataChange(snapshot);
-			return null;
-		}).when(reference).addListenerForSingleValueEvent(any(ValueEventListener.class));
-		doAnswer(invocation -> {
-			Transaction.Handler handler = invocation.getArgument(0);
-			MutableData currentData = mock(MutableData.class);
-			when(currentData.getValue(ServerLockRecord.class)).thenReturn(null);
-			handler.doTransaction(currentData);
-			handler.onComplete(null, false, mock(DataSnapshot.class));
-			return null;
-		}).when(reference).runTransaction(any(Transaction.Handler.class));
-		FirebaseDedicatedServerLease lease = new FirebaseDedicatedServerLease(firebase, new CloseCountingContext(),
-				new DedicatedRtdbPaths(""), OWNER, "a-long-random-secret", 10L, 60L, 10L);
-		ReflectionTestUtils.setField(lease, "leaseState", new DedicatedServerLeaseState("lease-current", OWNER, HASH, null));
-		ReflectionTestUtils.setField(lease, "active", true);
-		CompletableFuture<Void> refresh = lease.refreshHeartbeat();
-		assertThatThrownBy(refresh::join).hasCauseInstanceOf(expectedCause);
-		assertThat(reads.get()).isEqualTo(2);
-		ReflectionTestUtils.setField(lease, "leaseState", null);
-		lease.destroy();
+		assertThat(FirebaseDedicatedServerLease.isLockMismatch(state, new ServerLockRecord("server-current", 3L, 1000L))).isFalse();
+		assertThat(FirebaseDedicatedServerLease.isLockMismatch(state, new ServerLockRecord("other-server", 3L, 1000L))).isTrue();
+		assertThat(FirebaseDedicatedServerLease.isLockMismatch(state, new ServerLockRecord("server-current", 4L, 1000L))).isTrue();
 	}
 
 	private static final class CloseCountingContext extends org.springframework.context.support.GenericApplicationContext {
@@ -169,5 +50,9 @@ class FirebaseDedicatedServerLeaseTest {
 		public void close() {
 			closeCount++;
 		}
+	}
+
+	private static DedicatedRtdbPaths paths() {
+		return new DedicatedRtdbPaths("");
 	}
 }

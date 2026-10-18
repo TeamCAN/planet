@@ -13,8 +13,6 @@ import { PlanetCullingContext } from '@/features/planet/culling/PlanetCullingCon
 interface CullableObjectOptions {
   readonly insideBehavior: CullingInsideBehavior;
   readonly isEnabled?: () => boolean;
-  readonly frustumCulling?: boolean;
-  readonly viewRole?: 'main' | 'shadow';
 }
 
 export function useCullableGeometry(
@@ -38,11 +36,10 @@ export function useCullableGeometry(
         occluderRadius: context.occluderRadius,
         insideBehavior: options.insideBehavior,
         isEnabled: options.isEnabled,
-        frustumCulling: options.frustumCulling,
       },
     )));
     return () => entity.destroy();
-  }, [context, geometry, objectRef, options.insideBehavior, options.isEnabled, options.frustumCulling, world]);
+  }, [context, geometry, objectRef, options.insideBehavior, options.isEnabled, world]);
 }
 
 export function useCullableObject(
@@ -120,9 +117,8 @@ export function useCullableInstancedMeshes(
         occluderRadius: context.occluderRadius,
         insideBehavior: options.insideBehavior,
         isEnabled: options.isEnabled,
-        viewRole: options.viewRole,
       },
     )));
     return () => entity.destroy();
-  }, [context, enabled, matrices, objectRefs, options.insideBehavior, options.isEnabled, options.viewRole, world]);
+  }, [context, enabled, matrices, objectRefs, options.insideBehavior, options.isEnabled, world]);
 }

@@ -1,6 +1,5 @@
 import { WebGPURenderer } from 'three/webgpu';
 import { enableAsyncComputePreparation } from './asyncComputePreparation';
-import { matchFramebufferCopyFormat } from './matchFramebufferCopyFormat';
 export { getRendererBackendName } from './rendererCapabilities';
 
 const WEBGL_OVERRIDE_KEY = 'planet.renderer.forceWebGL';
@@ -44,7 +43,6 @@ async function initializeRenderer(props: Record<string, unknown>) {
   });
 
   await renderer.init();
-  matchFramebufferCopyFormat(renderer);
   enableAsyncComputePreparation(renderer);
   return renderer;
 }

@@ -1,7 +1,12 @@
 import { signInWithEmailAndPassword, signOut as firebaseSignOut } from "firebase/auth";
 import { auth } from "@/db/firebase/config";
 import { apiBaseUrl } from "@/global/utils/backendOrigin";
-import type { AuthProviderType, AuthSession, AuthUser } from "@/features/accounts/auth/types";
+import type { AuthProviderType, AuthUser } from "@/features/accounts/auth/types";
+
+interface AuthResponse {
+  user: AuthUser;
+  message?: string;
+}
 
 export const getIdToken = async (): Promise<string> => {
   const user = auth.currentUser;
@@ -32,42 +37,32 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
 };
 
 // Logs in with email/password against the backend and returns the resulting user.
-export const signIn = async (email: string, password: string): Promise<AuthSession> => {
-  const response = await request<AuthSession>("/api/auth/login", {
+export const signIn = async (email: string, password: string): Promise<AuthUser> => {
+  const response = await request<AuthResponse>("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
   await signInWithEmailAndPassword(auth, email, password);
-  return response;
+  return response.user;
 };
 
 // Registers a new account with email/password and returns the created user.
-export const signUp = async (email: string, password: string): Promise<AuthSession> => {
-  const response = await request<AuthSession>("/api/auth/signup", {
+export const signUp = async (email: string, password: string): Promise<AuthUser> => {
+  const response = await request<AuthResponse>("/api/auth/signup", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
   await signInWithEmailAndPassword(auth, email, password);
-  return response;
+  return response.user;
 };
 
-// Thrown when the session request never reached the backend, as opposed to an error response from it.
-export class BackendUnreachableError extends Error {
-  constructor() {
-    super("Backend server is unreachable.");
-    this.name = "BackendUnreachableError";
-  }
-}
-
 // Checks for an existing server session cookie; returns null if unauthenticated instead of throwing.
-export const getSession = async (): Promise<AuthSession | null> => {
+export const getSession = async (): Promise<AuthUser | null> => {
   if (!auth.currentUser) return null;
   const token = await getIdToken();
   const response = await fetch(`${apiBaseUrl}/api/auth/session`, {
     credentials: "include",
     headers: { Authorization: `Bearer ${token}` },
-  }).catch(() => {
-    throw new BackendUnreachableError();
   });
   if (response.status === 401 || response.status === 403) {
     return null;
@@ -75,7 +70,8 @@ export const getSession = async (): Promise<AuthSession | null> => {
   if (!response.ok) {
     throw new Error("Unable to restore login session.");
   }
-  return (await response.json()) as AuthSession;
+  const body = (await response.json()) as AuthResponse;
+  return body.user;
 };
 
 // Ends the server-side session.

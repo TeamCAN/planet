@@ -3,8 +3,6 @@ import type { ColliderDesc } from '@dimforge/rapier3d-compat';
 import type { ColliderPosition } from './objectColliderStream';
 
 export interface ObjectColliderDefinition {
-  /** Placement id; only colliders with an id can be broken by a large snowball. */
-  readonly id?: string;
   readonly position: ColliderPosition;
   readonly radius: number;
   readonly descriptor: () => ColliderDesc;

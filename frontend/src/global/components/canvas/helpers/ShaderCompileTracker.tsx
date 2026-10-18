@@ -6,7 +6,6 @@ import {
   type GpuPreparationTask,
 } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
-import { markLoading } from '@/global/utils/loadingMetrics';
 
 export default function ShaderCompileTracker({ waitForGameplay = true }: { waitForGameplay?: boolean }) {
   const preparedTaskIdsRef = useRef(new Set<number>());
@@ -39,7 +38,6 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
         const customTasks = preparationTasks.filter((task) => (
           task.prepare && !preparedTaskIdsRef.current.has(task.id)
         ));
-        markLoading('shaders-compile-start');
         loadingStore.setShaderStatus('compiling');
         loadingStore.beginGpuPreparation(customTasks.length);
         try {
@@ -57,9 +55,7 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
           console.error('셰이더 사전 컴파일 실패', error);
           return;
         }
-        if (disposed || !readyForFinalPass) return;
-        markLoading('shaders-complete');
-        useLoadingStore.getState().setShaderStatus('complete');
+        if (!disposed && readyForFinalPass) useLoadingStore.getState().setShaderStatus('complete');
       });
     });
 

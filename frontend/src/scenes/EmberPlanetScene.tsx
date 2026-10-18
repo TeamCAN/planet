@@ -1,5 +1,4 @@
 import { SlimeFragmentRenderer } from "@/features/enemy/SlimeFragmentRenderer";
-import { useLayoutEffect } from 'react';
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import { CameraSound } from "@/features/audio/CameraSound";
@@ -16,54 +15,40 @@ import { GrenadeExplosionFxRenderer } from "@/features/weapon/GrenadeExplosionFx
 import { GrenadeRenderer } from "@/features/weapon/GrenadeRenderer";
 import { GrenadeTrajectoryPreview } from "@/features/weapon/components/GrenadeTrajectoryPreview";
 import PlayerHeldWeaponRenderer from "@/features/weapon/PlayerHeldWeaponRenderer";
+import { getDefaultPlayerSpawnPosition } from "@/features/spawn/playerSpawn";
 import { EnemySpawner } from "@/features/enemy/EnemySpawner";
-import { EnemyProjectileRenderer } from "@/features/enemy/EnemyProjectileRenderer";
 import { EnemyGameplayTick } from "@/features/enemy/lifecycles/EnemyGameplayTick";
 import { EnemyDropItemBridge } from "@/features/enemy/lifecycles/EnemyDropItemBridge";
-import { useLocalPlayerSpawn, type LocalPlayerSpawnPlanners } from '@/features/spawn/hooks/useLocalPlayerSpawn';
-import { planEmberSpawn } from '@/features/spawn/playerSpawn';
-import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-import EmberWind from '@/features/planet/ember/EmberWind';
-import EmberLeafWeather from '@/features/planet/ember/EmberLeafWeather';
-import { planetSettings } from '@/features/planet/constants';
-import PlayerBiomeTracker from '@/features/biome/PlayerBiomeTracker';
-import { getEmberTerrainChunks } from '@/features/planet/ember/emberTerrain';
-import { getEmberBounceMap } from '@/features/planet/ember/emberTerrain';
-import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTexture';
-import Geometry from '@/features/planet/Geometry';
-import CloudField from '@/features/cloud/CloudField';
 
-const EMBER_SPAWN_PLANNERS: LocalPlayerSpawnPlanners = { spawn: planEmberSpawn, respawn: planEmberSpawn };
+const EMBER_PLAYER_SPAWN = getDefaultPlayerSpawnPosition();
 
 export default function EmberPlanetScene() {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(true, EMBER_SPAWN_PLANNERS);
-  // 서버의 스폰 무적은 첫 transform부터 흐르므로 로딩 화면이 걷힌 뒤에 동기화를 시작한다
-  const gameplayRevealed = useLoadingStore(state => state.isTransitionComplete);
-  useLayoutEffect(() => {
-    updatePlanetBounceTexture(getEmberBounceMap());
-    return () => updatePlanetBounceTexture(new Geometry().planetBounceMapData);
-  }, []);
   return (
     <>
-      <color attach="background" args={["#29313b"]} />
-      <fog attach="fog" args={["#c0b398", 70, 380]} />
-      <CameraSound soundName="frozen" volume={0.8} />
-      <EmberWind />
-      <EmberLeafWeather />
+      <color attach="background" args={["#120906"]} />
+      <CameraSound soundName="wind" volume={0.8} />
       <SphericalGravitySystem gravityStrength={9.81} />
       <WorldTick />
       <PhysicsTick />
       <WeaponGameplayTick />
       <SkillEffects />
       <EnemyGameplayTick />
-      <NetworkTick active={gameplayRevealed} />
+      <NetworkTick />
       <NetworkEventDrainer />
-      {localSpawnPosition && <PlayerRenderer key={localSpawnKey} position={localSpawnPosition} />}
+      <ambientLight intensity={0.7} color="#ffd1a1" />
+      <directionalLight
+        position={[700, 900, 500]}
+        intensity={2.5}
+        color="#ffb36b"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.00008}
+        shadow-normalBias={0.04}
+      />
+      <pointLight position={[-280, 180, -320]} intensity={2} color="#ff5d2c" />
+      <PlayerRenderer position={EMBER_PLAYER_SPAWN} />
       <EmberPlanetWorldRenderer />
-      <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
-      <PlayerBiomeTracker terrain={getEmberTerrainChunks()} />
       <EnemySpawner />
-      <EnemyProjectileRenderer />
       <EnemyDropItemBridge />
       <SlimeFragmentRenderer />
       <PlayerHeldWeaponRenderer />

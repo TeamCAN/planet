@@ -16,8 +16,6 @@ import java.util.function.Function;
 
 @SpringBootTest(properties = {
 		"firebase.database-url=https://planet-test.firebaseio.com",
-		"dedicated.server-lock.owner-id=test-owner",
-		"dedicated.server-lock.owner-secret=test-only-secret",
 		"app.socket.port=0"
 })
 class PlanetServerApplicationTests {
@@ -68,7 +66,7 @@ class PlanetServerApplicationTests {
 			return new DedicatedServerLease() {
 				@Override
 				public DedicatedServerLeaseState acquire() {
-					return new DedicatedServerLeaseState("server-test", "owner-test", "hash-test", null);
+					return new DedicatedServerLeaseState("server-test", 1L, null);
 				}
 
 				@Override

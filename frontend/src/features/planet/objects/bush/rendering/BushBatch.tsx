@@ -38,10 +38,10 @@ export function BushBatch({ instances, preset }: BushBatchProps) {
       metalness: 0,
       flatShading: true,
     });
-    const leaves = new FoliageNodeMaterial(leafTexture, preset.scale, preset.snowCoverage ?? 0.72);
+    const leaves = new FoliageNodeMaterial(leafTexture, preset.scale, 0.72);
     const leafShadow = createFoliageShadowMaterial(leafTexture);
     return { wood, leaves, leafShadow };
-  }, [leafTexture, preset.scale, preset.snowCoverage]);
+  }, [leafTexture, preset.scale]);
   const meshes = useMemo(() => [
     {
       key: `${preset.key}-wood`,

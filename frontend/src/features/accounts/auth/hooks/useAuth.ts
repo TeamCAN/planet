@@ -9,27 +9,27 @@ import { useSceneStore } from "@/scenes/stores/useSceneStore";
 // Exposes email/password and social auth actions, wiring results into the auth store and app scene state.
 export const useAuth = () => {
   const { loading, error, execute, reset } = useAsyncAction<AuthUser | void>();
-  const setSession = useAuthStore((state) => state.setSession);
+  const setUser = useAuthStore((state) => state.setUser);
   const clearUser = useAuthStore((state) => state.clearUser);
 
   const login = useCallback(
     (email: string, password: string) =>
       execute(async () => {
-        const session = await authService.signIn(email, password);
-        setSession(session);
-        return session.user;
+        const user = await authService.signIn(email, password);
+        setUser(user);
+        return user;
       }),
-    [execute, setSession],
+    [execute, setUser],
   );
 
   const signUp = useCallback(
     (email: string, password: string) =>
       execute(async () => {
-        const session = await authService.signUp(email, password);
-        setSession(session);
-        return session.user;
+        const user = await authService.signUp(email, password);
+        setUser(user);
+        return user;
       }),
-    [execute, setSession],
+    [execute, setUser],
   );
 
   // Clears local auth/game state immediately, then tells the server to end the session.
