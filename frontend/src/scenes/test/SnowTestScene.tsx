@@ -15,18 +15,13 @@ import { snowballSettings } from "@/features/snowball/constants";
 import { calcRemoteHitDamage } from "@/features/snowball/utils/calcRemoteHitDamage";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { COLLISION_GROUPS } from "@/global/constants";
+import { LocalTestItemSpawner } from "@/features/items/components/ItemSpawner";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import {PhysicsWrapper} from "@/global/components/PhysicsWrapper";
 import RemotePlayerRenderer from "@/features/player/RemotePlayerRenderer";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
-import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
 import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 import { remoteNetworkSnowballs, remoteNetworkTransforms } from "@/features/player/remotePlayerRegistry";
-import {
-    calculateSnowballRadius,
-    calculateSnowballScoreValue,
-    MIN_SNOWBALL_SCORE,
-} from "@/features/snowball/score";
 
 // 실제 P2P 연결 없이 리모트 플레이어/눈덩이 충돌을 실험하기 위한 더미
 const DUMMY_PEER_ID = "dummy-remote-player";
@@ -46,20 +41,19 @@ const _knockbackDir = new THREE.Vector3();
 
 function DummyRemotePlayer() {
     const kootaWorld = useWorld();
-    const dummyScoreRef = useRef(calculateSnowballScoreValue(DUMMY_SNOWBALL_RADIUS));
+    const dummyRadiusRef = useRef(DUMMY_SNOWBALL_RADIUS);
     const wasOverlappingRef = useRef(false);
     // 실제 판정에 쓰는 권위 있는 위치. 렌더러는 dev의 공유 네트워크 레지스트리 값을 보간한다.
     const dummyPosRef = useRef(new THREE.Vector3(DUMMY_SPAWN_POSITION.x, DUMMY_SPAWN_POSITION.y, DUMMY_SPAWN_POSITION.z));
 
     useEffect(() => {
-        dummyScoreRef.current = calculateSnowballScoreValue(DUMMY_SNOWBALL_RADIUS);
+        dummyRadiusRef.current = DUMMY_SNOWBALL_RADIUS;
         dummyPosRef.current.set(DUMMY_SPAWN_POSITION.x, DUMMY_SPAWN_POSITION.y, DUMMY_SPAWN_POSITION.z);
         _dummySnowballPos.copy(dummyPosRef.current).add(DUMMY_SNOWBALL_OFFSET);
         const snowball = {
             snowballId: "dummy-snowball",
             ownerPeerId: DUMMY_PEER_ID,
-            radius: calculateSnowballRadius(dummyScoreRef.current),
-            totalScore: dummyScoreRef.current,
+            radius: dummyRadiusRef.current,
             position: { x: _dummySnowballPos.x, y: _dummySnowballPos.y, z: _dummySnowballPos.z },
         };
         remoteNetworkTransforms.set(DUMMY_PEER_ID, {
@@ -87,10 +81,12 @@ function DummyRemotePlayer() {
     // 내 쪽은 끝내 안 닿은 걸로 처리되는) 더미만 밀려나고 나는 안 밀려나는 문제가 생긴다.
     useFrame(() => {
         let myRadius = 0;
+        let myVelocity = 0;
         let hasMyBall = false;
         let isTouchingDummy = false;
         kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
             myRadius = snowball.radius;
+            myVelocity = snowball.currentVelocity;
             _myPos.copy(snowball.targetPosition);
             hasMyBall = true;
             isTouchingDummy = snowball.isCollidingRemotePlayer;
@@ -107,13 +103,15 @@ function DummyRemotePlayer() {
         if (wasOverlappingRef.current) return;
         wasOverlappingRef.current = true;
 
-        // 실제 플레이어 피격과 동일하게 더미 점수와 내 점수의 질량비로 계산
+        // processDefensiveHit.ts와 완전히 동일한 공식(calcRemoteHitDamage)을 쓴다 — 내 실제
+        // 속도(snowball.currentVelocity)와 대쉬 상태(usePlayerStatsStore)를 직접 알 수 있으니
+        // 네트워크로 보고됐다고 가정할 필요 없이 그대로 넘긴다.
         const { isDashing } = usePlayerStatsStore.getState();
-        const damage = calcRemoteHitDamage(dummyScoreRef.current, useSnowballStore.getState().score);
+        const damage = calcRemoteHitDamage(myRadius, Math.abs(myVelocity), isDashing);
         if (damage <= 0) return;
 
-        dummyScoreRef.current = Math.max(MIN_SNOWBALL_SCORE, dummyScoreRef.current - damage);
-        const newRadius = calculateSnowballRadius(dummyScoreRef.current);
+        const newRadius = Math.max(snowballSettings.initialRadius, dummyRadiusRef.current - damage);
+        dummyRadiusRef.current = newRadius;
 
         // 피격 지점(내 눈덩이) 반대 방향으로 밀려남 — 몸/눈덩이 둘 다 그 힘만큼 같이 이동
         _knockbackDir.copy(dummyBodyPos).sub(_myPos);
@@ -141,7 +139,6 @@ function DummyRemotePlayer() {
             snowballId: "dummy-snowball",
             ownerPeerId: DUMMY_PEER_ID,
             radius: newRadius,
-            totalScore: dummyScoreRef.current,
             position: { x: _dummySnowballPos.x, y: _dummySnowballPos.y, z: _dummySnowballPos.z },
             rotation: DUMMY_ROTATION,
         };
@@ -171,6 +168,7 @@ export default function SnowTestScene() {
                 <SnowballRenderer />
             </PlayerRenderer>
             <SphereRenderer radius={planetSettings.radius} />
+            <LocalTestItemSpawner />
             {/* SnowyPlanetWorldRenderer가 아닌 bare SphereRenderer를 쓰는 테스트 씬이라
                 scene.environment(IBL)를 세팅해주는 곳이 없어서 회색/흰색 표면이 검게 나온다.
                 SnowyPlanetWorldRenderer.tsx와 동일한 skybox를 직접 세팅해 보정 */}

@@ -26,7 +26,6 @@ interface TreeColliderBatchProps extends ColliderBatchProps {
 }
 
 interface ColliderTransform {
-  readonly id?: string;
   readonly position: [number, number, number];
   readonly quaternion: [number, number, number, number];
   readonly scale: [number, number, number];
@@ -37,10 +36,9 @@ function createColliderTransforms(props: ColliderBatchProps): ColliderTransform[
   const quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3();
 
-  return createPlanetInstanceMatrices(props).map((matrix, index) => {
+  return createPlanetInstanceMatrices(props).map((matrix) => {
     matrix.decompose(position, quaternion, scale);
     return {
-      id: props.instances[index].id,
       position: position.toArray(),
       quaternion: quaternion.toArray(),
       scale: scale.toArray(),
@@ -66,7 +64,6 @@ export function RockColliderBatch({
     if (!register) return;
     // Hull construction is lazy: distant rock variants need no physics work.
     return register(transforms.map((transform) => ({
-      id: transform.id,
       position: transform.position,
       radius: (() => {
         if (!geometry.boundingSphere) geometry.computeBoundingSphere();
@@ -137,13 +134,12 @@ export function TreeColliderBatch({
   const capsule = useMemo(() => measureTrunkCapsule(trunkGeometry), [trunkGeometry]);
   const transforms = useMemo(() => {
     const localCenter = new THREE.Vector3(0, capsule.centerY, 0);
-    return createPlanetInstanceMatrices({ instances, scale, altitude, alignToSurfaceNormal }).map((matrix, index) => {
+    return createPlanetInstanceMatrices({ instances, scale, altitude, alignToSurfaceNormal }).map((matrix) => {
       const position = localCenter.clone().applyMatrix4(matrix);
       const quaternion = new THREE.Quaternion();
       const scale = new THREE.Vector3();
       matrix.decompose(new THREE.Vector3(), quaternion, scale);
       return {
-        id: instances[index].id,
         position: position.toArray(),
         quaternion: quaternion.toArray(),
         scale: scale.toArray(),
@@ -154,7 +150,6 @@ export function TreeColliderBatch({
   useLayoutEffect(() => {
     if (!register) return;
     return register(transforms.map((transform) => ({
-      id: transform.id,
       position: transform.position,
       radius: (capsule.halfHeight + capsule.radius) * Math.max(...transform.scale),
       descriptor: () => {

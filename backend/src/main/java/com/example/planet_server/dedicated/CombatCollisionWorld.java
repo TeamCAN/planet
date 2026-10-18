@@ -13,11 +13,7 @@ final class CombatCollisionWorld {
     private static class DefaultWorld {
         static final CombatCollisionWorld INSTANCE = load();
     }
-    private static class EmberWorld {
-        static final CombatCollisionWorld INSTANCE = load("/ember-combat-terrain.bin.gz");
-    }
     static CombatCollisionWorld terrain() { return DefaultWorld.INSTANCE; }
-    static CombatCollisionWorld emberTerrain() { return EmberWorld.INSTANCE; }
     CombatCollisionWorld(List<float[]> triangles) {
         tiles = triangles.stream().map(values -> {
             double[] min = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
@@ -29,11 +25,7 @@ final class CombatCollisionWorld {
         }).toList();
     }
     private static CombatCollisionWorld load() {
-        return load("/combat-terrain.bin.gz");
-    }
-
-    private static CombatCollisionWorld load(String resource) {
-        try (var raw = CombatCollisionWorld.class.getResourceAsStream(resource)) {
+        try (var raw = CombatCollisionWorld.class.getResourceAsStream("/combat-terrain.bin.gz")) {
             if (raw == null) throw new IOException("Missing combat terrain; run export-combat-colliders.ts");
             try (var in = new DataInputStream(new GZIPInputStream(raw))) {
                 int count = in.readInt();

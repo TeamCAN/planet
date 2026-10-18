@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 
 export interface PlanetInstanceTransform {
-  /** Placement id, shared by render and physics so a broken obstacle can be hidden. */
-  readonly id?: string;
   readonly position: readonly [number, number, number];
   readonly normal?: readonly [number, number, number];
   readonly rotationY?: number;

@@ -146,19 +146,6 @@ export const ROCK_PRESETS = [
   },
 ] as const satisfies readonly RockPreset[];
 
-export const AUTUMN_ROCK_PRESETS: readonly RockPreset[] = ROCK_PRESETS
-  .filter((preset) => preset.geometry.shape !== 'glacial')
-  .map((preset) => ({
-    ...preset,
-    key: `autumn-${preset.key}`,
-    snowCoverage: 0,
-    geometry: {
-      ...preset.geometry,
-      seed: preset.geometry.seed ^ 0x4a338811,
-      paletteColors: { low: '#655d50', high: '#9b8870' },
-    },
-  }));
-
 export function findRockPreset(key: string | undefined) {
-  return [...ROCK_PRESETS, ...AUTUMN_ROCK_PRESETS].find((preset) => preset.key === key) ?? ROCK_PRESETS[0];
+  return ROCK_PRESETS.find((preset) => preset.key === key) ?? ROCK_PRESETS[0];
 }

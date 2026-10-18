@@ -14,6 +14,7 @@ export interface PlaySoundOptions {
 
 class SoundService {
   private listener: THREE.AudioListener | null = null;
+  private loader = new THREE.AudioLoader();
   private buffers = new Map<string, Promise<AudioBuffer>>();
   private active = new Set<ActiveSound>();
   private masterVolume = 1;
@@ -36,12 +37,7 @@ class SoundService {
   load(url: string): Promise<AudioBuffer> {
     const cached = this.buffers.get(url);
     if (cached) return cached;
-    const request = fetch(url).then(async (response) => {
-      if (!response.ok || response.headers.get('content-type')?.includes('text/html')) {
-        throw new Error(`Audio asset unavailable (${response.status}): ${url}`);
-      }
-      return THREE.AudioContext.getContext().decodeAudioData(await response.arrayBuffer());
-    }).catch((error: unknown) => {
+    const request = this.loader.loadAsync(url).catch((error: unknown) => {
       this.buffers.delete(url);
       throw error;
     });
@@ -57,10 +53,10 @@ class SoundService {
     }
     const entry = soundCatalog[name];
     try {
-      const buffer = await this.load(entry.url);
-      if (this.listener !== listener) return null;
+      const bufferPromise = this.load(entry.url);
+      if (listener.context.state === "suspended") await listener.context.resume();
       const audio = new THREE.Audio(listener);
-      audio.setBuffer(buffer);
+      audio.setBuffer(await bufferPromise);
       audio.setLoop(options.loop ?? false);
       const categoryVolume = entry.category === "sfx" ? this.sfxVolume : this.musicVolume;
       audio.setVolume((options.volume ?? 1) * categoryVolume * this.masterVolume);

@@ -11,20 +11,18 @@ import { useToonRenderingLeva } from '@/global/hooks/leva/useToonRenderingLeva';
 import { useSnowImpactHillLeva } from '@/global/hooks/leva/useSnowImpactHillLeva';
 import { useWeaponRecoilLeva } from '@/global/hooks/leva/useWeaponRecoilLeva';
 import { useWeatherLeva } from '@/global/hooks/leva/useWeatherLeva';
-import { useItemLeva } from '@/global/hooks/leva/useItemLeva';
-import { useSnowballDummyLeva } from '@/global/hooks/leva/useSnowballDummyLeva';
 import { useHitFeelLeva } from '@/global/hooks/leva/useHitFeelLeva';
-import { useEnemyBalanceLeva } from '@/global/hooks/leva/useEnemyBalanceLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
-import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
+import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
 
 const HIDDEN_LEVA_SCENES = new Set(['ENTRY', 'PLANET_SELECT']);
 
 export default function LevaProvider() {
   const currentScene = useSceneStore((state) => state.currentScene);
-  const developmentMode = useDevelopmentMode();
-  const hidden = HIDDEN_LEVA_SCENES.has(currentScene) || !developmentMode;
+  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
+  const hidden = HIDDEN_LEVA_SCENES.has(currentScene)
+    || (currentScene === 'PLANET' && planetUiMode === 'game');
 
   return (
     <>
@@ -40,39 +38,20 @@ export default function LevaProvider() {
       <WeatherControls />
       <WeaponRecoilControls />
       <HitFeelControls />
-      <ItemControls />
-      <SnowballDummyControls />
-      <EnemyBalanceControls />
       <Leva hidden={hidden} />
     </>
   );
 }
 
-function ItemControls() {
-  useItemLeva();
-  return null;
-}
-
-function EnemyBalanceControls() {
-  useEnemyBalanceLeva();
-  return null;
-}
-
-function SnowballDummyControls() {
-  useSnowballDummyLeva();
-  return null;
-}
-
 function DebugCameraControls() {
-  const { isDebugCameraActive, showCulling, showCullingBounds } = useDebugCameraLeva();
+  const { isDebugCameraActive, showCulling } = useDebugCameraLeva();
 
   useEffect(() => {
     useLevaRuntimeStore.setState({
       debugCamera: isDebugCameraActive,
       showCulling,
-      showCullingBounds,
     });
-  }, [isDebugCameraActive, showCulling, showCullingBounds]);
+  }, [isDebugCameraActive, showCulling]);
   return null;
 }
 

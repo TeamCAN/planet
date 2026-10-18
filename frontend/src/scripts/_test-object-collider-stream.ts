@@ -54,23 +54,6 @@ assert.deepEqual(distantCreated, [1], 'Include large obstacles whose surface is 
 bounded.update([300, 500, 0], () => 0);
 assert.deepEqual(distantCreated, [1, 2], 'Movement must load newly nearby obstacles');
 
-const breakableCreated: string[] = [];
-const breakableRemoved: string[] = [];
-const breakable = new ObjectColliderStream<string>((collider) => breakableRemoved.push(collider));
-breakable.register([
-  { id: 'tree-a', position: [0, 500, 0], radius: 1, create: () => { breakableCreated.push('tree-a'); return 'tree-a'; } },
-  { id: 'rock-b', position: [2, 500, 0], radius: 1, create: () => { breakableCreated.push('rock-b'); return 'rock-b'; } },
-]);
-assert.equal(breakable.update([0, 500, 0], () => 0), true);
-breakable.setSuppressed('tree-a', true);
-assert.deepEqual(breakableRemoved, ['tree-a'], 'Breaking an obstacle must release its live collider immediately');
-assert.equal(breakable.update([0, 500, 0], () => 0), true, 'Broken obstacles must not block collider readiness');
-assert.deepEqual(breakableCreated, ['tree-a', 'rock-b'], 'Broken obstacles must not be recreated while suppressed');
-assert.deepEqual(breakable.getBounds('rock-b'), { position: [2, 500, 0], radius: 1 });
-breakable.setSuppressed('tree-a', false);
-breakable.update([0, 500, 0], () => 0);
-assert.deepEqual(breakableCreated, ['tree-a', 'rock-b', 'tree-a'], 'Restored obstacles must stream back in');
-
 await RAPIER.init();
 const geometry = new BoxGeometry(2, 4, 6);
 const hull = getRockColliderHull(geometry);

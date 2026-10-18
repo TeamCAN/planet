@@ -18,7 +18,6 @@ public class SocketIoConfig {
 		com.corundumstudio.socketio.Configuration config = new com.corundumstudio.socketio.Configuration();
 		config.setHostname(host);
 		config.setPort(port);
-		config.getSocketConfig().setReuseAddress(true);
 		// Origin is not restricted here (multiple frontend origins are supported); every connection
 		// still must pass Firebase ID token verification below, so this stays authenticated either way.
 		config.setEnableCors(true);

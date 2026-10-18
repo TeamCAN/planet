@@ -3,12 +3,6 @@ export interface AuthUser {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
-  role: 'admin' | 'player';
-}
-
-export interface AuthSession {
-  user: AuthUser;
-  useAdmin: boolean;
 }
 
 export interface AuthCredentials {

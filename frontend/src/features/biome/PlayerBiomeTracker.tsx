@@ -7,7 +7,6 @@ import { IsPlayer } from '@/core/traits/IsPlayer';
 import Geometry from '@/features/planet/Geometry';
 import { getBiomeAtIntersection } from './biomeQuery';
 import { biomeManager } from './BiomeManager';
-import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const CHECK_INTERVAL_SECONDS = 0.25;
 const raycaster = new THREE.Raycaster();
@@ -16,20 +15,18 @@ const rayDirection = new THREE.Vector3();
 
 // Tracks the biome beneath the local player: throttled raycast against the terrain mesh
 // classifies which biome is underfoot, and BiomeManager runs onEnter/onStay/onExit for it.
-export default function PlayerBiomeTracker({ terrain }: { terrain?: readonly THREE.BufferGeometry[] }) {
+export default function PlayerBiomeTracker() {
   const world = useWorld();
   const lastCheckedAt = useRef(0);
 
   const terrainMeshes = useMemo(() => {
-    const chunks = terrain ?? new Geometry().snowyPlanetGeometry;
-    return chunks.map((chunk) => new THREE.Mesh(chunk));
-  }, [terrain]);
+    const geometry = new Geometry();
+    return geometry.snowyPlanetGeometry.map((chunk) => new THREE.Mesh(chunk));
+  }, []);
 
   useFrame(({ clock }, delta) => {
     const now = clock.elapsedTime;
     if (now - lastCheckedAt.current >= CHECK_INTERVAL_SECONDS) {
-      const profiling = isCpuFrameProfilerActive();
-      const startedAt = profiling ? performance.now() : 0;
       lastCheckedAt.current = now;
 
       world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
@@ -48,7 +45,6 @@ export default function PlayerBiomeTracker({ terrain }: { terrain?: readonly THR
 
         biomeManager.transitionTo(biome.id, world);
       });
-      if (profiling) recordCpuSection('Biome terrain raycast', performance.now() - startedAt);
     }
 
     biomeManager.update(world, delta);

@@ -3,7 +3,6 @@ import { useAuthStore } from "@/features/accounts/auth/stores/useAuthStore";
 import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import * as userService from "@/features/accounts/user/services/userService";
 import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
-import { auth } from "@/db/firebase/config";
 
 /**
  * 인증 상태 변화에 반응해 사용자 프로필을 초기화하고 게임 단계를 갱신.
@@ -15,17 +14,18 @@ export default function AuthManager() {
   const enterAsUser = useGamePhaseStore((state) => state.enterAsUser);
 
   useEffect(() => {
-    if (!user || auth.currentUser?.isAnonymous) return;
+    if (!user) return;
 
-    // A restored gameplay scene has no entry form; keep its profile fallback.
-    if (useGamePhaseStore.getState().phase === "entry") {
-      userService.getProfile(user.uid).then((profile) => {
-        if (useAuthStore.getState().user?.uid !== user.uid || auth.currentUser?.isAnonymous) return;
-        useNameTagStore.getState().setLocalName(
-          profile?.lastEntryNickname?.trim() || profile?.displayName?.trim() || user.displayName?.trim() || user.email?.split("@")[0] || "Player",
-        );
-      }).catch(console.error);
-    }
+    const initProfile = async () => {
+      const profile = await userService.getProfile(user.uid);
+      const savedName = profile?.displayName?.trim()
+        || user.displayName?.trim()
+        || user.email?.split("@")[0]
+        || "Player";
+      useNameTagStore.getState().setLocalName(savedName);
+    };
+
+    initProfile().catch(console.error);
     // 게스트 상태에서 로그인 성공 시 자동으로 user 상태 전환
     enterAsUser();
   }, [user, enterAsUser]);

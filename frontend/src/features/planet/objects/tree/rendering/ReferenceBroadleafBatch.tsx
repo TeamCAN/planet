@@ -39,15 +39,15 @@ export function ReferenceBroadleafBatch({
   const leafTexture = useMemo(() => getWatercolorLeafTexture(), []);
   const materials = useMemo(() => {
     const wood = new MeshStandardNodeMaterial({
-      color: preset.woodColor ?? TREE_WOOD_COLORS.broadleaf,
+      color: TREE_WOOD_COLORS.broadleaf,
       roughness: 1,
       metalness: 0,
       flatShading: true,
     });
-    const leaves = new FoliageNodeMaterial(leafTexture, preset.scale, preset.snowCoverage ?? 0.68);
+    const leaves = new FoliageNodeMaterial(leafTexture, preset.scale);
     const leafShadow = createFoliageShadowMaterial(leafTexture);
     return { wood, leaves, leafShadow };
-  }, [leafTexture, preset.scale, preset.snowCoverage, preset.woodColor]);
+  }, [leafTexture, preset.scale]);
   const meshes = useMemo(() => [
     {
       key: 'reference-broadleaf-wood',

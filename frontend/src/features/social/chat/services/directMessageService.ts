@@ -7,7 +7,7 @@ import {
   limit,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/db/firebase/firestore";
+import { db } from "@/db/firebase/config";
 import { MAX_DM_FETCH_SIZE } from "@/features/social/chat/constants";
 import { getConversationId } from "@/features/social/friends/services/friendService";
 import type { DirectMessage } from "@/features/social/friends/types";

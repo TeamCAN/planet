@@ -4,7 +4,7 @@ import {
   runTransaction,
   arrayUnion,
 } from "firebase/firestore";
-import { db } from "@/db/firebase/firestore";
+import { db } from "@/db/firebase/config";
 import type { FriendInfo, FriendRequest } from "@/features/social/friends/types";
 import { FriendServiceError } from "@/features/social/friends/types";
 

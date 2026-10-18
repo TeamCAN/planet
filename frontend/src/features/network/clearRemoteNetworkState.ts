@@ -3,8 +3,6 @@ import { useProgressionStore } from '@/features/progression/useProgressionStore'
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { clearSkillEffects } from '@/features/progression/skillEffectQueue';
 import { usePlayerDeathStore } from "@/features/player/death/stores/usePlayerDeathStore";
-import { useSpawnProtectionStore } from "@/features/spawn/stores/useSpawnProtectionStore";
-import { clearEnemyProjectiles } from "@/features/enemy/enemyProjectileFeed";
 import { pendingHits } from "@/features/weapon/pendingHits";
 import { resetServerSnapshots } from "./networkEventQueue";
 import { useEnemySpawnStore } from "@/features/enemy/stores/useEnemySpawnStore";
@@ -18,10 +16,7 @@ import {
 } from "@/features/player/remotePlayerRegistry";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
-import { useHitCooldownStore } from "@/features/snowball/stores/useHitCooldownStore";
-import { useKillFeedStore } from "@/features/killFeed/stores/useKillFeedStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
-import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
 import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
@@ -46,15 +41,10 @@ export const clearRemoteNetworkState = () => {
     usePlayerStatsStore.setState({ serverHealthRevision: -1 });
     clearSkillEffects();
     usePlayerDeathStore.setState({ respawnPending: false });
-    useHitCooldownStore.getState().reset();
-    useKillFeedStore.getState().reset();
-    useSpawnProtectionStore.getState().clear();
-    clearEnemyProjectiles();
     clearSlimeFragments();
     pendingHits.clear(); resetServerSnapshots();
     const { remotePlayers, removeRemotePlayer } = useRemotePlayerStore.getState();
     Object.keys(remotePlayers).forEach(removeRemotePlayer);
-    useRemotePlayerStore.getState().clearRemoteHealth();
 
     const { snowballs, removeSnowball } = useRemoteSnowballStore.getState();
     Object.keys(snowballs).forEach(removeSnowball);
@@ -63,7 +53,6 @@ export const clearRemoteNetworkState = () => {
     Object.keys(nameTags).forEach(removeNameTag);
 
     useSnowImpactHillStore.getState().clear();
-    useBrokenObstacleStore.getState().reset();
     useEnemySpawnStore.getState().reset();
     useItemSpawnStore.getState().reset();
 

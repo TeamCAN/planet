@@ -12,7 +12,7 @@ export function withLandingSceneView<T>(scene: Scene, render: () => T, revealObj
   const visibility: { object: Object3D; visible: boolean }[] = [];
   const shadows: { shadow: LightShadow; intensity: number }[] = [];
   scene.traverse((object) => {
-    if (revealObjects && (object.name === 'local-player-visual' || object.name === 'local-player-dissolve' || object.name === 'item-field' || object.userData.snowShellSubchunk !== undefined)) {
+    if (revealObjects && (object.name === 'local-player-visual' || object.name === 'local-player-dissolve' || object.userData.snowShellSubchunk !== undefined)) {
       visibility.push({ object, visible: object.visible });
       object.visible = true;
     }
@@ -77,11 +77,7 @@ export async function prepareLandingScene(
   renderer: LandingPreparationRenderer,
   renderView: (scene: Scene, camera: Camera) => Promise<void>,
 ): Promise<void> {
-  type CsmFrame = {
-    camera: Camera | null;
-    updateFrustums: () => void;
-    lights?: { shadow?: LightShadow | null }[];
-  };
+  type CsmFrame = { camera: Camera | null; updateFrustums: () => void };
   const csmFrames: { node: CsmFrame; camera: Camera | null }[] = [];
   scene.traverse((object) => {
     const shadow = (object as Object3D & { shadow?: LightShadow & { shadowNode?: CsmFrame } }).shadow;
@@ -91,26 +87,10 @@ export async function prepareLandingScene(
   try {
     renderer.shadowMap.needsUpdate = true;
     let fence: Promise<void>;
-    const shadowStates: { shadow: LightShadow; needsUpdate: boolean }[] = [];
     try {
       for (const { node } of csmFrames) { node.camera = camera; node.updateFrustums(); }
-      const shadows = new Set<LightShadow>();
-      scene.traverse((object) => {
-        const shadow = (object as Object3D & { shadow?: LightShadow }).shadow;
-        if (object.castShadow && shadow) shadows.add(shadow);
-      });
-      for (const { node } of csmFrames) {
-        for (const light of node.lights ?? []) {
-          if (light.shadow) shadows.add(light.shadow);
-        }
-      }
-      for (const shadow of shadows) {
-        shadowStates.push({ shadow, needsUpdate: shadow.needsUpdate });
-        shadow.needsUpdate = true;
-      }
       fence = withLandingSceneView(scene, () => renderView(scene, camera));
     } finally {
-      for (const { shadow, needsUpdate } of shadowStates) shadow.needsUpdate = needsUpdate;
       for (const { node, camera: originalCamera } of csmFrames) { node.camera = originalCamera; node.updateFrustums(); }
     }
     await fence;

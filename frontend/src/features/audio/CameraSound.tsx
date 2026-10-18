@@ -4,7 +4,7 @@ import type { SoundName } from "@/features/audio/soundCatalog";
 
 interface CameraSoundProps { soundName: SoundName; volume?: number; loop?: boolean; }
 
-// BGM처럼 거리 감쇠 없이 카메라(청자)에서 들리는 음원.
+// 바람/BGM처럼 거리 감쇠 없이 카메라(청자)에서 들리는 음원.
 export function CameraSound({ soundName, volume = 1, loop = true }: CameraSoundProps) {
   useEffect(() => {
     let disposed = false;

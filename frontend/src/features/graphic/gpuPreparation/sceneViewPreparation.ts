@@ -2,28 +2,12 @@ import type { Camera, Scene } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 
 export async function compileWithoutFrameCopies<T>(renderer: WebGPURenderer, operation: () => T | PromiseLike<T>): Promise<Awaited<T>> {
-  let state = frameCopyOverrides.get(renderer);
-  if (!state) {
-    state = { copy: renderer.copyFramebufferToTexture, users: 0 };
-    frameCopyOverrides.set(renderer, state);
-    renderer.copyFramebufferToTexture = () => undefined;
-  }
-  state.users += 1;
+  const copy = renderer.copyFramebufferToTexture;
   // r182 compile의 ScreenNode 갱신은 이전 framebuffer 참조, 컴파일 중 화면 복사 생략
+  renderer.copyFramebufferToTexture = () => undefined;
   try { return await operation(); }
-  finally {
-    state.users -= 1;
-    if (state.users === 0) {
-      renderer.copyFramebufferToTexture = state.copy;
-      frameCopyOverrides.delete(renderer);
-    }
-  }
+  finally { renderer.copyFramebufferToTexture = copy; }
 }
-
-const frameCopyOverrides = new WeakMap<WebGPURenderer, {
-  copy: WebGPURenderer['copyFramebufferToTexture'];
-  users: number;
-}>();
 
 type PrepareView = (camera: Camera) => Promise<void>;
 const preparations = new WeakMap<Scene, PrepareView>();

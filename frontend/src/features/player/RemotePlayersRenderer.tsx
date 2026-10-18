@@ -2,7 +2,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useRemotePlayerStore } from '@/features/player/stores/useRemotePlayerStore';
 import RemotePlayerRenderer from '@/features/player/RemotePlayerRenderer';
-import { StunParticleSystems } from '@/features/graphic/effects/StunParticleSystems';
 
 function RemotePlayerEntry({ peerId }: { peerId: string }) {
   const transform = useRemotePlayerStore.getState().remotePlayers[peerId];
@@ -17,8 +16,7 @@ export default function RemotePlayersRenderer() {
     Object.keys(state.remotePlayers).filter((peerId) => peerId !== myPeerId)
   )));
 
-  return <>
-    <StunParticleSystems />
-    {remotePeerIds.map((peerId) => <RemotePlayerEntry key={peerId} peerId={peerId} />)}
-  </>;
+  return remotePeerIds.map((peerId) => (
+    <RemotePlayerEntry key={peerId} peerId={peerId} />
+  ));
 }

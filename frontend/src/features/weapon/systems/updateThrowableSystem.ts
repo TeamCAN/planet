@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { ThrowableRef } from "@/core/traits/ThrowableRef";
-import { canPerformNetworkActivity, useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
 import { computeGrenadeThrowKinematics } from "@/features/weapon/utils/computeGrenadeThrowKinematics";
@@ -13,10 +13,6 @@ const _velocity = new THREE.Vector3();
 const _throwKinematics = { position: _spawnPosition, velocity: _velocity };
 
 export function updateThrowableSystem(world: World) {
-  if (!canPerformNetworkActivity()) {
-    world.query(ThrowableRef).updateEach(([throwable]) => { throwable.isCooking = false; throwable.cookStartedAt = 0; });
-    return;
-  }
   const now = performance.now();
 
   world.query(IsPlayer, CharacterRef, ThrowableRef).updateEach(([, character, throwable]) => {

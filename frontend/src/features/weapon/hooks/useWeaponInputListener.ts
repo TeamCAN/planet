@@ -8,8 +8,6 @@ import { progressionBlocksInput } from '@/features/progression/progressionInput'
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 
 const WHEEL_SWITCH_THROTTLE_MS = 120;
-// Browsers emit compatibility mouse events right after a touch tap.
-const TOUCH_MOUSE_COMPAT_WINDOW_MS = 800;
 
 function canCaptureWeaponInput() {
   const active = document.activeElement;
@@ -29,15 +27,8 @@ export function useWeaponInputListener() {
       useThrowableInputStore.getState().releaseThrow();
     };
     let lastWheelSwitchAt = 0;
-    let lastTouchAt = -Infinity;
-    const isTouchCompatMouse = () => performance.now() - lastTouchAt < TOUCH_MOUSE_COMPAT_WINDOW_MS;
 
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") lastTouchAt = performance.now();
-    };
     const onMouseDown = (event: MouseEvent) => {
-      // A tap elsewhere must not release a Fire/Aim button held by another finger.
-      if (isTouchCompatMouse()) return;
       if (!canCaptureWeaponInput()) {
         release();
         return;
@@ -46,7 +37,6 @@ export function useWeaponInputListener() {
       if (event.button === 2) useWeaponInputStore.getState().setAimHeld(true);
     };
     const onMouseUp = (event: MouseEvent) => {
-      if (isTouchCompatMouse()) return;
       if (event.button === 0) useWeaponInputStore.getState().setTriggerHeld(false);
       if (event.button === 2) useWeaponInputStore.getState().setAimHeld(false);
     };
@@ -91,7 +81,6 @@ export function useWeaponInputListener() {
       if (!document.pointerLockElement) release();
     };
 
-    window.addEventListener("pointerdown", onPointerDown, { capture: true });
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("keydown", onKeyDown);
@@ -103,7 +92,6 @@ export function useWeaponInputListener() {
 
     return () => {
       release();
-      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("mouseup", onMouseUp);
       window.removeEventListener("keydown", onKeyDown);
