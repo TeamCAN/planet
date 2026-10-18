@@ -371,6 +371,7 @@
   pointer-events: auto;
 }
 
+.planet-loader--fade { opacity: 0; visibility: hidden; pointer-events: none; }
 
 .planet-loader__backdrop,
 .planet-loader__aurora,
@@ -544,13 +545,13 @@
 }
 
 /* Deliberately minimal loading state. */
-.planet-loader { background: #312776; }
+.planet-loader { background: #79b9dc; }
 
-/* .planet-loader__backdrop {
+.planet-loader__backdrop {
   background:
     radial-gradient(circle at 50% 43%, rgba(214, 241, 252, 0.48) 0%, transparent 36%),
     linear-gradient(145deg, #a9d7ee 0%, #82c1e2 48%, #68a9d0 100%);
-} */
+}
 
 .planet-loader__content { width: min(280px, calc(100vw - 48px)); }
 
@@ -577,46 +578,3 @@
 }
 
 .planet-loader__phase { margin-top: 12px; }
-
-/* 아래에서 올라오는 사선 경계로 기존 로딩창 공개 */
-.planet-loader--enter {
-  animation: planet-loader-wipe-in var(--loader-entrance-duration) linear both;
-  will-change: clip-path;
-}
-
-.planet-loader--enter .planet-loader__content {
-  animation: planet-loader-content-in var(--loader-entrance-duration) linear both;
-}
-
-.planet-loader--entered .planet-loader__content { animation: none; }
-
-@keyframes planet-loader-wipe-in {
-  0%, 26% { clip-path: polygon(0 112%, 100% 100%, 100% 100%, 0 100%); }
-  48% { clip-path: polygon(0 88%, 100% 73%, 100% 100%, 0 100%); }
-  68% { clip-path: polygon(0 45%, 100% 29%, 100% 100%, 0 100%); }
-  86%, 100% { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
-}
-
-@keyframes planet-loader-content-in {
-  0%, 72% { opacity: 0; transform: translateY(12px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-.planet-loader--exit {
-  animation: planet-loader-wipe-out var(--loader-entrance-duration) linear both;
-  will-change: clip-path;
-}
-
-/* 진입과 같은 방향으로 사선 경계를 올려 다음 화면 공개 */
-@keyframes planet-loader-wipe-out {
-  0%, 26% { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 112%); }
-  48% { clip-path: polygon(0 0, 100% 0, 100% 73%, 0 88%); }
-  68% { clip-path: polygon(0 0, 100% 0, 100% 29%, 0 45%); }
-  86%, 100% { clip-path: polygon(0 0, 100% 0, 100% 0, 0 0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .planet-loader--enter,
-  .planet-loader--enter .planet-loader__content { animation: none; }
-  .planet-loader--exit { animation-duration: 1ms; }
-}

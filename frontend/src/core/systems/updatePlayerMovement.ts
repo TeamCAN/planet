@@ -2,7 +2,7 @@ import type { World } from "koota";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { updateDefaultPlayerMovement } from "@/core/systems/updateDefaultPlayerMovement";
-import { cancelSnowDashForStun, updateSnowPlayerMovement } from "@/core/systems/updateSnowPlayerMovement";
+import { updateSnowPlayerMovement } from "@/core/systems/updateSnowPlayerMovement";
 import { updateTpsPlayerMovement } from "@/core/systems/updateTpsPlayerMovement";
 import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
@@ -11,52 +11,15 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import * as THREE from "three";
 import type { World as RapierWorld } from "@dimforge/rapier3d-compat";
-import { isPlayerStunned } from "@/features/player/playerStun";
-import { canPerformNetworkActivity, useNetworkStore } from "@/features/network/stores/useNetworkStore";
 
 const _frozenForward = new THREE.Vector3();
 const _frozenZero = new THREE.Vector3();
 const _frozenRotationMatrix = new THREE.Matrix4();
 const _frozenRotation = new THREE.Quaternion();
-const _noInputMovement = new THREE.Vector3();
-const _stunnedRotation = new THREE.Quaternion();
-const _knockbackMovement = new THREE.Vector3();
-const KNOCKBACK_MOVE_SPEED = 25;
 
 // Dispatches player movement to the scene-appropriate system: skip entirely while
 // the debug camera is active (no player control), otherwise pick snow/planet vs default movement.
 export const updatePlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
-  const pendingKnockback = useNetworkStore.getState().pendingKnockback;
-  if (pendingKnockback) {
-    cancelSnowDashForStun();
-    world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {
-      const position = controller.position;
-      _knockbackMovement.set(
-        pendingKnockback.position.x - position.x,
-        pendingKnockback.position.y - position.y,
-        pendingKnockback.position.z - position.z,
-      ).projectOnPlane(controller.up);
-      _knockbackMovement.clampLength(0, KNOCKBACK_MOVE_SPEED * delta);
-      const rotation = controller.rigidBody.rotation();
-      _stunnedRotation.set(rotation.x, rotation.y, rotation.z, rotation.w);
-      controller.move(_knockbackMovement, delta, _stunnedRotation);
-    });
-    return;
-  }
-  if (!canPerformNetworkActivity()) {
-    cancelSnowDashForStun();
-    world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => controller.holdPosition());
-    return;
-  }
-  if (isPlayerStunned(useNetworkStore.getState().playerId)) {
-    cancelSnowDashForStun();
-    world.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {
-      const rotation = controller.characterRigidBody.rotation();
-      _stunnedRotation.set(rotation.x, rotation.y, rotation.z, rotation.w);
-      controller.move(_noInputMovement, delta, _stunnedRotation);
-    });
-    return;
-  }
   if (useLoadingStore.getState().isPlayerPhysicsFrozen) {
     updateFrozenPlayerRotation(world, delta);
     return;

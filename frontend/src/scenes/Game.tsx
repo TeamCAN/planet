@@ -16,7 +16,7 @@ export default function Game() {
   const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
 
   return <>
-    <CameraSound soundName="frozen" volume={1} />
+    <CameraSound soundName="wind" volume={1} />
     <GlobalWindSystem />
     <WorldTick />
     <PhysicsTick />

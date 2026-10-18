@@ -1,1 +1,0 @@
-export const SNOW_ALGORITHM_VERSION = 2;

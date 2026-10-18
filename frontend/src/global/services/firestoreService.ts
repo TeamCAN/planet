@@ -21,7 +21,7 @@ import {
   type WhereFilterOp,
   type DocumentData,
 } from "firebase/firestore";
-import { db } from "@/db/firebase/firestore";
+import { db } from "@/db/firebase/config";
 
 /** Firestore 쿼리 필터 조건 */
 export interface QueryFilter {

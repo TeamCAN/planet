@@ -38,11 +38,8 @@ export class Character {
   steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
   targetRotation: THREE.Quaternion | null = null;
-  knockbackVelocity = new THREE.Vector3();
 
   visualObject: THREE.Object3D | null = null;
-  // Point on the animated body the held weapon is carried at, so it follows hops and squash.
-  weaponAnchor: THREE.Object3D | null = null;
   private _visualPos = new THREE.Vector3();
 
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
@@ -197,7 +194,7 @@ export class Character {
     return hasJumpSupport(this.world, this.collider, this.characterRigidBody, this.currentUp, this.verticalVelocity);
   }
 
-  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion, collisionGroups?: number) {
+  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
     const currentPos = this.characterRigidBody.translation();
 
     this.oldUp.copy(this.currentUp);
@@ -227,18 +224,14 @@ export class Character {
     }
 
     const gravityMovement = this.currentUp.clone().multiplyScalar(this.verticalVelocity * delta);
-    // 넉백 속도를 지면 접선으로 유지하고 프레임마다 감쇠
-    this.knockbackVelocity.projectOnPlane(this.currentUp);
-    const finalMovement = movement.clone().add(gravityMovement)
-      .addScaledVector(this.knockbackVelocity, delta);
-    this.knockbackVelocity.multiplyScalar(Math.exp(-7 * delta));
-    if (this.knockbackVelocity.lengthSq() < 0.01) this.knockbackVelocity.set(0, 0, 0);
+    const finalMovement = movement.clone().add(gravityMovement);
 
     this.characterController.computeColliderMovement(
       this.collider,
       finalMovement,
       QueryFilterFlags.EXCLUDE_SENSORS,
-      collisionGroups ?? this.collider.collisionGroups(),
+      undefined,
+      undefined
     );
 
     const computed = this.characterController.computedMovement();

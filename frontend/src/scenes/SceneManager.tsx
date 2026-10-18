@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 import Game from "@/scenes/Game";
-import SnowPlanetScene from "@/scenes/SnowPlanetScene";
+import PlanetTestScene from "@/scenes/test/PlanetTestScene";
 import SnowTestScene from "@/scenes/test/SnowTestScene";
 import UiTestScene from "@/scenes/test/UiTestScene";
 import AuthTestScene from "@/scenes/test/authTestScene";
@@ -18,7 +18,7 @@ export const SCENES = {
   PLANET_SELECT: PlanetSelectScreen,
   SESSION_SELECT: Game,
   GAME: Game,
-  PLANET: SnowPlanetScene,
+  PLANET: PlanetTestScene,
   EMBER_PLANET: EmberPlanetScene,
   SNOW: SnowTestScene,
   UI_TEST: UiTestScene,

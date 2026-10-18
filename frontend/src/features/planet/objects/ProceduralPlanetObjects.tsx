@@ -64,9 +64,6 @@ export interface ProceduralObjectBatchProps {
 }
 
 export interface ProceduralPlanetObjectsProps {
-  terrain?: readonly THREE.BufferGeometry[];
-  terrainCacheKey?: string;
-  allowedBiomes?: readonly BiomeId[];
   sampleCount?: number;
   seed?: number;
   placementChance?: number;
@@ -105,9 +102,8 @@ const MINIATURE_TREE_VARIANTS = [
 const BUSH_VARIANTS = BUSH_PRESETS.map(({ key, weight }) => ({ key, weight }));
 
 const ROCK_VARIANTS = ROCK_PRESETS.map(({ key, weight }) => ({ key, weight }));
-const DEFAULT_ALLOWED_BIOMES = [BiomeId.Snow, BiomeId.Island] as const;
 
-export function WinterTreeBatch({ placements, scaleMultiplier = 1, colliders = true }: ProceduralObjectBatchProps) {
+function WinterTreeBatch({ placements, scaleMultiplier = 1, colliders = true }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
     const key = placement.variantKey ?? BROADLEAF_PRESETS[0].key;
@@ -165,7 +161,7 @@ export function WinterTreeBatch({ placements, scaleMultiplier = 1, colliders = t
   );
 }
 
-export function WinterBushBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBatchProps) {
+function WinterBushBatch({ placements, scaleMultiplier = 1 }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
     const key = placement.variantKey ?? BUSH_PRESETS[0].key;
@@ -190,7 +186,7 @@ export function WinterBushBatch({ placements, scaleMultiplier = 1 }: ProceduralO
   );
 }
 
-export function WinterRockBatch({ placements, scaleMultiplier = 1, colliders = true }: ProceduralObjectBatchProps) {
+function WinterRockBatch({ placements, scaleMultiplier = 1, colliders = true }: ProceduralObjectBatchProps) {
   const batches = new Map<string, ProceduralObjectInstance[]>();
   for (const placement of placements) {
     const [x, y, z] = placement.position;
@@ -282,9 +278,6 @@ function selectVariant(
 }
 
 function ProceduralPlanetObjects({
-  terrain: providedTerrain,
-  terrainCacheKey,
-  allowedBiomes = DEFAULT_ALLOWED_BIOMES,
   sampleCount = 800,
   seed = 20260704,
   placementChance = 0.75,
@@ -301,23 +294,22 @@ function ProceduralPlanetObjects({
   objectZoneStrength = 0,
   colliders = true,
 }: ProceduralPlanetObjectsProps) {
-  const terrain = useMemo(() => providedTerrain ?? new Geometry().snowyPlanetGeometry, [providedTerrain]);
+  const terrain = useMemo(() => new Geometry().snowyPlanetGeometry, []);
   const placements = useMemo(
     () => {
       const options: PlanetPlacementOptions = {
         sampleCount,
-        terrainCacheKey,
         seed,
         placementChance,
         biomePlacementChances,
-        allowedBiomes,
+        allowedBiomes: [BiomeId.Snow, BiomeId.Island],
         rayStartRadius: planetSettings.radius + planetSettings.mountainHeight + 100,
       };
       const cached = getCachedPlanetObjectPlacements(options);
       if (cached) return cached;
       return createPlanetObjectPlacements(terrain, options);
     },
-    [terrain, terrainCacheKey, sampleCount, seed, placementChance, biomePlacementChances, allowedBiomes],
+    [terrain, sampleCount, seed, placementChance, biomePlacementChances],
   );
   const batches = useMemo(() => {
     const grouped = new Map<string, {

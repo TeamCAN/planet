@@ -47,7 +47,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		cleanupPreviousOwnerSessions(leaseState.previousServerId(), loadedSessions);
 		sessions.clear();
 		loadedSessions.entrySet().stream()
-				.filter(entry -> isCurrentOwner(entry.getValue()))
+				.filter(entry -> shouldHydrate(entry.getValue(), leaseState.previousServerId()))
 				.forEach(entry -> sessions.put(entry.getKey(), entry.getValue()));
 		serverLease.startHeartbeat();
 		ready = true;
@@ -59,7 +59,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		verifyLease();
 		String sessionId = UUID.randomUUID().toString();
 		DedicatedSessionRecord record = createRecord(playerId, payload);
-		DedicatedSessionRecord cachedRecord = SessionEntryTiming.store(() -> store.create(sessionId, record));
+		DedicatedSessionRecord cachedRecord = store.create(sessionId, record);
 		sessions.put(sessionId, cachedRecord);
 		return cachedRecord.toView(sessionId);
 	}
@@ -69,8 +69,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		requirePlayer(playerId);
 		verifyLease();
 		if (sessionId == null || sessionId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "sessionId is required.");
-		DedicatedSessionRecord cachedRecord = SessionEntryTiming.store(
-				() -> store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword)));
+		DedicatedSessionRecord cachedRecord = store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword));
 		sessions.put(sessionId, cachedRecord);
 		return cachedRecord.toView(sessionId);
 	}
@@ -78,13 +77,13 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	public synchronized DedicatedSessionView autoJoin(String playerId) {
 		requireReady();
 		requirePlayer(playerId);
-		// 소유권 확인은 실제로 쓰는 join/create가 각 시도 직전에 한다(RTDB 왕복 중복 제거)
+		verifyLease();
 		List<Map.Entry<String, DedicatedSessionRecord>> candidates = sessions.entrySet().stream()
 				.filter(entry -> entry.getValue().isAutoMatch()
 						&& !entry.getValue().isInviteOnly()
 						&& entry.getValue().memberIds().size() < entry.getValue().getMaxPlayers())
 				.sorted(Comparator.comparingInt((Map.Entry<String, DedicatedSessionRecord> entry) ->
-						entry.getValue().getMaxPlayers() - entry.getValue().memberIds().size())
+						entry.getValue().getMaxPlayers() - entry.getValue().memberIds().size()).reversed()
 						.thenComparingLong(entry -> entry.getValue().getCreatedAt()))
 				.toList();
 		for (Map.Entry<String, DedicatedSessionRecord> candidate : candidates) {
@@ -104,8 +103,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		requireReady();
 		if (playerId == null || sessionId == null) return;
 		verifyLease();
-		DedicatedSessionRecord transactionRecord = SessionEntryTiming.store(
-				() -> store.transaction(sessionId, record -> leaveRecord(record, playerId)));
+		DedicatedSessionRecord transactionRecord = store.transaction(sessionId, record -> leaveRecord(record, playerId));
 		if (transactionRecord == null) {
 			sessions.remove(sessionId);
 			return;
@@ -158,7 +156,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	private DedicatedSessionRecord joinRecord(DedicatedSessionRecord record, String playerId, String invitePassword) {
-		if (record == null || !isCurrentOwner(record)) throw sessionError(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
+		if (record == null) throw sessionError(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
 		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
 		if (!record.memberIds().contains(playerId)) {
 			if (record.isInviteOnly() && !passwordEncoder.matches(normalizePassword(invitePassword), record.getPasswordHash())) {
@@ -187,13 +185,14 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		}
 	}
 
-	private boolean isCurrentOwner(DedicatedSessionRecord record) {
-		// 이전 lease의 세션은 정리에 실패했어도 현재 접속으로 간주하지 않음
-		return leaseState.serverId().equals(record.getOwnerServerId());
+	private boolean shouldHydrate(DedicatedSessionRecord record, String previousServerId) {
+		return previousServerId == null
+				|| previousServerId.isBlank()
+				|| !previousServerId.equals(record.getOwnerServerId());
 	}
 
 	private void verifyLease() {
-		SessionEntryTiming.verifyLease(serverLease::verifyActive);
+		serverLease.verifyActive();
 	}
 
 	private void requireReady() {

@@ -2,15 +2,12 @@ package com.example.planet_server.dedicated;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.LongSupplier;
-import java.util.function.Supplier;
 import java.util.Queue;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
@@ -20,12 +17,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 
 @Component
 public class DedicatedRoomRuntime {
@@ -34,13 +29,15 @@ public class DedicatedRoomRuntime {
 	// Enemy gameplay values are server-owned. Client constants contain presentation values only.
 	private static final double PLANET_RADIUS = 500;
 	private static final double ENEMY_SURFACE_OFFSET = 1.2;
-	// Spawn counts, intervals, radii and level scaling are live-tunable: see EnemyBalance.
+	private static final double ENEMY_SPAWN_MIN_RADIUS = 18;
+	private static final double ENEMY_SPAWN_MAX_RADIUS = 42;
 	private static final double ENEMY_SPAWN_MIN_SEPARATION = 3.2;
-	private static final int ENEMY_SPAWN_MAX_ATTEMPTS = 16;
-	// Ember seaLevel(-7.5)보다 약간 위. 이보다 낮은 지면(호수)에는 생성하지 않는다.
-	private static final double ENEMY_SPAWN_MIN_ELEVATION = -6.5;
+	private static final int ENEMY_SPAWN_MAX_ATTEMPTS = 10;
+	private static final int ENEMY_INITIAL_COUNT = 12;
+	private static final int ENEMY_MAX_COUNT = 16;
+	private static final long ENEMY_RESPAWN_INTERVAL_MS = 2000;
+	private static final double ENEMY_ELITE_CHANCE = 0.15;
 	private static final double ENEMY_BASE_HP = 100;
-	private static final int MAX_ENEMY_PROJECTILES = 128;
 	private static final double ENEMY_ELITE_HP_MULTIPLIER = 4;
 	private static final double ENEMY_BASE_MOVE_SPEED = 3.2;
 	private static final double ENEMY_ELITE_MOVE_SPEED = 2.4;
@@ -50,9 +47,6 @@ public class DedicatedRoomRuntime {
 	private static final double ENEMY_CONTACT_DAMAGE = 12;
 	private static final long ENEMY_CONTACT_DAMAGE_INTERVAL_MS = 800;
 	private static final double ENEMY_CONTACT_RADIUS = 1.35;
-	// Melee reach is measured along the ground; this bounds the height gap so a ledge is not in reach.
-	private static final double ENEMY_MELEE_REACH_HEIGHT = 3;
-	private static final double ENEMY_SLOT_MAX_HEIGHT_GAP = 3.5;
 	private static final double HITSCAN_RIFLE_RANGE = 900;
 	private static final double HITSCAN_PISTOL_RANGE = 1200;
 
@@ -63,24 +57,8 @@ public class DedicatedRoomRuntime {
 	// Mirrors ITEM_PICKUP_RADIUS in frontend/src/features/items/constants.ts.
 	private static final double ITEM_PICKUP_RADIUS = 3.5;
 	private static final long MAX_TRANSFORM_AGE_MS = 1000;
-	private static final double SNOWBALL_PUSH_OFFSET = 1.85;
-	private static final double MAX_IMPACT_RADIUS = PLANET_RADIUS / 2;
-	private static final double SNOWBALL_IMPACT_MARGIN = 2;
-	private static final double SNOW_TRAIL_REFILL_MS = 45;
-	private static final double SNOW_TRAIL_BURST = 4;
 	private static final long ITEM_TTL_MS = 120000;
 	private static final int MAX_ITEMS = 256;
-	private static final long FIXED_ITEM_RESPAWN_MS = 15_000;
-	// Mirrors snowballSettings.invulnerabilityDuration / attackerHitCooldown in
-	// frontend/src/features/snowball/constants.ts. A hit makes the target briefly immune to
-	// everyone (so simultaneous hits do not stack), then immune only to that same attacker for
-	// longer (so one attacker cannot chain hits, but others can follow up).
-	private static final long SNOWBALL_GLOBAL_INVULNERABILITY_MS = 750;
-	private static final long SNOWBALL_ATTACKER_HIT_COOLDOWN_MS = 3_000;
-	// A death within this window after a confirmed snowball hit is credited to that attacker.
-	private static final long SNOWBALL_KILL_CREDIT_WINDOW_MS = 5_000;
-	// Ember 스폰·리스폰 직후 무적 시간. 클라이언트는 남은 시간을 서버에서 받아 쓰므로 이 값만 바꾸면 된다.
-	static final long EMBER_SPAWN_PROTECTION_MS = 3_000;
 
 	record Vec3(double x, double y, double z) {
 		Vec3 normalizeOrDefault(Vec3 fallback) {
@@ -135,48 +113,22 @@ public class DedicatedRoomRuntime {
 	}
 
 	public record EnemySnapshot(String id, Position position, Rotation rotation,
-            double hp, double maxHp, boolean isElite, double moveSpeed, EnemyType type,
+            double hp, double maxHp, boolean isElite, double moveSpeed,
             long hitSequence, String hitWeapon, Position hitDirection) {
         public EnemySnapshot(String id, Position position, Rotation rotation,
                 double hp, double maxHp, boolean isElite, double moveSpeed) {
-            this(id, position, rotation, hp, maxHp, isElite, moveSpeed, EnemyType.MELEE);
-        }
-        public EnemySnapshot(String id, Position position, Rotation rotation,
-                double hp, double maxHp, boolean isElite, double moveSpeed, EnemyType type) {
-            this(id, position, rotation, hp, maxHp, isElite, moveSpeed, type, 0, "RIFLE", new Position(0, 0, 1));
+            this(id, position, rotation, hp, maxHp, isElite, moveSpeed, 0, "RIFLE", new Position(0, 0, 1));
         }
         EnemySnapshot withPose(Position position, Rotation rotation) {
-            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, type, hitSequence, hitWeapon, hitDirection);
+            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, hitSequence, hitWeapon, hitDirection);
         }
         EnemySnapshot withHp(double hp) {
-            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, type, hitSequence, hitWeapon, hitDirection);
+            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, hitSequence, hitWeapon, hitDirection);
         }
         EnemySnapshot hit(double hp, String weapon, Position direction) {
-            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, type, hitSequence + 1, weapon, direction);
+            return new EnemySnapshot(id, position, rotation, hp, maxHp, isElite, moveSpeed, hitSequence + 1, weapon, direction);
         }
     }
-
-	public record EnemyProjectileState(String id, Position position, Position direction, double speed) {}
-
-	public record EnemyProjectileImpact(String id, Position position) {}
-
-	/** Server-simulated homing shot. Tuning is captured at fire time so a balance patch never bends shots in flight. */
-	private static final class EnemyProjectile {
-		final String id, targetId;
-		final EnemyBalance.Projectile tuning;
-		Vec3 position, direction;
-		double traveled;
-
-		EnemyProjectile(String id, String targetId, Vec3 position, Vec3 direction, EnemyBalance.Projectile tuning) {
-			this.id = id; this.targetId = targetId; this.position = position; this.direction = direction; this.tuning = tuning;
-		}
-	}
-
-	/** Damage a player dealt to one enemy, decaying with the targeting half-life. */
-	private static final class Threat {
-		double amount;
-		long at;
-	}
 
 	public record ItemSnapshot(String id, String itemType, Position position, Position up, boolean active) {
 		ItemSnapshot withActive(boolean active) {
@@ -190,13 +142,7 @@ public class DedicatedRoomRuntime {
 
 	public record ItemPickupResult(String itemId, String itemType) {}
 
-	private record FixedItemPickup(String slotId, String pickedBy, long pickedAtServer) {}
-
-	private record SnowballHitCredit(String attackerId, long at) {}
-
-	/** killerId: on a lethal event, the last player whose snowball hit this one recently (kill feed); else null. */
-	public record ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision, String killerId) {
-		public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision) { this(playerId, damage, hp, maxHealth, healthRevision, null); }
+	public record ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision) {
         public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth) { this(playerId, damage, hp, maxHealth, -1); }
 		public ContactDamageEvent(String playerId, double damage, double hp) { this(playerId, damage, hp, 100); }
 		public ContactDamageEvent(String playerId, double damage) { this(playerId, damage, 100 - damage); }
@@ -207,24 +153,9 @@ public class DedicatedRoomRuntime {
 
 	private record PlayerPosition(String playerId, Vec3 position) {}
 
-	private static final class SnowTrailBudget {
-		double tokens = SNOW_TRAIL_BURST;
-		long updatedAt;
-
-		SnowTrailBudget(long now) { updatedAt = now; }
-
-		boolean hasToken(long now) {
-			tokens = Math.min(SNOW_TRAIL_BURST, tokens + Math.max(0, now - updatedAt) / SNOW_TRAIL_REFILL_MS);
-			updatedAt = now;
-			return tokens >= 1;
-		}
-	}
-
 	private static final class RoomState {
 		boolean closed;
 		final String generation = UUID.randomUUID().toString();
-		final SnowWorldState snow = new SnowWorldState();
-		final Map<String, SnowTrailBudget> snowTrailBudgets = new HashMap<>();
 		long sequence;
 		final Map<String, Long> transformAt = new ConcurrentHashMap<>();
 		final Map<String, Double> playerHealth = new HashMap<>();
@@ -232,39 +163,20 @@ public class DedicatedRoomRuntime {
         final Map<String, PlayerProgression> progression = new HashMap<>();
         final Queue<SkillEvent> pendingSkills = new ConcurrentLinkedQueue<>();
 		final Map<String, Long> playerDeathAt = new HashMap<>();
-		final Map<String, Long> spawnProtectedUntil = new HashMap<>();
-		final Set<String> pendingSpawnProtection = new HashSet<>();
 		final Map<String, CombatBudget> budgets = new ConcurrentHashMap<>();
 		final Map<String, Long> itemCreatedAt = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> players = new ConcurrentHashMap<>();
-		final Map<String, String> pendingKnockbackAcks = new HashMap<>();
-		final Set<String> appliedSnowballImpacts = new HashSet<>();
 		final Map<String, JsonNode> snowballs = new ConcurrentHashMap<>();
-		final Map<String, Long> snowballInvulnerableUntil = new HashMap<>();
-		final Set<String> snowballInvulnerabilityExpired = new HashSet<>();
-		// target -> (attacker -> until). Per-attacker immunity after a confirmed snowball hit.
-		final Map<String, Map<String, Long>> snowballAttackerCooldownUntil = new HashMap<>();
-		// target -> last confirmed snowball attacker, for server-authoritative kill credit.
-		final Map<String, SnowballHitCredit> lastSnowballHit = new HashMap<>();
 		final Map<String, JsonNode> pendingPlayers = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> snowHills = new ConcurrentHashMap<>();
-		final Map<String, FixedItemPickup> fixedItemPickups = new ConcurrentHashMap<>();
 		final Map<String, AtomicReference<EnemySnapshot>> enemies = new ConcurrentHashMap<>();
 		final Map<String, AtomicReference<ItemSnapshot>> items = new ConcurrentHashMap<>();
 		final AtomicInteger nextEnemyId = new AtomicInteger();
 		final AtomicInteger nextItemId = new AtomicInteger();
-		final Map<String, Long> nextEnemySpawnAt = new HashMap<>();
-		final Map<String, String> enemyTargets = new HashMap<>();
-		final Map<String, Map<String, Threat>> enemyThreat = new HashMap<>();
-		final Map<String, Long> nextEnemyFireAt = new HashMap<>();
-		final MeleeSlots meleeSlots = new MeleeSlots();
-		final Map<String, EnemyProjectile> projectiles = new java.util.LinkedHashMap<>();
-		final List<EnemyProjectileImpact> projectileImpacts = new ArrayList<>();
-		boolean projectilesDirty;
-		long nextProjectileId;
-		long lastProjectileTickAt;
+		volatile long nextEnemySpawnAt;
+		volatile boolean enemiesInitialized;
 		final AtomicBoolean enemiesDirty = new AtomicBoolean();
 		final AtomicBoolean itemsDirty = new AtomicBoolean();
 		final Queue<EnemyHitEvent> pendingHits = new ConcurrentLinkedQueue<>();
@@ -279,16 +191,12 @@ public class DedicatedRoomRuntime {
 	private final LongSupplier clock;
 	public DedicatedRoomRuntime() { this(() -> System.nanoTime() / 1_000_000); }
 	DedicatedRoomRuntime(LongSupplier clock) { this.clock = clock; }
-	private volatile Supplier<EnemyBalance> balance = () -> EnemyBalance.DEFAULT;
-	@Autowired(required = false)
-	void useBalanceStore(EnemyBalanceStore store) { balance = store::current; }
-	void setBalance(EnemyBalance fixed) { balance = () -> fixed; }
 	public void createRoom(String sessionId) { rooms.computeIfAbsent(sessionId, ignored -> new RoomState()); }
 	private final Map<String, RoomState> rooms = new ConcurrentHashMap<>();
-    private CombatCollisionWorld terrain = CombatCollisionWorld.emberTerrain();
+    private CombatCollisionWorld terrain = CombatCollisionWorld.terrain();
     void setTerrain(CombatCollisionWorld terrain) { this.terrain = terrain; }
     private CombatCollisionWorld terrain() {
-        if (terrain == null) terrain = CombatCollisionWorld.emberTerrain();
+        if (terrain == null) terrain = CombatCollisionWorld.terrain();
         return terrain;
     }
     Vec3 groundPosition(Vec3 position, boolean elite) {
@@ -307,41 +215,18 @@ public class DedicatedRoomRuntime {
 				case "transform" -> {
 					if (vec3(message.data().get("position")) == null || vec3(message.data().get("rotation")) == null
 							|| !finiteNumber(message.data().path("rotation").get("w"))) return;
-					String pendingAck = room.pendingKnockbackAcks.get(playerId);
-					if (pendingAck != null && !pendingAck.equals(message.data().path("knockbackAckId").asText())) return;
-					if (pendingAck != null) room.pendingKnockbackAcks.remove(playerId);
-					JsonNode previous = room.players.put(playerId, message.data().deepCopy());
+					room.players.put(playerId, message.data().deepCopy());
 					room.playerHealth.putIfAbsent(playerId, 100.0);
                     room.progression.computeIfAbsent(playerId, ignored -> new PlayerProgression());
-					// Entering the Ember scene is a spawn; respawns are granted in requestPlayerRespawn.
-					if (inEnemyScene(room, playerId) && room.playerHealth.get(playerId) > 0
-							&& (previous == null || !"EMBER_PLANET".equals(previous.path("scene").asText()))) {
-						grantSpawnProtection(room, playerId);
-					}
 					room.transformAt.put(playerId, clock.getAsLong());
 					room.pendingPlayers.put(playerId, room.players.get(playerId));
 				}
-				case "snowballSync" -> {
-					if (room.playerHealth.getOrDefault(playerId, 0.0) <= 0) return;
-					var reported = message.data();
-					var snapshot = reported.deepCopy();
-					if (reported.path("isInvulnerable").asBoolean(false)) {
-						if (!room.snowballInvulnerabilityExpired.contains(playerId)) {
-							room.snowballInvulnerableUntil.putIfAbsent(playerId, clock.getAsLong() + SNOWBALL_GLOBAL_INVULNERABILITY_MS);
-						}
-						((com.fasterxml.jackson.databind.node.ObjectNode) snapshot).put("isInvulnerable",
-								room.snowballInvulnerableUntil.getOrDefault(playerId, 0L) > clock.getAsLong());
-					} else {
-						if (room.snowballInvulnerableUntil.getOrDefault(playerId, 0L) > clock.getAsLong()) {
-							((ObjectNode) snapshot).put("isInvulnerable", true);
-						} else {
-							room.snowballInvulnerableUntil.remove(playerId);
-							room.snowballInvulnerabilityExpired.remove(playerId);
-						}
-					}
-					room.snowballs.put(playerId, snapshot); room.pendingSnowballs.put(playerId, snapshot);
-				}
+				case "snowballSync" -> { room.snowballs.put(playerId, message.data()); room.pendingSnowballs.put(playerId, message.data()); }
 				case "nameTagSync" -> room.nameTags.put(playerId, message.data());
+				case "snowImpactHill" -> {
+					JsonNode id = message.data() == null ? null : message.data().get("id");
+					if (id != null) room.snowHills.put(id.asText(), message.data());
+				}
 				case "snowImpactHillCarveResult" -> {
 					JsonNode hills = message.data() == null ? null : message.data().get("hills");
 					if (hills != null && hills.isArray()) {
@@ -359,99 +244,9 @@ public class DedicatedRoomRuntime {
 					JsonNode id = message.data() == null ? null : message.data().get("id");
 					if (id != null) room.snowHills.remove(id.asText());
 				}
-				case "itemPickup" -> {
-					JsonNode slotId = message.data() == null ? null : message.data().get("slotId");
-					if (slotId != null) {
-						room.fixedItemPickups.put(slotId.asText(),
-								new FixedItemPickup(slotId.asText(), playerId, System.currentTimeMillis()));
-					}
-				}
 
 				default -> { }
 			}
-		}
-	}
-
-	public record SnowTrailOutcome(SnowWorldState.Applied applied, String rejectionReason) {}
-
-	public SnowWorldState.Applied applySnowTrail(String sessionId, String playerId, JsonNode data) {
-		return applySnowTrailOutcome(sessionId, playerId, data).applied();
-	}
-
-	public SnowTrailOutcome applySnowTrailOutcome(String sessionId, String playerId, JsonNode data) {
-		RoomState room = rooms.get(sessionId);
-		if (room == null) return new SnowTrailOutcome(null, "room_missing");
-		synchronized (room) {
-			if (room.closed) return new SnowTrailOutcome(null, "room_closed");
-			JsonNode transform = room.players.get(playerId);
-			if (transform == null || !"PLANET".equals(transform.path("scene").asText()))
-				return new SnowTrailOutcome(null, "scene_or_transform");
-			JsonNode snowball = room.snowballs.get(playerId);
-			SnowWorldState.Point playerPosition = SnowWorldState.point(transform.path("position"));
-			SnowWorldState.Point snowballPosition = snowball == null ? null
-					: SnowWorldState.point(snowball.path("position"));
-			if (snowball != null) {
-				double currentRadius = snowball.path("radius").asDouble(Double.NaN);
-				double requestedRadius = data == null ? Double.NaN : data.path("radius").asDouble(Double.NaN);
-				if (!Double.isFinite(currentRadius) || !Double.isFinite(requestedRadius)
-						|| Math.abs(currentRadius - requestedRadius) > Math.max(0.3, currentRadius * 0.1))
-					return new SnowTrailOutcome(null, "radius_mismatch");
-				if (snowballPosition == null || playerPosition == null)
-					return new SnowTrailOutcome(null, "missing_position");
-				if (snowballPosition.distance(playerPosition) > currentRadius * 2 + 20)
-					return new SnowTrailOutcome(null, "player_snowball_distance");
-			}
-			long now = clock.getAsLong();
-			String eventId = data == null ? "" : data.path("id").asText("");
-			boolean duplicate = room.snow.alreadyApplied(playerId, eventId);
-			SnowTrailBudget budget = room.snowTrailBudgets.computeIfAbsent(playerId, ignored -> new SnowTrailBudget(now));
-			if (!duplicate && !budget.hasToken(now)) return new SnowTrailOutcome(null, "rate_limit");
-			SnowWorldState.Point referencePosition = snowballPosition == null ? playerPosition : snowballPosition;
-			String rejectionReason = room.snow.rejectionReason(data, referencePosition);
-			if (rejectionReason != null) return new SnowTrailOutcome(null, rejectionReason);
-			SnowWorldState.Applied applied = room.snow.apply(playerId, data,
-					referencePosition);
-			if (applied != null && !applied.duplicate()) budget.tokens -= 1;
-			return new SnowTrailOutcome(applied, applied == null ? "unknown" : null);
-		}
-	}
-
-	public record SnowHillApplied(String id, List<SnowWorldState.RestoreArea> areas,
-			Map<Integer, Long> revisions, boolean duplicate) {}
-
-	public SnowHillApplied applySnowImpactHill(String sessionId, String playerId, JsonNode data) {
-		RoomState room = rooms.get(sessionId);
-		if (room == null || data == null) return null;
-		synchronized (room) {
-			if (room.closed || !"PLANET".equals(room.players.getOrDefault(playerId,
-					com.fasterxml.jackson.databind.node.NullNode.getInstance()).path("scene").asText())) return null;
-			String id = data.path("id").asText("");
-			if (id.isBlank() || id.length() > 100) return null;
-			if (room.snowHills.containsKey(id)) return new SnowHillApplied(id, List.of(), Map.of(), true);
-			SnowWorldState.Point position = SnowWorldState.point(data.path("position"));
-			JsonNode areaNodes = data.path("restoreAreas");
-			if (position == null || position.length() < 400 || position.length() > 600
-					|| !areaNodes.isArray() || areaNodes.size() != 7) return null;
-			List<SnowWorldState.RestoreArea> areas = new ArrayList<>();
-			for (JsonNode areaNode : areaNodes) {
-				SnowWorldState.Point center = SnowWorldState.point(areaNode.path("center"));
-				double radius = areaNode.path("radius").asDouble(Double.NaN);
-				if (center == null || center.length() < 400 || center.length() > 600
-						|| center.distance(position) > 65 || !Double.isFinite(radius)
-						|| radius <= 0 || radius > 13) return null;
-				areas.add(new SnowWorldState.RestoreArea(center, radius));
-			}
-			Map<Integer, Long> revisions = room.snow.restoreAreas(areas);
-			room.snowHills.put(id, data);
-			return new SnowHillApplied(id, List.copyOf(areas), revisions, false);
-		}
-	}
-
-	public Map<String, Object> snowSnapshot(String sessionId, int chunkId) {
-		RoomState room = rooms.get(sessionId);
-		if (room == null) return Map.of();
-		synchronized (room) {
-			return room.closed ? Map.of() : room.snow.snapshot(chunkId);
 		}
 	}
 
@@ -460,21 +255,10 @@ public class DedicatedRoomRuntime {
 		if (room == null) return Map.of();
 		synchronized (room) {
 			if (room.closed) return Map.of();
-			Map<String, Object> snapshot = new HashMap<>();
-			snapshot.put("players", Map.copyOf(room.players));
-			snapshot.put("knockbackAcks", Map.copyOf(room.pendingKnockbackAcks));
-			snapshot.put("inactivePlayerIds", List.of());
-			snapshot.put("snowballs", Map.copyOf(room.snowballs));
-			snapshot.put("nameTags", Map.copyOf(room.nameTags));
-			snapshot.put("snowImpactHills", List.copyOf(room.snowHills.values()));
-			snapshot.put("snowAlgorithmVersion", SnowWorldState.ALGORITHM_VERSION);
-			snapshot.put("enemies", enemySnapshots(room));
-			snapshot.put("items", itemSnapshots(room));
-			snapshot.put("itemPickups", fixedItemPickupSnapshot(room));
-			snapshot.put("playerHealth", Map.copyOf(room.playerHealth));
-			snapshot.put("healthRevisions", Map.copyOf(room.healthRevisions));
-			snapshot.put("spawnProtection", spawnProtectionRemaining(room, room.spawnProtectedUntil.keySet()));
-			return snapshot;
+			return Map.of("players", Map.copyOf(room.players), "snowballs", Map.copyOf(room.snowballs),
+					"nameTags", Map.copyOf(room.nameTags), "snowImpactHills", List.copyOf(room.snowHills.values()),
+						"enemies", enemySnapshots(room), "items", itemSnapshots(room), "playerHealth", Map.copyOf(room.playerHealth),
+                        "healthRevisions", Map.copyOf(room.healthRevisions));
 		}
 	}
 
@@ -484,24 +268,6 @@ public class DedicatedRoomRuntime {
 
 	private static List<ItemSnapshot> itemSnapshots(RoomState room) {
 		return room.items.values().stream().map(AtomicReference::get).toList();
-	}
-
-	// 리스폰 대기 중인 고정 슬롯만 서버 시계 기준 잔여 시간과 함께 전달
-	private static Map<String, Object> fixedItemPickupSnapshot(RoomState room) {
-		long now = System.currentTimeMillis();
-		Map<String, Object> snapshot = new HashMap<>();
-		room.fixedItemPickups.forEach((slotId, pickup) -> {
-			long remaining = FIXED_ITEM_RESPAWN_MS - (now - pickup.pickedAtServer());
-			if (remaining <= 0) {
-				room.fixedItemPickups.remove(slotId, pickup);
-				return;
-			}
-			snapshot.put(slotId, Map.of(
-					"slotId", pickup.slotId(),
-					"pickedBy", pickup.pickedBy() == null ? "" : pickup.pickedBy(),
-					"remainingMs", remaining));
-		});
-		return snapshot;
 	}
 
 	public void tickEnemies(String sessionId) {
@@ -514,45 +280,22 @@ public class DedicatedRoomRuntime {
 			long now = clock.getAsLong();
 			List<PlayerPosition> activePlayers = collectPlayerPositions(room);
 			if (activePlayers.isEmpty()) return;
-			EnemyBalance tuning = balance.get();
+			Vec3 reference = activePlayers.get(ThreadLocalRandom.current().nextInt(activePlayers.size())).position();
 
-			Map<String, Integer> engagedCounts = new HashMap<>();
-			for (AtomicReference<EnemySnapshot> ref : room.enemies.values()) {
-				Vec3 position = Vec3.fromPosition(ref.get().position());
-				PlayerPosition nearest = findNearestPlayer(position, activePlayers);
-				if (position.distanceTo(nearest.position()) <= tuning.aggroRadius()) engagedCounts.merge(nearest.playerId(), 1, Integer::sum);
+			if (!room.enemiesInitialized) {
+				for (int i = 0; i < ENEMY_INITIAL_COUNT; i++) {
+					if (spawnEnemy(room, reference)) room.enemiesDirty.set(true);
+				}
+				room.enemiesInitialized = true;
+				room.nextEnemySpawnAt = now + ENEMY_RESPAWN_INTERVAL_MS;
+				return;
 			}
 
-			// Each player fills up independently at a pace set by their own level, so a respawn
-			// elsewhere is repopulated instead of waiting for stranded enemies to walk over.
-			for (PlayerPosition player : activePlayers) {
-				int level = progression(room, player.playerId()).level();
-				if (engagedCounts.getOrDefault(player.playerId(), 0) >= tuning.maxPerPlayerAt(level)
-						|| now < room.nextEnemySpawnAt.getOrDefault(player.playerId(), 0L)) continue;
-				if (room.enemies.size() >= tuning.roomMaxCount()
-						&& !removeFarthestIdleEnemy(room, activePlayers, tuning.aggroRadius())) continue;
-				if (spawnEnemy(room, player.position(), tuning, level)) room.enemiesDirty.set(true);
-				room.nextEnemySpawnAt.put(player.playerId(), now + (long) tuning.spawnIntervalMs().at(level));
+			if (room.enemies.size() < ENEMY_MAX_COUNT && now >= room.nextEnemySpawnAt) {
+				if (spawnEnemy(room, reference)) room.enemiesDirty.set(true);
+				room.nextEnemySpawnAt = now + ENEMY_RESPAWN_INTERVAL_MS;
 			}
 		}
-	}
-
-	/** Frees a room slot from the enemy no player can currently reach; engaged enemies are never taken. */
-	private static boolean removeFarthestIdleEnemy(RoomState room, List<PlayerPosition> players, double aggroRadius) {
-		String farthestId = null;
-		double farthestDistance = aggroRadius;
-		for (var entry : room.enemies.entrySet()) {
-			Vec3 position = Vec3.fromPosition(entry.getValue().get().position());
-			double distance = position.distanceTo(findNearestPlayer(position, players).position());
-			if (distance > farthestDistance) {
-				farthestDistance = distance;
-				farthestId = entry.getKey();
-			}
-		}
-		if (farthestId == null) return false;
-		forgetEnemy(room, farthestId);
-		room.enemiesDirty.set(true);
-		return true;
 	}
 
 	public List<EnemySnapshot> drainEnemyState(String sessionId) {
@@ -625,18 +368,12 @@ public class DedicatedRoomRuntime {
 
 			List<PlayerPosition> players = collectPlayerPositions(room);
 			if (players.isEmpty()) return;
-			EnemyBalance tuning = balance.get();
 
 			// Snapshot every enemy's position once at tick start so separation is computed against a
 			// single consistent moment, not against positions other enemies are updating mid-loop.
 			List<PlayerPosition> enemyPositions = room.enemies.entrySet().stream()
 					.map(entry -> new PlayerPosition(entry.getKey(), Vec3.fromPosition(entry.getValue().get().position())))
 					.toList();
-
-			Map<String, Vec3> slotPlayers = new HashMap<>(), slotEnemies = new HashMap<>();
-			players.forEach(player -> slotPlayers.put(player.playerId(), player.position()));
-			enemyPositions.forEach(enemy -> slotEnemies.put(enemy.playerId(), enemy.position()));
-			room.meleeSlots.begin(slotPlayers, slotEnemies, tuning.melee(), now, this::isSlotStandable);
 
 			for (var entry : room.enemies.entrySet()) {
 				String enemyId = entry.getKey();
@@ -650,16 +387,11 @@ public class DedicatedRoomRuntime {
 
 				Vec3 position = Vec3.fromPosition(currentSnapshot.position());
 
-				// Touching is independent of the chase target: every player this enemy overlaps takes
-				// damage on cooldown. Beyond that, only the holder of an approach spot may strike, and
-				// only the player that spot belongs to, so the ring size caps how many attack at once.
-				String attackTarget = room.meleeSlots.attackTarget(enemyId);
+				// Contact damage is independent of the chase target: every player within range of this
+				// enemy takes damage on cooldown, not just the one it happens to be chasing.
 				for (PlayerPosition player : players) {
-					boolean touching = position.distanceTo(player.position()) <= ENEMY_CONTACT_RADIUS;
-					if (!touching && !(player.playerId().equals(attackTarget)
-							&& inMeleeReach(position, player.position(), currentSnapshot.isElite(), tuning.melee()))) continue;
-					if (isContactDamageOffCooldown(room, enemyId, player.playerId(), now)
-							&& (touching || hasClearLine(position, player.position()))) {
+					if (position.distanceTo(player.position()) <= ENEMY_CONTACT_RADIUS
+							&& isContactDamageOffCooldown(room, enemyId, player.playerId(), now)) {
 						room.contactCooldowns.put(contactKey(enemyId, player.playerId()), now);
                         damagePlayer(room, player.playerId(), Math.max(1, ENEMY_CONTACT_DAMAGE - progression(room, player.playerId()).stats().armor()));
 					}
@@ -667,40 +399,12 @@ public class DedicatedRoomRuntime {
 
 				if (deltaSeconds <= 0) continue;
 
-				PlayerPosition target = selectTarget(room, enemyId, position, players, tuning, now);
-				// Enemies left behind by a respawn stay put until a player comes within aggro range or hits them.
-				boolean melee = currentSnapshot.type() != EnemyType.RANGED;
-				MeleeSlots.Assignment spot = target == null || !melee ? null
-						: room.meleeSlots.assign(enemyId, target.playerId(), position, currentSnapshot.isElite(), now);
-				if (target == null || !melee) room.meleeSlots.release(enemyId);
-				if (target == null && !room.knockbacks.containsKey(enemyId)) continue;
+				PlayerPosition nearest = findNearestPlayer(position, players);
+				if (nearest == null) continue;
 
 				Vec3 up = position.normalizeOrDefault(new Vec3(0, 1, 0));
-				Vec3 toTarget = target == null ? new Vec3(0, 0, 0) : target.position().subtract(position);
-				toTarget = toTarget.subtract(up.scale(toTarget.dot(up)));
-				Vec3 moveDirection = toTarget;
-				double speedScale = target == null ? 0 : 1;
-				if (target != null && currentSnapshot.type() == EnemyType.RANGED) {
-					var ranged = tuning.ranged();
-					double distance = position.distanceTo(target.position());
-					// Hold a band around the target: back off when crowded, close in when out of reach.
-					if (distance < ranged.preferredMinDistance()) moveDirection = toTarget.scale(-1);
-					else if (distance <= ranged.preferredMaxDistance()) speedScale = 0;
-					tryFireProjectile(room, enemyId, currentSnapshot, position, target, distance, tuning, now);
-				}
-				// Melee enemies walk to their reserved spot. With every spot taken they hold outside
-				// the waiting ring instead of piling onto the player.
-				boolean overflow = false;
-				if (spot != null) {
-					moveDirection = spot.position().subtract(position);
-					moveDirection = moveDirection.subtract(up.scale(moveDirection.dot(up)));
-				} else if (melee && target != null && position.distanceTo(target.position()) <= tuning.melee().claimRadius()) {
-					overflow = true;
-					double distance = Math.sqrt(toTarget.lengthSq());
-					double holdRadius = tuning.melee().waitRadius() + ENEMY_MOVE_SEPARATION_RADIUS;
-					if (distance > 1e-3) moveDirection = toTarget.scale(1 - holdRadius / distance);
-				}
-				boolean holding = spot != null || overflow;
+				Vec3 toPlayer = nearest.position().subtract(position);
+				Vec3 moveDirection = toPlayer.subtract(up.scale(toPlayer.dot(up)));
 
 				Vec3 separation = new Vec3(0, 0, 0);
 				for (PlayerPosition other : enemyPositions) {
@@ -719,211 +423,29 @@ public class DedicatedRoomRuntime {
 				// Bound the aggregate, not each neighbor's contribution: crowd size must never
 				// let separation cancel pursuit and leave a damage-free ring around the player.
 				double maxSeparation = Math.sqrt(moveDirection.lengthSq()) * ENEMY_MAX_SEPARATION_TO_CHASE_RATIO;
-				// Without a spot of their own, held enemies still need room to spread out.
-				if (overflow) maxSeparation = Math.max(maxSeparation, 1);
 				if (separation.lengthSq() > maxSeparation * maxSeparation) {
 					separation = separation.scale(maxSeparation / Math.sqrt(separation.lengthSq()));
 				}
 				moveDirection = moveDirection.add(separation);
-				// Arriving, not chasing: never step past the spot.
-				double maxStep = holding ? Math.sqrt(moveDirection.lengthSq()) : Double.POSITIVE_INFINITY;
 				if (moveDirection.lengthSq() < 1e-6) moveDirection = up.cross(new Vec3(1, 0, 0));
 
 				Vec3 moveDirectionNorm = moveDirection.normalizeOrDefault(new Vec3(0, 0, 0));
 				Vec3 impulse = room.knockbacks.getOrDefault(enemyId, new Vec3(0, 0, 0));
-                double chaseSpeed = now < room.staggerUntil.getOrDefault(enemyId, 0L) ? 0 : currentSnapshot.moveSpeed() * speedScale;
-                double chaseStep = Math.min(chaseSpeed * deltaSeconds, maxStep);
-                Vec3 candidatePosition = position.add(moveDirectionNorm.scale(chaseStep)).add(impulse.scale(deltaSeconds));
+                double chaseSpeed = now < room.staggerUntil.getOrDefault(enemyId, 0L) ? 0 : currentSnapshot.moveSpeed();
+                Vec3 candidatePosition = position.add(moveDirectionNorm.scale(chaseSpeed * deltaSeconds)).add(impulse.scale(deltaSeconds));
                 Vec3 nextPosition = CombatStructures.move(position, groundPosition(candidatePosition, currentSnapshot.isElite()), currentSnapshot.isElite());
-                if (spot != null) room.meleeSlots.reportProgress(enemyId, chaseStep > 1e-3 && nextPosition.distanceTo(position) < chaseStep * 0.25, now);
                 Vec3 remainingImpulse = impulse.scale(Math.exp(-7 * deltaSeconds));
                 if (remainingImpulse.lengthSq() < 0.01) { room.knockbacks.remove(enemyId); room.staggerUntil.remove(enemyId); }
                 else room.knockbacks.put(enemyId, remainingImpulse);
 
-				// Face the target even while retreating or holding, so ranged enemies keep aiming.
-				Vec3 facing = toTarget.lengthSq() > 1e-6 ? toTarget.normalizeOrDefault(moveDirectionNorm) : moveDirectionNorm;
-				Vec3 right = up.cross(facing).normalizeOrDefault(new Vec3(1, 0, 0));
-				Vec3 forward = right.cross(up).normalizeOrDefault(facing);
+				Vec3 right = up.cross(moveDirectionNorm).normalizeOrDefault(new Vec3(1, 0, 0));
+				Vec3 forward = right.cross(up).normalizeOrDefault(moveDirectionNorm);
 				Rotation rotation = quaternionFromBasis(right, up, forward);
 
 				Position nextPositionRecord = nextPosition.toPosition();
 				ref.updateAndGet(old -> old.hp() <= 0 ? old : old.withPose(nextPositionRecord, rotation));
 				room.enemiesDirty.set(true);
 			}
-		}
-	}
-
-	private static boolean inMeleeReach(Vec3 enemy, Vec3 player, boolean elite, EnemyBalance.Melee melee) {
-		Vec3 up = enemy.normalizeOrDefault(new Vec3(0, 1, 0));
-		Vec3 offset = player.subtract(enemy);
-		double height = offset.dot(up);
-		double reach = melee.attackRange() + (elite ? MeleeSlots.ELITE_EXTRA_RADIUS : 0);
-		return Math.abs(height) <= ENEMY_MELEE_REACH_HEIGHT && offset.lengthSq() - height * height <= reach * reach;
-	}
-
-	private boolean hasClearLine(Vec3 from, Vec3 to) {
-		return terrain().trace(from, to) == null && CombatStructures.trace(from, to, 0) == null;
-	}
-
-	/** A spot is usable when it has dry ground near the player's height and nothing stands between the two. */
-	private boolean isSlotStandable(Vec3 player, Vec3 spot) {
-		Vec3 radial = spot.normalizeOrDefault(new Vec3(0, 1, 0));
-		var ground = terrain().trace(radial.scale(PLANET_RADIUS + 150), radial.scale(PLANET_RADIUS - 150));
-		double groundRadius = ground == null ? PLANET_RADIUS : Math.sqrt(ground.position().lengthSq());
-		if (groundRadius < PLANET_RADIUS + ENEMY_SPAWN_MIN_ELEVATION) return false;
-		if (Math.abs(groundRadius - Math.sqrt(player.lengthSq())) > ENEMY_SLOT_MAX_HEIGHT_GAP) return false;
-		Vec3 body = radial.scale(groundRadius + 1.02);
-		Vec3 chest = player.add(player.normalizeOrDefault(radial));
-		return terrain().trace(chest, body) == null && CombatStructures.trace(chest, body, 1.02) == null;
-	}
-
-	private PlayerPosition selectTarget(RoomState room, String enemyId, Vec3 position, List<PlayerPosition> players,
-			EnemyBalance tuning, long now) {
-		var targeting = tuning.targeting();
-		Map<String, Threat> threats = room.enemyThreat.get(enemyId);
-		if (threats != null) {
-			threats.values().removeIf(threat -> decayedThreat(threat, targeting, now) < 1);
-			if (threats.isEmpty()) { room.enemyThreat.remove(enemyId); threats = null; }
-		}
-		String currentId = room.enemyTargets.get(enemyId);
-		PlayerPosition best = null, current = null;
-		double bestScore = Double.NEGATIVE_INFINITY, currentScore = Double.NEGATIVE_INFINITY;
-		for (PlayerPosition player : players) {
-			double distance = position.distanceTo(player.position());
-			Threat threat = threats == null ? null : threats.get(player.playerId());
-			// Being hit pulls an enemy in from any distance; otherwise only players in aggro range count.
-			if (distance > tuning.aggroRadius() && threat == null) continue;
-			double closeness = 1 - Math.min(distance, tuning.aggroRadius()) / tuning.aggroRadius();
-			double damage = threat == null ? 0 : decayedThreat(threat, targeting, now);
-			double score = targeting.distanceWeight() * closeness + targeting.damageWeight() * damage / ENEMY_BASE_HP;
-			if (score > bestScore) { best = player; bestScore = score; }
-			if (player.playerId().equals(currentId)) { current = player; currentScore = score; }
-		}
-		// Stickiness: a rival must beat the current target by switchMargin, or targets flicker every tick.
-		PlayerPosition chosen = current != null && bestScore < currentScore + targeting.switchMargin() ? current : best;
-		if (chosen == null) room.enemyTargets.remove(enemyId);
-		else room.enemyTargets.put(enemyId, chosen.playerId());
-		return chosen;
-	}
-
-	private static double decayedThreat(Threat threat, EnemyBalance.Targeting targeting, long now) {
-		return threat.amount * Math.pow(0.5, Math.max(0, now - threat.at) / targeting.threatHalfLifeMs());
-	}
-
-	private void addThreat(RoomState room, String enemyId, String playerId, double damage) {
-		if (damage <= 0 || !room.enemies.containsKey(enemyId)) return;
-		long now = clock.getAsLong();
-		Threat threat = room.enemyThreat.computeIfAbsent(enemyId, ignored -> new HashMap<>())
-				.computeIfAbsent(playerId, ignored -> new Threat());
-		threat.amount = decayedThreat(threat, balance.get().targeting(), now) + damage;
-		threat.at = now;
-	}
-
-	private static void forgetEnemy(RoomState room, String enemyId) {
-		room.enemies.remove(enemyId); room.knockbacks.remove(enemyId); room.staggerUntil.remove(enemyId);
-		room.enemyTargets.remove(enemyId); room.enemyThreat.remove(enemyId); room.nextEnemyFireAt.remove(enemyId);
-	}
-
-	private void tryFireProjectile(RoomState room, String enemyId, EnemySnapshot enemy, Vec3 position,
-			PlayerPosition target, double distance, EnemyBalance tuning, long now) {
-		if (distance > tuning.ranged().fireRange() || now < room.nextEnemyFireAt.getOrDefault(enemyId, 0L)
-				|| room.projectiles.size() >= MAX_ENEMY_PROJECTILES) return;
-		Vec3 up = position.normalizeOrDefault(new Vec3(0, 1, 0));
-		Vec3 muzzle = position.add(up.scale(enemy.isElite() ? 1.6 : 0.9));
-		// No line of sight: keep repositioning and retry next tick instead of wasting the shot on a wall.
-		if (terrain().trace(muzzle, target.position()) != null) return;
-		room.nextEnemyFireAt.put(enemyId, now + (long) tuning.ranged().fireIntervalMs());
-		String id = "enemy-shot-" + room.nextProjectileId++;
-		room.projectiles.put(id, new EnemyProjectile(id, target.playerId(), muzzle,
-				target.position().subtract(muzzle).normalizeOrDefault(up), tuning.projectile()));
-		room.projectilesDirty = true;
-	}
-
-	public void tickEnemyProjectiles(String sessionId) {
-		RoomState room = rooms.get(sessionId);
-		if (room == null) return;
-		synchronized (room) {
-			if (room.closed) return;
-			long now = clock.getAsLong();
-			long last = room.lastProjectileTickAt;
-			room.lastProjectileTickAt = now;
-			if (room.projectiles.isEmpty() || last == 0) return;
-			double deltaSeconds = Math.min(Math.max((now - last) / 1000.0, 0), MAX_ENEMY_TICK_DELTA_SECONDS);
-			if (deltaSeconds <= 0) return;
-
-			List<PlayerPosition> players = collectPlayerPositions(room);
-			var iterator = room.projectiles.values().iterator();
-			while (iterator.hasNext()) {
-				EnemyProjectile shot = iterator.next();
-				var tuning = shot.tuning;
-				if (shot.traveled < tuning.homingDistance()) {
-					for (PlayerPosition player : players) {
-						if (!player.playerId().equals(shot.targetId)) continue;
-						shot.direction = steer(shot.direction, player.position().subtract(shot.position),
-								Math.toRadians(tuning.turnRateDegPerSec()) * deltaSeconds);
-					}
-				}
-				double step = Math.min(tuning.speed() * deltaSeconds, tuning.maxDistance() - shot.traveled);
-				Vec3 next = shot.position.add(shot.direction.scale(step));
-				var wall = terrain().trace(shot.position, next);
-				Vec3 end = wall == null ? next : wall.position();
-				PlayerPosition victim = firstPlayerOnSegment(shot.position, end, players, tuning.hitRadius());
-				shot.traveled += step;
-				if (victim != null) {
-					double armor = progression(room, victim.playerId()).stats().armor();
-					damagePlayer(room, victim.playerId(), tuning.damage() <= 0 ? 0 : Math.max(1, tuning.damage() - armor));
-					room.projectileImpacts.add(new EnemyProjectileImpact(shot.id, victim.position().toPosition()));
-					iterator.remove();
-				} else if (wall != null || shot.traveled >= tuning.maxDistance() - 1e-9) {
-					room.projectileImpacts.add(new EnemyProjectileImpact(shot.id, end.toPosition()));
-					iterator.remove();
-				} else {
-					shot.position = next;
-				}
-			}
-			room.projectilesDirty = true;
-		}
-	}
-
-	/** Turns direction toward desired by at most maxAngle radians (unit vectors in, unit vector out). */
-	private static Vec3 steer(Vec3 direction, Vec3 desired, double maxAngle) {
-		Vec3 wanted = desired.normalizeOrDefault(direction);
-		double cos = Math.max(-1, Math.min(1, direction.dot(wanted)));
-		double angle = Math.acos(cos);
-		if (angle <= maxAngle) return wanted;
-		double sin = Math.sin(angle);
-		if (sin < 1e-6) return direction; // directly behind: no unique turn axis, keep flying
-		double t = maxAngle / angle;
-		return direction.scale(Math.sin((1 - t) * angle) / sin).add(wanted.scale(Math.sin(t * angle) / sin))
-				.normalizeOrDefault(direction);
-	}
-
-	private static PlayerPosition firstPlayerOnSegment(Vec3 start, Vec3 end, List<PlayerPosition> players, double radius) {
-		Vec3 segment = end.subtract(start);
-		double lengthSq = segment.lengthSq();
-		PlayerPosition first = null;
-		double firstAlong = Double.POSITIVE_INFINITY;
-		for (PlayerPosition player : players) {
-			double along = lengthSq < 1e-12 ? 0 : Math.max(0, Math.min(1, player.position().subtract(start).dot(segment) / lengthSq));
-			if (start.add(segment.scale(along)).distanceTo(player.position()) <= radius && along < firstAlong) {
-				first = player; firstAlong = along;
-			}
-		}
-		return first;
-	}
-
-	public Map<String, Object> drainProjectileState(String sessionId) {
-		RoomState room = rooms.get(sessionId);
-		if (room == null) return null;
-		synchronized (room) {
-			if (room.closed || !room.projectilesDirty) return null;
-			room.projectilesDirty = false;
-			List<EnemyProjectileState> shots = room.projectiles.values().stream()
-					.map(shot -> new EnemyProjectileState(shot.id, shot.position.toPosition(), shot.direction.toPosition(), shot.tuning.speed()))
-					.toList();
-			List<EnemyProjectileImpact> impacts = List.copyOf(room.projectileImpacts);
-			room.projectileImpacts.clear();
-			return Map.of("projectiles", shots, "impacts", impacts);
 		}
 	}
 
@@ -958,7 +480,7 @@ public class DedicatedRoomRuntime {
 	private List<PlayerPosition> collectPlayerPositions(RoomState room) {
 		List<PlayerPosition> players = new ArrayList<>();
 		for (var entry : room.players.entrySet()) {
-			Vec3 position = lastKnownPosition(room, entry.getKey());
+			Vec3 position = requesterPosition(room, entry.getKey());
 			if (position != null && "EMBER_PLANET".equals(entry.getValue().path("scene").asText())
 					&& room.playerHealth.getOrDefault(entry.getKey(), 100.0) > 0) players.add(new PlayerPosition(entry.getKey(), position));
 		}
@@ -1080,11 +602,10 @@ public class DedicatedRoomRuntime {
             room.knockbacks.put(target, tangent.scale(impulseSpeed * (previous.isElite() ? 0.55 : 1)));
             room.staggerUntil.put(target, clock.getAsLong() + ("PISTOL".equals(weapon) ? 220 : 110));
             ref.set(previous.hit(hp, weapon, direction.toPosition())); room.enemiesDirty.set(true);
-            addThreat(room, target, playerId, damage);
 			boolean killed = hp == 0;
             room.pendingHits.add(new EnemyHitEvent(target, previous.hitSequence() + 1, previous.position(), direction.toPosition(), weapon, previous.isElite(), killed));
 			if (killed) {
-				forgetEnemy(room, target);
+				room.enemies.remove(target); room.knockbacks.remove(target); room.staggerUntil.remove(target);
 				room.pendingDeaths.add(new EnemyDeathEvent(target, previous.position(), previous.isElite()));
 				spawnDrop(room, previous);
 			}
@@ -1094,7 +615,6 @@ public class DedicatedRoomRuntime {
 
 	private double damagePlayer(RoomState room, String playerId, double damage) {
         if (progression(room, playerId).shieldUntil > clock.getAsLong()) return 0;
-		if (room.spawnProtectedUntil.getOrDefault(playerId, 0L) > clock.getAsLong()) return 0;
 		double previous = room.playerHealth.getOrDefault(playerId, 0.0);
 		double applied = Math.min(previous, Math.max(0, damage));
 		if (applied <= 0) return 0;
@@ -1103,12 +623,8 @@ public class DedicatedRoomRuntime {
 		if (hp == 0) {
             room.playerDeathAt.put(playerId, clock.getAsLong());
             progression(room, playerId).resetOnDeath();
-			room.snowballs.remove(playerId);
-			room.pendingSnowballs.remove(playerId);
         }
-		room.pendingContactDamage.add(hp == 0
-				? healthEvent(room, playerId, applied, takeSnowballKiller(room, playerId))
-				: healthEvent(room, playerId, applied));
+		room.pendingContactDamage.add(healthEvent(room, playerId, applied));
 		return applied;
 	}
 
@@ -1119,25 +635,9 @@ public class DedicatedRoomRuntime {
 		synchronized (room) {
             if (!room.closed && room.playerHealth.containsKey(playerId)) {
                 progression(room, playerId).shieldUntil = 0;
-                room.spawnProtectedUntil.remove(playerId);
                 damagePlayer(room, playerId, room.playerHealth.get(playerId));
             }
         }
-	}
-
-	private void grantSpawnProtection(RoomState room, String playerId) {
-		room.spawnProtectedUntil.put(playerId, clock.getAsLong() + EMBER_SPAWN_PROTECTION_MS);
-		room.pendingSpawnProtection.add(playerId);
-	}
-
-	/** Remaining protection per player in ms, so clients need neither the duration nor the server clock. */
-	private Map<String, Long> spawnProtectionRemaining(RoomState room, Set<String> playerIds) {
-		Map<String, Long> remaining = new HashMap<>();
-		for (String playerId : playerIds) {
-			long left = room.spawnProtectedUntil.getOrDefault(playerId, 0L) - clock.getAsLong();
-			if (left > 0) remaining.put(playerId, left);
-		}
-		return remaining;
 	}
 
 	public Optional<ContactDamageEvent> requestPlayerRespawn(String sessionId, String playerId) {
@@ -1156,7 +656,6 @@ public class DedicatedRoomRuntime {
             double max = progression(room, playerId).stats().maxHealth();
 			room.playerDeathAt.remove(playerId); room.playerHealth.put(playerId, max);
 			room.transformAt.remove(playerId);
-			if (inEnemyScene(room, playerId)) grantSpawnProtection(room, playerId);
 			return Optional.of(healthEvent(room, playerId, 0));
 		}
 	}
@@ -1213,20 +712,9 @@ public class DedicatedRoomRuntime {
     }
 
     private ContactDamageEvent healthEvent(RoomState room, String playerId, double damage) {
-        return healthEvent(room, playerId, damage, null);
-    }
-
-    private ContactDamageEvent healthEvent(RoomState room, String playerId, double damage, String killerId) {
         long revision = room.healthRevisions.merge(playerId, 1L, Long::sum);
         return new ContactDamageEvent(playerId, damage, room.playerHealth.getOrDefault(playerId, 0.0),
-                progression(room, playerId).stats().maxHealth(), revision, killerId);
-    }
-
-    /** Consumes the victim's last snowball hit; returns the attacker if it landed recently enough. */
-    private String takeSnowballKiller(RoomState room, String victimId) {
-        SnowballHitCredit credit = room.lastSnowballHit.remove(victimId);
-        if (credit == null || clock.getAsLong() - credit.at() > SNOWBALL_KILL_CREDIT_WINDOW_MS) return null;
-        return room.players.containsKey(credit.attackerId()) ? credit.attackerId() : null;
+                progression(room, playerId).stats().maxHealth(), revision);
     }
 
     /** Bounded work: at most two enemy scans per active player per cooldown, no catch-up bursts. */
@@ -1242,7 +730,7 @@ public class DedicatedRoomRuntime {
                 long elapsed = p.lastTickAt < 0 ? 0 : Math.min(1000, Math.max(0, now - p.lastTickAt));
                 boolean healDue = p.lastTickAt < 0 || elapsed >= 200;
                 if (healDue) p.lastTickAt = now;
-                Vec3 origin = lastKnownPosition(room, playerId);
+                Vec3 origin = requesterPosition(room, playerId);
                 if (origin == null || !inEnemyScene(room, playerId) || room.playerHealth.getOrDefault(playerId, 0.0) <= 0) {
                     p.lastTickAt = now;
                     continue;
@@ -1256,7 +744,7 @@ public class DedicatedRoomRuntime {
                 int pulse = p.rank(PlayerProgression.Upgrade.PULSE);
                 if (pulse > 0 && now >= p.nextPulseAt) {
                     p.nextPulseAt = now + 4000 - 250L * (pulse - 1);
-                    autoAttack(room, playerId, origin, "PULSE", 5 + .75 * (pulse - 1), 15 + 10 * (pulse - 1), balance.get().roomMaxCount());
+                    autoAttack(room, playerId, origin, "PULSE", 5 + .75 * (pulse - 1), 15 + 10 * (pulse - 1), ENEMY_MAX_COUNT);
                 }
             }
         }
@@ -1282,10 +770,9 @@ public class DedicatedRoomRuntime {
             // Existing hit particles use the firearm visual vocabulary; the separate skill event renders the attack itself.
             ref.set(previous.hit(hp, "RIFLE", direction));
             room.enemiesDirty.set(true);
-            addThreat(room, previous.id(), playerId, previous.hp() - hp);
             room.pendingHits.add(new EnemyHitEvent(previous.id(), previous.hitSequence() + 1, previous.position(), direction, "RIFLE", previous.isElite(), hp == 0));
             if (hp == 0) {
-                forgetEnemy(room, previous.id());
+                room.enemies.remove(previous.id()); room.knockbacks.remove(previous.id()); room.staggerUntil.remove(previous.id());
                 room.pendingDeaths.add(new EnemyDeathEvent(previous.id(), previous.position(), previous.isElite()));
                 spawnDrop(room, previous);
             }
@@ -1423,128 +910,27 @@ public class DedicatedRoomRuntime {
 	private Vec3 requesterPosition(RoomState room, String playerId) {
 		Long receivedAt = room.transformAt.get(playerId);
 		if (receivedAt == null || clock.getAsLong() - receivedAt >= MAX_TRANSFORM_AGE_MS) return null;
-		return lastKnownPosition(room, playerId);
-	}
-
-	/** Commit a validated snowball hit before the target's render loop can stall. */
-	public JsonNode applySnowballImpact(String sessionId, String attackerId, JsonNode data) {
-		RoomState room = rooms.get(sessionId);
-		if (room == null || data == null || !data.isObject()) return null;
-		synchronized (room) {
-			String targetId = data.path("targetPeerId").asText("");
-			String hitId = data.path("id").asText("");
-			if (room.closed || targetId.isBlank() || targetId.equals(attackerId)
-					|| hitId.isBlank() || hitId.length() > 96
-					|| room.appliedSnowballImpacts.contains(attackerId + ':' + hitId)
-					|| !data.path("wasDashing").asBoolean(false)
-					|| !finiteNumber(data.get("impactSpeed"))
-					|| data.path("impactSpeed").asDouble() < 5 || data.path("impactSpeed").asDouble() > 100) return null;
-			JsonNode attacker = room.players.get(attackerId);
-			JsonNode target = room.players.get(targetId);
-			if (attacker == null || target == null || !attacker.path("scene").asText().equals(target.path("scene").asText())
-					|| room.playerHealth.getOrDefault(attackerId, 0.0) <= 0 || room.playerHealth.getOrDefault(targetId, 0.0) <= 0
-					|| !("SNOW".equals(target.path("scene").asText()) || "PLANET".equals(target.path("scene").asText()))
-					|| room.snowballInvulnerableUntil.getOrDefault(targetId, 0L) > clock.getAsLong()
-					|| room.snowballAttackerCooldownUntil.getOrDefault(targetId, Map.of())
-							.getOrDefault(attackerId, 0L) > clock.getAsLong()) return null;
-			Vec3 attackerPosition = lastKnownPosition(room, attackerId);
-			Vec3 targetPosition = lastKnownPosition(room, targetId);
-			Vec3 hitPosition = vec3(data.get("hitPosition"));
-			Vec3 direction = vec3(data.get("direction"));
-			if (attackerPosition == null || targetPosition == null || hitPosition == null
-					|| direction == null || !finiteNumber(data.get("impactRadius"))) return null;
-			double impactRadius = data.path("impactRadius").asDouble();
-			if (impactRadius <= 0 || impactRadius > MAX_IMPACT_RADIUS) return null;
-			JsonNode attackerSnowball = room.snowballs.get(attackerId);
-			if (attackerSnowball != null && finiteNumber(attackerSnowball.get("radius"))
-					&& impactRadius > attackerSnowball.path("radius").asDouble() + 0.75) return null;
-			JsonNode targetSnowball = room.snowballs.get(targetId);
-			double targetRadius = targetSnowball != null && finiteNumber(targetSnowball.get("radius"))
-					? Math.clamp(targetSnowball.path("radius").asDouble(), 0.5, MAX_IMPACT_RADIUS) : 0.5;
-			double playerReach = 2 * SNOWBALL_PUSH_OFFSET + 2 * (impactRadius + targetRadius) + SNOWBALL_IMPACT_MARGIN;
-			double tangentReach = SNOWBALL_PUSH_OFFSET + impactRadius + 2 * targetRadius + SNOWBALL_IMPACT_MARGIN;
-			double radialReach = impactRadius + targetRadius + SNOWBALL_IMPACT_MARGIN;
-			double hitReach = Math.hypot(tangentReach, radialReach);
-			if (attackerPosition.distanceTo(targetPosition) > Math.max(12, playerReach)
-					|| hitPosition.distanceTo(targetPosition) > Math.max(6, hitReach)) return null;
-			Vec3 up = targetPosition.normalizeOrDefault(new Vec3(0, 1, 0));
-			Vec3 away = targetPosition.subtract(attackerPosition);
-			away = away.subtract(up.scale(away.dot(up))).normalizeOrDefault(new Vec3(1, 0, 0));
-			Vec3 intended = targetPosition.add(away.scale(4.5));
-			intended = intended.normalizeOrDefault(up).scale(Math.sqrt(targetPosition.lengthSq()));
-			CombatCollisionWorld world = "PLANET".equals(target.path("scene").asText())
-					? CombatCollisionWorld.terrain() : terrain();
-			var obstruction = world.trace(targetPosition.add(up.scale(1.0)), intended.add(up.scale(1.0)));
-			if (obstruction != null && obstruction.fraction() < 1) {
-				intended = targetPosition.add(intended.subtract(targetPosition).scale(Math.max(0, obstruction.fraction() - 0.1)));
-			}
-			ObjectNode corrected = ((ObjectNode) target).deepCopy();
-			corrected.putObject("position").put("x", intended.x()).put("y", intended.y()).put("z", intended.z());
-			room.players.put(targetId, corrected);
-			room.pendingPlayers.put(targetId, corrected);
-			room.pendingKnockbackAcks.put(targetId, attackerId + ':' + hitId);
-			room.snowballInvulnerableUntil.put(targetId, clock.getAsLong() + SNOWBALL_GLOBAL_INVULNERABILITY_MS);
-			room.snowballAttackerCooldownUntil.computeIfAbsent(targetId, ignored -> new HashMap<>())
-					.put(attackerId, clock.getAsLong() + SNOWBALL_ATTACKER_HIT_COOLDOWN_MS);
-			room.lastSnowballHit.put(targetId, new SnowballHitCredit(attackerId, clock.getAsLong()));
-			room.snowballInvulnerabilityExpired.remove(targetId);
-			if (room.snowballs.get(targetId) instanceof ObjectNode previousSnowball) {
-				ObjectNode protectedSnowball = previousSnowball.deepCopy();
-				protectedSnowball.put("isInvulnerable", true);
-				room.snowballs.put(targetId, protectedSnowball);
-				room.pendingSnowballs.put(targetId, protectedSnowball);
-			}
-			String key = attackerId + ':' + hitId;
-			room.appliedSnowballImpacts.add(key);
-			if (room.appliedSnowballImpacts.size() > 512) room.appliedSnowballImpacts.clear();
-			ObjectNode result = ((ObjectNode) data).deepCopy();
-			// Victims scale damage by attacker/target score, so never trust the attacker's own claim.
-			if (attackerSnowball != null && finiteNumber(attackerSnowball.get("totalScore"))
-					&& attackerSnowball.path("totalScore").asDouble() > 0) {
-				result.put("attackerScore", attackerSnowball.path("totalScore").asDouble());
-			} else {
-				result.remove("attackerScore");
-			}
-			result.putObject("targetPosition").put("x", intended.x()).put("y", intended.y()).put("z", intended.z());
-			result.put("knockbackAckId", key);
-			return result;
-		}
-	}
-
-	private Vec3 lastKnownPosition(RoomState room, String playerId) {
 		JsonNode player = room.players.get(playerId);
 		return player == null ? null : vec3(player.get("position"));
 	}
 
-	private boolean spawnEnemy(RoomState room, Vec3 reference, EnemyBalance tuning, int level) {
+	private boolean spawnEnemy(RoomState room, Vec3 reference) {
 		ThreadLocalRandom random = ThreadLocalRandom.current();
 		for (int attempt = 0; attempt < ENEMY_SPAWN_MAX_ATTEMPTS; attempt++) {
-			Vec3 candidate = randomSpawnPosition(reference, random, tuning.spawnMinRadius(), tuning.spawnMaxRadius());
-			if (!isClearOfEnemies(room, candidate) || !isAboveWater(candidate)) continue;
+			Vec3 candidate = randomSpawnPosition(reference, random);
+			if (!isClearOfEnemies(room, candidate)) continue;
 
-			boolean isElite = random.nextDouble() < tuning.eliteChance().at(level);
-			EnemyType type = tuning.pickType(level, random);
+			boolean isElite = random.nextDouble() < ENEMY_ELITE_CHANCE;
 			candidate = groundPosition(candidate, isElite);
-			boolean ranged = type == EnemyType.RANGED;
-			double maxHp = ENEMY_BASE_HP * (ranged ? tuning.ranged().hpMultiplier() : 1)
-					* (isElite ? ENEMY_ELITE_HP_MULTIPLIER : 1) * tuning.hpMultiplier().at(level);
-			double moveSpeed = (ranged ? tuning.ranged().moveSpeed() : ENEMY_BASE_MOVE_SPEED)
-					* (isElite ? ENEMY_ELITE_MOVE_SPEED / ENEMY_BASE_MOVE_SPEED : 1) * tuning.moveSpeedMultiplier().at(level);
+			double maxHp = isElite ? ENEMY_BASE_HP * ENEMY_ELITE_HP_MULTIPLIER : ENEMY_BASE_HP;
+			double moveSpeed = isElite ? ENEMY_ELITE_MOVE_SPEED : ENEMY_BASE_MOVE_SPEED;
 			String id = "enemy-server-" + room.nextEnemyId.getAndIncrement();
 			EnemySnapshot snapshot = new EnemySnapshot(id, candidate.toPosition(), uprightRotation(candidate),
-					maxHp, maxHp, isElite, moveSpeed, type);
+					maxHp, maxHp, isElite, moveSpeed);
 			room.enemies.put(id, new AtomicReference<>(snapshot));
-			// The first shot waits a full interval, so a ranged enemy never fires on the frame it appears.
-			if (ranged) room.nextEnemyFireAt.put(id, clock.getAsLong() + (long) tuning.ranged().fireIntervalMs());
 			return true;
 		}
 		return false;
-	}
-
-	private boolean isAboveWater(Vec3 position) {
-		Vec3 radial = position.normalizeOrDefault(new Vec3(0, 1, 0));
-		var hit = terrain().trace(radial.scale(PLANET_RADIUS + 150), radial.scale(PLANET_RADIUS - 150));
-		return hit == null || Math.sqrt(hit.position().lengthSq()) >= PLANET_RADIUS + ENEMY_SPAWN_MIN_ELEVATION;
 	}
 
 	private static Rotation uprightRotation(Vec3 position) {
@@ -1553,9 +939,9 @@ public class DedicatedRoomRuntime {
         return quaternionFromBasis(right, up, right.cross(up));
     }
 
-    private static Vec3 randomSpawnPosition(Vec3 reference, ThreadLocalRandom random, double minRadius, double maxRadius) {
+    private static Vec3 randomSpawnPosition(Vec3 reference, ThreadLocalRandom random) {
 		Vec3 up = reference.normalizeOrDefault(new Vec3(0, 1, 0));
-		double distance = minRadius + random.nextDouble() * (maxRadius - minRadius);
+		double distance = ENEMY_SPAWN_MIN_RADIUS + random.nextDouble() * (ENEMY_SPAWN_MAX_RADIUS - ENEMY_SPAWN_MIN_RADIUS);
 		double angle = distance / PLANET_RADIUS;
 		double azimuth = random.nextDouble() * Math.PI * 2;
 
@@ -1593,44 +979,6 @@ public class DedicatedRoomRuntime {
 		return Optional.of(new Vec3(sx / count, sy / count, sz / count));
 	}
 
-	/** Stop stale snowball motion without removing session members from the world. */
-	public List<String> expirePlayerActivity(String sessionId) {
-		RoomState room = rooms.get(sessionId);
-		if (room == null) return List.of();
-		synchronized (room) {
-			if (room.closed) return List.of();
-			long now = clock.getAsLong();
-			List<String> expired = room.transformAt.entrySet().stream()
-					.filter(entry -> now - entry.getValue() >= MAX_TRANSFORM_AGE_MS)
-					.map(Map.Entry::getKey).toList();
-			for (String playerId : expired) {
-				room.transformAt.remove(playerId);
-				if (room.snowballs.get(playerId) instanceof com.fasterxml.jackson.databind.node.ObjectNode previous) {
-					var stopped = previous.deepCopy();
-					stopped.put("velocity", 0).put("isDashing", false);
-					stopped.put("isInvulnerable", room.snowballInvulnerableUntil.getOrDefault(playerId, 0L) > now);
-					stopped.remove("impact");
-					room.snowballs.put(playerId, stopped);
-					room.pendingSnowballs.put(playerId, stopped);
-				}
-			}
-			room.snowballAttackerCooldownUntil.values().forEach(byAttacker -> byAttacker.values().removeIf(until -> until <= now));
-			room.snowballAttackerCooldownUntil.values().removeIf(Map::isEmpty);
-			for (var entry : room.snowballInvulnerableUntil.entrySet().stream().toList()) {
-				if (entry.getValue() > now) continue;
-				room.snowballInvulnerableUntil.remove(entry.getKey());
-				room.snowballInvulnerabilityExpired.add(entry.getKey());
-				if (room.snowballs.get(entry.getKey()) instanceof com.fasterxml.jackson.databind.node.ObjectNode previous) {
-					var expiredSnapshot = previous.deepCopy();
-					expiredSnapshot.put("isInvulnerable", false);
-					room.snowballs.put(entry.getKey(), expiredSnapshot);
-					room.pendingSnowballs.put(entry.getKey(), expiredSnapshot);
-				}
-			}
-			return expired;
-		}
-	}
-
 	public Map<String, Object> drainWorldState(String sessionId) {
 		RoomState room = rooms.get(sessionId);
 		if (room == null) return null;
@@ -1638,10 +986,8 @@ public class DedicatedRoomRuntime {
 			if (room.closed) return null;
 			Map<String, JsonNode> players = drainPending(room.pendingPlayers);
 			Map<String, JsonNode> snowballs = drainPending(room.pendingSnowballs);
-			Map<String, Long> spawnProtection = spawnProtectionRemaining(room, room.pendingSpawnProtection);
-			room.pendingSpawnProtection.clear();
-			if (players.isEmpty() && snowballs.isEmpty() && spawnProtection.isEmpty()) return null;
-			return Map.of("transforms", players, "snowballs", snowballs, "spawnProtection", spawnProtection);
+			if (players.isEmpty() && snowballs.isEmpty()) return null;
+			return Map.of("transforms", players, "snowballs", snowballs);
 		}
 	}
 
@@ -1651,24 +997,14 @@ public class DedicatedRoomRuntime {
 		synchronized (room) {
 			if (room.closed) return;
 			room.players.remove(playerId);
-			room.pendingKnockbackAcks.remove(playerId);
 			room.pendingPlayers.remove(playerId); room.pendingSnowballs.remove(playerId);
 			room.playerHealth.remove(playerId); room.playerDeathAt.remove(playerId);
-			room.spawnProtectedUntil.remove(playerId); room.pendingSpawnProtection.remove(playerId);
-			room.nextEnemySpawnAt.remove(playerId);
-			room.enemyTargets.values().removeIf(playerId::equals);
-			room.enemyThreat.values().forEach(threats -> threats.remove(playerId));
             room.progression.remove(playerId);
             room.healthRevisions.remove(playerId);
             room.pendingSkills.removeIf(event -> event.playerId().equals(playerId));
 			room.transformAt.remove(playerId); room.budgets.remove(playerId);
-			room.snowTrailBudgets.remove(playerId);
 			room.pendingContactDamage.removeIf(event -> event.playerId().equals(playerId));
 			room.snowballs.remove(playerId);
-			room.snowballInvulnerableUntil.remove(playerId); room.snowballInvulnerabilityExpired.remove(playerId);
-			room.snowballAttackerCooldownUntil.remove(playerId);
-			room.snowballAttackerCooldownUntil.values().forEach(byAttacker -> byAttacker.remove(playerId));
-			room.lastSnowballHit.remove(playerId);
 			room.nameTags.remove(playerId);
 			pruneContactCooldowns(room);
 		}
@@ -1679,20 +1015,14 @@ public class DedicatedRoomRuntime {
 		if (room == null) return;
 		synchronized (room) {
 			room.closed = true; rooms.remove(sessionId, room);
-			room.players.clear(); room.pendingPlayers.clear(); room.pendingKnockbackAcks.clear();
-			room.appliedSnowballImpacts.clear(); room.pendingSnowballs.clear(); room.transformAt.clear(); room.budgets.clear();
+			room.players.clear(); room.pendingPlayers.clear(); room.pendingSnowballs.clear(); room.transformAt.clear(); room.budgets.clear();
 			room.playerHealth.clear(); room.playerDeathAt.clear();
-			room.spawnProtectedUntil.clear(); room.pendingSpawnProtection.clear();
             room.progression.clear(); room.pendingSkills.clear();
             room.healthRevisions.clear();
 			room.knockbacks.clear(); room.staggerUntil.clear();
-			room.enemies.clear(); room.nextEnemySpawnAt.clear();
-			room.enemyTargets.clear(); room.enemyThreat.clear(); room.nextEnemyFireAt.clear();
-			room.projectiles.clear(); room.projectileImpacts.clear(); room.items.clear(); room.itemCreatedAt.clear();
+			room.enemies.clear(); room.items.clear(); room.itemCreatedAt.clear();
 			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();
-			room.snowballs.clear(); room.snowballInvulnerableUntil.clear(); room.snowballInvulnerabilityExpired.clear();
-			room.snowballAttackerCooldownUntil.clear(); room.lastSnowballHit.clear();
-			room.nameTags.clear(); room.snowHills.clear();
+			room.snowballs.clear(); room.nameTags.clear(); room.snowHills.clear();
 		}
 	}
 	public Iterable<String> sessionIds() { return List.copyOf(rooms.keySet()); }

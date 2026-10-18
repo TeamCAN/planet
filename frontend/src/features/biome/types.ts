@@ -9,9 +9,6 @@ export const BiomeId = {
   Ice: 2,
   Underwater: 3,
   Island: 4,
-  AutumnForest: 5,
-  GoldenMeadow: 6,
-  Lakeshore: 7,
 } as const;
 
 export type BiomeId = (typeof BiomeId)[keyof typeof BiomeId];

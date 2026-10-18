@@ -19,16 +19,11 @@ const _combinedMatrix = new THREE.Matrix4();
 const _box = new THREE.Box3();
 const _corner = new THREE.Vector3();
 const _point = new THREE.Vector3();
-const _frustum = new THREE.Frustum();
-const _projectionView = new THREE.Matrix4();
-const _worldSphere = new THREE.Sphere();
 
 interface CullingTargetOptions {
   readonly occluderRadius: number;
   readonly insideBehavior: CullingInsideBehavior;
   readonly isEnabled?: () => boolean;
-  readonly frustumCulling?: boolean;
-  readonly viewRole?: 'main' | 'shadow';
 }
 
 export function createGeometryCullingTarget(
@@ -41,7 +36,6 @@ export function createGeometryCullingTarget(
   object.updateWorldMatrix(true, false);
   _rootInverseMatrix.copy(coordinateRoot.matrixWorld).invert();
   _relativeMatrix.multiplyMatrices(_rootInverseMatrix, object.matrixWorld);
-  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
 
   return {
     kind: 'object',
@@ -55,8 +49,6 @@ export function createGeometryCullingTarget(
       _relativeMatrix,
       options.occluderRadius,
     ),
-    localBoundingSphere: options.frustumCulling && geometry.boundingSphere
-      ? geometry.boundingSphere.clone().applyMatrix4(_relativeMatrix) : undefined,
     isEnabled: options.isEnabled ?? (() => true),
   };
 }
@@ -134,17 +126,13 @@ export function createInstancedCullingTarget(
       occluderRadius: options.occluderRadius,
       insideBehavior: options.insideBehavior,
       instances: [],
-      viewRole: options.viewRole ?? (objects.some((object) => object.castShadow) ? 'shadow' : 'main'),
       isEnabled: options.isEnabled ?? (() => true),
       lastCameraPosition: new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN),
       lastEnabled: undefined,
-      lastDebugMainView: undefined,
-      lastProjectionView: new THREE.Matrix4(),
       visibleIndices: [],
     };
   }
   const bounds = _box.clone();
-  const boundsSphere = bounds.getBoundingSphere(new THREE.Sphere());
 
   coordinateRoot.updateWorldMatrix(true, false);
   objects[0].updateWorldMatrix(true, false);
@@ -157,7 +145,6 @@ export function createInstancedCullingTarget(
     return {
       matrix: matrix.clone(),
       localOccludeePoint: computeOccludeePoint(points, options.occluderRadius),
-      localBoundingSphere: createConservativeInstanceSphere(boundsSphere, _combinedMatrix),
     };
   });
 
@@ -168,12 +155,9 @@ export function createInstancedCullingTarget(
     occluderRadius: options.occluderRadius,
     insideBehavior: options.insideBehavior,
     instances,
-    viewRole: options.viewRole ?? (objects.some((object) => object.castShadow) ? 'shadow' : 'main'),
     isEnabled: options.isEnabled ?? (() => true),
     lastCameraPosition: new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN),
     lastEnabled: undefined,
-    lastDebugMainView: undefined,
-    lastProjectionView: new THREE.Matrix4(),
     visibleIndices: matrices.map((_, index) => index),
   };
 }
@@ -183,37 +167,22 @@ export function updateCullingSystem(
   camera: THREE.Camera,
   coordinateRoot: THREE.Object3D,
   enabled = true,
-  cameraLocalPosition?: THREE.Vector3,
-  debugMainView = false,
 ): void {
-  if (cameraLocalPosition) {
-    _cameraLocalPosition.copy(cameraLocalPosition);
-  } else {
-    coordinateRoot.updateWorldMatrix(true, false);
-    camera.getWorldPosition(_cameraWorldPosition);
-    _cameraLocalPosition.copy(_cameraWorldPosition);
-    coordinateRoot.worldToLocal(_cameraLocalPosition);
-  }
-  camera.updateWorldMatrix(true, false);
-  _projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-  _frustum.setFromProjectionMatrix(_projectionView, camera.coordinateSystem, camera.reversedDepth);
-  coordinateRoot.updateWorldMatrix(true, false);
+  coordinateRoot.updateWorldMatrix(true, true);
+  camera.getWorldPosition(_cameraWorldPosition);
+  _cameraLocalPosition.copy(_cameraWorldPosition);
+  coordinateRoot.worldToLocal(_cameraLocalPosition);
 
   world.query(Cullable).updateEach(([target]) => {
     if (target.coordinateRoot !== coordinateRoot) return;
 
     if (!enabled) {
       if (target.kind === 'object') {
-        if (target.localBoundingSphere && 'frustumCulled' in target.object) {
-          (target.object as THREE.Mesh).frustumCulled = true;
-        }
         target.object.visible = target.isEnabled();
       } else if (!target.isEnabled()) {
-        for (const object of target.objects) object.frustumCulled = true;
         applyVisibleInstances(target, []);
         target.lastEnabled = false;
       } else {
-        for (const object of target.objects) object.frustumCulled = true;
         applyVisibleInstances(target, target.instances.map((_, index) => index));
         target.lastEnabled = undefined;
       }
@@ -221,18 +190,15 @@ export function updateCullingSystem(
     }
 
     if (target.kind === 'object') {
-      updateObjectTarget(target, _cameraLocalPosition, debugMainView);
+      updateObjectTarget(target, _cameraLocalPosition);
       return;
     }
 
-    updateInstancedTarget(target, _cameraLocalPosition, debugMainView);
+    updateInstancedTarget(target, _cameraLocalPosition);
   });
 }
 
-function updateObjectTarget(target: CullingObjectTarget, cameraPosition: THREE.Vector3, debugMainView: boolean): void {
-  if (target.localBoundingSphere && 'frustumCulled' in target.object) {
-    (target.object as THREE.Mesh).frustumCulled = !debugMainView;
-  }
+function updateObjectTarget(target: CullingObjectTarget, cameraPosition: THREE.Vector3): void {
   if (!target.isEnabled()) {
     target.object.visible = false;
     return;
@@ -245,17 +211,13 @@ function updateObjectTarget(target: CullingObjectTarget, cameraPosition: THREE.V
     target.localOccludeePoint,
     target.occluderRadius,
     target.insideBehavior,
-  ) && (!target.localBoundingSphere || _frustum.intersectsSphere(
-    _worldSphere.copy(target.localBoundingSphere).applyMatrix4(target.coordinateRoot.matrixWorld),
-  ));
+  );
 }
 
 function updateInstancedTarget(
   target: CullingInstancedTarget,
   cameraPosition: THREE.Vector3,
-  debugMainView: boolean,
 ): void {
-  for (const object of target.objects) object.frustumCulled = target.viewRole === 'shadow' || !debugMainView;
   const enabled = target.isEnabled();
   if (!enabled) {
     if (target.lastEnabled !== false) applyVisibleInstances(target, []);
@@ -264,17 +226,12 @@ function updateInstancedTarget(
   }
   if (
     target.lastEnabled === true
-    && target.lastDebugMainView === debugMainView
     && target.lastCameraPosition.distanceToSquared(cameraPosition) <= 1e-8
-    && target.lastProjectionView.equals(_projectionView)
   ) return;
   target.lastEnabled = true;
-  target.lastDebugMainView = debugMainView;
   target.lastCameraPosition.copy(cameraPosition);
-  target.lastProjectionView.copy(_projectionView);
 
   const visibleIndices: number[] = [];
-  const applyMainFrustum = target.viewRole === 'main';
   for (let index = 0; index < target.instances.length; index += 1) {
     const instance = target.instances[index];
     if (getCullingVisibility(
@@ -282,9 +239,7 @@ function updateInstancedTarget(
       instance.localOccludeePoint,
       target.occluderRadius,
       target.insideBehavior,
-    ) && (!applyMainFrustum || _frustum.intersectsSphere(
-      _worldSphere.copy(instance.localBoundingSphere).applyMatrix4(target.coordinateRoot.matrixWorld),
-    ))) {
+    )) {
       visibleIndices.push(index);
     }
   }
@@ -306,7 +261,6 @@ function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: n
 }
 
 function updateTrackedTransform(target: TransformTrackedCullingObjectTarget): void {
-  target.object.updateWorldMatrix(true, false);
   _rootInverseMatrix.copy(target.coordinateRoot.matrixWorld).invert();
   _relativeMatrix.multiplyMatrices(_rootInverseMatrix, target.object.matrixWorld);
   if (target.lastRelativeMatrix.equals(_relativeMatrix)) return;
@@ -346,12 +300,6 @@ function createBoxCornerPoints(box: THREE.Box3, matrix: THREE.Matrix4): THREE.Ve
     }
   }
   return points;
-}
-
-function createConservativeInstanceSphere(sphere: THREE.Sphere, matrix: THREE.Matrix4): THREE.Sphere {
-  const result = sphere.clone().applyMatrix4(matrix);
-  result.radius += 1.5;
-  return result;
 }
 
 function computeOccludeePoint(points: readonly THREE.Vector3[], radius: number): THREE.Vector3 {
