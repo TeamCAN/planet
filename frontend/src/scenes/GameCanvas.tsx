@@ -88,7 +88,7 @@ export default function GameCanvas() {
       </div>
       <div className={`game-hud-reveal${isTransitionComplete ? ' game-hud-reveal--active' : ''}`}>
         {currentScene === "PLANET" && <SnowballScoreboard />}
-        {currentScene === "PLANET" && <PlayerCompass />}
+        {(currentScene === "PLANET" || currentScene === "EMBER_PLANET") && <PlayerCompass />}
         {currentScene === "PLANET" && <SnowHud />}
         {currentScene === "PLANET" && <KillFeed />}
         {currentScene === "PLANET" && <PlanetControlsHint />}
