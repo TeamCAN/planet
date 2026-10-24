@@ -3,6 +3,7 @@ import { Vector3 } from 'three';
 import { planetSettings } from '../../planet/constants';
 import { snowballSettings } from '../constants';
 import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
+import type { GroundProbeCache } from './GroundProbeCache';
 
 const origin = new Vector3();
 const up = new Vector3();
@@ -21,11 +22,13 @@ export function probeSnowballGround(
     radius: number,
     target: Vector3,
     excludeBody?: RigidBody,
+    cache?: GroundProbeCache,
 ): boolean {
     recordCpuCounter('Ground probe calls', 1);
     const profiling = isCpuFrameProfilerActive();
     const startedAt = profiling ? performance.now() : 0;
-    const supported = probeSnowballGroundImpl(world, candidate, fallbackUp, radius, target, excludeBody);
+    const supported = probeSnowballGroundImpl(world, candidate, fallbackUp, radius, target, excludeBody, cache);
+    cache?.remember(supported, target);
     if (profiling) recordCpuSection('Snowball ground probe', performance.now() - startedAt);
     return supported;
 }
@@ -37,6 +40,7 @@ function probeSnowballGroundImpl(
     radius: number,
     target: Vector3,
     excludeBody?: RigidBody,
+    cache?: GroundProbeCache,
 ): boolean {
     up.copy(candidate).normalize();
     if (up.lengthSq() < 0.000001) up.copy(fallbackUp);
@@ -63,6 +67,8 @@ function probeSnowballGroundImpl(
         return true;
     });
     if (isCpuFrameProfilerActive()) recordCpuCounter('Ground probe colliders', terrainColliderHandles.size);
+    const cached = cache?.restore(world, candidate, fallbackUp, radius, excludeBody, terrainColliders, target);
+    if (cached !== null && cached !== undefined) { recordCpuCounter('Ground probe cache hits', 1); return cached; }
     if (terrainColliderHandles.size === 0) return false;
     let travelled = 0;
     // Distance to the actual mesh bounds each safe step. Unlike radius / normalUp,

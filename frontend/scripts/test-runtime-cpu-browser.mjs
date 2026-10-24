@@ -40,6 +40,8 @@ try {
   const pending = new Map();
   socket.onmessage = event => {
     const message = JSON.parse(event.data);
+    if (message.method === 'Runtime.exceptionThrown') console.error(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
+    if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') console.error(...message.params.args.map(value => value.description ?? value.value));
     if (message.id) {
       const request = pending.get(message.id);
       pending.delete(message.id);
@@ -52,6 +54,7 @@ try {
     pending.set(requestId, { resolve, reject });
     socket.send(JSON.stringify({ id: requestId, method, params }));
   });
+  await send('Runtime.enable');
   for (let attempt = 0; attempt < 100; attempt++) {
     const ready = await send('Runtime.evaluate', { expression: "location.pathname === '/scripts/runtime-cpu.html' && document.readyState === 'complete'", returnByValue: true });
     if (ready.result.value) break;

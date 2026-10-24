@@ -73,7 +73,7 @@ function grain(x: number, y: number, columns: number, rows: number): number {
 
 // Ground-conforming ribbon decals: fixed storage and one draw call for the trail.
 function createTrail() {
-    const clipScratch = createTrailClipScratch();
+    const clipScratch = createTrailClipScratch(true);
     const terrain = getSharedTerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
     const geometry = new THREE.BufferGeometry();
     const positions = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3);

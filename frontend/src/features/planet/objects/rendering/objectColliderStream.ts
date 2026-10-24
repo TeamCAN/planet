@@ -37,8 +37,9 @@ export class ObjectColliderStream<T> {
   private work: Iterator<StreamedCollider<T> | undefined> | null = null;
   private pending: { item: StreamedCollider<T>; distance: number }[] = [];
   private workAnchor: ColliderPosition | null = null;
+  private removalWork: IterableIterator<[StreamedCollider<T>, T]> | null = null;
   private remove: (collider: T) => void;
-  readonly stats = { searches: 0, candidates: 0, active: 0, scanned: 0 };
+  readonly stats = { searches: 0, candidates: 0, active: 0, scanned: 0, releaseScanned: 0 };
 
   constructor(remove: (collider: T) => void) { this.remove = remove; }
   get size(): number { return this.entries.size; }
@@ -157,6 +158,7 @@ export class ObjectColliderStream<T> {
 
   update(anchor: ColliderPosition, now = () => performance.now()): boolean {
     this.stats.scanned = 0;
+    this.stats.releaseScanned = 0;
     const sameAnchor = this.lastAnchor != null && anchor.every((value, i) => value === this.lastAnchor![i]);
     if (sameAnchor && !this.dirty && this.settled) return true;
     const startedAt = now();
@@ -204,13 +206,15 @@ export class ObjectColliderStream<T> {
       this.unloadedCandidates.delete(item);
       operations++;
     }
-    let removalsPending = false;
-    for (const [item, collider] of this.active) {
+    this.removalWork ??= this.active.entries();
+    while (this.removalWork && this.stats.releaseScanned < OBJECT_COLLIDER_SEARCH_LIMIT) {
+      if (operations >= OBJECT_COLLIDER_FRAME_LIMIT || (this.stats.releaseScanned > 0 && now() - startedAt >= OBJECT_COLLIDER_FRAME_BUDGET_MS)) break;
+      const next = this.removalWork.next();
+      if (next.done) { this.removalWork = null; break; }
+      this.stats.releaseScanned++;
+      const [item, collider] = next.value;
+      if (!this.active.has(item)) continue;
       if (distance(item, anchor) <= OBJECT_COLLIDER_RELEASE_DISTANCE) continue;
-      if (operations >= OBJECT_COLLIDER_FRAME_LIMIT || now() - startedAt >= OBJECT_COLLIDER_FRAME_BUDGET_MS) {
-        removalsPending = true;
-        break;
-      }
       this.remove(collider);
       this.active.delete(item);
       if (this.candidates.has(item)) this.unloadedCandidates.add(item);
@@ -218,7 +222,7 @@ export class ObjectColliderStream<T> {
       operations++;
     }
     const ready = !this.work && this.pending.length === 0;
-    this.settled = ready && !removalsPending;
+    this.settled = ready && !this.removalWork;
     this.stats.active = this.active.size;
     return ready;
   }

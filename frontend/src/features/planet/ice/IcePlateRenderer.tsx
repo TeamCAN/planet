@@ -9,6 +9,8 @@ import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { createIcePlateShader } from '@/features/graphic/shader/tsl/icePlateShader';
 import { IcePlateRuntimeWorker } from './icePlateRuntimeWorker';
 import { IcePlateResidency } from './IcePlateResidency';
+import { StaticSphereIndex } from '@/global/utils/staticSphereIndex';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { getPreparedIcePlate, prepareIcePlates } from './icePlatePreparation';
@@ -104,6 +106,7 @@ function IcePlateChunkMesh({ chunk, material }: IcePlateChunkMeshProps) {
 
   return (
     <mesh
+      matrixAutoUpdate={false}
       ref={(mesh) => {
         meshRef.current = mesh;
         mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
@@ -127,6 +130,7 @@ function PreviewIcePlateChunkMesh({ geometry, material }: PreviewIcePlateChunkMe
 
   return (
     <mesh
+      matrixAutoUpdate={false}
       ref={(mesh) => {
         meshRef.current = mesh;
         mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
@@ -163,6 +167,8 @@ export function IcePlateRenderer({
     };
   }), [chunks]);
   const runtimeWorker = useMemo(() => new IcePlateRuntimeWorker(chunks), [chunks]);
+  const sourceIndex = useMemo(() => new StaticSphereIndex(sourceChunks.map((source, index) => ({ ...source, index })), source => source.bounds), [sourceChunks]);
+  const nearbySources = useRef<{ index: number; bounds: THREE.Sphere; geometry: THREE.BufferGeometry }[]>([]);
   const [plateChunks, setPlateChunks] = useState<PlateChunk[]>([]);
   const [preview, setPreview] = useState<{ geometries: THREE.BufferGeometry[]; ready: boolean }>({ geometries: [], ready: false });
   const previewGeometries = preview.geometries;
@@ -253,9 +259,8 @@ export function IcePlateRenderer({
     const epoch = epochState.current;
     const coordinates = anchorKey.split(',').map(Number);
     const anchor = new THREE.Vector3(coordinates[0], coordinates[1], coordinates[2]).normalize().multiplyScalar(planetSettings.radius);
-    const nearby = sourceChunks
-      .map((source, index) => ({ index, distance: Math.max(0, anchor.distanceTo(source.bounds.center) - source.bounds.radius) }))
-      .filter(({ distance }) => distance <= 8)
+    const nearby = sourceIndex.query(anchor, 8, [])
+      .map((source) => ({ index: source.index, distance: Math.max(0, anchor.distanceTo(source.bounds.center) - source.bounds.radius) }))
       .sort((a, b) => a.distance - b.distance);
     generationPendingRef.current = true;
     void (async () => {
@@ -281,7 +286,7 @@ export function IcePlateRenderer({
       if (!cancelled) console.error('얼음판 런타임 준비 실패', error);
     }).finally(() => { if (!cancelled && epoch === generationEpochRef.current) generationPendingRef.current = false; });
     return () => { cancelled = true; epochState.current++; runtimeWorker.dispose(); generationPendingRef.current = false; };
-  }, [anchorKey, physics, sourceChunks, generateChunk, runtimeWorker]);
+  }, [anchorKey, physics, sourceChunks, sourceIndex, generateChunk, runtimeWorker]);
 
   useEffect(() => {
     generationReadyAtRef.current = performance.now() + GENERATION_DELAY_MS;
@@ -293,6 +298,8 @@ export function IcePlateRenderer({
     if (searchElapsed.current < 0.1) return;
     searchElapsed.current = 0;
     if (!physics) return;
+    if (requiredColliderIds.length && preparedAnchor?.key === anchorKey && preparedAnchor.source === sourceChunks
+      && useLoadingStore.getState().playerSpawnStatus === 'ready' && requiredColliderIds.every(id => readyColliderIds.has(id))) setRequiredColliderIds([]);
     const basicCamera = useCameraStore.getState().basicCameraRef;
     if (!basicCamera) return;
 
@@ -300,9 +307,10 @@ export function IcePlateRenderer({
 
     let nearestIndex = -1;
     let nearestDistance = Number.POSITIVE_INFINITY;
-    for (let index = 0; index < sourceChunks.length; index++) {
+    for (const source of sourceIndex.query(basicCamera.position, PLATE_RELEASE_DISTANCE, nearbySources.current)) {
+      const index = source.index;
       if (generatedIndicesRef.current.has(index)) continue;
-      const bounds = sourceChunks[index].bounds;
+      const bounds = source.bounds;
       const centerDistance = basicCamera.position.distanceTo(bounds.center);
       const surfaceDistance = Math.max(0, centerDistance - bounds.radius);
       if (surfaceDistance <= PLATE_RELEASE_DISTANCE && centerDistance < nearestDistance) {

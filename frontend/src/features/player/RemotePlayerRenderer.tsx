@@ -270,6 +270,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
                 motionSpeedRef={motionSpeedRef}
                 bodyColor={getPlayerColor(peerId, playerColors)}
                 sampleGround={false}
+                visualLod
                 isInvulnerable={isInvulnerable || isSpawnProtected}
                 isDead={isDead}
             />

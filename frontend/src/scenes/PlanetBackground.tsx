@@ -1324,7 +1324,7 @@ function PlanetBackground() {
         <PlanetGeometryBoundary>
           <GpuPreparationProvider>
             <GraphicsRuntimeBridge>
-              <PostProcessingManager prepareGameplayEffects={isGameplay || landingPosition !== null} depthOfFieldActive={depthOfFieldActive} gameplayEffectsActive={depthOfFieldActive} antialias />
+              <PostProcessingManager celestialEffectsActive={isGameplay || landingPosition !== null} prepareGameplayEffects={isGameplay || landingPosition !== null} depthOfFieldActive={depthOfFieldActive} gameplayEffectsActive={depthOfFieldActive} antialias />
               <PhysicsWrapper inactive={!physicsActive}>
                 <ObjectColliderStreaming>
                   <Scene />

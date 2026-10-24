@@ -1,5 +1,74 @@
 # 런타임 CPU 최적화 실행 기록
 
+## 2026-10-24 · 4차 변경: 잔여 구현 25개와 통합 회귀
+
+이번 실행은 아래 25개 변경 단위를 5개씩 묶어 구현·빌드·변경 TS/TSX ESLint로 확인했다. 타입·lint 오류 및 통합 회귀의 비동기 완료 대기를 보완한 후 통합 상태를 다시 검증했다. 아래는 구현한 범위이며, 계획 전체의 실게임 종료 기준까지 완료했다는 의미는 아니다.
+
+### 변경 내역 — 기능별 한 줄
+
+- S01: 활성 collider 제거 순회도 512개·2ms·생성/삭제 8개 예산 안에서 이어서 처리해 큰 활성 집합의 단일 프레임 전체 순회 제거.
+- S03: 얼음 source chunk를 정적 sphere BVH로 조회해 초기 anchor와 10Hz 런타임 검색의 전체 source 순회 축소.
+- S03: 초기 collider 준비와 player spawn ready를 확인한 뒤 초기 pin을 인계하고, 실제 카메라·수면 body 지지 범위 기반 residency 유지.
+- N04: 지형 triangle out-parameter, polygon·교차점·barycentric·출력 정점 scratch를 재사용하고 동기 복사 소비자만 borrowed output 사용.
+- E02: 원격 플레이어 시각 애니메이션만 거리 60/120 기준 30/15Hz로 낮추고 사망 애니메이션·네트워크·물리·적 exact aim pose 유지.
+- U02: 이름표·체력바 DOM 투영을 canvas별 after-render registry로 모으고 실제 변화 시에만 transform/display 기록.
+- N01: WebGPU/WebGL 전체 snow refresh를 2ms·행 개수 예산으로 나누고, 처리 중 새 brush 행 재무효화·연속 refresh의 recenter starvation 방지·완료 후 최신 projection 재시작 보장.
+- Q07: 원격 눈덩이의 정확 ground probe를 위치·반경·collider 집합/pose/shape/groups/활성 상태가 같을 때만 재사용하고 AABB 후보 조회 유지.
+- N03: 1MiB snapshot byte 비교를 64KiB 작업으로 분할하고 epoch 취소·비교 중 store revision 변경·최신 revision 재확인 보강.
+- R02: 닫힌 행성 지형의 보수적인 내부 구와 chunk occludee point로 물 depth horizon 후보를 축소하고 geometry 변경 시 전체 후보 복귀.
+- R04: 128개 이상 main-view instance에 정적 bounds BVH를 생성해 frustum 후보를 줄이고 shadow proxy는 메인 frustum으로 제거하지 않음.
+- R05: Snow 렌더 LOD에 FOV·zoom·viewport 높이 비례 기준과 15% 강등 hysteresis를 추가하고 근접 512 detail·물리·기존 최대 거리 유지.
+- R06: 변하지 않는 물·얼음·언덕 mesh의 local matrix 조합을 끄고 부모의 world transform 갱신 유지.
+- B01: room별 중복 없는 bounded worker 실행과 전체 128개 대기 상한을 추가하고 generation/sequence 발급·전송 monitor 유지.
+- N05: 언덕의 높이만 바뀔 때 단위 높이 template로 기존 position·height buffer를 갱신하고 normals·bounds 재계산.
+- M01: renderer.compute 자체의 동기 제출을 계측해 await 이후 호출도 포착하고 GPU 대기 시간을 CPU scope에 포함하지 않음.
+- T01: 기존 move/look/weapon input→render-submit 지연 gauge를 Scene Monitor에 노출하고 GPU 표시 지연과 구분.
+- S02: 기존 한 타일씩 예약하는 정책 안에서 native fixed body/trimesh 생성·해제로 Rapier React wrapper 구성 축소.
+- N03: 변경 snapshot의 chunk 집합과 현재/다음 snow projection의 보수적인 angular footprint를 비교해 원거리 GPU refresh 생략.
+- A05: 오디오 수동 stop·자연 종료에서 source/gain 연결과 active ownership을 정리하고 stopAll 이전 pending decode 재생 취소.
+- R03: 로비/preview에서 사용하지 않는 celestial pass와 cloud-mask MRT attachment를 제거하고 게임 진입 준비 시 재구성.
+- R01: shadow map 갱신 중지 시 CSM updateBefore도 멈춰 cascade light/camera 좌표를 함께 유지.
+- R04: root만 회전하는 경우에도 instance 후보 캐시가 무효화되도록 root transform을 projection cache 키에 포함.
+- Q07: collider stamp의 숫자 buffer를 재사용하고 shape 캐시 외의 실제 Rapier 치수 getter로 형상 변경 무효화 확인.
+- M01: long task·long animation frame·강제 style/layout 관측을 별도 브라우저 이벤트로 기록하고 monitor 종료 시 observer 해제.
+
+### 검증
+
+- 클라이언트: 최적화 5개 단위 빌드/변경 TS·TSX ESLint 5묶음과 수리 후 통합 재검증; 최종 빌드 및 변경·추가 TypeScript 48파일 ESLint 통과.
+- CPU profiler·runtime CPU 5개 스크립트·기존 통합 회귀 16종·Socket.IO network activity·Vite 개발 변환 통과.
+- 공간 색인: sphere/frustum brute-force 동등성, 4,096개 instance의 카메라/root 회전 100조건 동등성 확인.
+- 물 depth: 내부/외부 카메라와 root 회전 40조건에서 원래 전체 지형 raycast의 nearest hit와 동일하고 geometry 변경 시 전체 후보 복귀 확인.
+- Snow: dirty-row 재무효화/2ms 예산, snapshot 비교 취소·revision 경쟁, projection footprint 표본 약 19,000개, borrowed clipping 반복 storage 상한 확인.
+- 원격 ground cache: 실제 Rapier collider 치수·pose·동일 개수 collider 교체 후 exact 경로와 동등성 확인.
+- 실제 Chrome WebGPU와 강제 WebGL: 물·VFX·분할 snow refresh·동시 brush·recenter, cloud material을 포함한 MRT 유무 픽셀 동등성 및 pass 20회 전환 확인.
+- 실제 R3F/Rapier: 준비 gate의 정지/재개, 중앙 이름표 정지 시 무변경·부모 숨김/복원·투영/해제, native terrain collider 20회 생성/해제 확인.
+- 실제 Web Audio: stop/replay/end 20회, pending decode 후 stopAll 취소 확인.
+- 서버: 전체 일반 테스트 203개/실패 0/skip 0, 별도 combatLoad 2개/실패 0; room 중복/queue 상한·느린 room 격리·hit→snapshot 순서 확인.
+- 브라우저 장면은 32×32의 기능 회귀 fixture이며 실제 프로덕션 게임 baseline·육안 품질·10분 장거리 다인 측정을 대신하지 않음.
+
+### 서버 실행 방식 A/B
+
+[원본 CSV](room-flush-comparison.csv)는 동일한 신규 handler·JSON 직렬화 경로에서 room tick 실행만 직렬/병렬로 전환한 in-process 비교다. TCP·Firebase·실제 브라우저·이전 Git 커밋과의 전체 성능 비교는 포함하지 않는다. JDK 21 / Windows / 작업자 최대 4개, room당 플레이어 4명·적 16개 이상, 각 조건 예열 50 tick·측정 300 tick, 순서를 교대해 3회 반복했다. 이 실행의 첫 반복에는 프런트 빌드 등 다른 작업도 진행돼 전용 무부하 장비의 측정으로 해석하지 않는다.
+
+- 50 room 일반 사격 flush p95: 직렬 21.445~25.696ms, 병렬 7.779~7.904ms.
+- 50 room 과다 요청 flush p95: 직렬 21.952~23.264ms, 병렬 7.595~8.622ms.
+- 모든 조건에서 pending damage/death 0, 권한·예산 보존; 1 room은 worker 전달 오버헤드가 있어 모든 규모에서의 CPU 절감으로 일반화하지 않음.
+- 기본은 병렬이며 JVM 옵션 `-Dplanet.runtime.parallelRooms=false`로 동일 코드의 직렬 경로와 재비교 가능.
+
+### 남은 검증·미채택 구조 변경 — 기능별 한 줄
+
+- M02: Snow/Ember 프로덕션의 동일 입력 30초 예열/60초×3회·인원·품질·전원 모드·모니터 ON/OFF CPU/GPU baseline은 미수행으로 유지.
+- T01/A05: 실제 ADS·스코프·레이저·대시 표시 지연과 10분 장거리/실제 장면 20회 전환은 fixture 회귀와 별도로 미검증.
+- R01: 활동 중 cascade 20/5Hz cadence는 움직이는 caster·바람·태양·texel 이동 무효화와 품질 A/B가 없어 미채택.
+- Q05/A03: fixed simulation Hz·보간·catch-up은 이동/물리/카메라 입력 계약을 바꾸므로 현행 가변 step 유지 및 미채택.
+- B01/B03: 전송 monitor 제거와 player/enemy/item AOI·binary protocol은 전 채널 sequence·presentation exit·재진입 복구 계약과 실제 전송 병목 근거가 없어 미채택.
+- B04: AI 이웃 cell/갱신 Hz 변경은 현재 enemy cap에서 계측한 부하와 권한 테스트를 기준으로 조건부 항목이며 현재 tick 의미 유지.
+- R02/R05/N05: 대체 bathymetry, geometry 오차 기반 LOD·seam/morph 재설계, 임의 형태 변형의 부분 정점 갱신은 이번 보수적인 후보/전환/높이 갱신과 구분해 미채택.
+- M01: 위 observer는 GC 원인을 분석하지 않으며 renderer 내부 전체 CPU·패스별 GPU 원인 분석에는 실제 게임의 브라우저 trace가 추가로 필요.
+
+계획의 “실측으로 필요성이 확인된 큰 구조 변경만 진행” 및 “correctness·입력 지연·GPU·메모리 퇴행이 없으면 채택” 조건을 보존했다. 미채택·미검증을 완료로 바꾸거나 전체 CPU 절감량을 합산하지 않았다.
+
+
 ## 2026-10-24 · 3차 변경: 후속 15개 변경 단위
 
 앞선 2차 기록의 미완료 항목 중 아래 후속 작업을 추가했다. 5개 단위의 세 묶음에서 빌드·변경 TS/TSX ESLint를 실행했고, 발견한 타입·lint·worker 수명·캐시 무효화 문제를 보완한 뒤 통합 상태를 다시 검사했다. 계획의 모든 구조 변경이나 실게임 성능 목표를 완료했다는 의미는 아니다. 아래 최신 기록을 과거의 미구현 설명보다 우선한다.

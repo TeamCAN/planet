@@ -16,16 +16,18 @@ import com.example.planet_server.dedicated.dto.DedicatedNetworkMessage;
 @Tag("combat-load")
 class CombatLoadTest {
     @Test void measureNormalFireAndFloodAcrossRooms() throws Exception {
-        StringBuilder report = new StringBuilder("rooms,mode,flush_p50_ms,flush_p95_ms,flush_p99_ms,over_34ms_pct,request_p95_ms,max_pending,heap_before_bytes,heap_after_bytes,retained_budgets,retained_shots\n");
-        for (int rooms : new int[] {1, 10, 50}) {
-            for (boolean flood : new boolean[] {false, true}) run(rooms, flood, report);
+        StringBuilder report = new StringBuilder("repeat,rooms,execution,mode,flush_p50_ms,flush_p95_ms,flush_p99_ms,over_34ms_pct,request_p95_ms,max_pending,heap_before_bytes,heap_after_bytes,retained_budgets,retained_shots\n");
+        for (int repeat = 0; repeat < 3; repeat++) for (int rooms : new int[] {1, 10, 50}) {
+            for (boolean flood : new boolean[] {false, true}) {
+                for (boolean parallel : repeat % 2 == 0 ? new boolean[] {false, true} : new boolean[] {true, false}) run(repeat, rooms, flood, parallel, report);
+            }
         }
         Files.createDirectories(Path.of("build/reports/combat"));
         Files.writeString(Path.of("build/reports/combat/load.csv"), report);
         System.out.println(report);
     }
 
-    void run(int roomCount, boolean flood, StringBuilder report) throws Exception {
+    void run(int repeat, int roomCount, boolean flood, boolean parallel, StringBuilder report) throws Exception {
         AtomicLong now = new AtomicLong(10000);
         DedicatedRoomRuntime runtime = new DedicatedRoomRuntime(now::get);
         // Serialize every broadcast as JSON, without Mockito retaining every sent packet.
@@ -38,7 +40,7 @@ class CombatLoadTest {
         }));
         SocketIOServer server = mock(SocketIOServer.class, withSettings().stubOnly());
         when(server.getRoomOperations(anyString())).thenReturn(broadcasts);
-        DedicatedSocketHandler handler = new DedicatedSocketHandler(server, null, new DedicatedClientRegistry(), null, runtime);
+        DedicatedSocketHandler handler = new DedicatedSocketHandler(server, null, new DedicatedClientRegistry(), null, runtime, new ActivityLeases(), parallel);
         Method flush = DedicatedSocketHandler.class.getDeclaredMethod("flushWorldStates"); flush.setAccessible(true);
         for (int r = 0; r < roomCount; r++) {
             String room = "room-" + r; runtime.createRoom(room);
@@ -75,7 +77,10 @@ class CombatLoadTest {
                         if (flood) for (int n = 0; n < 100; n++) runtime.applyHitscanCandidate(room, player, shot);
                     }
                 }
-                long flushStart = System.nanoTime(); flush.invoke(handler); long end = System.nanoTime();
+                long flushStart = System.nanoTime(); flush.invoke(handler);
+                var tasks = DedicatedSocketHandler.class.getDeclaredField("roomTasks"); tasks.setAccessible(true);
+                assertThat(((RoomTaskScheduler) tasks.get(handler)).awaitIdle(10000)).isTrue();
+                long end = System.nanoTime();
                 for (int r = 0; r < roomCount; r++) {
                     Queue<?> deaths = CombatAuthorityTest.field(runtime, "room-" + r, "pendingDeaths");
                     Queue<?> damage = CombatAuthorityTest.field(runtime, "room-" + r, "pendingContactDamage");
@@ -90,7 +95,7 @@ class CombatLoadTest {
             }
             Arrays.sort(flushMs); Arrays.sort(requestMs);
             long over = Arrays.stream(flushMs).filter(ms -> ms > 34).count();
-            report.append(String.format(Locale.ROOT, "%d,%s,%.3f,%.3f,%.3f,%.2f,%.3f,%d,%d,%d,%d,%d%n", roomCount,
+            report.append(String.format(Locale.ROOT, "%d,%d,%s,%s,%.3f,%.3f,%.3f,%.2f,%.3f,%d,%d,%d,%d,%d%n", repeat + 1, roomCount, parallel ? "parallel" : "serial",
                     flood ? "flood" : "normal", flushMs[149], flushMs[284], flushMs[296], over * 100.0 / 300,
                     requestMs[284], maxPending, heapBefore, heap(), budgetCount, shotCount));
             assertThat(maxPending).isZero();

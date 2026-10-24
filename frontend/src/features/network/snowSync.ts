@@ -1,3 +1,4 @@
+import { snowSnapshotDiff } from './snowSnapshotDiff';
 import * as THREE from 'three';
 import { getChunkCorners } from '@/features/planet/snow/geometry/IndexedIcosahedron';
 import { SnowChunkStore, SNOW_CHUNK_RES } from '@/features/planet/snow/depth/SnowChunkStore';
@@ -55,6 +56,7 @@ export class SnowSyncController {
   private readonly snapshotParts = new Map<string, { parts: string[]; received: number }>();
   private selected: number[] = [];
   private refreshQueued = false;
+  private readonly refreshChunks = new Set<number>();
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
   private epoch = 0;
   private lastRejectResyncAt = -Infinity;
@@ -78,6 +80,7 @@ export class SnowSyncController {
     this.snapshotParts.clear();
     this.selected = [];
     this.refreshQueued = false;
+    this.refreshChunks.clear();
     this.lastRejectResyncAt = -Infinity;
     this.lastRejectLogAt = -Infinity;
     this.lastRejectReason = '';
@@ -237,10 +240,9 @@ export class SnowSyncController {
       return;
     }
     const current = SnowChunkStore.getChunk(chunkId);
-    let changed = false;
-    for (let index = 0; index < CHUNK_BYTES; index++) {
-      if (current[index] !== bytes[index]) { changed = true; break; }
-    }
+    const changed = await snowSnapshotDiff(current, bytes, () => SnowChunkStore.revision, () => epoch !== this.epoch);
+    if (changed === null || epoch !== this.epoch || !this.selected.includes(chunkId)
+      || revision < (this.requiredRevisions.get(chunkId) ?? -1) || revision < (this.revisions.get(chunkId) ?? -1)) return;
     if (changed) SnowChunkStore.setChunk(chunkId, bytes);
     for (const key of this.snapshotParts.keys()) {
       if (key.startsWith(`${chunkId}:`)) this.snapshotParts.delete(key);
@@ -256,12 +258,14 @@ export class SnowSyncController {
         SnowDepthField.config.brushHardness,
       );
     }
+    if (changed) this.refreshChunks.add(chunkId);
     if (changed && !this.refreshQueued) {
       this.refreshQueued = true;
       this.refreshTimer = setTimeout(() => {
         this.refreshTimer = null;
         this.refreshQueued = false;
-        if (epoch === this.epoch) SnowDepthField.refreshWorld();
+        const chunks = [...this.refreshChunks]; this.refreshChunks.clear();
+        if (epoch === this.epoch) SnowDepthField.refreshWorld(chunks);
       }, 50);
     }
   }

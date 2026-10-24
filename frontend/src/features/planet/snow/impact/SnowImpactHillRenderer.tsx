@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { updateImpactHillHeight } from './impactHillHeight';
 import { useTexture } from '@react-three/drei';
 import {
   IMPACT_HILL_ANGULAR_SEGMENTS,
@@ -77,11 +78,13 @@ function geometry(hill: Pick<SnowImpactHill, 'id' | 'radius' | 'height' | 'thick
 
 function Hill({ hill, material }: { hill: SnowImpactHill; material: SnowSurfaceMaterial }) {
   const { id, radius, height, thickness, position: { x, y, z } } = hill;
-  const shape = useMemo(() => ({ id, radius, height, thickness, position: new THREE.Vector3(x, y, z) }), [id, radius, height, thickness, x, y, z]);
+  const shape = useMemo(() => ({ id, radius, height: 1, thickness, position: new THREE.Vector3(x, y, z) }), [id, radius, thickness, x, y, z]);
   const g = useMemo(() => geometry(shape), [shape]);
+  useLayoutEffect(() => updateImpactHillHeight(g, height), [g, height]);
   useEffect(() => () => g.dispose(), [g]);
   return (
     <mesh
+      matrixAutoUpdate={false}
       ref={(mesh) => mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER)}
       geometry={g}
       material={material}

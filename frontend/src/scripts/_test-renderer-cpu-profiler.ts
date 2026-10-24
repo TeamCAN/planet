@@ -21,6 +21,7 @@ shadowCamera.name = 'planet-csm-shadow-0';
 let shouldThrow = false;
 const mock = {
   info: { render: { drawCalls: 0 } },
+  compute() { now += 2; },
   render(scene: Scene, view: Camera) {
     now += 1;
     this.info.render.drawCalls += 1;
@@ -60,6 +61,11 @@ try {
   const afterFailure = readCpuProfileCapture().frames[1];
   assert.equal(afterFailure.sections['Main view render inclusive'].calls, 2);
   assert.equal(afterFailure.sections['Main view render'].inclusiveMs, 3, 'Exception cleanup must restore stacks');
+  const beforeAsync = readCpuProfileCapture().events.length;
+  await Promise.resolve();
+  renderer.compute(null as never);
+  const submitted = readCpuProfileCapture().events.slice(beforeAsync).find(event => event.name === 'Compute submit CPU');
+  assert(submitted && submitted.elapsedMs === 2 && submitted.frameId === null);
   console.log('Renderer CPU profiler: water/post boundaries, nested shadows, draw counts and exception cleanup passed.');
 } finally {
   uninstall();

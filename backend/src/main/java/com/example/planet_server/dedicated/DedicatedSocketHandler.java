@@ -49,6 +49,7 @@ public class DedicatedSocketHandler {
 	private final ObjectMapper mapper = new ObjectMapper();
 	private final Object sessionOperations = new Object();
 	private final ActivityLeases activityLeases;
+	private final boolean parallelRoomTicks;
 	private final SocketIOServer server;
 	private final FirebaseAdminProvider firebase;
 	private final DedicatedClientRegistry clients;
@@ -56,6 +57,7 @@ public class DedicatedSocketHandler {
 	private final DedicatedRoomRuntime runtime;
 	private final SessionColorSlots colorSlots = new SessionColorSlots();
 	private final ScheduledExecutorService broadcaster = Executors.newSingleThreadScheduledExecutor();
+	private final RoomTaskScheduler roomTasks = new RoomTaskScheduler(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())), 128);
 	private final Map<String, ClientState> pendingDepartures = new ConcurrentHashMap<>();
 	private final Map<String, ScheduledFuture<?>> pendingDepartureTasks = new ConcurrentHashMap<>();
 	private final Map<UUID, Set<Integer>> snowSubscriptions = new ConcurrentHashMap<>();
@@ -71,12 +73,18 @@ public class DedicatedSocketHandler {
 
 	DedicatedSocketHandler(SocketIOServer server, FirebaseAdminProvider firebase, DedicatedClientRegistry clients,
 			DedicatedSessionRegistry sessions, DedicatedRoomRuntime runtime, ActivityLeases activityLeases) {
+		this(server, firebase, clients, sessions, runtime, activityLeases, Boolean.parseBoolean(System.getProperty("planet.runtime.parallelRooms", "true")));
+	}
+
+	DedicatedSocketHandler(SocketIOServer server, FirebaseAdminProvider firebase, DedicatedClientRegistry clients,
+			DedicatedSessionRegistry sessions, DedicatedRoomRuntime runtime, ActivityLeases activityLeases, boolean parallelRoomTicks) {
 		this.server = server;
 		this.firebase = firebase;
 		this.clients = clients;
 		this.sessions = sessions;
 		this.runtime = runtime;
 		this.activityLeases = activityLeases;
+		this.parallelRoomTicks = parallelRoomTicks;
 	}
 
 	private EnemyBalanceStore balance;
@@ -653,29 +661,29 @@ public class DedicatedSocketHandler {
 		server.getBroadcastOperations().sendEvent(DedicatedSocketEvents.SESSIONS_UPDATED, Map.of("sessions", sessions.list()));
 	}
 
-	// Local membership commits and packet stamping/sending share this monitor.
-	// Firebase/RTDB work is serialized separately so it cannot stall all combat ticks.
-	// Simulation only needs each room's own lock, so it runs before taking this monitor:
-	// incoming client messages (which also take it) never wait on enemy AI or terrain traces.
+	// 시뮬레이션은 room별로 격리하고 packet sequence 발급·전송은 기존 monitor로 직렬화
 	private void flushWorldStates() {
 		for (String sessionId : runtime.sessionIds()) {
-			try {
+			Runnable tick = () -> { try {
 				runtime.expirePlayerActivity(sessionId);
 				runtime.tickEnemies(sessionId);
 				runtime.tickEnemyMovement(sessionId);
 				runtime.tickEnemyProjectiles(sessionId);
 				runtime.tickProgression(sessionId);
+				sendRoomState(sessionId);
 			} catch (RuntimeException error) {
 				log.error("Failed to tick world/enemy state for session: {}", sessionId, error);
-			}
+			} };
+			if (parallelRoomTicks) roomTasks.execute(sessionId, tick);
+			else tick.run();
 		}
-		sendWorldStates();
+		synchronized (this) {
+			flushSnowSnapshots();
+			flushSnowDeltas();
+		}
 	}
 
-	private synchronized void sendWorldStates() {
-		flushSnowSnapshots();
-		flushSnowDeltas();
-		for (String sessionId : runtime.sessionIds()) {
+	private synchronized void sendRoomState(String sessionId) {
 			try {
 				Map<String, Object> state = runtime.drainWorldState(sessionId);
 				if (state != null) server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.WORLD_STATE, wire(sessionId, state));
@@ -710,7 +718,6 @@ public class DedicatedSocketHandler {
 			} catch (RuntimeException error) {
 				log.error("Failed to flush world/enemy state for session: {}", sessionId, error);
 			}
-		}
 	}
 
 	private void flushSnowDeltas() {
@@ -804,5 +811,6 @@ public class DedicatedSocketHandler {
 		pendingDepartureTasks.clear();
 		pendingDepartures.clear();
 		broadcaster.shutdownNow();
+		roomTasks.close();
 	}
 }
