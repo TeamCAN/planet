@@ -1,4 +1,5 @@
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { useShallow } from 'zustand/react/shallow';
 import { StatusBar } from '@/features/ui/components/StatusBar';
 import { PositionDisplay } from '@/features/ui/components/PositionDisplay';
 import { Minimap, type MapMode } from '@/features/ui/components/Minimap';
@@ -11,8 +12,9 @@ export interface HudProps {
 
 // Main game HUD overlay: shows player position, HP/MP/Stamina bars, and the minimap.
 export function Hud({ className = '', mapMode = 'flat' }: HudProps) {
-  // Pull the current player stats/position from the global store to drive the HUD widgets.
-  const { health, maxHealth, mana, maxMana, stamina, maxStamina } = usePlayerStatsStore();
+  const { health, maxHealth, mana, maxMana, stamina, maxStamina } = usePlayerStatsStore(useShallow(
+    ({ health, maxHealth, mana, maxMana, stamina, maxStamina }) => ({ health, maxHealth, mana, maxMana, stamina, maxStamina }),
+  ));
 
   return (
     <div className={`hud ${className}`}>

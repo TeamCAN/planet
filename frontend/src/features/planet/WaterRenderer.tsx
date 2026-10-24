@@ -20,6 +20,8 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { registerSceneDepthPreparation } from '@/features/graphic/gpuPreparation/sceneViewPreparation';
 import { withCameraView } from '@/features/graphic/gpuPreparation/landingScenePreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { WaterDepthCache } from './waterDepthCache';
+import { recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
   // This render target has a color attachment even though water samples only
@@ -134,6 +136,8 @@ function Water({
     return { depthTexture, renderTarget, material };
   }, [depthWidth, depthHeight, depthEnabled, opacity, palette, terrainChunks]);
   const materialRef = useRef<WaterNodeMaterial | null>(null);
+  const depthCache = useMemo(() => new WaterDepthCache(), []);
+  useLayoutEffect(() => { depthCache.invalidate(); }, [depthCache, depthScene, renderTarget]);
   useLayoutEffect(() => {
     materialRef.current = material;
     return () => { materialRef.current = null; };
@@ -169,6 +173,7 @@ function Water({
         const view = camera.clone();
         const renderer = gl as unknown as WebGPURenderer;
         const withDepthPass = <T,>(operation: () => T) => {
+          depthCache.invalidate();
           const layers = camera.layers.mask;
           const target = renderer.getRenderTarget();
           const mrt = renderer.getMRT();
@@ -180,6 +185,7 @@ function Water({
             gl.shadowMap.autoUpdate = false;
             return withCameraView(camera, view, operation);
           } finally {
+            depthCache.invalidate();
             renderer.setRenderTarget(target);
             renderer.setMRT(mrt);
             gl.shadowMap.autoUpdate = shadowAutoUpdate;
@@ -195,7 +201,7 @@ function Water({
       prepare: () => prepare(get().camera),
     });
     return () => { cancelled = true; unregister?.(); unregisterDepth(); };
-  }, [depthEnabled, renderTarget, registerGpuPreparation, get, gl, scene, depthScene, syncDepthTransform]);
+  }, [depthEnabled, renderTarget, registerGpuPreparation, get, gl, scene, depthScene, syncDepthTransform, depthCache]);
 
   useFrame((state) => {
     const renderer = gl as unknown as WebGPURenderer;
@@ -207,30 +213,40 @@ function Water({
       && (useSceneStore.getState().currentScene !== 'PLANET_SELECT' || useEntryUiStore.getState().previewReady)
       && (shouldRenderDepthPrepass?.() ?? true);
 
-    if (depthPrepassActive && renderTarget && depthScene) runtime.run(() => {
+    if (depthPrepassActive && renderTarget && depthScene) {
       syncDepthTransform();
-      const originalLayerMask = camera.layers.mask;
-      const originalShadowEnabled = gl.shadowMap.enabled;
-      const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
-      const oldTarget = gl.getRenderTarget();
-      const oldMrt = renderer.getMRT();
-      try {
-        camera.layers.set(0);
-        // 수심에 필요한 지형만 렌더링
-        gl.shadowMap.enabled = false;
-        gl.shadowMap.autoUpdate = false;
-        gl.setRenderTarget(renderTarget);
-        renderer.setMRT(null);
-        gl.clear(true, true, true);
-        gl.render(depthScene.scene, camera);
-      } finally {
-        gl.setRenderTarget(oldTarget);
-        renderer.setMRT(oldMrt);
-        camera.layers.mask = originalLayerMask;
-        gl.shadowMap.enabled = originalShadowEnabled;
-        gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
+      camera.updateWorldMatrix(true, false);
+      const depthGeometries = terrainChunks ?? geometry.snowyPlanetGeometry;
+      if (depthCache.matches(camera, depthScene.root.matrix, depthGeometries)) {
+        recordCpuCounter('Water depth reused', 1);
+      } else {
+        const success = runtime.run(() => {
+          const originalLayerMask = camera.layers.mask;
+          const originalShadowEnabled = gl.shadowMap.enabled;
+          const originalShadowAutoUpdate = gl.shadowMap.autoUpdate;
+          const oldTarget = gl.getRenderTarget();
+          const oldMrt = renderer.getMRT();
+          try {
+            camera.layers.set(0);
+            // 수심에 필요한 지형만 렌더링
+            gl.shadowMap.enabled = false;
+            gl.shadowMap.autoUpdate = false;
+            gl.setRenderTarget(renderTarget);
+            renderer.setMRT(null);
+            gl.clear(true, true, true);
+            gl.render(depthScene.scene, camera);
+          } finally {
+            gl.setRenderTarget(oldTarget);
+            renderer.setMRT(oldMrt);
+            camera.layers.mask = originalLayerMask;
+            gl.shadowMap.enabled = originalShadowEnabled;
+            gl.shadowMap.autoUpdate = originalShadowAutoUpdate;
+          }
+        }, '물 깊이 패스');
+        if (success) depthCache.remember(camera, depthScene.root.matrix, depthGeometries);
+        else depthCache.invalidate();
       }
-    }, '물 깊이 패스');
+    }
 
     const currentMaterial = materialRef.current;
     if (!currentMaterial) return;

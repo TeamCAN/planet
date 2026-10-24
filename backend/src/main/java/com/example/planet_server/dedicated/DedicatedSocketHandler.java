@@ -688,7 +688,7 @@ public class DedicatedSocketHandler {
                 }
                 var enemies = runtime.drainEnemyState(sessionId);
 				if (enemies != null) {
-					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_STATE, wire(sessionId, Map.of("enemies", enemies)));
+					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ENEMY_STATE, wireSnapshot(sessionId, Map.of("enemies", enemies)));
 				}
 				var projectiles = runtime.drainProjectileState(sessionId);
 				if (projectiles != null) {
@@ -701,7 +701,7 @@ public class DedicatedSocketHandler {
 
 				var items = runtime.drainItemState(sessionId);
 				if (items != null) {
-					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ITEM_STATE, wire(sessionId, Map.of("items", items)));
+					server.getRoomOperations(sessionId).sendEvent(DedicatedSocketEvents.ITEM_STATE, wireSnapshot(sessionId, Map.of("items", items)));
 				}
 
 				for (var damage : runtime.drainContactDamage(sessionId)) {
@@ -734,6 +734,11 @@ public class DedicatedSocketHandler {
 
 	private Map<String, Object> wire(String sessionId, Object payload) {
 		return runtime.envelope(sessionId, mapper.convertValue(payload, new TypeReference<Map<String, Object>>() {}));
+	}
+
+	// 불변 record 목록으로 확정된 snapshot만 중간 직렬화 생략
+	private Map<String, Object> wireSnapshot(String sessionId, Map<String, ?> payload) {
+		return runtime.envelope(sessionId, payload);
 	}
 
 	private ClientState requireClient(SocketIOClient client) {

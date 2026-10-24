@@ -3,7 +3,7 @@ import { useRapier } from '@react-three/rapier';
 import { useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { COLLISION_GROUPS } from '@/global/constants';
-import { PhysicsService } from '@/global/utils/PhysicsService';
+import { createSurfaceQueryContext, PhysicsService } from '@/global/utils/PhysicsService';
 
 type CurveKey = readonly [phase: number, value: number];
 
@@ -102,6 +102,7 @@ export function useProceduralPlayerAnimation({
   const hasGroundSampleRef = useRef(false);
   const groundPointRef = useRef(new THREE.Vector3());
   const groundNormalRef = useRef(new THREE.Vector3(0, 1, 0));
+  const groundQuery = useRef(createSurfaceQueryContext());
   const deathPoseRef = useRef<{
     elapsed: number;
     position: THREE.Vector3;
@@ -206,11 +207,12 @@ export function useProceduralPlayerAnimation({
       _searchOrigin.copy(_worldPosition).addScaledVector(_worldUp, GROUND_SEARCH_HEIGHT);
       _downDirection.copy(_worldUp).negate();
 
-      surfaceInfo = PhysicsService.getSurfaceInfo(
+      surfaceInfo = PhysicsService.getSurfaceInfoInto(
         rapierWorld,
         _searchOrigin,
         _downDirection,
         GROUND_SEARCH_DISTANCE,
+        groundQuery.current,
         undefined,
         COLLISION_GROUPS.GROUND_RAY_FILTER,
       );

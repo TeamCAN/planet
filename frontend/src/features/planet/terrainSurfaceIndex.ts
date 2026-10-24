@@ -39,6 +39,7 @@ export class TerrainSurfaceIndex {
   private readonly faceTriangles = Array.from({ length: 20 }, () => [] as number[]);
   private readonly resolution: number;
   private readonly queryBarycentric = new Float32Array(3);
+  private readonly queryCandidates = new Set<number>();
 
   constructor(
     geometries: readonly THREE.BufferGeometry[],
@@ -70,6 +71,13 @@ export class TerrainSurfaceIndex {
     sz: number,
     rayStartRadius: number,
   ): TerrainSurfaceSample | null {
+    return this.sampleInto(sx, sy, sz, rayStartRadius, {
+      position: [0, 0, 0], normal: [0, 0, 0], triangleRef: -1,
+      biomeId: BiomeId.Snow, biomeWeights: [1, 0, 0, 0],
+    });
+  }
+
+  sampleInto(sx: number, sy: number, sz: number, rayStartRadius: number, output: TerrainSurfaceSample): TerrainSurfaceSample | null {
     const invLength = 1 / Math.hypot(sx, sy, sz);
     if (!Number.isFinite(invLength)) return null;
     const dx = sx * invLength;
@@ -86,7 +94,8 @@ export class TerrainSurfaceIndex {
       this.resolution - 1,
       Math.max(0, Math.floor(this.queryBarycentric[2] * this.resolution)),
     );
-    const candidates = new Set<number>();
+    const candidates = this.queryCandidates;
+    candidates.clear();
     for (let offsetJ = -BIN_SEARCH_RADIUS; offsetJ <= BIN_SEARCH_RADIUS; offsetJ++) {
       const j = binJ + offsetJ;
       if (j < 0 || j >= this.resolution) continue;
@@ -104,7 +113,7 @@ export class TerrainSurfaceIndex {
       // 청크 경계와 강한 정점 jitter에서만 사용하는 정확성 우선 fallback
       hit = this.findNearestHit(this.faceTriangles[faceId], dx, dy, dz, rayStartRadius);
     }
-    return hit ? this.createSample(hit, dx, dy, dz, rayStartRadius) : null;
+    return hit ? this.createSample(hit, dx, dy, dz, rayStartRadius, output) : null;
   }
 
   private buildIndex(): void {
@@ -230,6 +239,7 @@ export class TerrainSurfaceIndex {
     dy: number,
     dz: number,
     rayStartRadius: number,
+    output: TerrainSurfaceSample,
   ): TerrainSurfaceSample {
     const chunkIndex = Math.floor(hit.ref / TRIANGLE_REF_STRIDE);
     const faceIndex = hit.ref - chunkIndex * TRIANGLE_REF_STRIDE;
@@ -258,19 +268,19 @@ export class TerrainSurfaceIndex {
     }
 
     const radius = rayStartRadius - hit.distance;
-    return {
-      position: [dx * radius, dy * radius, dz * radius],
-      normal: [nx, ny, nz],
-      triangleRef: hit.ref,
-      biomeId: this.getBiomeId(chunk, base, hit.barycentric),
-      biomeWeights: this.getBiomeWeights(chunk, base, hit.barycentric),
-    };
+    output.position[0] = dx * radius; output.position[1] = dy * radius; output.position[2] = dz * radius;
+    output.normal[0] = nx; output.normal[1] = ny; output.normal[2] = nz;
+    output.triangleRef = hit.ref;
+    this.getBiomeWeights(chunk, base, hit.barycentric, output.biomeWeights);
+    output.biomeId = this.getBiomeId(chunk, base, hit.barycentric, output.biomeWeights);
+    return output;
   }
 
   private getBiomeId(
     chunk: TerrainChunkData,
     base: number,
     barycentric: [number, number, number],
+    interpolatedWeights: [number, number, number, number],
   ): BiomeId {
     const biomeIds = chunk.biomeIds;
     if (biomeIds && !chunk.biomeWeights) {
@@ -289,7 +299,7 @@ export class TerrainSurfaceIndex {
         + Number(biomeIds.getX(base + 2) === BiomeId.Island) * wc;
       if (islandWeight >= 0.5) return BiomeId.Island;
     }
-    const [snow, rock, ice, underwater] = this.getBiomeWeights(chunk, base, barycentric);
+    const [snow, rock, ice, underwater] = interpolatedWeights;
     return getDominantBiomeId(snow, rock, ice, underwater);
   }
 
@@ -297,15 +307,17 @@ export class TerrainSurfaceIndex {
     chunk: TerrainChunkData,
     base: number,
     barycentric: [number, number, number],
+    output: [number, number, number, number],
   ): [number, number, number, number] {
     const weights = chunk.biomeWeights;
-    if (!weights) return [1, 0, 0, 0];
+    if (!weights) { output[0] = 1; output[1] = 0; output[2] = 0; output[3] = 0; return output; }
     const [wa, wb, wc] = barycentric;
     const snow = weights.getX(base) * wa + weights.getX(base + 1) * wb + weights.getX(base + 2) * wc;
     const rock = weights.getY(base) * wa + weights.getY(base + 1) * wb + weights.getY(base + 2) * wc;
     const ice = weights.getZ(base) * wa + weights.getZ(base + 1) * wb + weights.getZ(base + 2) * wc;
     const underwater = weights.getW(base) * wa + weights.getW(base + 1) * wb + weights.getW(base + 2) * wc;
-    return [snow, rock, ice, underwater];
+    output[0] = snow; output[1] = rock; output[2] = ice; output[3] = underwater;
+    return output;
   }
 }
 

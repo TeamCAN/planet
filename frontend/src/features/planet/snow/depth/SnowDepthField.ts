@@ -217,7 +217,7 @@ class SnowDepthFieldImpl {
     this.clearSnowAreas([{ centerWorld, radius }]);
   }
 
-  clearSnowAreas(areas: ReadonlyArray<{ centerWorld: THREE.Vector3; radius: number }>): void {
+  clearSnowAreas(areas: ReadonlyArray<{ centerWorld: THREE.Vector3; radius: number }>, flush = true): void {
     const restoreEvents: SnowTrailEvent[] = [];
     for (const { centerWorld, radius } of areas) {
       if (radius <= 0) continue;
@@ -239,7 +239,7 @@ class SnowDepthFieldImpl {
     if (!this.initialized || !this.backend || !this.snowCameraCentered) return;
     if (this.backend.prepared === false) return;
     for (const event of restoreEvents) this.backend.restoreSnow(event);
-    this.backend.flush();
+    if (flush) this.backend.flush();
   }
 
   dispose(renderer?: WebGPURenderer): void {

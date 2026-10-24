@@ -16,6 +16,7 @@ const RUNTIME_ACTIVE_DISTANCE = 220;
 const RUNTIME_RELEASE_DISTANCE = 290;
 const STREAM_UPDATE_INTERVAL = 0.2;
 const DEFAULT_ANCHOR: [number, number, number] = [0, 1, 0];
+const thresholdCache = new WeakMap<readonly PlanetColliderTile[], Map<number, number[]>>();
 
 interface TerrainColliderStreamerProps {
   tiles: readonly PlanetColliderTile[];
@@ -55,23 +56,25 @@ function selectTileIds(
   tiles: readonly PlanetColliderTile[],
   anchors: readonly UnitDirection[],
   activeDistance: number,
+  sorted = true,
 ): number[] {
   if (anchors.length === 0 || tiles.length === 0) return [];
   const activeAngle = activeDistance / planetSettings.radius;
-  const selected = tiles
-    .map((tile) => ({
-      id: tile.id,
-      score: getTileScore(tile, anchors),
-      threshold: Math.cos(activeAngle + tile.angularRadius),
-    }))
-    .filter(({ score, threshold }) => score >= threshold)
-    .sort((left, right) => right.score - left.score)
-    .map(({ id }) => id);
-
-  if (selected.length > 0) return selected;
-  return [tiles.reduce((nearest, tile) => (
-    getTileScore(tile, anchors) > getTileScore(nearest, anchors) ? tile : nearest
-  )).id];
+  let thresholds = thresholdCache.get(tiles);
+  if (!thresholds) { thresholds = new Map(); thresholdCache.set(tiles, thresholds); }
+  let values = thresholds.get(activeDistance);
+  if (!values) { values = tiles.map(tile => Math.cos(activeAngle + tile.angularRadius)); thresholds.set(activeDistance, values); }
+  const selected: { id: number; score: number }[] = [];
+  let nearestId = tiles[0].id;
+  let nearestScore = -Infinity;
+  for (let i = 0; i < tiles.length; i++) {
+    const tile = tiles[i];
+    const score = getTileScore(tile, anchors);
+    if (score > nearestScore) { nearestScore = score; nearestId = tile.id; }
+    if (score >= values[i]) selected.push({ id: tile.id, score });
+  }
+  if (sorted) selected.sort((left, right) => right.score - left.score);
+  return selected.length > 0 ? selected.map(tile => tile.id) : [nearestId];
 }
 
 function PhysicsTerrainTile({
@@ -117,6 +120,8 @@ export default function TerrainColliderStreamer({
   const cancelMountRef = useRef<(() => void) | null>(null);
   const cancelBootstrapRef = useRef<(() => void) | null>(null);
   const updateElapsedRef = useRef(0);
+  const runtimeAnchorAcquired = useRef(false);
+  const lastSelection = useRef<{ tiles: readonly PlanetColliderTile[]; anchors: UnitDirection[]; mounted: number[]; readyCount: number } | null>(null);
 
   useEffect(() => {
     initialAnchorRef.current = initialAnchor;
@@ -164,6 +169,8 @@ export default function TerrainColliderStreamer({
 
   useEffect(() => {
     const queuedIds = queuedIdsRef.current;
+    runtimeAnchorAcquired.current = false;
+    lastSelection.current = null;
     useLoadingStore.getState().beginScenePreparation();
     cancelBootstrapRef.current = scheduleLoadingTask(() => {
       cancelBootstrapRef.current = null;
@@ -205,8 +212,11 @@ export default function TerrainColliderStreamer({
     const requestedAnchor = toUnitDirection(
       initialAnchorRef.current ?? useSpawnStore.getState().physicsAnchor,
     );
+    if (playerAnchor && useLoadingStore.getState().playerSpawnStatus === 'ready' && (!requestedAnchor || (
+      playerAnchor.x * requestedAnchor.x + playerAnchor.y * requestedAnchor.y + playerAnchor.z * requestedAnchor.z
+    ) >= Math.cos(INITIAL_ACTIVE_DISTANCE / planetSettings.radius))) runtimeAnchorAcquired.current = true;
     if (playerAnchor) anchors.push(playerAnchor);
-    if (!playerAnchor || (requestedAnchor && (
+    if (!playerAnchor || (!runtimeAnchorAcquired.current && requestedAnchor && (
       playerAnchor.x * requestedAnchor.x
         + playerAnchor.y * requestedAnchor.y
         + playerAnchor.z * requestedAnchor.z
@@ -214,9 +224,14 @@ export default function TerrainColliderStreamer({
       if (requestedAnchor) anchors.push(requestedAnchor);
     }
     if (anchors.length === 0) anchors.push(toUnitDirection(DEFAULT_ANCHOR)!);
+    const previous = lastSelection.current;
+    if (previous?.tiles === tiles && previous.mounted === mountedIds && previous.readyCount === readyIdsRef.current.size && anchors.length === previous.anchors.length && anchors.every((anchor, i) => (
+      anchor.x === previous.anchors[i].x && anchor.y === previous.anchors[i].y && anchor.z === previous.anchors[i].z
+    ))) return;
+    lastSelection.current = { tiles, anchors, mounted: mountedIds, readyCount: readyIdsRef.current.size };
 
     const desiredIds = selectTileIds(tiles, anchors, RUNTIME_ACTIVE_DISTANCE);
-    const retainedIds = new Set(selectTileIds(tiles, anchors, RUNTIME_RELEASE_DISTANCE));
+    const retainedIds = new Set(selectTileIds(tiles, anchors, RUNTIME_RELEASE_DISTANCE, false));
 
     // A moving anchor can make queued tiles obsolete before they are mounted. Drop those
     // entries so the one-tile-per-frame queue cannot grow without bounds during fast travel.

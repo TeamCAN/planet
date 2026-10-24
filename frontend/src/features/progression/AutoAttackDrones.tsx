@@ -26,6 +26,7 @@ export function AutoAttackDrones() {
   const scratch = useRef({
     dummy: new THREE.Object3D(), base: new THREE.Vector3(), up: new THREE.Vector3(),
     side: new THREE.Vector3(), forward: new THREE.Vector3(),
+    seen: new Set<string>(), phases: new Map<string, number>(),
   });
   useEffect(() => () => { clearDrones(); }, []);
 
@@ -35,7 +36,8 @@ export function AutoAttackDrones() {
     const time = clock.elapsedTime;
     const { dummy, base, up, side, forward } = scratch.current;
     let count = 0;
-    const seen = new Set<string>();
+    const { seen, phases } = scratch.current;
+    seen.clear();
 
     const place = (playerId: string, x: number, y: number, z: number) => {
       if (count === CAPACITY) return;
@@ -43,8 +45,12 @@ export function AutoAttackDrones() {
       up.copy(base).normalize();
       if (up.lengthSq() < 0.000001) return;
       // 플레이어마다 다른 위상으로 돌아 여러 드론이 겹치지 않는다.
-      let phase = 0;
-      for (let i = 0; i < playerId.length; i++) phase = (phase * 31 + playerId.charCodeAt(i)) >>> 0;
+      let phase = phases.get(playerId);
+      if (phase == null) {
+        phase = 0;
+        for (let i = 0; i < playerId.length; i++) phase = (phase * 31 + playerId.charCodeAt(i)) >>> 0;
+        phases.set(playerId, phase);
+      }
       const angle = time * ORBIT_SPEED + (phase % 628) / 100;
       side.crossVectors(up, Math.abs(up.y) < 0.9 ? _reference.set(0, 1, 0) : _reference.set(1, 0, 0)).normalize();
       forward.crossVectors(up, side);
@@ -80,9 +86,14 @@ export function AutoAttackDrones() {
       if (remote) place(playerId, remote.x, remote.y, remote.z);
     }
     for (const playerId of dronePositions.keys()) if (!seen.has(playerId)) dronePositions.delete(playerId);
+    for (const playerId of phases.keys()) if (!seen.has(playerId)) phases.delete(playerId);
 
     bodies.current.count = count; eyes.current.count = count;
-    bodies.current.instanceMatrix.needsUpdate = true; eyes.current.instanceMatrix.needsUpdate = true;
+    if (count > 0) for (const mesh of [bodies.current, eyes.current]) {
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0, count * 16);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   });
 
   return <>

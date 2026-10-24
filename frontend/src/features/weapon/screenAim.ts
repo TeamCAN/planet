@@ -3,11 +3,20 @@ import { Ray, type World as RapierWorld, type RigidBody } from "@dimforge/rapier
 import type { World } from "koota";
 import { EnemyRef } from "@/core/traits/EnemyRef";
 import { ThreeRef } from "@/core/traits/ThreeRef";
+import { beginCpuSection, endCpuSection, recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 
 // Enemies use visible geometry; surfaces, players and dummies use physics.
 const RAY_GROUPS = (0x8000 << 16) | 0x0189;
 const raycaster = new THREE.Raycaster();
 raycaster.layers.enableAll();
+const intersections: THREE.Intersection[] = [];
+const aimCache: { world: World; physics: RapierWorld; range: number; excludeBody: RigidBody; result: ScreenAim }[] = [];
+let cacheActive = false;
+
+// pose 변경이 없는 동기 ADS·beam·발사 구간 안에서만 결과 공유
+export function beginAimQueryBatch(): void { aimCache.length = 0; cacheActive = true; }
+export function endAimQueryBatch(): void { aimCache.length = 0; cacheActive = false; }
+export function invalidateAimQueryBatch(): void { aimCache.length = 0; }
 
 export interface ScreenAim {
   origin: THREE.Vector3;
@@ -30,32 +39,46 @@ export function screenPointToNdc(x: number, y: number, canvas: ScreenRect, out: 
 /** Pick the closest actual surface under the displayed crosshair, not a body centre. */
 export function resolveAimRay(world: World, physics: RapierWorld, origin: THREE.Vector3,
   direction: THREE.Vector3, range: number, excludeBody: RigidBody): ScreenAim {
-  const cameraHit = physics.castRayAndGetNormal(new Ray(origin, direction), range,
-    true, undefined, RAY_GROUPS, undefined, excludeBody);
-  let distance = cameraHit?.timeOfImpact ?? range;
-  let enemyId: string | null = null;
-  raycaster.set(origin, direction);
-  raycaster.near = 0;
-  raycaster.far = distance;
-  world.query(EnemyRef, ThreeRef).updateEach(([enemy, model]) => {
-    if (!model.visible || enemy.hp <= 0) return;
-    model.updateWorldMatrix(true, true);
-    const hit = raycaster.intersectObject(model, true).find(hit => {
-      let object: THREE.Object3D | null = hit.object;
-      while (object) {
-        if (!object.visible) return false;
-        object = object.parent;
+  if (cacheActive) {
+    const cached = aimCache.find(entry => entry.world === world && entry.physics === physics && entry.range === range
+      && entry.excludeBody === excludeBody && entry.result.origin.equals(origin) && entry.result.direction.equals(direction));
+    if (cached) { recordCpuCounter('Aim cache hits', 1); return cached.result; }
+  }
+  const scope = beginCpuSection('Aim resolve');
+  try {
+    recordCpuCounter('Aim physics casts', 1);
+    const cameraHit = physics.castRayAndGetNormal(new Ray(origin, direction), range,
+      true, undefined, RAY_GROUPS, undefined, excludeBody);
+    let distance = cameraHit?.timeOfImpact ?? range;
+    let enemyId: string | null = null;
+    raycaster.set(origin, direction);
+    raycaster.near = 0;
+    raycaster.far = distance;
+    world.query(EnemyRef, ThreeRef).updateEach(([enemy, model]) => {
+      if (!model.visible || enemy.hp <= 0) return;
+      recordCpuCounter('Aim enemy candidates', 1);
+      model.updateWorldMatrix(true, true);
+      recordCpuCounter('Aim exact mesh tests', 1);
+      intersections.length = 0;
+      const hit = raycaster.intersectObject(model, true, intersections).find(hit => {
+        let object: THREE.Object3D | null = hit.object;
+        while (object) {
+          if (!object.visible) return false;
+          object = object.parent;
+        }
+        return true;
+      });
+      if (hit && hit.distance < distance) {
+        distance = hit.distance;
+        enemyId = enemy.id;
+        raycaster.far = distance;
       }
-      return true;
     });
-    if (hit && hit.distance < distance) {
-      distance = hit.distance;
-      enemyId = enemy.id;
-      raycaster.far = distance;
-    }
-  });
-  return { origin: origin.clone(), direction: direction.clone(),
-    point: origin.clone().addScaledVector(direction, distance), enemyId, cameraHit };
+    const result = { origin: origin.clone(), direction: direction.clone(),
+      point: origin.clone().addScaledVector(direction, distance), enemyId, cameraHit };
+    if (cacheActive && aimCache.length < 8) aimCache.push({ world, physics, range, excludeBody, result });
+    return result;
+  } finally { endCpuSection(scope); }
 }
 
 export function resolveScreenAim(world: World, physics: RapierWorld, camera: THREE.Camera,

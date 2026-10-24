@@ -27,6 +27,27 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 class DedicatedSocketHandlerTest {
 	private static final ObjectMapper mapper = new ObjectMapper();
 
+	@Test void mapEnvelopeSkipsIntermediateConversionAndPreservesWireJson() throws Exception {
+		var fixture = new ActivityFixture();
+		try {
+			var nested = Map.of("enemies", java.util.List.of(new DedicatedRoomRuntime.Position(1.234567, 2.5, 3.75)),
+					"revisions", Map.of(4, 7L));
+			Method method = DedicatedSocketHandler.class.getDeclaredMethod("wireSnapshot", String.class, Map.class);
+			method.setAccessible(true);
+			Object wire = method.invoke(fixture.handler, "room", nested);
+			assertThat(wire).isInstanceOf(Map.class);
+			Map<?, ?> envelope = (Map<?, ?>) wire;
+			assertThat(envelope.get("enemies")).isSameAs(nested.get("enemies"));
+			var json = mapper.valueToTree(wire);
+			var previous = mapper.valueToTree(mapper.convertValue(nested, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}));
+			assertThat(json.get("enemies")).isEqualTo(previous.get("enemies"));
+			assertThat(json.get("revisions")).isEqualTo(previous.get("revisions"));
+			assertThat(json.path("enemies").get(0).path("x").asDouble()).isEqualTo(1.2346);
+			assertThat(json.path("sessionId").asText()).isEqualTo("room");
+			assertThat(json.path("sequence").asLong()).isPositive();
+		} finally { fixture.handler.shutdown(); }
+	}
+
 	@Test void acceptedSnowballHitBroadcastsServerPosition() throws Exception {
 		var fixture = new ActivityFixture();
 		try {

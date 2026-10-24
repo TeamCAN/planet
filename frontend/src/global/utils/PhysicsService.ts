@@ -1,7 +1,31 @@
-import { World, Ray, type RigidBody } from "@dimforge/rapier3d-compat";
+import { World, Ray, type Collider, type RigidBody } from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 
+export function createSurfaceQueryContext() {
+  return {
+    ray: new Ray(new THREE.Vector3(), new THREE.Vector3()),
+    hitPoint: new THREE.Vector3(), hitNormal: new THREE.Vector3(),
+    timeOfImpact: 0, collider: null as Collider | null,
+  };
+}
+
+export type SurfaceQueryContext = ReturnType<typeof createSurfaceQueryContext>;
+
 export const PhysicsService = {
+  getSurfaceInfoInto: (
+    world: World, searchPos: THREE.Vector3, downDirection: THREE.Vector3, searchDistance: number,
+    output: SurfaceQueryContext, excludeBody?: RigidBody, filterGroups?: number,
+  ) => {
+    output.ray.origin = searchPos;
+    output.ray.dir = downDirection;
+    const hit = world.castRayAndGetNormal(output.ray, searchDistance, true, undefined, filterGroups ?? 0xffffffff, undefined, excludeBody);
+    if (!hit) { output.collider = null; return null; }
+    output.hitPoint.copy(searchPos).addScaledVector(downDirection, hit.timeOfImpact);
+    output.hitNormal.set(hit.normal.x, hit.normal.y, hit.normal.z);
+    output.timeOfImpact = hit.timeOfImpact;
+    output.collider = hit.collider;
+    return output;
+  },
   // Casts a ray from origin toward idealTarget; if an obstacle is hit, clamps
   // the returned position just before the obstacle instead of the ideal target.
   clampDistanceByObstacles: (

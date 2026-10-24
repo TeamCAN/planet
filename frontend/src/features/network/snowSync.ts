@@ -188,7 +188,7 @@ export class SnowSyncController {
     if (affected.every(([id, revision]) => revision <= (this.revisions.get(id) ?? -1))) return;
     SnowDepthField.clearSnowAreas(restore.areas.map(({ center, radius }) => ({
       centerWorld: new THREE.Vector3(center.x, center.y, center.z), radius,
-    })));
+    })), false);
     for (const [id, revision] of affected) {
       if (revision > (this.revisions.get(id) ?? -1)) this.revisions.set(id, revision);
     }
