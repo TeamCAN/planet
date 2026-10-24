@@ -93,7 +93,7 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
   const updateStream = useCallback(() => {
     const profiling = isCpuFrameProfilerActive();
     const startedAt = profiling ? performance.now() : 0;
-    if (profiling) setCpuGauge('colliderCandidates', stream.size);
+    if (profiling) setCpuGauge('colliderRegistered', stream.size);
     try {
       const spawn = useSpawnStore.getState();
       const isGameplay = useSceneStore.getState().currentScene === 'PLANET';
@@ -105,6 +105,11 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
         return false;
       }
       const nextReady = stream.update(anchor);
+      if (profiling) {
+        setCpuGauge('colliderCandidates', stream.stats.candidates);
+        setCpuGauge('colliderActive', stream.stats.active);
+        setCpuGauge('colliderSearches', stream.stats.searches);
+      }
       setReady(nextReady);
       return nextReady;
     } finally {

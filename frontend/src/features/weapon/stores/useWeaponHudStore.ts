@@ -35,6 +35,21 @@ const initialWeaponHudSnapshot = {
 
 export const useWeaponHudStore = create<WeaponHudState>((set) => ({
   ...initialWeaponHudSnapshot,
-  setSnapshot: (snapshot) => set(snapshot),
+  setSnapshot: (snapshot) => set(state => {
+    const ammo = snapshot.ammo.kind === 'firearm'
+      ? { ...snapshot.ammo, magazineAmmo: Math.floor(snapshot.ammo.magazineAmmo) } : snapshot.ammo;
+    const reloadProgress = Math.round(snapshot.reloadProgress * 100) / 100;
+    const gauge = snapshot.gauge ? { ...snapshot.gauge, value: Math.round(snapshot.gauge.value * 100) / 100,
+      remainingMs: snapshot.gauge.remainingMs ? Math.max(1, Math.round(snapshot.gauge.remainingMs / 100) * 100) : snapshot.gauge.remainingMs } : null;
+    const sameAmmo = state.ammo.kind === 'firearm' && ammo.kind === 'firearm'
+      ? state.ammo.magazineAmmo === ammo.magazineAmmo && state.ammo.reserveAmmo === ammo.reserveAmmo && state.ammo.magazineSize === ammo.magazineSize
+      : state.ammo.kind === 'throwable' && ammo.kind === 'throwable' && state.ammo.carryCount === ammo.carryCount && state.ammo.maxCarryCount === ammo.maxCarryCount;
+    const sameGauge = state.gauge === null || gauge === null ? state.gauge === gauge
+      : state.gauge.kind === gauge.kind && state.gauge.value === gauge.value && state.gauge.locked === gauge.locked && state.gauge.remainingMs === gauge.remainingMs;
+    if (sameAmmo && sameGauge && state.reloadProgress === reloadProgress && state.weaponId === snapshot.weaponId
+      && state.label === snapshot.label && state.isReloading === snapshot.isReloading && state.isAiming === snapshot.isAiming
+      && state.triggerHeld === snapshot.triggerHeld && state.emptyClickUntil === snapshot.emptyClickUntil) return state;
+    return { ...snapshot, ammo, gauge, reloadProgress };
+  }),
   reset: () => set(initialWeaponHudSnapshot),
 }));

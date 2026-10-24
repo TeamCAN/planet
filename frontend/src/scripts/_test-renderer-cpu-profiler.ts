@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { Camera, Scene } from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
+import { installRendererCpuProfiler } from '../global/utils/rendererCpuProfiler';
+import {
+  beginCpuFrame, beginCpuSection, endCpuSection, finishCpuFrame,
+  readCpuProfileCapture, setCpuFrameProfilerActive,
+} from '../global/utils/cpuFrameProfiler';
+
+let now = 0;
+const originalPerformance = globalThis.performance;
+Object.defineProperty(globalThis, 'performance', {
+  configurable: true, value: { now: () => now, timeOrigin: 0 },
+});
+const main = new Scene();
+const water = new Scene();
+water.name = 'water-depth-scene';
+const camera = new Camera();
+const shadowCamera = new Camera();
+shadowCamera.name = 'planet-csm-shadow-0';
+let shouldThrow = false;
+const mock = {
+  info: { render: { drawCalls: 0 } },
+  render(scene: Scene, view: Camera) {
+    now += 1;
+    this.info.render.drawCalls += 1;
+    if (shouldThrow) throw new Error('render failed');
+    if (scene === main && view === camera) this.render(main, shadowCamera);
+    now += 1;
+  },
+};
+const renderer = mock as unknown as WebGPURenderer;
+const originalRender = renderer.render;
+const uninstall = installRendererCpuProfiler(renderer, main, () => camera);
+try {
+  setCpuFrameProfilerActive(true);
+  beginCpuFrame();
+  renderer.render(water, camera);
+  const post = beginCpuSection('Render + post')!;
+  now += 3;
+  renderer.render(main, camera);
+  now += 2;
+  endCpuSection(post);
+  finishCpuFrame();
+  const frame = readCpuProfileCapture().frames[0];
+  assert.equal(frame.sections['Water depth render'].inclusiveMs, 2);
+  assert.equal(frame.sections['Render + post'].inclusiveMs, 9);
+  assert.equal(frame.sections['Render + post'].selfMs, 5, 'Water pass cannot reduce post setup time');
+  assert.equal(frame.sections['Main view render'].inclusiveMs, 2, 'Main self time excludes shadow');
+  assert.equal(frame.sections['Main view render inclusive'].inclusiveMs, 4);
+  assert.equal(frame.counters['Main view render draws'], 1);
+  assert.equal(frame.counters['Shadow/aux render draws'], 1);
+  assert.equal(frame.counters['planet-csm-shadow-0 draws'], 1);
+  shouldThrow = true;
+  beginCpuFrame();
+  assert.throws(() => renderer.render(main, camera), /render failed/);
+  shouldThrow = false;
+  renderer.render(main, camera);
+  finishCpuFrame();
+  const afterFailure = readCpuProfileCapture().frames[1];
+  assert.equal(afterFailure.sections['Main view render inclusive'].calls, 2);
+  assert.equal(afterFailure.sections['Main view render'].inclusiveMs, 3, 'Exception cleanup must restore stacks');
+  console.log('Renderer CPU profiler: water/post boundaries, nested shadows, draw counts and exception cleanup passed.');
+} finally {
+  uninstall();
+  assert.equal(renderer.render, originalRender);
+  setCpuFrameProfilerActive(false);
+  Object.defineProperty(globalThis, 'performance', { configurable: true, value: originalPerformance });
+}

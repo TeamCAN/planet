@@ -91,6 +91,8 @@ class SnowChunkStoreImpl {
         // brush의 각도 반경
         const angRadius = worldRadius / PLANET_R;
         const cosThreshold = Math.cos(angRadius);
+        const innerAngle = angRadius * hardness;
+        const cosInner = Math.cos(Math.min(Math.PI, innerAngle));
         const baryHalfRange = angRadius * 2;
         for (let chunkId = 0; chunkId < ICOSAHEDRON_FACE_COUNT; chunkId++) {
             if (!getSphereBarycentricForFace(chunkId, sx, sy, sz, this._baryScratch)) continue;
@@ -143,14 +145,15 @@ class SnowChunkStoreImpl {
                     if (cosAng < cosThreshold) continue;
 
                     // 중심부터 hardness까지 완전 carve, 외곽만 smoothstep
-                    const ang = cosAng >= 1 ? 0 : Math.acos(cosAng);
-                    const distNorm = ang * invAngRadius;
-                    let erase: number;
-                    if (distNorm <= hardness) {
-                        erase = 0;
-                    } else {
-                        const u = (distNorm - hardness) * invFalloffRange;
-                        erase = u * u * (3 - 2 * u);
+                    let erase = 0;
+                    // hardness 경계의 반올림 오차를 피하고 확실한 내부만 acos 생략
+                    if (innerAngle < Math.PI && cosAng <= cosInner + 1e-12) {
+                        const ang = cosAng >= 1 ? 0 : Math.acos(cosAng);
+                        const distNorm = ang * invAngRadius;
+                        if (distNorm > hardness) {
+                            const u = (distNorm - hardness) * invFalloffRange;
+                            erase = u * u * (3 - 2 * u);
+                        }
                     }
 
                     // min-blend
@@ -217,6 +220,8 @@ class SnowChunkStoreImpl {
                 const k = (y + 0.5) * invR;
                 const baseIdx = y * R;
                 for (let x = xMin; x <= xMax; x++) {
+                    const idx = baseIdx + x;
+                    if (buf[idx] === 255) continue;
                     const j = (x + 0.5) * invR;
                     const i = 1 - j - k;
                     if (i < 0) continue;
@@ -225,7 +230,6 @@ class SnowChunkStoreImpl {
                     const dz = c0[2] * i + c1[2] * j + c2[2] * k;
                     const dInv = 1 / Math.hypot(dx, dy, dz);
                     if ((dx * sx + dy * sy + dz * sz) * dInv < cosThreshold) continue;
-                    const idx = baseIdx + x;
                     if (buf[idx] !== 255) {
                         buf[idx] = 255;
                         modified = true;

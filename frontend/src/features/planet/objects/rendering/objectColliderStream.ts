@@ -1,68 +1,104 @@
 export type ColliderPosition = readonly [number, number, number];
 
 export interface StreamedCollider<T> {
-  /** Stable placement id; lets breakable obstacles be suppressed by id. */
   readonly id?: string;
   readonly position: ColliderPosition;
   readonly radius: number;
   readonly create: () => T;
 }
 
-// At the current maximum dash speed (35 units/s), this provides four seconds
-// of lead time. A wider release radius avoids churn near the load boundary.
 export const OBJECT_COLLIDER_LOAD_DISTANCE = 140;
 export const OBJECT_COLLIDER_RELEASE_DISTANCE = 200;
 export const OBJECT_COLLIDER_FRAME_LIMIT = 8;
 export const OBJECT_COLLIDER_FRAME_BUDGET_MS = 2;
+const CELL_SIZE = 64;
+const QUERY_MARGIN = 16;
+const MAX_ITEM_CELLS = 512;
+
+function distance(item: StreamedCollider<unknown>, anchor: ColliderPosition): number {
+  return Math.hypot(item.position[0] - anchor[0], item.position[1] - anchor[1], item.position[2] - anchor[2]) - item.radius;
+}
 
 export class ObjectColliderStream<T> {
   private entries = new Map<StreamedCollider<T>, T | null>();
+  private active = new Map<StreamedCollider<T>, T>();
+  private cells = new Map<string, Set<StreamedCollider<T>>>();
+  private membership = new Map<StreamedCollider<T>, string[]>();
+  private oversized = new Set<StreamedCollider<T>>();
   private itemsById = new Map<string, Set<StreamedCollider<T>>>();
   private suppressedIds = new Set<string>();
+  private candidates = new Set<StreamedCollider<T>>();
+  private queryAnchor: ColliderPosition | null = null;
+  private lastAnchor: ColliderPosition | null = null;
+  private dirty = true;
+  private settled = false;
   private remove: (collider: T) => void;
+  readonly stats = { searches: 0, candidates: 0, active: 0 };
 
-  constructor(remove: (collider: T) => void) {
-    this.remove = remove;
-  }
-
-  get size(): number {
-    return this.entries.size;
-  }
+  constructor(remove: (collider: T) => void) { this.remove = remove; }
+  get size(): number { return this.entries.size; }
 
   register(items: readonly StreamedCollider<T>[]): () => void {
     for (const item of items) {
       this.entries.set(item, null);
+      const min = item.position.map(value => Math.floor((value - item.radius) / CELL_SIZE));
+      const max = item.position.map(value => Math.floor((value + item.radius) / CELL_SIZE));
+      const keys: string[] = [];
+      if ((max[0] - min[0] + 1) * (max[1] - min[1] + 1) * (max[2] - min[2] + 1) > MAX_ITEM_CELLS) {
+        this.oversized.add(item);
+      } else {
+        for (let x = min[0]; x <= max[0]; x++) for (let y = min[1]; y <= max[1]; y++) for (let z = min[2]; z <= max[2]; z++) {
+          const key = `${x},${y},${z}`;
+          let cell = this.cells.get(key);
+          if (!cell) { cell = new Set(); this.cells.set(key, cell); }
+          cell.add(item);
+          keys.push(key);
+        }
+      }
+      this.membership.set(item, keys);
       if (item.id == null) continue;
       const sameId = this.itemsById.get(item.id);
       if (sameId) sameId.add(item);
       else this.itemsById.set(item.id, new Set([item]));
     }
+    this.dirty = true;
     return () => {
       for (const item of items) {
-        const collider = this.entries.get(item);
+        const collider = this.active.get(item);
         if (collider != null) this.remove(collider);
+        this.active.delete(item);
         this.entries.delete(item);
+        this.candidates.delete(item);
+        this.oversized.delete(item);
+        for (const key of this.membership.get(item) ?? []) {
+          const cell = this.cells.get(key);
+          cell?.delete(item);
+          if (cell?.size === 0) this.cells.delete(key);
+        }
+        this.membership.delete(item);
         if (item.id == null) continue;
         const sameId = this.itemsById.get(item.id);
         sameId?.delete(item);
         if (sameId?.size === 0) this.itemsById.delete(item.id);
       }
+      this.dirty = true;
+      this.stats.active = this.active.size;
     };
   }
 
-  /** Suppressed ids release their collider now and are skipped by later loads. */
   setSuppressed(id: string, suppressed: boolean): void {
-    if (!suppressed) {
-      this.suppressedIds.delete(id);
-      return;
-    }
+    if (this.suppressedIds.has(id) === suppressed) return;
+    this.dirty = true;
+    if (!suppressed) { this.suppressedIds.delete(id); return; }
     this.suppressedIds.add(id);
     for (const item of this.itemsById.get(id) ?? []) {
-      const collider = this.entries.get(item);
+      const collider = this.active.get(item);
       if (collider == null) continue;
       this.remove(collider);
+      this.active.delete(item);
       this.entries.set(item, null);
     }
+    this.stats.active = this.active.size;
   }
 
   getBounds(id: string): { position: ColliderPosition; radius: number } | undefined {
@@ -70,42 +106,59 @@ export class ObjectColliderStream<T> {
     return item ? { position: item.position, radius: item.radius } : undefined;
   }
 
+  private search(anchor: ColliderPosition): void {
+    this.candidates.clear();
+    const range = OBJECT_COLLIDER_LOAD_DISTANCE + QUERY_MARGIN;
+    const min = anchor.map(value => Math.floor((value - range) / CELL_SIZE));
+    const max = anchor.map(value => Math.floor((value + range) / CELL_SIZE));
+    for (let x = min[0]; x <= max[0]; x++) for (let y = min[1]; y <= max[1]; y++) for (let z = min[2]; z <= max[2]; z++) {
+      for (const item of this.cells.get(`${x},${y},${z}`) ?? []) this.candidates.add(item);
+    }
+    for (const item of this.oversized) this.candidates.add(item);
+    this.queryAnchor = [...anchor];
+    this.dirty = false;
+    this.stats.searches++;
+    this.stats.candidates = this.candidates.size;
+  }
+
   update(anchor: ColliderPosition, now = () => performance.now()): boolean {
+    const sameAnchor = this.lastAnchor != null && anchor.every((value, i) => value === this.lastAnchor![i]);
+    if (sameAnchor && !this.dirty && this.settled) return true;
     const startedAt = now();
+    if (this.dirty || !this.queryAnchor || Math.hypot(
+      anchor[0] - this.queryAnchor[0], anchor[1] - this.queryAnchor[1], anchor[2] - this.queryAnchor[2],
+    ) >= QUERY_MARGIN) this.search(anchor);
+    this.lastAnchor = [...anchor];
     const pending: { item: StreamedCollider<T>; distance: number }[] = [];
-    let operations = 0;
-    for (const [item, collider] of this.entries) {
-      if (item.id != null && this.suppressedIds.has(item.id)) continue;
-      const distance = Math.hypot(
-        item.position[0] - anchor[0],
-        item.position[1] - anchor[1],
-        item.position[2] - anchor[2],
-      ) - item.radius;
-      if (collider == null && distance <= OBJECT_COLLIDER_LOAD_DISTANCE) {
-        pending.push({ item, distance });
-      }
+    for (const item of this.candidates) {
+      if (this.active.has(item) || (item.id != null && this.suppressedIds.has(item.id))) continue;
+      const itemDistance = distance(item, anchor);
+      if (itemDistance <= OBJECT_COLLIDER_LOAD_DISTANCE) pending.push({ item, distance: itemDistance });
     }
     pending.sort((a, b) => a.distance - b.distance);
+    let operations = 0;
     for (const { item } of pending) {
-      if (operations >= OBJECT_COLLIDER_FRAME_LIMIT
-        || (operations > 0 && now() - startedAt >= OBJECT_COLLIDER_FRAME_BUDGET_MS)) break;
-      this.entries.set(item, item.create());
-      operations += 1;
+      if (operations >= OBJECT_COLLIDER_FRAME_LIMIT || (operations > 0 && now() - startedAt >= OBJECT_COLLIDER_FRAME_BUDGET_MS)) break;
+      const collider = item.create();
+      this.entries.set(item, collider);
+      this.active.set(item, collider);
+      operations++;
     }
-    // Prioritize additions, and share the same frame budget with removals.
-    for (const [item, collider] of this.entries) {
-      if (operations >= OBJECT_COLLIDER_FRAME_LIMIT
-        || now() - startedAt >= OBJECT_COLLIDER_FRAME_BUDGET_MS) break;
-      if (collider == null) continue;
-      if (Math.hypot(
-        item.position[0] - anchor[0],
-        item.position[1] - anchor[1],
-        item.position[2] - anchor[2],
-      ) - item.radius <= OBJECT_COLLIDER_RELEASE_DISTANCE) continue;
+    let removalsPending = false;
+    for (const [item, collider] of this.active) {
+      if (distance(item, anchor) <= OBJECT_COLLIDER_RELEASE_DISTANCE) continue;
+      if (operations >= OBJECT_COLLIDER_FRAME_LIMIT || now() - startedAt >= OBJECT_COLLIDER_FRAME_BUDGET_MS) {
+        removalsPending = true;
+        break;
+      }
       this.remove(collider);
+      this.active.delete(item);
       this.entries.set(item, null);
-      operations += 1;
+      operations++;
     }
-    return pending.every(({ item }) => this.entries.get(item) != null);
+    const ready = pending.every(({ item }) => this.active.has(item));
+    this.settled = ready && !removalsPending;
+    this.stats.active = this.active.size;
+    return ready;
   }
 }
