@@ -18,6 +18,7 @@ type ProceduralPlayerModelProps = {
   bodyColor?: THREE.ColorRepresentation;
   isDead?: boolean;
   sampleGround?: boolean;
+  visualLod?: boolean;
   isInvulnerable?: boolean;
   castShadow?: boolean;
   /**
@@ -67,6 +68,7 @@ export function ProceduralPlayerModel({
   bodyColor = DEFAULT_PLAYER_COLOR,
   isDead = false,
   sampleGround = true,
+  visualLod = false,
   isInvulnerable = false,
   castShadow = true,
   sharedShaders = false,
@@ -97,6 +99,7 @@ export function ProceduralPlayerModel({
     bodyHalfHeight: BODY_HALF_HEIGHT,
     colliderBottom: COLLIDER_BOTTOM,
     sampleGround,
+    visualLod,
   });
 
   useLayoutEffect(() => {

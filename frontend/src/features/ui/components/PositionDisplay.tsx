@@ -11,18 +11,15 @@ export function PositionDisplay() {
     toIntegerPosition(usePlayerStatsStore.getState().position)
   );
 
-  useEffect(() => usePlayerStatsStore.subscribe((state, previousState) => {
-    const nextPosition = toIntegerPosition(state.position);
-    const previousPosition = toIntegerPosition(previousState.position);
-
-    if (
-      nextPosition[0] !== previousPosition[0]
-      || nextPosition[1] !== previousPosition[1]
-      || nextPosition[2] !== previousPosition[2]
-    ) {
-      setPosition(nextPosition);
-    }
-  }), []);
+  useEffect(() => {
+    const update = () => {
+      const next = toIntegerPosition(usePlayerStatsStore.getState().position);
+      setPosition(previous => next.every((value, index) => value === previous[index]) ? previous : next);
+    };
+    update();
+    const timer = window.setInterval(update, 100);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const [x, y, z] = position;
 

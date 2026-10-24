@@ -17,6 +17,7 @@ class SessionAuthorityTest {
     final DedicatedRoomRuntime runtime = new DedicatedRoomRuntime();
     final ActivityLeases leases = new ActivityLeases();
     final DedicatedSocketHandler handler = new DedicatedSocketHandler(server, null, clients, sessions, runtime, leases);
+    @org.junit.jupiter.api.AfterEach void shutdownHandler() { handler.shutdown(); }
 
     SocketIOClient socket(String player, String room) {
         SocketIOClient socket = mock(SocketIOClient.class);
@@ -29,6 +30,10 @@ class SessionAuthorityTest {
     void invoke(String name, Class<?>[] types, Object... args) throws Exception {
         Method method = DedicatedSocketHandler.class.getDeclaredMethod(name, types);
         method.setAccessible(true); method.invoke(handler, args);
+        if (name.equals("flushWorldStates")) {
+            var field = DedicatedSocketHandler.class.getDeclaredField("roomTasks"); field.setAccessible(true);
+            assertThat(((RoomTaskScheduler) field.get(handler)).awaitIdle(2000)).isTrue();
+        }
     }
     void message(SocketIOClient socket, DedicatedNetworkMessage message) throws Exception {
         var liveMessage = new DedicatedNetworkMessage(message.type(), message.data(), message.senderId(),
@@ -301,6 +306,9 @@ class SessionAuthorityTest {
         verify(server.getRoomOperations("a")).sendEvent(eq(DedicatedSocketEvents.ENEMY_DEATH),any());
         verify(server.getRoomOperations("b"),never()).sendEvent(eq(DedicatedSocketEvents.ENEMY_HIT),any());
         assertThat(runtime.drainEnemyHits("a")).isEmpty();
+        var ordered = inOrder(server.getRoomOperations("a"));
+        ordered.verify(server.getRoomOperations("a"), times(2)).sendEvent(eq(DedicatedSocketEvents.ENEMY_HIT), any());
+        ordered.verify(server.getRoomOperations("a")).sendEvent(eq(DedicatedSocketEvents.ENEMY_STATE), any());
     }
 
 }

@@ -7,7 +7,8 @@ import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { ThrowableRef } from "@/core/traits/ThrowableRef";
 import { computeGrenadeThrowKinematics } from "@/features/weapon/utils/computeGrenadeThrowKinematics";
-import { predictGrenadeTrajectory, type GrenadeTrajectoryPrediction } from "@/features/weapon/utils/predictGrenadeTrajectory";
+import { type GrenadeTrajectoryPrediction } from "@/features/weapon/utils/predictGrenadeTrajectory";
+import { TrajectoryPreviewCache } from '../utils/trajectoryPreviewCache';
 import { WEAPON_DEFS } from "@/features/weapon/weaponDefs";
 
 const MAX_PREVIEW_POINTS = 80;
@@ -18,7 +19,6 @@ const IMPACT_RING_POINT_RADIUS = 0.075;
 const _throwPosition = new THREE.Vector3();
 const _throwVelocity = new THREE.Vector3();
 const _throwKinematics = { position: _throwPosition, velocity: _throwVelocity };
-const _prediction: GrenadeTrajectoryPrediction = { points: [], impactPosition: null };
 const _circleNormal = new THREE.Vector3();
 const _ringTangent = new THREE.Vector3();
 const _ringBitangent = new THREE.Vector3();
@@ -33,6 +33,8 @@ export function GrenadeTrajectoryPreview() {
   const { world: rapierWorld } = useRapier();
   const pointsRef = useRef<THREE.InstancedMesh>(null);
   const impactRingRef = useRef<THREE.InstancedMesh>(null);
+  const predictionCache = useMemo(() => new TrajectoryPreviewCache(), []);
+  const prediction = useMemo<GrenadeTrajectoryPrediction>(() => ({ points: [], impactPosition: null }), []);
 
   const pointGeometry = useMemo(
     () => new THREE.SphereGeometry(TRAJECTORY_POINT_RADIUS, 8, 6),
@@ -66,21 +68,31 @@ export function GrenadeTrajectoryPreview() {
     let visible = false;
     let visiblePointCount = 0;
     let visibleImpactRing = false;
+    let cooking = false;
+    let updated = false;
     world.query(IsPlayer, CharacterRef, ThrowableRef).updateEach(([, character, throwable]) => {
       if (!throwable.isCooking) return;
+      cooking = true;
 
       const def = WEAPON_DEFS.GRENADE;
       computeGrenadeThrowKinematics(character, def, _throwKinematics);
-      predictGrenadeTrajectory({
+      const changed = predictionCache.update({
         position: _throwPosition,
         velocity: _throwVelocity,
         rapierWorld,
         ignoredRigidBody: character.rigidBody,
-      }, _prediction);
+      }, prediction, performance.now());
+      if (!changed) {
+        visiblePointCount = points.count;
+        visibleImpactRing = impactRing.visible;
+        visible = points.visible;
+        return;
+      }
+      updated = true;
 
-      const count = Math.min(_prediction.points.length, MAX_PREVIEW_POINTS);
+      const count = Math.min(prediction.points.length, MAX_PREVIEW_POINTS);
       for (let i = 0; i < count; i += 1) {
-        const point = _prediction.points[i];
+        const point = prediction.points[i];
         const scale = THREE.MathUtils.lerp(1, TRAJECTORY_POINT_MIN_SCALE, i / Math.max(1, count - 1));
         _instanceScale.setScalar(scale);
         _instanceMatrix.compose(point, _instanceRotation, _instanceScale);
@@ -88,8 +100,8 @@ export function GrenadeTrajectoryPreview() {
       }
       visiblePointCount = count > 1 ? count : 0;
 
-      if (_prediction.impactPosition) {
-        _circleNormal.copy(_prediction.impactPosition).normalize();
+      if (prediction.impactPosition) {
+        _circleNormal.copy(prediction.impactPosition).normalize();
         _ringTangent.crossVectors(_ringReference, _circleNormal);
         if (_ringTangent.lengthSq() < 0.000001) _ringTangent.set(1, 0, 0).cross(_circleNormal);
         _ringTangent.normalize();
@@ -97,7 +109,7 @@ export function GrenadeTrajectoryPreview() {
 
         for (let i = 0; i < IMPACT_RING_POINTS; i += 1) {
           const angle = (i / IMPACT_RING_POINTS) * Math.PI * 2;
-          _ringPointPosition.copy(_prediction.impactPosition)
+          _ringPointPosition.copy(prediction.impactPosition)
             .addScaledVector(_circleNormal, 0.04)
             .addScaledVector(_ringTangent, Math.cos(angle) * def.explosionRadius)
             .addScaledVector(_ringBitangent, Math.sin(angle) * def.explosionRadius);
@@ -109,13 +121,14 @@ export function GrenadeTrajectoryPreview() {
 
       visible = count > 1;
     });
+    if (!cooking) predictionCache.invalidate();
 
     points.count = visiblePointCount;
     points.visible = visiblePointCount > 0;
-    points.instanceMatrix.needsUpdate = visiblePointCount > 0;
+    if (updated && visiblePointCount > 0) points.instanceMatrix.needsUpdate = true;
     impactRing.count = visibleImpactRing && visible ? IMPACT_RING_POINTS : 0;
     impactRing.visible = visibleImpactRing && visible;
-    impactRing.instanceMatrix.needsUpdate = visibleImpactRing && visible;
+    if (updated && visibleImpactRing && visible) impactRing.instanceMatrix.needsUpdate = true;
   });
 
   return (

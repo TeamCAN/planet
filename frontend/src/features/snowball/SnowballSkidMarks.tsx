@@ -9,7 +9,7 @@ import Geometry from '@/features/planet/Geometry';
 import { getSharedTerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
 import { planetSettings } from '@/features/planet/constants';
 import { cornerOpacityScale } from './snowTrailCorner';
-import { clipTrailToTerrain, type TrailVertex } from './clipTrailToTerrain';
+import { clipTrailToTerrain, createTrailClipScratch, type TrailVertex } from './clipTrailToTerrain';
 import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection, setCpuGauge } from '@/global/utils/cpuFrameProfiler';
 
 const CAPACITY = 1536;
@@ -73,6 +73,7 @@ function grain(x: number, y: number, columns: number, rows: number): number {
 
 // Ground-conforming ribbon decals: fixed storage and one draw call for the trail.
 function createTrail() {
+    const clipScratch = createTrailClipScratch(true);
     const terrain = getSharedTerrainSurfaceIndex(new Geometry().snowyPlanetGeometry);
     const geometry = new THREE.BufferGeometry();
     const positions = new THREE.BufferAttribute(new Float32Array(CAPACITY * VERTICES_PER_SEGMENT * 3), 3);
@@ -140,7 +141,7 @@ function createTrail() {
     mesh.receiveShadow = true;
     mesh.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
     return {
-        mesh, positions, normals, colors, texture, uv, born, indices, terrain, time,
+        mesh, positions, normals, colors, texture, uv, born, indices, terrain, time, clipScratch,
         dirtyGeometrySlots: new Set<number>(), dirtyColorSlots: new Set<number>(),
         dirtyIndexSlots: new Set<number>(), activeSegments: 0,
         cornerSnowable: new Float32Array(ROW_SIZE * 2),
@@ -468,7 +469,7 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
                         writeVertex(a);
                         writeVertex(b);
                         writeVertex(c);
-                    });
+                    }, trail.clipScratch);
                 }
                 for (let vertex = vertexCount; vertex < trail.vertexCounts[slot]; vertex++) {
                     const index = slot * VERTICES_PER_SEGMENT + vertex;

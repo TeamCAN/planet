@@ -1,4 +1,4 @@
-import { Html } from '@react-three/drei';
+import { ProjectedLabel } from '@/global/components/ProjectedLabels';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useHitCooldownRemaining } from '@/features/snowball/stores/useHitCooldownStore';
 
@@ -20,7 +20,7 @@ export function NameTagLabel({displayName, isLocal = false, peerId }: NameTagLab
 
 
     return (
-        <Html center distanceFactor={12} style={{ pointerEvents: 'none' }} zIndexRange={[10, 0]}>
+        <ProjectedLabel distanceFactor={12} style={{ pointerEvents: 'none' }}>
             <div style={{
                  WebkitTextStroke: isLocal
                 ? '.5px rgba(255, 140, 0, 0.85)'
@@ -37,7 +37,7 @@ export function NameTagLabel({displayName, isLocal = false, peerId }: NameTagLab
                 {displayName}
             </div>
             {peerId && <HitCooldownBadges peerId={peerId} />}
-          </Html>
+          </ProjectedLabel>
     );
 }
 

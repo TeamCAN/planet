@@ -196,8 +196,11 @@ export function ItemField({ active = true }: { active?: boolean }) {
 
       body.count = visibleCount;
       glow.count = visibleCount;
-      body.instanceMatrix.needsUpdate = true;
-      glow.instanceMatrix.needsUpdate = true;
+      if (visibleCount > 0) for (const mesh of [body, glow]) {
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0, visibleCount * 16);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
     }
     if (!active) preparedSlotsRef.current = slots;
     if (profiling) recordCpuSection('Item field', performance.now() - startedAt);

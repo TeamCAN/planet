@@ -23,6 +23,7 @@ export function EnemyWeakPointMarkers() {
   useFrame(({ clock }) => {
     const mesh = markers.current;
     if (!mesh) return;
+    if (!scoped) { mesh.count = 0; return; }
     let count = 0;
     if (scoped) {
       const { dummy, up } = scratch.current;
@@ -41,7 +42,11 @@ export function EnemyWeakPointMarkers() {
       });
     }
     mesh.count = count;
-    mesh.instanceMatrix.needsUpdate = true;
+    if (count > 0) {
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0, count * 16);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   });
 
   return (

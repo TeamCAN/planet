@@ -1,3 +1,4 @@
+import { isColliderWorldReady } from '@/global/utils/colliderReadiness';
 import type { World } from "koota";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
@@ -26,6 +27,7 @@ const KNOCKBACK_MOVE_SPEED = 25;
 // Dispatches player movement to the scene-appropriate system: skip entirely while
 // the debug camera is active (no player control), otherwise pick snow/planet vs default movement.
 export const updatePlayerMovement = (world: World, rapierWorld: RapierWorld, delta: number) => {
+  if (!isColliderWorldReady(rapierWorld)) return;
   const pendingKnockback = useNetworkStore.getState().pendingKnockback;
   if (pendingKnockback) {
     cancelSnowDashForStun();

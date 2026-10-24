@@ -1,3 +1,4 @@
+import { setColliderReadiness } from '@/global/utils/colliderReadiness';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
@@ -34,6 +35,7 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
       if (collider.isValid()) world.removeCollider(collider, true);
     },
   ), [world]);
+  useEffect(() => () => setColliderReadiness(world, stream, true), [world, stream]);
   const register = useCallback<RegisterObjectColliders>((definitions) => stream.register(
     definitions.map((definition) => ({
       id: definition.id,
@@ -93,7 +95,7 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
   const updateStream = useCallback(() => {
     const profiling = isCpuFrameProfilerActive();
     const startedAt = profiling ? performance.now() : 0;
-    if (profiling) setCpuGauge('colliderCandidates', stream.size);
+    if (profiling) setCpuGauge('colliderRegistered', stream.size);
     try {
       const spawn = useSpawnStore.getState();
       const isGameplay = useSceneStore.getState().currentScene === 'PLANET';
@@ -105,12 +107,18 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
         return false;
       }
       const nextReady = stream.update(anchor);
+      if (profiling) {
+        setCpuGauge('colliderCandidates', stream.stats.candidates);
+        setCpuGauge('colliderActive', stream.stats.active);
+        setCpuGauge('colliderSearches', stream.stats.searches);
+      }
+      setColliderReadiness(world, stream, nextReady);
       setReady(nextReady);
       return nextReady;
     } finally {
       if (profiling) recordCpuSection('Collider stream', performance.now() - startedAt);
     }
-  }, [stream]);
+  }, [stream, world]);
 
   // Physics streaming must also make progress while the R3F frame loop is
   // throttled or paused in a background tab.
