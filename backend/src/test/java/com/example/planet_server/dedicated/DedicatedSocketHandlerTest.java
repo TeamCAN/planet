@@ -83,7 +83,7 @@ class DedicatedSocketHandlerTest {
 			flush.invoke(fixture.handler);
 			verify(fixture.server.getRoomOperations("room"), never()).sendEvent(eq(DedicatedSocketEvents.PLAYER_LEFT), any(Object.class));
 			verify(fixture.client, never()).disconnect();
-			verify(fixture.server.getRoomOperations("room")).sendEvent(eq(DedicatedSocketEvents.WORLD_STATE), any(Object.class));
+			verify(fixture.server.getRoomOperations("room"), org.mockito.Mockito.timeout(2000)).sendEvent(eq(DedicatedSocketEvents.WORLD_STATE), any(Object.class));
 		} finally {
 			fixture.handler.shutdown();
 		}

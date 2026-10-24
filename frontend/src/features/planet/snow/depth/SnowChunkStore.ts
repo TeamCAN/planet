@@ -25,6 +25,8 @@ class SnowChunkStoreImpl {
     // scratch
     private _baryScratch = new Float32Array(3);
     private _lastSampleChunkId = -1;
+    private mutationRevision = 0;
+    get revision(): number { return this.mutationRevision; }
 
     constructor() {
         for (let i = 0; i < ICOSAHEDRON_FACE_COUNT; i++) {
@@ -289,6 +291,7 @@ class SnowChunkStoreImpl {
     }
 
     private _notify(chunkId: number): void {
+        this.mutationRevision++;
         for (let i = 0; i < this._listeners.length; i++) {
             this._listeners[i](chunkId);
         }

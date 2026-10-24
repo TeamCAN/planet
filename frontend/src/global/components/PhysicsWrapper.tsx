@@ -3,6 +3,7 @@ import { useAfterPhysicsStep, useBeforePhysicsStep } from '@react-three/rapier';
 import { useEffect, useRef, useState } from "react";
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
+import { ProjectedLabels } from './ProjectedLabels';
 
 function PhysicsCpuProfiler() {
   const startedAt = useRef(0);
@@ -35,8 +36,7 @@ export function PhysicsWrapper({
 
   return (
     <Physics gravity={[0, 0, 0]} timeStep="vary" paused={paused || inactive} debug={collider}>
-      <PhysicsCpuProfiler />
-      {children}
+      <ProjectedLabels><PhysicsCpuProfiler />{children}</ProjectedLabels>
     </Physics>
   );
 }

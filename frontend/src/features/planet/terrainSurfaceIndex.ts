@@ -55,14 +55,19 @@ export class TerrainSurfaceIndex {
   }
 
   getTriangle(ref: number): [[number, number, number], [number, number, number], [number, number, number]] | null {
+    return this.getTriangleInto(ref, [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
+  }
+
+  getTriangleInto(ref: number, output: [[number, number, number], [number, number, number], [number, number, number]]) {
     const chunkIndex = Math.floor(ref / TRIANGLE_REF_STRIDE);
     const faceIndex = ref - chunkIndex * TRIANGLE_REF_STRIDE;
     const position = this.chunks[chunkIndex]?.position;
     if (!position || faceIndex < 0 || faceIndex * 3 + 2 >= position.count) return null;
-    return [0, 1, 2].map((corner) => {
+    for (let corner = 0; corner < 3; corner++) {
       const index = faceIndex * 3 + corner;
-      return [position.getX(index), position.getY(index), position.getZ(index)];
-    }) as [[number, number, number], [number, number, number], [number, number, number]];
+      output[corner][0] = position.getX(index); output[corner][1] = position.getY(index); output[corner][2] = position.getZ(index);
+    }
+    return output;
   }
 
   sample(

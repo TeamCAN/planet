@@ -22,6 +22,7 @@ import { withCameraView } from '@/features/graphic/gpuPreparation/landingScenePr
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 import { WaterDepthCache } from './waterDepthCache';
 import { WaterPassVisibility } from './waterPassVisibility';
+import { createWaterDepthCandidates } from './waterDepthCandidates';
 import { recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
@@ -61,6 +62,7 @@ function WaterChunk({ geometry, material, renderOrder }: WaterChunkProps) {
 
   return (
     <mesh
+      matrixAutoUpdate={false}
       ref={(mesh) => {
         meshRef.current = mesh;
         mesh?.layers.set(WATER_RENDER_LAYER);
@@ -105,7 +107,7 @@ function Water({
       root.add(new THREE.Mesh(terrain, DEPTH_ONLY_MATERIAL));
     }
     scene.add(root);
-    return { scene, root };
+    return { scene, root, updateCandidates: createWaterDepthCandidates(root, terrainChunks ?? geometry.snowyPlanetGeometry) };
   }, [depthEnabled, geometry, terrainChunks]);
   const depthRootRef = useRef<THREE.Group | null>(null);
   useLayoutEffect(() => {
@@ -171,6 +173,7 @@ function Water({
           }
         }
         if (cancelled) return;
+        depth.root.children.forEach(mesh => { mesh.visible = true; });
         syncDepthTransform();
         const view = camera.clone();
         const renderer = gl as unknown as WebGPURenderer;
@@ -220,6 +223,7 @@ function Water({
 
     if (depthPrepassActive && renderTarget && depthScene) {
       syncDepthTransform();
+      recordCpuCounter('Water depth candidates', depthScene.updateCandidates(camera));
       camera.updateWorldMatrix(true, false);
       const depthGeometries = terrainChunks ?? geometry.snowyPlanetGeometry;
       if (depthCache.matches(camera, depthScene.root.matrix, depthGeometries)) {

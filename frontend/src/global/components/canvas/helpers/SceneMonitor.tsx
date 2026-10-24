@@ -12,6 +12,7 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { beginCpuFrame, finishCpuFrame, readCpuGauge, readCpuProfileCapture, recordCpuTask, setCpuFrameProfilerActive, takeCpuCounterTotals, takeCpuSectionStats, type CpuSectionStats } from '@/global/utils/cpuFrameProfiler';
 import { recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 import { installRendererCpuProfiler } from '@/global/utils/rendererCpuProfiler';
+import { observeBrowserCpu } from '@/global/utils/browserCpuObserver';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useEnemyBalanceStore } from '@/features/enemy/stores/useEnemyBalanceStore';
 import { useGraphicsSettingsStore } from '@/features/graphic/settings/useGraphicsSettingsStore';
@@ -111,12 +112,14 @@ export default function SceneMonitor() {
     lastGpuResolveRef.current = performance.now();
     graphicsPerformanceCounters.reset();
     setCpuFrameProfilerActive(true);
+    const disconnectObserver = observeBrowserCpu();
     const uninstallRendererProfiler = installRendererCpuProfiler(renderer, scene, () => get().camera);
     if (capabilities.timestampQuery) setRendererTimestampTracking(renderer, true);
 
     return () => {
       mountedRef.current = false;
       setCpuFrameProfilerActive(false);
+      disconnectObserver();
       uninstallRendererProfiler();
       if (capabilities.timestampQuery) setRendererTimestampTracking(renderer, false);
     };
@@ -393,6 +396,10 @@ export default function SceneMonitor() {
           <Row label="Collider registered / active" value={`${readCpuGauge('colliderRegistered')} / ${readCpuGauge('colliderActive')}`} />
           <Row label="Collider searches (session)" value={readCpuGauge('colliderSearches').toLocaleString()} />
           <Row label="Aim casts / cache hits" value={`${formatCount(stats.cpuCounters['Aim physics casts'])} / ${formatCount(stats.cpuCounters['Aim cache hits'])}`} />
+          <Row label="Move input → submit ms" value={readCpuGauge('inputSubmitMs:move').toFixed(2)} />
+          <Row label="Look input → submit ms" value={readCpuGauge('inputSubmitMs:look').toFixed(2)} />
+          <Row label="Weapon input → submit ms" value={readCpuGauge('inputSubmitMs:weapon').toFixed(2)} />
+          <Row label="Compute submit CPU" value={formatTiming(stats.cpuSections['Compute submit CPU'] ?? null)} />
           <Row label="VFX active / sleeping" value={`${formatCount(stats.cpuCounters['VFX active updates'])} / ${formatCount(stats.cpuCounters['VFX sleeping updates'])}`} />
         </Section>
 

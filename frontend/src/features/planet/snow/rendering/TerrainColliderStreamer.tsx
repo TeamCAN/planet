@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/rapier';
+import { useRapier } from '@react-three/rapier';
 import { planetSettings } from '@/features/planet/constants';
 import { TerrainTileIndex, type UnitDirection } from './terrainTileIndex';
 import type { PlanetColliderTile } from '@/features/planet/planetColliderGeometry';
@@ -41,22 +41,17 @@ function PhysicsTerrainTile({
   tile: PlanetColliderTile;
   onReady: (id: number) => void;
 }) {
-  const queuedRef = useRef(false);
-  const handleRef = useCallback((collider: RapierCollider | null) => {
-    if (!collider || queuedRef.current) return;
-    queuedRef.current = true;
-    queueMicrotask(() => onReady(tile.id));
-  }, [onReady, tile.id]);
-
-  return (
-    <RigidBody type="fixed" colliders={false} collisionGroups={COLLISION_GROUPS.GROUND}>
-      <TrimeshCollider
-        ref={handleRef}
-        args={[tile.vertices, tile.indices]}
-        collisionGroups={COLLISION_GROUPS.GROUND}
-      />
-    </RigidBody>
-  );
+  const { world, rapier } = useRapier();
+  useEffect(() => {
+    const body = world.createRigidBody(rapier.RigidBodyDesc.fixed());
+    try {
+      world.createCollider(rapier.ColliderDesc.trimesh(tile.vertices, tile.indices).setCollisionGroups(COLLISION_GROUPS.GROUND), body);
+    } catch (error) { world.removeRigidBody(body); throw error; }
+    let mounted = true;
+    queueMicrotask(() => { if (mounted) onReady(tile.id); });
+    return () => { mounted = false; if (body.isValid()) world.removeRigidBody(body); };
+  }, [world, rapier, tile, onReady]);
+  return null;
 }
 
 // 플레이어 주변의 정확한 지형 충돌 타일만 Rapier 월드에 유지

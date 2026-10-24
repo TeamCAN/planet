@@ -9,6 +9,12 @@ export function installRendererCpuProfiler(
   getCamera: () => Camera,
 ): () => void {
   const originalRender = renderer.render;
+  const originalCompute = renderer.compute;
+  const measuredCompute: typeof renderer.compute = function (...args) {
+    const scope = beginCpuSection('Compute submit CPU');
+    try { return originalCompute.apply(renderer, args); }
+    finally { endCpuSection(scope); }
+  };
   const renderStack: Array<{ childMs: number; childDraws: number }> = [];
   const measuredRender: typeof renderer.render = (scene, camera) => {
     const profiling = isCpuFrameProfilerActive();
@@ -48,7 +54,9 @@ export function installRendererCpuProfiler(
     }
   };
   renderer.render = measuredRender;
+  renderer.compute = measuredCompute;
   return () => {
     if (renderer.render === measuredRender) renderer.render = originalRender;
+    if (renderer.compute === measuredCompute) renderer.compute = originalCompute;
   };
 }

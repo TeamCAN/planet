@@ -1,5 +1,7 @@
 import type { World } from 'koota';
 import * as THREE from 'three';
+import { StaticSphereIndex } from '@/global/utils/staticSphereIndex';
+import { recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 import {
   Cullable,
   type CullingInsideBehavior,
@@ -22,6 +24,9 @@ const _point = new THREE.Vector3();
 const _frustum = new THREE.Frustum();
 const _projectionView = new THREE.Matrix4();
 const _worldSphere = new THREE.Sphere();
+const _localFrustum = new THREE.Frustum();
+const _localProjectionView = new THREE.Matrix4();
+const instanceIndices = new WeakMap<CullingInstancedTarget, { tree: StaticSphereIndex<number>; candidates: number[] }>();
 
 interface CullingTargetOptions {
   readonly occluderRadius: number;
@@ -161,7 +166,7 @@ export function createInstancedCullingTarget(
     };
   });
 
-  return {
+  const target: CullingInstancedTarget = {
     kind: 'instanced',
     objects,
     coordinateRoot,
@@ -176,6 +181,10 @@ export function createInstancedCullingTarget(
     lastProjectionView: new THREE.Matrix4(),
     visibleIndices: matrices.map((_, index) => index),
   };
+  if (target.viewRole === 'main' && instances.length >= 128) {
+    instanceIndices.set(target, { tree: new StaticSphereIndex(instances.map((_, i) => i), i => instances[i].localBoundingSphere), candidates: [] });
+  }
+  return target;
 }
 
 export function updateCullingSystem(
@@ -266,16 +275,31 @@ function updateInstancedTarget(
     target.lastEnabled === true
     && target.lastDebugMainView === debugMainView
     && target.lastCameraPosition.distanceToSquared(cameraPosition) <= 1e-8
-    && target.lastProjectionView.equals(_projectionView)
+    && target.lastProjectionView.equals(_localProjectionView.multiplyMatrices(_projectionView, target.coordinateRoot.matrixWorld))
   ) return;
   target.lastEnabled = true;
   target.lastDebugMainView = debugMainView;
   target.lastCameraPosition.copy(cameraPosition);
-  target.lastProjectionView.copy(_projectionView);
+  target.lastProjectionView.multiplyMatrices(_projectionView, target.coordinateRoot.matrixWorld);
 
   const visibleIndices: number[] = [];
   const applyMainFrustum = target.viewRole === 'main';
-  for (let index = 0; index < target.instances.length; index += 1) {
+  let candidates: readonly number[] | undefined;
+  if (applyMainFrustum && target.instances.length >= 128) {
+    let indexed = instanceIndices.get(target);
+    if (!indexed) {
+      indexed = { tree: new StaticSphereIndex(target.instances.map((_, i) => i), i => target.instances[i].localBoundingSphere), candidates: [] };
+      instanceIndices.set(target, indexed);
+    }
+    _rootInverseMatrix.copy(target.coordinateRoot.matrixWorld).invert();
+    _localFrustum.copy(_frustum);
+    _localFrustum.planes.forEach(plane => plane.applyMatrix4(_rootInverseMatrix));
+    candidates = indexed.tree.queryFrustum(_localFrustum, indexed.candidates);
+    recordCpuCounter('Culling index visited', indexed.tree.visited);
+  }
+  recordCpuCounter('Culling instance candidates', candidates?.length ?? target.instances.length);
+  for (let candidate = 0; candidate < (candidates?.length ?? target.instances.length); candidate += 1) {
+    const index = candidates ? candidates[candidate] : candidate;
     const instance = target.instances[index];
     if (getCullingVisibility(
       cameraPosition,

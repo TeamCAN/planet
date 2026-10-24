@@ -1,3 +1,4 @@
+import { GroundProbeCache } from '../features/snowball/utils/GroundProbeCache';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3 } from 'three';
@@ -89,3 +90,19 @@ for (const rotate of [false, true]) {
     world.free();
 }
 console.log('Snowball slopes, finite steep crests, lateral continuity, buried anchors and filters passed.');
+
+const cachedWorld = new RAPIER.World({ x: 0, y: 0, z: 0 });
+const support = cachedWorld.createCollider(RAPIER.ColliderDesc.cuboid(10, 1, 10).setTranslation(0, 499, 0).setCollisionGroups(0x0001ffff));
+cachedWorld.step();
+const probeCache = new GroundProbeCache(), cachedPoint = new Vector3(), exactPoint = new Vector3(), candidate = new Vector3(0, 510, 0);
+for (let i = 0; i < 5; i++) {
+  const exact = probeSnowballGround(cachedWorld, candidate, up, 2, exactPoint);
+  const cached = probeSnowballGround(cachedWorld, candidate, up, 2, cachedPoint, undefined, probeCache);
+  assert.equal(cached, exact); assert(cachedPoint.distanceTo(exactPoint) < 1e-9);
+  if (i === 1) support.setHalfExtents({ x: 10, y: 3, z: 10 });
+  if (i === 2) support.setTranslation({ x: 0, y: 502, z: 0 });
+  if (i === 3) { cachedWorld.removeCollider(support, true); cachedWorld.createCollider(RAPIER.ColliderDesc.cuboid(10, 1, 10).setTranslation(0, 495, 0).setCollisionGroups(0x0001ffff)); }
+  cachedWorld.step();
+}
+cachedWorld.free();
+console.log('Stationary remote support cache preserves shape, pose and collider replacement invalidation.');
