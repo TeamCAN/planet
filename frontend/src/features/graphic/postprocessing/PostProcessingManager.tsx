@@ -1,3 +1,4 @@
+import { markPoseRenderSubmit } from '@/global/utils/poseTelemetry';
 import { FRAME_PRIORITY } from '@/global/framePriorities';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -264,6 +265,7 @@ export default function PostProcessingManager({
       if (scope) recordCpuSection('Render setup', Math.max(0, performance.now() - scope.startedAt - scope.childMs));
       endCpuSection(scope);
     }
+    if (success) markPoseRenderSubmit();
     // Frames from the previous pipeline do not validate the requested settings.
     if (success && visiblePipelineRef.current === pipelineRef.current) runtime.rendered();
   }, FRAME_PRIORITY.render);

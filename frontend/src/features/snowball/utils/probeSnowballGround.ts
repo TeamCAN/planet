@@ -22,6 +22,7 @@ export function probeSnowballGround(
     target: Vector3,
     excludeBody?: RigidBody,
 ): boolean {
+    recordCpuCounter('Ground probe calls', 1);
     const profiling = isCpuFrameProfilerActive();
     const startedAt = profiling ? performance.now() : 0;
     const supported = probeSnowballGroundImpl(world, candidate, fallbackUp, radius, target, excludeBody);
@@ -68,6 +69,7 @@ function probeSnowballGroundImpl(
     // this respects finite triangles at mountain crests and cannot extrapolate a
     // steep face into an arbitrarily high support plane.
     for (let iteration = 0; iteration < 256; iteration++) {
+        recordCpuCounter('Ground probe iterations', 1);
         const nearest = terrainColliders.length === 1
             ? terrainColliders[0].projectPoint(origin, false)
             : world.projectPoint(origin, false, undefined, undefined,

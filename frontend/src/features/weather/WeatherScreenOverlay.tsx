@@ -1,3 +1,4 @@
+import { beginCpuSection, endCpuSection } from '@/global/utils/cpuFrameProfiler';
 import { useEffect, useRef } from 'react';
 import { useTimeStore } from '@/features/time';
 import { useBiomeStore } from '@/features/biome/stores/useBiomeStore';
@@ -247,6 +248,8 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
     const resize = () => { sizeDirty = true; needsDraw = true; schedule(); };
 
     const render = (now: number) => {
+      const cpuOverlay = beginCpuSection('Weather DOM overlay');
+      try {
       animationFrame = 0;
       if (document.visibilityState === 'hidden') return;
       const delta = Math.min((now - previousTime) / 1000, 0.1);
@@ -322,6 +325,7 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
       }
       if (edgeProgress === edgeTarget && fullProgress === fullTarget) idleTimer = window.setTimeout(schedule, 100);
       else schedule();
+      } finally { endCpuSection(cpuOverlay); }
     };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);

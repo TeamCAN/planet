@@ -21,5 +21,14 @@ try {
   assert.ok(code.includes('void updateDormantVfx(system, delta);'));
   const helper = await fetch(`http://127.0.0.1:${port}/src/features/graphic/effects/vfxDormancy.ts`, { signal: AbortSignal.timeout(15000) });
   assert.equal(helper.status, 200);
+  for (const [modulePath, marker] of [
+    ['@react-three/rapier/dist/react-three-rapier.esm.js', 'Physics bridge'],
+    ['core-vfx/dist/index.js', 'submitVfxCompute(renderer,'],
+    ['socket.io-client/build/esm/socket.js', 'Socket dispatch'],
+  ]) {
+    const dependency = await fetch(`http://127.0.0.1:${port}/node_modules/${modulePath}?v=runtime-cpu`, { signal: AbortSignal.timeout(15000) });
+    assert.equal(dependency.status, 200);
+    assert.ok((await dependency.text()).includes(marker), modulePath);
+  }
   console.log('Vite development HTTP transform: dependency query URL, VFX adapter and helper resolution passed.');
 } finally { await server.close(); }

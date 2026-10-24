@@ -154,7 +154,7 @@ function randomGenerator(seed: number): () => number {
   };
 }
 
-export function getSnowImpactHillClusters(hill: SnowImpactHill): SnowImpactHillCluster[] {
+export function getSnowImpactHillClusters(hill: Pick<SnowImpactHill, 'id' | 'radius' | 'thickness' | 'height'>): SnowImpactHillCluster[] {
   const random = randomGenerator(hashString(hill.id));
   const angleOffset = random() * Math.PI * 2;
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
