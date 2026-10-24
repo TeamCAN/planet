@@ -15,6 +15,9 @@ const _gravity = new THREE.Vector3();
 const _segment = new THREE.Vector3();
 const _direction = new THREE.Vector3();
 const _hitPosition = new THREE.Vector3();
+const _ray = new Ray(_position, _direction);
+const pointPools = new WeakMap<GrenadeTrajectoryPrediction, THREE.Vector3[]>();
+const impactPoints = new WeakMap<GrenadeTrajectoryPrediction, THREE.Vector3>();
 
 export interface GrenadeTrajectoryPrediction {
   points: THREE.Vector3[];
@@ -29,12 +32,19 @@ export interface GrenadeTrajectoryInput {
 }
 
 export function predictGrenadeTrajectory(input: GrenadeTrajectoryInput, target: GrenadeTrajectoryPrediction) {
+  let pool = pointPools.get(target);
+  if (!pool) { pool = []; pointPools.set(target, pool); }
+  const append = (point: THREE.Vector3) => {
+    const index = target.points.length;
+    const cached = pool[index] ?? (pool[index] = new THREE.Vector3());
+    target.points.push(cached.copy(point));
+  };
   target.points.length = 0;
   target.impactPosition = null;
 
   _position.copy(input.position);
   _velocity.copy(input.velocity);
-  target.points.push(_position.clone());
+  append(_position);
 
   let traveled = 0;
   for (let i = 0; i < MAX_STEPS && traveled < MAX_DISTANCE; i += 1) {
@@ -52,7 +62,7 @@ export function predictGrenadeTrajectory(input: GrenadeTrajectoryInput, target: 
 
     _direction.copy(_segment).multiplyScalar(1 / segmentLength);
     const hit = input.rapierWorld.castRay(
-      new Ray(_position, _direction),
+      _ray,
       segmentLength,
       true,
       undefined,
@@ -63,14 +73,16 @@ export function predictGrenadeTrajectory(input: GrenadeTrajectoryInput, target: 
 
     if (hit) {
       _hitPosition.copy(_position).addScaledVector(_direction, hit.timeOfImpact);
-      target.points.push(_hitPosition.clone());
-      target.impactPosition = _hitPosition.clone();
+      append(_hitPosition);
+      let impact = impactPoints.get(target);
+      if (!impact) { impact = new THREE.Vector3(); impactPoints.set(target, impact); }
+      target.impactPosition = impact.copy(_hitPosition);
       return target;
     }
 
     traveled += segmentLength;
     _position.copy(_nextPosition);
-    target.points.push(_position.clone());
+    append(_position);
   }
 
   return target;

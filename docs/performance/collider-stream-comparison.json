@@ -1,0 +1,84 @@
+{
+  "measuredAt": "2026-10-23T21:37:29.439Z",
+  "node": "v22.17.0",
+  "referenceCommit": "b9888174f9412c309f3382a923f5373f1bd3e37b",
+  "scenario": "Stationary anchor on radius-500 sphere; no-op create/remove; fully prepare colliders, then 150 warmup + 500 samples; isolated Node comparison, not in-game CPU",
+  "rows": [
+    {
+      "registered": 1000,
+      "before": {
+        "p50Ms": 0.1039000000000101,
+        "p95Ms": 0.2430999999999699,
+        "maxMs": 1.693899999999985,
+        "stats": null
+      },
+      "after": {
+        "p50Ms": 0.00010000000003174137,
+        "p95Ms": 0.0002000000000066393,
+        "maxMs": 0.0017000000000280124,
+        "stats": {
+          "searches": 1,
+          "candidates": 53,
+          "active": 20
+        }
+      }
+    },
+    {
+      "registered": 5000,
+      "before": {
+        "p50Ms": 0.6370999999999185,
+        "p95Ms": 1.128400000000056,
+        "maxMs": 2.316599999999994,
+        "stats": null
+      },
+      "after": {
+        "p50Ms": 0.0001999999999497959,
+        "p95Ms": 0.0003000000000383807,
+        "maxMs": 0.013599999999996726,
+        "stats": {
+          "searches": 1,
+          "candidates": 253,
+          "active": 101
+        }
+      }
+    },
+    {
+      "registered": 10000,
+      "before": {
+        "p50Ms": 1.2528999999999542,
+        "p95Ms": 2.0010999999999513,
+        "maxMs": 3.1884000000000015,
+        "stats": null
+      },
+      "after": {
+        "p50Ms": 0.00009999999997489795,
+        "p95Ms": 0.0001999999999497959,
+        "maxMs": 0.0012000000001535227,
+        "stats": {
+          "searches": 1,
+          "candidates": 504,
+          "active": 202
+        }
+      }
+    },
+    {
+      "registered": 25000,
+      "before": {
+        "p50Ms": 2.0012000000001535,
+        "p95Ms": 2.2802999999998974,
+        "maxMs": 4.775000000000091,
+        "stats": null
+      },
+      "after": {
+        "p50Ms": 0.00009999999974752427,
+        "p95Ms": 0.00010000000020227162,
+        "maxMs": 0.0003999999998995918,
+        "stats": {
+          "searches": 1,
+          "candidates": 1264,
+          "active": 504
+        }
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { snowProjectionTouchesChunks } from './snowProjectionFootprint';
 import * as THREE from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { texture } from 'three/tsl';
@@ -134,6 +135,7 @@ class SnowDepthFieldImpl {
 
     if (this.needsWorldRefresh && this.snowCameraCentered) this.refreshWorld();
     backend.flush();
+    backend.update?.();
     if (!this.snowCameraCentered) {
       this.activateCamera(snowballPosition);
       return;
@@ -203,7 +205,9 @@ class SnowDepthFieldImpl {
     }
   }
 
-  refreshWorld(): void {
+  refreshWorld(chunks?: readonly number[]): void {
+    if (chunks && this.snowCameraCentered && !snowProjectionTouchesChunks(this.activeProjection.center, this.configValue.orthoHalfSize, chunks)
+      && (!this.recenterPending || !snowProjectionTouchesChunks(this.pendingProjection.center, this.configValue.orthoHalfSize, chunks))) return;
     if (!this.initialized || !this.backend || !this.snowCameraCentered
       || this.backend.prepared === false) {
       this.needsWorldRefresh = true;
@@ -217,7 +221,7 @@ class SnowDepthFieldImpl {
     this.clearSnowAreas([{ centerWorld, radius }]);
   }
 
-  clearSnowAreas(areas: ReadonlyArray<{ centerWorld: THREE.Vector3; radius: number }>): void {
+  clearSnowAreas(areas: ReadonlyArray<{ centerWorld: THREE.Vector3; radius: number }>, flush = true): void {
     const restoreEvents: SnowTrailEvent[] = [];
     for (const { centerWorld, radius } of areas) {
       if (radius <= 0) continue;
@@ -239,7 +243,7 @@ class SnowDepthFieldImpl {
     if (!this.initialized || !this.backend || !this.snowCameraCentered) return;
     if (this.backend.prepared === false) return;
     for (const event of restoreEvents) this.backend.restoreSnow(event);
-    this.backend.flush();
+    if (flush) this.backend.flush();
   }
 
   dispose(renderer?: WebGPURenderer): void {

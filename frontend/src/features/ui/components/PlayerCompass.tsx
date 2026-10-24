@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import * as THREE from 'three';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
@@ -11,7 +11,7 @@ import '@/features/ui/styles/player-compass.css';
 
 const HALF_VIEW_DEGREES = 90;
 const MAX_PLAYER_DISTANCE = 500;
-const UPDATE_INTERVAL_MS = 16;
+const UPDATE_INTERVAL_MS = 100;
 const CARDINALS: Record<number, string> = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
 
 type CompassMarker = {
@@ -42,17 +42,26 @@ function bearingOf(direction: THREE.Vector3) {
 
 export default function PlayerCompass() {
   const [state, setState] = useState<CompassState>({ heading: 0, markers: [] });
+  const scale = useRef<HTMLDivElement>(null);
+  const headingText = useRef<HTMLElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const latestHeading = useRef(0);
+
+  useLayoutEffect(() => {
+    if (scale.current) scale.current.style.transform = `translateX(${(state.heading - latestHeading.current) / 180 * 100}%)`;
+  }, [state.heading]);
 
   useEffect(() => {
     let frameId = 0;
     let lastUpdatedAt = 0;
     let continuousHeading = 0;
     let hasHeading = false;
+    let scaleHeading = 0;
+    let shownDegree = -1;
 
     const update = (now: number) => {
       frameId = requestAnimationFrame(update);
-      if (now - lastUpdatedAt < UPDATE_INTERVAL_MS) return;
-      lastUpdatedAt = now;
+      if (document.visibilityState === 'hidden') return;
 
       const cameraState = useCameraStore.getState();
       const camera = cameraState.isDebugCamera
@@ -80,8 +89,24 @@ export default function PlayerCompass() {
         continuousHeading += normalizeDegrees(measuredHeading - compassDegrees(continuousHeading));
       }
       const heading = continuousHeading;
+      latestHeading.current = heading;
+      const nextScaleHeading = Math.floor(heading / 15) * 15;
+      if (nextScaleHeading !== scaleHeading) {
+        scaleHeading = nextScaleHeading;
+        setState(current => ({ ...current, heading: scaleHeading }));
+      }
+      if (scale.current) scale.current.style.transform = `translateX(${(scaleHeading - heading) / 180 * 100}%)`;
+      const degree = Math.round(compassDegrees(heading));
+      if (degree !== shownDegree) {
+        shownDegree = degree;
+        if (headingText.current) headingText.current.textContent = degree.toString().padStart(3, '0');
+        root.current?.setAttribute('aria-label', `방향 ${degree}도`);
+      }
+      if (now - lastUpdatedAt < UPDATE_INTERVAL_MS) return;
+      lastUpdatedAt = now;
       const transforms = useRemotePlayerStore.getState().remotePlayers;
       const names = useNameTagStore.getState().nameTags;
+      const colors = useNetworkStore.getState().playerColors;
 
       const markers = Object.entries(transforms).reduce<CompassMarker[]>((visibleMarkers, [id, transform]) => {
         const interpolated = remoteInterpolatedPositions.get(id);
@@ -102,15 +127,19 @@ export default function PlayerCompass() {
         visibleMarkers.push({
           id,
           name: names[id]?.displayName ?? id.slice(0, 8),
-          color: getPlayerColor(id, useNetworkStore.getState().playerColors),
-          distance,
-          offset: THREE.MathUtils.clamp(relativeBearing / HALF_VIEW_DEGREES, -1, 1),
+          color: getPlayerColor(id, colors),
+          distance: Math.round(distance),
+          offset: Math.round(THREE.MathUtils.clamp(relativeBearing / HALF_VIEW_DEGREES, -1, 1) * 1000) / 1000,
           edge,
         });
         return visibleMarkers;
       }, []);
 
-      setState({ heading, markers });
+      setState(current => current.markers.length === markers.length && markers.every((marker, index) => {
+        const previous = current.markers[index];
+        return marker.id === previous.id && marker.name === previous.name && marker.color === previous.color
+          && marker.distance === previous.distance && marker.offset === previous.offset && marker.edge === previous.edge;
+      }) ? current : { ...current, markers });
     };
 
     frameId = requestAnimationFrame(update);
@@ -126,7 +155,7 @@ export default function PlayerCompass() {
   });
 
   return (
-    <section className="player-compass" aria-label={`방향 ${Math.round(compassDegrees(state.heading))}도`}>
+    <section ref={root} className="player-compass" aria-label="방향 0도">
       <div className="player-compass__markers" aria-label="다른 플레이어 방향">
         {state.markers.map((marker) => (
           <div
@@ -141,7 +170,7 @@ export default function PlayerCompass() {
           </div>
         ))}
       </div>
-      <div className="player-compass__scale" aria-hidden="true">
+      <div ref={scale} className="player-compass__scale" aria-hidden="true">
         {ticks.map((tick) => (
           <span
             className={`player-compass__tick${CARDINALS[tick.degrees] ? ' is-cardinal' : ''}`}
@@ -153,7 +182,7 @@ export default function PlayerCompass() {
           </span>
         ))}
       </div>
-      <div className="player-compass__center" aria-hidden="true"><i /><strong>{Math.round(compassDegrees(state.heading)).toString().padStart(3, '0')}</strong></div>
+      <div className="player-compass__center" aria-hidden="true"><i /><strong ref={headingText}>000</strong></div>
     </section>
   );
 }

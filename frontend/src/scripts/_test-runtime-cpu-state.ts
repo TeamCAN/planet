@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { applySphericalGravity } from '../features/gravity/applySphericalGravity';
+import { useWeaponHudStore } from '../features/weapon/stores/useWeaponHudStore';
+import { useThrowableHudStore } from '../features/weapon/stores/useThrowableHudStore';
+
+await RAPIER.init();
+const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+world.timestep = 1 / 60;
+const ground = world.createCollider(RAPIER.ColliderDesc.cuboid(20, 1, 20).setTranslation(0, 499, 0));
+const box = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(0, 502, 0));
+world.createCollider(RAPIER.ColliderDesc.cuboid(0.5, 0.5, 0.5), box);
+for (let frame = 0; frame < 900; frame++) { applySphericalGravity(world, 1 / 60, 9.81); world.step(); }
+assert.ok(box.isSleeping(), 'Supported bodies must reach sleep under spherical gravity');
+assert.equal(applySphericalGravity(world, 1 / 60, 9.81), 0);
+world.removeCollider(ground, true);
+world.step();
+assert.ok(!box.isSleeping(), 'Support removal must wake the supported body');
+for (let frame = 0; frame < 60; frame++) { applySphericalGravity(world, 1 / 60, 9.81); world.step(); }
+assert.ok(box.translation().y < 498, 'Woken bodies must fall when their support is removed');
+box.sleep();
+box.applyImpulse({ x: 1, y: 0, z: 0 }, true);
+assert.ok(!box.isSleeping(), 'External impulses must reactivate sleeping objects');
+assert.equal(applySphericalGravity(world, 1 / 60, 9.81), 1);
+box.sleep();
+applySphericalGravity(world, 1 / 60, -9.81);
+assert.ok(!box.isSleeping(), 'Changing gravity strength must invalidate sleep');
+world.free();
+
+useWeaponHudStore.getState().reset();
+let changes = 0;
+const stop = useWeaponHudStore.subscribe(() => changes++);
+const initial = useWeaponHudStore.getState();
+for (let i = 0; i < 100; i++) initial.setSnapshot({ ...initial, ammo: { ...initial.ammo } });
+assert.equal(changes, 0, 'Identical weapon HUD snapshots must not publish');
+initial.setSnapshot({ ...initial, isAiming: true });
+assert.equal(changes, 1, 'Aim transitions must publish immediately');
+const aimed = useWeaponHudStore.getState();
+aimed.setSnapshot({ ...aimed, gauge: { kind: 'heat', value: 0.101, locked: false } });
+const before = changes;
+aimed.setSnapshot({ ...aimed, gauge: { kind: 'heat', value: 0.102, locked: false } });
+assert.equal(changes, before, 'Sub-display gauge changes must not publish');
+aimed.setSnapshot({ ...aimed, gauge: { kind: 'heat', value: 0.102, locked: true } });
+assert.equal(changes, before + 1, 'Overheat lock transitions must publish immediately');
+stop();
+useWeaponHudStore.getState().reset();
+useThrowableHudStore.getState().reset();
+let throwableChanges = 0;
+const stopThrowable = useThrowableHudStore.subscribe(() => throwableChanges++);
+const throwable = useThrowableHudStore.getState();
+for (let i = 0; i < 100; i++) throwable.setSnapshot({ ...throwable });
+assert.equal(throwableChanges, 0);
+throwable.setSnapshot({ ...throwable, isCooking: true, cookStartedAt: 100 });
+assert.equal(throwableChanges, 1);
+stopThrowable();
+useThrowableHudStore.getState().reset();
+console.log('Gravity sleep, support removal, external wake and semantic HUD publication passed.');

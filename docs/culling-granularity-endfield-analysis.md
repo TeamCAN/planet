@@ -1,6 +1,8 @@
 # 컬링 세분화와 Endfield ECS 발표의 적용 가능성
 
-작성: 2026-10-03 · 상태: 소스 및 첨부자료 기반 설계, 인게임 성능 미측정
+최초 작성: 2026-10-03 · 최신 검토: 2026-10-24 · 기준 HEAD: `b988817`
+
+**현재 상태: 기본 horizon + frustum 통합과 Debug 표시 구현 완료.** 1~12장은 10월 3일의 설계·검토 이력이며, 그 안의 “현재”는 당시 코드를 가리킨다. 특히 12장의 대상 누락·projection 규약 문제는 이후 `90ff056`에서 보완됐다. 최신 구현 범위와 남은 계획은 [13장](#13-2026-10-24-구현-완료-반영)을 기준으로 한다. 이번 갱신에서는 인게임 개선량을 재측정하지 않았다.
 
 ## 1. 판단
 
@@ -275,11 +277,11 @@ WASM SIMD/worker는 후보지만 native C++의 cycle 수를 JS/WASM 성능으로
 
 제품 코드는 변경하지 않았다. 문서에 제시한 수치 중 descriptor 수는 소스에서 계산한 값이며, 실험 해상도·순서·자료구조는 제안이다. 첨부자료의 다른 게임 성능 수치를 우리 프로젝트의 예상 절감치로 사용하지 않았다.
 
-## 12. 후속 구현 검토: 위에서 본 Debug Camera 화면
+## 12. 2026-10-03 구현 검토 이력: 위에서 본 Debug Camera 화면
 
 2026-10-03, 사용자가 다른 세션에서 작업한 변경과 플레이어 수직 상공에서 찍은 화면을 검토했다. 이번 검토는 해당 세션의 변경을 덮어쓰지 않고 현재 working tree를 읽은 결과다.
 
-### 현재 결과는 요청의 일부만 충족
+### 당시 결과는 요청의 일부만 충족
 
 `PlanetCullingRoot`는 debugCamera + showCulling일 때 basicCamera를 기준으로 선택한다. 이 방향은 맞다. 하지만 custom frustum 활성화가 SnowShell의 두 mesh 유형에만 연결되어 있다.
 
@@ -309,3 +311,31 @@ WASM SIMD/worker는 후보지만 native C++의 cycle 수를 JS/WASM 성능으로
 6. 누락된 대상 연결 후에도 과도한 잔존이 있으면 bounds·경계 face 정책·추가 세분화를 조정한다.
 
 기존 분석의 방향은 유지하되, 첫 단계의 제한된 Snow shell 개선을 전체 장면의 horizon + frustum 통합 완료로 간주해서는 안 된다. 원래 계획에서도 이 시각적 인수 조건을 첫 단계에 더 명확히 적었어야 한다.
+
+## 13. 2026-10-24 구현 완료 반영
+
+사용자의 완료 확인과 현재 소스를 근거로 기본 통합을 완료 처리한다. 12장의 수정 요구를 다시 실행하지 않는다. 참고 소스: [컬링 system](../frontend/src/core/systems/updateCullingSystem.ts), [Root](../frontend/src/features/planet/culling/PlanetCullingRoot.tsx), [Debug overlay](../frontend/src/features/planet/culling/PlanetCullingDebugOverlay.tsx), [instance main/shadow 연결](../frontend/src/global/components/canvas/helpers/InstancedPlanetObjects.tsx).
+
+| 이전 요구 | 현재 상태 | 계획 처리 |
+| --- | --- | --- |
+| Snow shell 외 지형 연결 | Snow 기본 지형·Ember·물·얼음의 geometry frustum opt-in | 완료, 대상 누락 수정 반복 제외 |
+| 식생 등 instance frustum | 개별 bounds를 main frustum으로 판정하고 visible prefix 구성 | 완료; 후보 순회·복사 비용은 측정 후 보강 |
+| projection 규약 | camera.coordinateSystem 및 reversedDepth 전달 | 완료, WebGPU/WebGL 회귀 유지 |
+| Debug에서 플레이어 시야 관측 | debugCamera + showCulling이면 basicCamera 기준 판정 | 완료; 관측 카메라 이동과 기준 카메라 이동을 구분해 검증 |
+| frustum·bounds 표시 | showCullingBounds가 켜지면 CameraHelper와 main bounds 표시, 최대 512개 | 완료; 표시 제한을 전체 Cullable 수로 해석하지 않음 |
+| 화면 밖 caster 보존 | main/shadow 역할 및 proxy/layer 분리, CSM/fallback shadow camera layer 연결 | 완료; 캐스케이드별 최소 후보 집합은 별도 후속 |
+| 테스트 확대 | geometry·instance·shadow·FOV·WebGPU projection 회귀 추가 | 실제 브라우저 그림자/투명 객체 검증은 별도 |
+
+### 남은 최적화와 착수 조건
+
+1. **먼저 현재 비용을 측정:** 등록/방문/visible 수, membership 변경 수, matrix copy·upload, main/shadow/depth 제출 시간과 CPU/GPU 분포를 수집한다. 성능 baseline은 Debug bounds OFF로 측정한다.
+2. **갱신 빈도 확인:** 75ms 생략 조건은 camera world/projection matrix가 같아야 한다. TPS 추적·회전·ADS FOV 변화에서는 매 프레임 컬링될 수 있다. 즉각적인 frustum 갱신을 유지하면서 horizon·bounds 준비의 재사용 가능성을 측정한다.
+3. **후보 순회가 클 때:** C2의 TypedArray/SoA·공간 계층을 같은 visible 결과로 비교한다. 새로운 ECS 프레임워크나 전면 교체는 전제하지 않는다.
+4. **경계 제출이 클 때:** 현재 subchunk와 선택적 far face 해체를 기준으로 C3/C5를 재설계한다. 화면 밖 geometry가 남는 양만으로 추가 분할을 결정하지 않고 draw/CPU/GPU 손익으로 채택한다.
+5. **패스 중복이 클 때:** C4의 main/shadow 기본 분리는 완료된 상태에서 시작한다. 캐스케이드·water depth의 후보를 더 좁히는 안만 남기고, offscreen caster 누락을 회귀 조건으로 둔다.
+
+컬링은 bounds가 frustum에 걸친 mesh 전체를 남길 수 있다. 따라서 상공에서 본 잔존 영역이 frustum의 지면 교차선과 정확히 일치할 필요는 없다. 플레이어 뒤 main 객체가 남는다면 기준 카메라·해당 bounds·지원 대상·shadow 전용 여부를 먼저 확인하고, 큰 bounds만 남는 경우에 추가 분할을 검토한다. 이 설명은 과거 화면의 원인을 새로 확정하는 것이 아니다.
+
+### 현재 전체 CPU 계획과의 관계
+
+[전체 계획](runtime-cpu-optimization-plan.md)의 R04 기본 통합은 완료이며 계층·추가 분할은 조건부 P2다. 현재 우선 대상은 collider 후보 검색, TPS ADS/레이저 쿼리 중복, 빈 드론/탄/이펙트 갱신, HUD, 렌더 패스 비용이다. 실제 측정에서 컬링이 지배적이면 다시 앞당긴다. 완료된 컬링으로 절감된 시간을 추정해 다른 항목의 예상값과 합산하지 않는다.
