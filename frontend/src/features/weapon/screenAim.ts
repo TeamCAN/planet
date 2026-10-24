@@ -4,6 +4,7 @@ import type { World } from "koota";
 import { EnemyRef } from "@/core/traits/EnemyRef";
 import { ThreeRef } from "@/core/traits/ThreeRef";
 import { beginCpuSection, endCpuSection, recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
+import { AimTargetIndex, measureAimTarget, type AimTarget } from './aimTargetIndex';
 
 // Enemies use visible geometry; surfaces, players and dummies use physics.
 const RAY_GROUPS = (0x8000 << 16) | 0x0189;
@@ -12,11 +13,12 @@ raycaster.layers.enableAll();
 const intersections: THREE.Intersection[] = [];
 const aimCache: { world: World; physics: RapierWorld; range: number; excludeBody: RigidBody; result: ScreenAim }[] = [];
 let cacheActive = false;
+let targetIndex: { world: World; index: AimTargetIndex } | null = null;
 
 // pose 변경이 없는 동기 ADS·beam·발사 구간 안에서만 결과 공유
-export function beginAimQueryBatch(): void { aimCache.length = 0; cacheActive = true; }
-export function endAimQueryBatch(): void { aimCache.length = 0; cacheActive = false; }
-export function invalidateAimQueryBatch(): void { aimCache.length = 0; }
+export function beginAimQueryBatch(): void { aimCache.length = 0; targetIndex = null; cacheActive = true; }
+export function endAimQueryBatch(): void { aimCache.length = 0; targetIndex = null; cacheActive = false; }
+export function invalidateAimQueryBatch(): void { aimCache.length = 0; targetIndex = null; }
 
 export interface ScreenAim {
   origin: THREE.Vector3;
@@ -54,10 +56,18 @@ export function resolveAimRay(world: World, physics: RapierWorld, origin: THREE.
     raycaster.set(origin, direction);
     raycaster.near = 0;
     raycaster.far = distance;
-    world.query(EnemyRef, ThreeRef).updateEach(([enemy, model]) => {
-      if (!model.visible || enemy.hp <= 0) return;
+    if (!cacheActive || targetIndex?.world !== world) {
+      const targets: AimTarget[] = [];
+      world.query(EnemyRef, ThreeRef).updateEach(([enemy, model]) => {
+        if (!model.visible || enemy.hp <= 0) return;
+        targets.push({ id: enemy.id, model, bounds: measureAimTarget(model), order: targets.length });
+      });
+      targetIndex = { world, index: new AimTargetIndex(targets) };
+      recordCpuCounter('Aim indexed targets', targets.length);
+    }
+    for (const target of targetIndex.index.query(raycaster.ray, distance)) {
+      const model = target.model;
       recordCpuCounter('Aim enemy candidates', 1);
-      model.updateWorldMatrix(true, true);
       recordCpuCounter('Aim exact mesh tests', 1);
       intersections.length = 0;
       const hit = raycaster.intersectObject(model, true, intersections).find(hit => {
@@ -70,15 +80,15 @@ export function resolveAimRay(world: World, physics: RapierWorld, origin: THREE.
       });
       if (hit && hit.distance < distance) {
         distance = hit.distance;
-        enemyId = enemy.id;
+        enemyId = target.id;
         raycaster.far = distance;
       }
-    });
+    }
     const result = { origin: origin.clone(), direction: direction.clone(),
       point: origin.clone().addScaledVector(direction, distance), enemyId, cameraHit };
     if (cacheActive && aimCache.length < 8) aimCache.push({ world, physics, range, excludeBody, result });
     return result;
-  } finally { endCpuSection(scope); }
+  } finally { if (!cacheActive) targetIndex = null; endCpuSection(scope); }
 }
 
 export function resolveScreenAim(world: World, physics: RapierWorld, camera: THREE.Camera,

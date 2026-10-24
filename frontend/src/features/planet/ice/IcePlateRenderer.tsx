@@ -7,7 +7,8 @@ import { COLLISION_GROUPS } from '@/global/constants';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { createIcePlateShader } from '@/features/graphic/shader/tsl/icePlateShader';
-import { buildIcePlateGeometry } from './icePlateGeometry';
+import { IcePlateRuntimeWorker } from './icePlateRuntimeWorker';
+import { IcePlateResidency } from './IcePlateResidency';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { getPreparedIcePlate, prepareIcePlates } from './icePlatePreparation';
@@ -59,9 +60,7 @@ interface SourceChunk {
   bounds: THREE.Sphere;
 }
 
-function createPlateChunk(source: SourceChunk, sourceIndex: number): PlateChunk | null {
-  const prepared = getPreparedIcePlate(source.geometry);
-  const geometry = prepared === undefined ? buildIcePlateGeometry(source.geometry) : prepared;
+function createPlateChunk(geometry: THREE.BufferGeometry | null, sourceIndex: number, ownsGeometry: boolean): PlateChunk | null {
   if (!geometry?.boundingSphere) return null;
   const colliderVertices = geometry.getAttribute('position').array as Float32Array;
   const colliderIndices = new Uint32Array(colliderVertices.length / 3);
@@ -72,7 +71,7 @@ function createPlateChunk(source: SourceChunk, sourceIndex: number): PlateChunk 
     bounds: geometry.boundingSphere.clone(),
     colliderVertices,
     colliderIndices,
-    ownsGeometry: prepared === undefined,
+    ownsGeometry,
   };
 }
 
@@ -163,6 +162,7 @@ export function IcePlateRenderer({
       bounds: geometry.boundingSphere?.clone() ?? new THREE.Sphere(),
     };
   }), [chunks]);
+  const runtimeWorker = useMemo(() => new IcePlateRuntimeWorker(chunks), [chunks]);
   const [plateChunks, setPlateChunks] = useState<PlateChunk[]>([]);
   const [preview, setPreview] = useState<{ geometries: THREE.BufferGeometry[]; ready: boolean }>({ geometries: [], ready: false });
   const previewGeometries = preview.geometries;
@@ -216,43 +216,82 @@ export function IcePlateRenderer({
   const generationPendingRef = useRef(false);
   const generationEpochRef = useRef(0);
   const generationReadyAtRef = useRef(Number.POSITIVE_INFINITY);
-  const [preparedAnchor, setPreparedAnchor] = useState<string | null>(null);
+  const [preparedAnchor, setPreparedAnchor] = useState<{ key: string; source: SourceChunk[] } | null>(null);
   const [requiredColliderIds, setRequiredColliderIds] = useState<number[]>([]);
   const [readyColliderIds, setReadyColliderIds] = useState<ReadonlySet<number>>(new Set());
   const anchorKey = physicsAnchor?.join(',') ?? '';
 
   useEffect(() => {
-    if (!physics || !physicsAnchor) return;
-    const anchor = new THREE.Vector3(...physicsAnchor).normalize().multiplyScalar(planetSettings.radius);
+    generatedIndicesRef.current.clear();
+    plateChunksRef.current = [];
+    const epochState = generationEpochRef;
+    const epoch = epochState.current;
+    queueMicrotask(() => {
+      if (epoch !== epochState.current) return;
+      setPlateChunks([]);
+      setReadyColliderIds(new Set());
+    });
+    generationPendingRef.current = false;
+    return () => {
+      epochState.current++;
+      runtimeWorker.dispose();
+      for (const chunk of plateChunksRef.current) if (chunk.ownsGeometry) chunk.geometry.dispose();
+      plateChunksRef.current = [];
+    };
+  }, [runtimeWorker]);
+
+  const generateChunk = useCallback(async (index: number) => {
+    const prepared = getPreparedIcePlate(sourceChunks[index].geometry);
+    const geometry = prepared === undefined ? await runtimeWorker.generate(sourceChunks[index].geometry) : prepared;
+    return createPlateChunk(geometry, index, prepared === undefined);
+  }, [runtimeWorker, sourceChunks]);
+
+  useEffect(() => {
+    if (!physics || !anchorKey) return;
+    let cancelled = false;
+    const epochState = generationEpochRef;
+    const epoch = epochState.current;
+    const coordinates = anchorKey.split(',').map(Number);
+    const anchor = new THREE.Vector3(coordinates[0], coordinates[1], coordinates[2]).normalize().multiplyScalar(planetSettings.radius);
     const nearby = sourceChunks
       .map((source, index) => ({ index, distance: Math.max(0, anchor.distanceTo(source.bounds.center) - source.bounds.radius) }))
       .filter(({ distance }) => distance <= 8)
       .sort((a, b) => a.distance - b.distance);
-    const nearbyIds = new Set(nearby.map(({ index }) => index));
-    const next: PlateChunk[] = [];
-    for (const { index } of nearby) {
-      if (generatedIndicesRef.current.has(index)) continue;
-      generatedIndicesRef.current.add(index);
-      const chunk = createPlateChunk(sourceChunks[index], index);
-      if (chunk) next.push(chunk);
-    }
-    if (next.length > 0) setPlateChunks((current) => [...current, ...next]);
-    setRequiredColliderIds([
-      ...plateChunksRef.current.filter((chunk) => nearbyIds.has(chunk.sourceIndex)),
-      ...next,
-    ].map((chunk) => chunk.sourceIndex));
-    setPreparedAnchor(anchorKey);
-  }, [anchorKey, physics, sourceChunks]);
-
-  useEffect(() => {
-    plateChunksRef.current = plateChunks;
-  }, [plateChunks]);
+    generationPendingRef.current = true;
+    void (async () => {
+      for (const { index } of nearby) {
+        if (cancelled || epoch !== generationEpochRef.current) return;
+        if (generatedIndicesRef.current.has(index)) continue;
+        const chunk = await generateChunk(index);
+        if (cancelled || epoch !== generationEpochRef.current) {
+          if (chunk?.ownsGeometry) chunk.geometry.dispose();
+          return;
+        }
+        generatedIndicesRef.current.add(index);
+        if (chunk) {
+          plateChunksRef.current = [...plateChunksRef.current, chunk];
+          setPlateChunks(plateChunksRef.current);
+        }
+      }
+      if (cancelled) return;
+      const nearbyIds = new Set(nearby.map(({ index }) => index));
+      setRequiredColliderIds(plateChunksRef.current.filter(chunk => nearbyIds.has(chunk.sourceIndex)).map(chunk => chunk.sourceIndex));
+      setPreparedAnchor({ key: anchorKey, source: sourceChunks });
+    })().catch((error: unknown) => {
+      if (!cancelled) console.error('얼음판 런타임 준비 실패', error);
+    }).finally(() => { if (!cancelled && epoch === generationEpochRef.current) generationPendingRef.current = false; });
+    return () => { cancelled = true; epochState.current++; runtimeWorker.dispose(); generationPendingRef.current = false; };
+  }, [anchorKey, physics, sourceChunks, generateChunk, runtimeWorker]);
 
   useEffect(() => {
     generationReadyAtRef.current = performance.now() + GENERATION_DELAY_MS;
   }, []);
 
-  useFrame(() => {
+  const searchElapsed = useRef(0);
+  useFrame((_, delta) => {
+    searchElapsed.current += delta;
+    if (searchElapsed.current < 0.1) return;
+    searchElapsed.current = 0;
     if (!physics) return;
     const basicCamera = useCameraStore.getState().basicCameraRef;
     if (!basicCamera) return;
@@ -273,34 +312,47 @@ export function IcePlateRenderer({
     }
 
     if (nearestIndex < 0) return;
-    generatedIndicesRef.current.add(nearestIndex);
     generationPendingRef.current = true;
     const epoch = generationEpochRef.current;
-    const source = sourceChunks[nearestIndex];
-    window.setTimeout(() => {
-      const chunk = createPlateChunk(source, nearestIndex);
+    void generateChunk(nearestIndex).then((chunk) => {
       if (epoch !== generationEpochRef.current) {
         if (chunk?.ownsGeometry) chunk.geometry.dispose();
         return;
       }
-      if (chunk) setPlateChunks((current) => [...current, chunk]);
-      generationPendingRef.current = false;
-    }, 0);
+      generatedIndicesRef.current.add(nearestIndex);
+      if (chunk) {
+        plateChunksRef.current = [...plateChunksRef.current, chunk];
+        setPlateChunks(plateChunksRef.current);
+      }
+    }).catch((error: unknown) => {
+      if (epoch === generationEpochRef.current) {
+        generatedIndicesRef.current.delete(nearestIndex);
+        generationReadyAtRef.current = performance.now() + 1000;
+        console.error('얼음판 런타임 생성 실패', error);
+      }
+    }).finally(() => { if (epoch === generationEpochRef.current) generationPendingRef.current = false; });
   });
 
-  useEffect(() => () => {
-    generationEpochRef.current += 1;
-    for (const chunk of plateChunksRef.current) {
-      if (chunk.ownsGeometry) chunk.geometry.dispose();
-    }
-    material.dispose();
-  }, [material]);
+  useEffect(() => () => material.dispose(), [material]);
 
   const handleColliderReady = useCallback((sourceIndex: number, collider: RapierCollider | null) => {
     if (!collider) return;
-    queueMicrotask(() => setReadyColliderIds((current) => (
-      current.has(sourceIndex) ? current : new Set([...current, sourceIndex])
-    )));
+    queueMicrotask(() => {
+      if (collider.isValid()) setReadyColliderIds((current) => (
+        current.has(sourceIndex) ? current : new Set([...current, sourceIndex])
+      ));
+    });
+  }, []);
+
+  const evictChunks = useCallback((indices: number[]) => {
+    const evicted = new Set(indices);
+    const removed = plateChunksRef.current.filter(chunk => evicted.has(chunk.sourceIndex));
+    plateChunksRef.current = plateChunksRef.current.filter(chunk => !evicted.has(chunk.sourceIndex));
+    for (const id of evicted) generatedIndicesRef.current.delete(id);
+    setPlateChunks(plateChunksRef.current);
+    setReadyColliderIds(current => new Set([...current].filter(id => !evicted.has(id))));
+    // React의 collider·mesh 해제 후 소유 geometry 해제
+    requestAnimationFrame(() => { for (const chunk of removed) if (chunk.ownsGeometry) chunk.geometry.dispose(); });
   }, []);
 
   if (!physics) {
@@ -321,10 +373,11 @@ export function IcePlateRenderer({
     <group name={collidersOnly ? 'ice-plate-colliders' : undefined}
       userData={{
         prepared: !collidersOnly || (
-          preparedAnchor === anchorKey
+          preparedAnchor?.key === anchorKey && preparedAnchor.source === sourceChunks
           && requiredColliderIds.every((id) => readyColliderIds.has(id))
         ),
       }}>
+      <IcePlateResidency chunks={plateChunks} pinned={requiredColliderIds} onEvict={evictChunks} />
       {plateChunks.map((chunk) => (
         <RigidBody
           key={`${chunk.sourceIndex}-${chunk.geometry.uuid}`}

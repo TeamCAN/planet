@@ -1,3 +1,5 @@
+import { markPoseStage } from '@/global/utils/poseTelemetry';
+import { isCpuFrameProfilerActive } from '@/global/utils/cpuFrameProfiler';
 import { FRAME_PRIORITY } from "@/global/framePriorities";
 import { useWorld } from "koota/react";
 import { updateBasicCameraPosition } from "@/core/systems/updateBasicCameraPosition";
@@ -45,6 +47,8 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
       updateBasicCameraPosition(world, delta);
     }
     updateTpsAimSystem(world);
+    const camera = useCameraStore.getState().basicCameraRef;
+    if (camera && isCpuFrameProfilerActive()) markPoseStage('camera', 'look', [...camera.position.toArray(), ...camera.quaternion.toArray(), camera.fov]);
   }, FRAME_PRIORITY.camera);
 
 

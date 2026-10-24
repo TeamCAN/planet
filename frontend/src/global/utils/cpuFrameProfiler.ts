@@ -64,7 +64,8 @@ interface CapturedEvent {
   selfMs: number;
   frameId: number | null;
   parent: string | null;
-  kind: 'scope' | 'task';
+  kind: 'scope' | 'task' | 'marker';
+  data?: Record<string, number | string>;
 }
 
 const sectionTotals = new Map<string, number>();
@@ -105,6 +106,12 @@ export function setCpuFrameProfilerActive(value: boolean): void {
 }
 
 export function isCpuFrameProfilerActive(): boolean { return active; }
+export function getCpuProfilerSession(): number { return session; }
+export function recordCpuMarker(name: string, data: Record<string, number | string>): void {
+  if (!active) return;
+  events.push({ name, data, startedAt: performance.now(), elapsedMs: 0, selfMs: 0,
+    frameId: frameOpen ? frameId : null, parent: null, kind: 'marker' });
+}
 
 export function beginCpuFrame(): void {
   if (!active) return;

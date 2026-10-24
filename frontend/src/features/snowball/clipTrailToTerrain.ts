@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { BiomeId } from '@/features/biome/types';
 
 export interface TrailVertex {
     position: THREE.Vector3;
@@ -18,6 +19,16 @@ interface Point2 { x: number; y: number }
 
 const EPSILON = 1e-7;
 const RAY_START_RADIUS = 700;
+
+export function createTrailClipScratch() {
+    return {
+        center: new THREE.Vector3(), up: new THREE.Vector3(), reference: new THREE.Vector3(),
+        axisX: new THREE.Vector3(), axisY: new THREE.Vector3(), midpoint: new THREE.Vector3(),
+        refs: new Set<number>(),
+        sample: { position: [0, 0, 0] as [number, number, number], normal: [0, 0, 0] as [number, number, number], triangleRef: -1,
+            biomeId: BiomeId.Snow, biomeWeights: [1, 0, 0, 0] as [number, number, number, number] },
+    };
+}
 
 function cross(a: Point2, b: Point2, c: Point2): number {
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -53,31 +64,33 @@ export function clipTrailToTerrain(
     terrain: TerrainSurfaceIndex,
     vertices: readonly [TrailVertex, TrailVertex, TrailVertex],
     emit: (a: TrailVertex, b: TrailVertex, c: TrailVertex) => void,
+    scratch = createTrailClipScratch(),
 ): void {
-    const center = new THREE.Vector3().add(vertices[0].position)
+    const center = scratch.center.copy(vertices[0].position)
         .add(vertices[1].position).add(vertices[2].position).multiplyScalar(1 / 3);
-    const up = center.clone().normalize();
+    const up = scratch.up.copy(center).normalize();
     const reference = Math.abs(up.y) < 0.9
-        ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
-    const axisX = reference.clone().cross(up).normalize();
-    const axisY = up.clone().cross(axisX);
+        ? scratch.reference.set(0, 1, 0) : scratch.reference.set(1, 0, 0);
+    const axisX = scratch.axisX.copy(reference).cross(up).normalize();
+    const axisY = scratch.axisY.copy(up).cross(axisX);
     const project = (point: THREE.Vector3): Point2 => ({
         x: point.dot(axisX), y: point.dot(axisY),
     });
     const ribbon = vertices.map((vertex) => project(vertex.position));
     if (Math.abs(cross(ribbon[0], ribbon[1], ribbon[2])) < EPSILON) return;
 
-    const refs = new Set<number>();
+    const refs = scratch.refs;
+    refs.clear();
     const probe = (point: THREE.Vector3) => {
-        const sample = terrain.sample(point.x, point.y, point.z,
-            Math.max(RAY_START_RADIUS, point.length() + 2));
+        const sample = terrain.sampleInto(point.x, point.y, point.z,
+            Math.max(RAY_START_RADIUS, point.length() + 2), scratch.sample);
         if (sample) refs.add(sample.triangleRef);
     };
     for (const vertex of vertices) refs.add(vertex.triangleRef);
     if (refs.size > 1) {
         probe(center);
         for (let i = 0; i < 3; i++) {
-            probe(vertices[i].position.clone().add(vertices[(i + 1) % 3].position).multiplyScalar(0.5));
+            probe(scratch.midpoint.copy(vertices[i].position).add(vertices[(i + 1) % 3].position).multiplyScalar(0.5));
         }
     }
 

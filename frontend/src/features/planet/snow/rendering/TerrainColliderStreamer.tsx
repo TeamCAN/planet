@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/rapier';
 import { planetSettings } from '@/features/planet/constants';
+import { TerrainTileIndex, type UnitDirection } from './terrainTileIndex';
 import type { PlanetColliderTile } from '@/features/planet/planetColliderGeometry';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
@@ -9,24 +10,18 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 import { markLoading } from '@/global/utils/loadingMetrics';
-import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
+import { isCpuFrameProfilerActive, recordCpuSection, recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 
 const INITIAL_ACTIVE_DISTANCE = 190;
 const RUNTIME_ACTIVE_DISTANCE = 220;
 const RUNTIME_RELEASE_DISTANCE = 290;
 const STREAM_UPDATE_INTERVAL = 0.2;
 const DEFAULT_ANCHOR: [number, number, number] = [0, 1, 0];
-const thresholdCache = new WeakMap<readonly PlanetColliderTile[], Map<number, number[]>>();
+
 
 interface TerrainColliderStreamerProps {
   tiles: readonly PlanetColliderTile[];
   initialAnchor?: readonly [number, number, number];
-}
-
-interface UnitDirection {
-  x: number;
-  y: number;
-  z: number;
 }
 
 function toUnitDirection(position: readonly number[]): UnitDirection | null {
@@ -37,44 +32,6 @@ function toUnitDirection(position: readonly number[]): UnitDirection | null {
     y: position[1] / length,
     z: position[2] / length,
   };
-}
-
-function getTileScore(tile: PlanetColliderTile, anchors: readonly UnitDirection[]): number {
-  let score = -1;
-  for (const anchor of anchors) {
-    score = Math.max(
-      score,
-      tile.centerDirection[0] * anchor.x
-        + tile.centerDirection[1] * anchor.y
-        + tile.centerDirection[2] * anchor.z,
-    );
-  }
-  return score;
-}
-
-function selectTileIds(
-  tiles: readonly PlanetColliderTile[],
-  anchors: readonly UnitDirection[],
-  activeDistance: number,
-  sorted = true,
-): number[] {
-  if (anchors.length === 0 || tiles.length === 0) return [];
-  const activeAngle = activeDistance / planetSettings.radius;
-  let thresholds = thresholdCache.get(tiles);
-  if (!thresholds) { thresholds = new Map(); thresholdCache.set(tiles, thresholds); }
-  let values = thresholds.get(activeDistance);
-  if (!values) { values = tiles.map(tile => Math.cos(activeAngle + tile.angularRadius)); thresholds.set(activeDistance, values); }
-  const selected: { id: number; score: number }[] = [];
-  let nearestId = tiles[0].id;
-  let nearestScore = -Infinity;
-  for (let i = 0; i < tiles.length; i++) {
-    const tile = tiles[i];
-    const score = getTileScore(tile, anchors);
-    if (score > nearestScore) { nearestScore = score; nearestId = tile.id; }
-    if (score >= values[i]) selected.push({ id: tile.id, score });
-  }
-  if (sorted) selected.sort((left, right) => right.score - left.score);
-  return selected.length > 0 ? selected.map(tile => tile.id) : [nearestId];
 }
 
 function PhysicsTerrainTile({
@@ -107,6 +64,7 @@ export default function TerrainColliderStreamer({
   tiles,
   initialAnchor,
 }: TerrainColliderStreamerProps) {
+  const tileIndex = useMemo(() => new TerrainTileIndex(tiles, planetSettings.radius), [tiles]);
   const tileById = useMemo(() => new Map(tiles.map((tile) => [tile.id, tile])), [tiles]);
   const initialAnchorRef = useRef<readonly [number, number, number] | undefined>(initialAnchor);
   const [mountedIds, setMountedIds] = useState<number[]>([]);
@@ -178,7 +136,7 @@ export default function TerrainColliderStreamer({
         ?? useSpawnStore.getState().physicsAnchor
         ?? DEFAULT_ANCHOR;
       const anchor = toUnitDirection(requestedAnchor) ?? toUnitDirection(DEFAULT_ANCHOR)!;
-      const initialIds = selectTileIds(tiles, [anchor], INITIAL_ACTIVE_DISTANCE);
+      const initialIds = tileIndex.select([anchor], INITIAL_ACTIVE_DISTANCE);
       initialTargetRef.current = new Set(initialIds);
       if (initialIds.length === 0) {
         initialCompleteRef.current = true;
@@ -196,7 +154,7 @@ export default function TerrainColliderStreamer({
       queueRef.current = [];
       queuedIds.clear();
     };
-  }, [enqueueTiles, tiles]);
+  }, [enqueueTiles, tiles, tileIndex]);
 
   useFrame((_, delta) => {
     if (!initialCompleteRef.current) return;
@@ -230,11 +188,11 @@ export default function TerrainColliderStreamer({
     ))) return;
     lastSelection.current = { tiles, anchors, mounted: mountedIds, readyCount: readyIdsRef.current.size };
 
-    const desiredIds = selectTileIds(tiles, anchors, RUNTIME_ACTIVE_DISTANCE);
-    const retainedIds = new Set(selectTileIds(tiles, anchors, RUNTIME_RELEASE_DISTANCE, false));
+    const desiredIds = tileIndex.select(anchors, RUNTIME_ACTIVE_DISTANCE);
+    const retainedIds = new Set(tileIndex.select(anchors, RUNTIME_RELEASE_DISTANCE, false));
 
-    // A moving anchor can make queued tiles obsolete before they are mounted. Drop those
-    // entries so the one-tile-per-frame queue cannot grow without bounds during fast travel.
+    recordCpuCounter('Terrain tile candidates', tileIndex.lastCandidates);
+    // 고속 이동 시 보존 범위를 벗어난 대기 타일 제거
     queueRef.current = queueRef.current.filter((id) => retainedIds.has(id));
     queuedIdsRef.current = new Set(queueRef.current);
 

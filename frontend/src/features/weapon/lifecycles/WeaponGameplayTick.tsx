@@ -1,3 +1,6 @@
+import { markPoseInput, markPoseStage } from '@/global/utils/poseTelemetry';
+import { isCpuFrameProfilerActive } from '@/global/utils/cpuFrameProfiler';
+import { isColliderWorldReady } from '@/global/utils/colliderReadiness';
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
@@ -44,6 +47,9 @@ export default function WeaponGameplayTick() {
   useEffect(() => observeCrosshairLayout(canvas), [canvas]);
 
   useWeaponInputListener();
+  useEffect(() => useWeaponInputStore.subscribe((state, previous) => {
+    if (state.triggerHeld !== previous.triggerHeld || state.aimHeld !== previous.aimHeld || state.triggerPressSeq !== previous.triggerPressSeq || state.reloadPressSeq !== previous.reloadPressSeq || state.switchWeaponRequestSeq !== previous.switchWeaponRequestSeq) markPoseInput('weapon');
+  }), []);
 
   useEffect(() => {
     return () => {
@@ -61,10 +67,12 @@ export default function WeaponGameplayTick() {
   }, []);
 
   useFrame((_, delta) => {
+    if (!isColliderWorldReady(rapierWorld)) return;
     syncSecondaryWeaponSystem(world);
     updateSecondaryGaugeSystem(world, delta);
     syncGrenadeStockSystem(world);
     updateWeaponInputSystem(world);
+    markPoseStage('weapon input', 'weapon');
     updateWeaponSwitchSystem(world);
     routeGrenadeInputSystem(world);
     updateThrowableInputSystem(world);
@@ -73,6 +81,7 @@ export default function WeaponGameplayTick() {
   }, FRAME_PRIORITY.weaponInput);
 
   useFrame(() => {
+    if (!isColliderWorldReady(rapierWorld)) return;
     updateThrowableSystem(world);
     processRemoteWeaponFireSystem(world, rapierWorld);
     processRemoteGrenadeSystem();
@@ -82,6 +91,8 @@ export default function WeaponGameplayTick() {
   // Default-priority monster animation and Rapier interpolation have completed.
   // Use the live render camera instead of a camera captured by a React render.
   useFrame(({ camera, gl }) => {
+    if (!isColliderWorldReady(rapierWorld)) return;
+    if (isCpuFrameProfilerActive()) markPoseStage('aim', 'look', [...camera.position.toArray(), ...camera.quaternion.toArray()]);
     let screenAim: ScreenAim | undefined;
     let canFire = false;
     beginAimQueryBatch();

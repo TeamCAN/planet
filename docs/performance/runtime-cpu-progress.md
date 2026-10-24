@@ -1,5 +1,73 @@
 # 런타임 CPU 최적화 실행 기록
 
+## 2026-10-24 · 3차 변경: 후속 15개 변경 단위
+
+앞선 2차 기록의 미완료 항목 중 아래 후속 작업을 추가했다. 5개 단위의 세 묶음에서 빌드·변경 TS/TSX ESLint를 실행했고, 발견한 타입·lint·worker 수명·캐시 무효화 문제를 보완한 뒤 통합 상태를 다시 검사했다. 계획의 모든 구조 변경이나 실게임 성능 목표를 완료했다는 의미는 아니다. 아래 최신 기록을 과거의 미구현 설명보다 우선한다.
+
+### 변경 내역 — 기능별 한 줄
+
+- 묶음 1 / S02: 지형 tile 방향 BVH로 이동 중 후보를 축소하고 기존 cap 판정·거리·가까운 순서·fallback 보존.
+- 묶음 1 / M01 물리: 설치 Rapier의 실제 step·body→mesh bridge·충돌/힘 이벤트·전체 callback을 예외 안전 scope로 분리.
+- 묶음 1 / M01 VFX: await 뒤 재진입하는 각 computeAsync 호출의 동기 제출과 WebGL CPU simulation을 별도 계측.
+- 묶음 1 / Q01: 눈덩이 ground probe 호출·반복 횟수와 점프 support cast 카운터 추가.
+- 묶음 1 / R02: 실제 수면 chunk bounds의 보수적 frustum 판정으로 화면에 기여하지 않는 물 depth pass 생략.
+- 묶음 2 / B01: 서버 tile 삼각형 BVH와 slab pruning을 추가하고 원래 hit 수식·동일 거리 우선순위·structure 판정 보존.
+- 묶음 2 / N05: reward/revision/bitset 변경에서 형태가 같은 눈 언덕 geometry 재생성 생략 및 교체·해제 시 dispose 보완.
+- 묶음 2 / S03 생성: 초기 anchor와 런타임 얼음 생성을 재사용 worker로 이동하고 요청 하나·취소·epoch·원본 버퍼 소유권 보존.
+- 묶음 2 / N04: 눈 자국별 center/축/중점/후보 Set/surface sample scratch 재사용; 외부에 전달하는 정점은 독립 유지.
+- 묶음 2 / M01 외부 작업: Socket.IO 실제 dispatch와 별도 DOM frost rAF를 scope로 계측하고 예외·조기 반환에서 정리.
+- 묶음 3 / S01: 셀·중복 후보 검색을 프레임당 512개 및 2ms로 제한하고 정렬 대신 heap 사용, 미준비 시 이동·Rapier step 보류.
+- 묶음 3 / S03 수명: 먼 얼음 mesh/collider 해제와 소유 geometry dispose를 추가하고 모든 non-fixed body의 지지 영역 보존.
+- 묶음 3 / Q04: 같은 투척 입력·주변 collider pose/shape/구성에서 예측을 50ms까지 재사용하고 입력·장애물 변경 즉시 재계산.
+- 묶음 3 / Q03: 동기 조준 batch마다 최신 모델 bounds BVH를 한 번 구성해 ray 후보를 줄이고 원래 ECS hit 순서 보존.
+- 묶음 3 / T01: look/move/weapon 입력·body/camera/aim/muzzle pose revision 및 input→render-submit marker를 캡처에 추가.
+
+### 보존 조건과 적용 한계
+
+- S01의 `update()`는 검색 중에도 false를 반환하며 모든 필수 후보가 준비된 뒤 true를 반환한다. 등록/해제/파괴/복구/순간이동은 진행 중 작업을 무효화한다. 후보 원소뿐 아니라 비어 있는 셀과 중복 방문도 검색 상한에 포함한다. 활성화된 항목은 재검색에서 제외하므로 이미 준비된 고밀도 셀의 작은 이동 때문에 다시 여러 프레임 대기하지 않는다.
+- S01 생성·제거 상한 8개와 원래 140/200 거리 및 2ms 예산을 유지한다. 개별 collider 생성 한 건을 중간에 선점하지는 못한다. 활성 collider 제거 확인의 전체 비용까지 작업량 상한을 보장한 것은 아니다. collider 준비 대기는 world별 owner 집합으로 관리하고 해제 시 blocker를 제거한다. 정지 중 낙하/점프 속도를 초기화하지 않는다.
+- 물리 준비 gate는 simulation callback·로컬 movement·무기 입력 소비/물리 쿼리·중력 impulse를 함께 보류한다. 준비 후 저장된 입력 sequence를 소비하므로 대기 중 단발 입력을 잃지 않으며, 대기 시간만큼 중력 impulse를 누적하지 않는다. 기존 frame priority와 가변 step Hz는 유지한다. 실제 R3F/Rapier provider에서 정지·재개를 검증했다. 원격 authoritative 시간이나 네트워크 수신을 멈추는 정책은 아니다.
+- 얼음 런타임 worker는 한 renderer에서 한 요청만 진행한다. source 교체·anchor 변경·unmount에서 미완료 worker를 종료하고 오래된 결과를 버린다. 런타임 생성 소유 geometry만 해제하며 preview의 공유 cache는 해제하지 않는다. 생성할 청크 탐색은 10Hz로 제한했다.
+- 얼음 residency는 카메라 반경 305와 non-fixed collider의 실제 pose/보수적 shape radius+205를 보존한다. 수면 body도 포함하며 알 수 없는 shape는 전체 보존으로 처리한다. 초기 스폰 필수 청크는 pin으로 유지한다. 따라서 임의의 mesh 개수 cap보다 지지 안전을 우선하며, 다수 동적 물체가 행성 전체에 흩어진 경우 고정 개수 상한을 약속하지 않는다.
+- 수류탄 cache는 미리보기만 변경한다. 발사/폭발 권한과 실제 투척 kinematics는 그대로다. 입력이 매 프레임 달라지면 즉시 재예측하므로 모든 상황에서 20Hz로 제한하는 방식은 아니다. 기존 경로 AABB의 후보 handle·pose·shape·groups·활성 상태를 다시 확인해 동적 장애물과 같은 개수의 collider 교체를 무효화한다.
+- 적 공간 index는 동일한 동기 aim batch 안에서만 유지한다. skinned/instanced bounds도 갱신하고 batch 종료/명시적 invalidate에서 폐기한다. broad bounds로 exact mesh hit 자체를 대체하지 않는다.
+- `marker` 이벤트는 elapsed/self=0인 상태/지연 데이터이며 CPU section 합계에 넣지 않는다. input→render-submit은 최신 소비 입력의 CPU 제출 지연이며 GPU 완료·스캔아웃·실제 화면 지연 측정이 아니다. Debug 표시 UI와 별도 입력 재현 시나리오 검증은 남아 있다.
+- 패키지 파일은 수정하지 않았다. Rapier/core-vfx/Socket.IO adapter는 저장소 Vite plugin에서 설치 버전의 연결 지점을 확인하고 달라지면 실패한다. 개발 prebundle에서 해당 패키지를 제외해 개발·빌드 모두 같은 경계를 사용한다. async computeAsync 내부의 await 뒤 renderer 자체 CPU 전부를 잡는다는 의미는 아니며 호출의 동기 prefix만 계측한다.
+
+### 검증 결과
+
+- 개발 서버 후속 수정: `socket.io-client` 제외로 하위 CommonJS `debug`의 default export 변환이 빠지는 오류를 실제 Chrome에서 재현했고, `optimizeDeps.include`에 `socket.io-client > debug`를 추가해 해결했다. 브라우저 회귀에 실제 Socket.IO import·dispatch·계측 확인을 추가했다.
+- `npm run build`와 모든 변경·추가 TS/TSX ESLint 통과; 최적화 5개마다 세 묶음으로 검사하고 수리 후 최종 통합 재검증.
+- `npm run test:cpu-profiler`, `npm run test:runtime-cpu` 통과; 신규 followups에는 지형 후보 300조건 동등성, 고밀도 3,000개 예산/작은 이동, 준비 owner, 얼음 eviction/취소, 실제 Rapier 기반 수류탄 무효화, aim 후보, marker/session 검증 포함.
+- 기존 클라이언트 회귀 15종(object stream, surface index, snowball ground, large contact, jump, knockback, ice, trail, snow sync, snow depth, hitscan, FX, augments, authority, graphics) 및 신규 followups로 총 16종 통과; Socket.IO network activity 별도 통과.
+- `npm run test:runtime-vfx-dev` 통과; 개발 서버의 VFX/Rapier/core-vfx/Socket.IO 실제 HTTP 변환 및 helper 연결 확인.
+- `npm run test:runtime-cpu-browser` 통과; 실제 Chrome WebGPU 및 강제 WebGL에서 물 shader/depth/cache/화면 밖 판정과 실제 VFX CPU/GPU 휴면·재활성화 검증.
+- 같은 브라우저에서 실제 worker 생성 결과와 동기 얼음 geometry의 모든 position 성분 일치 및 원본 terrain buffer 미분리 확인; 실제 R3F/Rapier mount에서 준비 gate의 step 정지·재개와 네 계측 경계 확인.
+- 브라우저 검증 환경: Windows / HeadlessChrome 155 / WebGPU nvidia blackwell / hardwareConcurrency 16 / DPR 1 / 작은 검증 장면 32×32; [원본 결과 JSON](runtime-cpu-browser-verification.json)에 저장.
+- 서버 JDK 21 offline Gradle 회귀 48개/실패 0; BVH 무작위 ray 2,500개는 이전 선형 구현과 hit 위치·법선·fraction 정확히 일치, 4,096개 분리 삼각형에서 exact test 64개 미만.
+- Rapier init deprecation 및 headless AudioManager 미준비 경고가 기존 테스트에 출력됐지만 위 테스트는 통과했다.
+
+### 남은 내용 — 기능별 한 줄
+
+- M02: Snow/Ember 실제 프로덕션 전투·이동·다인 장면의 30초 예열/60초×3회 baseline 및 모니터 ON/OFF CPU/GPU 비교 미수행.
+- M01: 비동기 renderer 내부 await 뒤 CPU·GC·레이아웃 trace와 패스별 GPU 측정 세분화는 추가 계측 필요.
+- T01: 실제 ADS/스코프/레이저/대시 전환 입력 재현과 표시 지연·Debug overlay 시각 검증 필요.
+- S01: 활성 집합 제거 확인의 예산화와 실제 최대 밀도·최대 눈덩이·고속 이동 시 대기 빈도 측정 필요.
+- S02/S03: runtime terrain imperative mount, 얼음 source 공간 index 및 초기 pin 인계, 장거리 10분 다인 residency 측정 필요.
+- Q01/Q07: 원격 눈덩이 ground probe의 이동·지형 변경 안전성을 보장하는 LOD/cache는 미적용.
+- R01: shadow cadence는 CPU/GPU 실측 후 map과 shadow camera/matrix를 함께 동결하는 방식으로 검증 필요.
+- R02/R03: 물 depth scene의 horizon 후보 축소·대체 수심 표현과 후처리 attachment/pass 제거는 장면별 시각 비교 필요.
+- R04/R05/R06: 계층 cell·패스별 후보·screen-error LOD는 현재 culling의 실제 병목 확인 후 적용 대상.
+- N01/N03: 눈 refill/snapshot의 변경 footprint·예산·worker 전환은 순서/복원 동등성 검증과 함께 남음.
+- N04/N05: clipping polygon/출력 정점 전체 pooling 및 실제 형태가 바뀌는 언덕의 부분 vertex 갱신은 미적용.
+- Q05/A03: 고정 sim Hz·보간·catch-up 변경은 입력/충돌 baseline과 함께 별도 검증 필요.
+- E02/U02: 원격 애니메이션 LOD 및 이름표/healthbar의 중앙 projection은 실제 인원별 병목 확인 후 적용 대상.
+- B02/B03/B04: room executor·전송 lock 분리·AOI는 세션 순서/복구/다인 부하 계약을 포함한 후속 구조 변경.
+- A05: 실게임 장거리 10분/장면 20회 전환 자원 수명과 CPU 품질 옵션의 비용·시각 검증 필요.
+
+위 항목은 [계획](../runtime-cpu-optimization-plan.md)의 “큰 구조 변경은 실측으로 필요성이 확인된 것만 진행” 조건을 충족하지 않아 완료 처리하지 않았다. 작은 브라우저 회귀 장면을 전체 실게임 성능 baseline 또는 전체 품질 검증으로 대체하지 않는다. CPU 절감 ms를 추정하거나 합산하지 않았다.
+
+
 ## 2026-10-24 · 2차 변경: 30개 변경 단위 일괄 적용
 
 계획의 P1과 동작을 보존할 수 있는 P2 일부를 5개씩 묶어 구현했다. 아래 번호는 검증 묶음을 구분하는 변경 단위이며 계획의 44개 항목을 모두 완료했다는 의미가 아니다. 실게임 CPU/GPU baseline과 실제 브라우저 시각 검증은 아직 수행하지 않았다.

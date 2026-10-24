@@ -1,9 +1,11 @@
 import type { World } from '@dimforge/rapier3d-compat';
+import { isColliderWorldReady } from '@/global/utils/colliderReadiness';
 
 const impulse = { x: 0, y: 0, z: 0 };
 const strengths = new WeakMap<World, number>();
 
 export function applySphericalGravity(world: World, delta: number, strength: number): number {
+  if (!isColliderWorldReady(world)) return 0;
   const previous = strengths.get(world);
   if (previous !== undefined && previous !== strength) {
     world.forEachRigidBody(body => { if (body.isDynamic()) body.wakeUp(); });

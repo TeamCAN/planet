@@ -21,6 +21,7 @@ import { registerSceneDepthPreparation } from '@/features/graphic/gpuPreparation
 import { withCameraView } from '@/features/graphic/gpuPreparation/landingScenePreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 import { WaterDepthCache } from './waterDepthCache';
+import { WaterPassVisibility } from './waterPassVisibility';
 import { recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 
 const DEPTH_ONLY_MATERIAL = new MeshBasicNodeMaterial({
@@ -137,6 +138,7 @@ function Water({
   }, [depthWidth, depthHeight, depthEnabled, opacity, palette, terrainChunks]);
   const materialRef = useRef<WaterNodeMaterial | null>(null);
   const depthCache = useMemo(() => new WaterDepthCache(), []);
+  const waterVisibility = useMemo(() => new WaterPassVisibility(), []);
   useLayoutEffect(() => { depthCache.invalidate(); }, [depthCache, depthScene, renderTarget]);
   useLayoutEffect(() => {
     materialRef.current = material;
@@ -208,10 +210,13 @@ function Water({
     const camera = state.camera;
     camera.layers.enable(WATER_RENDER_LAYER);
 
-    const depthPrepassActive = depthEnabled
+    if (depthEnabled) rootRef.current?.updateWorldMatrix(true, false);
+    const waterContributes = !depthEnabled || !rootRef.current || waterVisibility.contributes(camera, rootRef.current.matrixWorld, chunks, meshCount);
+    const depthPrepassActive = depthEnabled && waterContributes
       && useLoadingStore.getState().shaderStatus !== 'compiling'
       && (useSceneStore.getState().currentScene !== 'PLANET_SELECT' || useEntryUiStore.getState().previewReady)
       && (shouldRenderDepthPrepass?.() ?? true);
+    if (depthEnabled && !waterContributes) recordCpuCounter('Water depth offscreen skips', 1);
 
     if (depthPrepassActive && renderTarget && depthScene) {
       syncDepthTransform();
