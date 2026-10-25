@@ -7,7 +7,7 @@ import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeM
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useProceduralPlayerAnimation } from '@/features/player/hooks/useProceduralPlayerAnimation';
 import { DEFAULT_PLAYER_COLOR } from '@/features/player/playerColor';
-import { createInvulnerabilityBlinkShader } from '@/features/graphic/shader/tsl/invulnerabilityBlinkShader';
+import { BlinkMaterialState, createInvulnerabilityBlinkShader } from '@/features/graphic/shader/tsl/invulnerabilityBlinkShader';
 
 type ProceduralPlayerModelProps = {
   rootRef: RefObject<THREE.Group | null>;
@@ -78,11 +78,10 @@ export function ProceduralPlayerModel({
   const highlightBlinkShader = useBlinkShader(EYE_HIGHLIGHT_COLOR);
 
   // Each material refers to this model's state, while all models reuse color graphs.
-  const blinkState = useRef({ time: 0, enabled: 0, immune: 0 });
+  const blinkState = useMemo(() => new BlinkMaterialState(), []);
   useFrame(({ clock }) => {
     if (sharedShaders) return;
-    blinkState.current.time = clock.elapsedTime;
-    blinkState.current.enabled = isInvulnerable ? 1 : 0;
+    blinkState.update(clock.elapsedTime, isInvulnerable);
   });
 
   useProceduralPlayerAnimation({
@@ -103,10 +102,6 @@ export function ProceduralPlayerModel({
     rootRef.current?.traverse((object) => {
       if ((object as THREE.Mesh).isMesh) {
         object.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
-        const mesh = object as THREE.Mesh;
-        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-          material.userData.blink = blinkState.current;
-        }
       }
     });
   }, [rootRef]);
@@ -122,6 +117,7 @@ export function ProceduralPlayerModel({
           receiveShadow
         >
           <StandardNodeMaterial
+            userData={{ blink: blinkState }}
             ref={primaryMaterialRef}
             colorNode={bodyBlinkShader.colorNode}
             emissive={bodyColor}
@@ -136,14 +132,16 @@ export function ProceduralPlayerModel({
           <mesh position={[-0.28, 0.14, 0]}>
             <boxGeometry args={[0.18, 0.27, 0.026]} />
             <StandardNodeMaterial
-                colorNode={eyeBlinkShader.colorNode}
+              userData={{ blink: blinkState }}
+              colorNode={eyeBlinkShader.colorNode}
               roughness={0.72}
             />
           </mesh>
           <mesh position={[0.28, 0.14, 0]}>
             <boxGeometry args={[0.18, 0.27, 0.026]} />
             <StandardNodeMaterial
-                colorNode={eyeBlinkShader.colorNode}
+              userData={{ blink: blinkState }}
+              colorNode={eyeBlinkShader.colorNode}
               roughness={0.72}
             />
           </mesh>
@@ -151,7 +149,8 @@ export function ProceduralPlayerModel({
           <mesh position={[-0.24, 0.21, 0.017]}>
             <boxGeometry args={[0.055, 0.065, 0.012]} />
             <StandardNodeMaterial
-                colorNode={highlightBlinkShader.colorNode}
+              userData={{ blink: blinkState }}
+              colorNode={highlightBlinkShader.colorNode}
               emissive={EYE_HIGHLIGHT_COLOR}
               emissiveIntensity={0.08}
             />
@@ -159,7 +158,8 @@ export function ProceduralPlayerModel({
           <mesh position={[0.32, 0.21, 0.017]}>
             <boxGeometry args={[0.055, 0.065, 0.012]} />
             <StandardNodeMaterial
-                colorNode={highlightBlinkShader.colorNode}
+              userData={{ blink: blinkState }}
+              colorNode={highlightBlinkShader.colorNode}
               emissive={EYE_HIGHLIGHT_COLOR}
               emissiveIntensity={0.08}
             />
