@@ -3,19 +3,22 @@ import '@/features/ui/styles/loading-screen.css';
 
 export const LOADING_ENTRANCE_MS = 1100;
 
-/**
- * 로딩 화면의 표시 부분.
- * Entry처럼 3D 런타임을 아직 불러오지 않은 화면에서도 쓸 수 있도록 상태 연동 없이 마크업만 둔다.
- */
+// 3D 런타임 없이도 표시 가능한 공통 로딩 화면
 export default function LoadingOverlay({
   exiting = false,
   entrance = false,
   entered = false,
+  progress,
 }: {
   exiting?: boolean;
   entrance?: boolean;
   entered?: boolean;
+  progress?: number;
 }) {
+  const percentage = progress === undefined || !Number.isFinite(progress)
+    ? undefined
+    : Math.min(100, Math.max(0, progress));
+
   return (
     <div
       className={`planet-loader${exiting ? ' planet-loader--exit' : ''}${entrance ? ' planet-loader--enter' : ''}${entered ? ' planet-loader--entered' : ''}`}
@@ -27,10 +30,29 @@ export default function LoadingOverlay({
       <main className="planet-loader__content">
         <img className="planet-loader__logo" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
         <h1 className="planet-loader__title">PLANET</h1>
-        <div className="planet-loader__loading-label">
-          <span className="planet-loader__spinner" aria-hidden="true" />
-          <strong>LOADING</strong>
-          <span className="planet-loader__dots" aria-hidden="true"><i /><i /><i /></span>
+        <div
+          className="planet-loader__loading-label"
+          role="progressbar"
+          aria-label="로딩"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percentage === undefined ? undefined : Math.round(percentage)}
+        >
+          <strong className="planet-loader__letters" aria-hidden="true">
+            {Array.from('LOADING', (letter, index) => (
+              <span
+                key={index}
+                className="planet-loader__letter"
+                data-letter={letter}
+                style={{
+                  '--letter-fill': `${Math.min(100, Math.max(0, (percentage ?? 0) * 7 - index * 100))}%`,
+                  '--letter-delay': `${index * 300}ms`,
+                } as CSSProperties}
+              >
+                {letter}
+              </span>
+            ))}
+          </strong>
         </div>
       </main>
     </div>
