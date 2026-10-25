@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createDefaultSettings } from '@/features/accounts/settings/constants';
 import { DEFAULT_MOBILE_LAYOUTS } from '@/features/ui/mobileLayout';
-import { validateSettingsChanges, validateUserSettings, mergeSettings } from '@/features/accounts/settings/validateUserSettings';
+import { validateSettingsChanges, validateUserSettings, mergeSettings, normalizeUserSettings } from '@/features/accounts/settings/validateUserSettings';
 import { SettingsSyncController } from '@/features/accounts/settings/services/SettingsSyncController';
 import { cacheKey, loadSettingsCache, saveSettingsCache } from '@/features/accounts/settings/storage/settingsCache';
 import { ApiError } from '@/global/services/ApiError';
@@ -18,8 +18,12 @@ const fixture = JSON.parse(readFileSync(new URL('../../../docs/contracts/user-se
 assert.deepEqual(createDefaultSettings(), fixture.defaults);
 validateUserSettings(fixture.defaults);
 for (const changes of fixture.invalidChanges) assert.throws(() => validateSettingsChanges(changes));
+for (const request of fixture.validPatches) validateSettingsChanges(request.changes);
 const clone = createDefaultSettings(); clone.graphics.values.shadows.mapSizes[0] = 512;
 assert.equal(createDefaultSettings().graphics.values.shadows.mapSizes[0], 4096);
+clone.hud.rearView.position = 'top-left'; assert.equal(createDefaultSettings().hud.rearView.position, 'top-center');
+assert.throws(() => validateSettingsChanges({ hud: { rearView: { horizontalOffset: NaN } } }));
+assert.throws(() => validateSettingsChanges({ hud: { rearView: { topMargin: Infinity } } }));
 const tick = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 function deferred<T>() {
   let resolve!: (value: T) => void; let reject!: (error: unknown) => void;
@@ -65,6 +69,90 @@ function harness() {
       await tick();
     },
   };
+}
+
+// Pre-rear-view V2 data gains defaults without changing user choices or revision.
+{
+  const old = structuredClone(createDefaultSettings()) as Partial<UserSettingsV2>;
+  old.revision = 7; old.updatedAt = 123; old.audio!.musicVolume = .2;
+  delete old.hud;
+  const normalized = normalizeUserSettings(old);
+  assert.deepEqual(normalized.hud, createDefaultSettings().hud);
+  assert.equal(normalized.audio.musicVolume, .2); assert.equal(normalized.revision, 7); assert.equal(normalized.updatedAt, 123);
+  assert.equal(Object.hasOwn(old, 'hud'), false, 'normalization must not mutate the source');
+  assert.deepEqual(normalizeUserSettings({ ...old, hud: {} }).hud, createDefaultSettings().hud);
+  assert.throws(() => normalizeUserSettings({ ...old, hud: null }));
+  assert.throws(() => normalizeUserSettings({ ...old, hud: { rearView: { enabled: true } } }));
+  assert.throws(() => normalizeUserSettings({ ...old, schemaVersion: 3 }));
+  const h = harness();
+  h.storage.set(cacheKey('legacy'), JSON.stringify({ cacheVersion: 2, serverSnapshot: old,
+    pending: { audio: { masterVolume: .4 }, hud: { rearView: { enabled: false } } } }));
+  const cached = loadSettingsCache(h.adapter, 'legacy');
+  assert.deepEqual(cached?.serverSnapshot.hud, normalized.hud);
+  assert.equal(cached?.pending.audio?.masterVolume, .4);
+  assert.equal(cached?.pending.hud?.rearView?.enabled, false);
+  h.setGet(async () => old as UserSettingsV2);
+  h.controller.start('legacy-api'); await tick();
+  assert.deepEqual(h.view.hud, normalized.hud); assert.equal(h.status, 'synced'); h.controller.stop();
+}
+// Partial rear-view changes preserve other preferences and cache per account/guest.
+{
+  const h = harness(); h.controller.start('mirror'); await tick();
+  h.controller.change({ hud: { rearView: { enabled: false, position: 'top-right', horizontalOffset: -.2, topMargin: .25 } } });
+  await h.advance(500);
+  assert.deepEqual(h.server.hud.rearView, { ...createDefaultSettings().hud.rearView,
+    enabled: false, position: 'top-right', horizontalOffset: -.2, topMargin: .25 });
+  assert.deepEqual(h.server.audio, createDefaultSettings().audio);
+  h.controller.stop(); h.controller.start(null);
+  h.controller.change({ hud: { rearView: { size: 'small' } } }); h.controller.stop(); h.controller.start(null);
+  assert.equal(h.view.hud.rearView.size, 'small');
+  h.controller.start('mirror'); assert.equal(h.view.hud.rearView.enabled, false); assert.equal(h.view.hud.rearView.size, 'medium'); await tick();
+  h.setServer(createDefaultSettings()); h.controller.start('another'); await tick();
+  assert.deepEqual(h.view.hud, createDefaultSettings().hud); h.controller.stop();
+}
+// Rear-view edits made offline survive restart and sync once that account reconnects.
+{
+  const h = harness(); h.setOnline(false); h.controller.start('offline-mirror');
+  h.controller.change({ hud: { rearView: { position: 'top-left', size: 'large' } } }); h.controller.stop();
+  h.controller.start('other'); assert.deepEqual(h.view.hud, createDefaultSettings().hud);
+  h.controller.start('offline-mirror'); assert.equal(h.view.hud.rearView.position, 'top-left');
+  assert.equal(h.requests.length, 0);
+  h.setOnline(true); h.controller.connectionChanged(); await tick(); await h.advance(0);
+  assert.deepEqual(h.server.hud.rearView, { ...createDefaultSettings().hud.rearView, position: 'top-left', size: 'large' });
+  assert.equal(h.status, 'synced'); assert.equal(h.requests.length, 1); h.controller.stop();
+}
+// Simultaneous edits to separate rear-view fields merge rather than replace the entire mirror.
+{
+  const h = harness(); h.controller.start('mirror'); await tick();
+  const remote = mergeSettings(h.server, { hud: { rearView: { position: 'top-left', size: 'large' } } });
+  remote.revision = 1; h.setServer(remote);
+  h.controller.change({ hud: { rearView: { enabled: false } } }); await h.advance(500); await h.advance(0);
+  assert.deepEqual(h.server.hud.rearView, { ...remote.hud.rearView, enabled: false });
+  assert.equal(h.requests.length, 2); h.controller.stop();
+}
+// Acknowledging a rear-view PATCH cannot erase edits made during that request.
+{
+  const h = harness(); h.controller.start('mirror'); await tick();
+  const response = deferred<UserSettingsV2>(); h.setPatch(() => response.promise);
+  h.controller.change({ hud: { rearView: { size: 'small' } } }); await h.advance(500);
+  h.controller.change({ hud: { rearView: { size: 'large', topMargin: .1 } } });
+  const first = mergeSettings(createDefaultSettings(), { hud: { rearView: { size: 'small' } } }); first.revision = 1;
+  h.setServer(first); h.setPatch(undefined); response.resolve(first); await tick();
+  assert.equal(h.view.hud.rearView.size, 'large'); assert.equal(h.view.hud.rearView.topMargin, .1);
+  await h.advance(0); assert.equal(h.server.hud.rearView.size, 'large'); assert.equal(h.server.hud.rearView.topMargin, .1);
+  h.controller.stop();
+}
+// Hydration and repeated values do not create writes; a partial HUD edit is immediately available.
+{
+  const store = useSettingsStore.getState;
+  store().hydrate(createDefaultSettings());
+  const revision = store().userRevision;
+  store().updateSettings({ hud: { rearView: { enabled: true } } }); assert.equal(store().userRevision, revision);
+  store().updateSettings({ hud: { rearView: { enabled: false } } });
+  assert.equal(store().userRevision, revision + 1);
+  assert.deepEqual(store().lastChange, { hud: { rearView: { enabled: false } } });
+  assert.deepEqual(store().settings.hud.rearView, { ...createDefaultSettings().hud.rearView, enabled: false });
+  store().hydrate(createDefaultSettings()); assert.equal(store().userRevision, revision + 1);
 }
 
 // Hydration never writes, user changes debounce, and partial patches preserve other fields.
