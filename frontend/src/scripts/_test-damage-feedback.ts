@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { createWorld } from 'koota';
-import { Quaternion, Vector3 } from 'three';
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { CharacterRef, type Character } from '../core/traits/CharacterRef';
 import { IsPlayer } from '../core/traits/IsPlayer';
-import { getDamageDirection, getDamageDirectionAngle } from '../features/player/damage/damageDirection';
+import { getDamageDirection, getDamageDirectionAngle, isRearDamageDirection } from '../features/player/damage/damageDirection';
 import { useDamageFeedbackStore } from '../features/player/damage/useDamageFeedbackStore';
 import { processPlayerDamageSystem } from '../features/player/systems/processPlayerDamageSystem';
 import { usePlayerStatsStore } from '../features/player/stores/usePlayerStatsStore';
@@ -14,6 +14,7 @@ import type { PlayerDamagePayload } from '../features/network/types';
 import { useSceneStore } from '../scenes/stores/useSceneStore';
 import { getDamageFeedbackOpacity } from '../features/player/damage/damageFeedbackPresentation';
 import { subscribeDamageFeedbackResets } from '../features/player/damage/damageFeedbackLifecycle';
+import { useCameraStore } from '../features/camera/stores/useCameraStore';
 
 const up = new Vector3(0, 1, 0);
 const identity = new Quaternion();
@@ -41,6 +42,12 @@ assert.equal(getDamageDirection(up, new Vector3(), up), null);
 assert.equal(getDamageDirection({ x: NaN, y: 0, z: 0 }, new Vector3(), up), null);
 assert.equal(getDamageDirection(undefined, new Vector3(), up), null);
 assert.equal(getDamageDirectionAngle(up, identity, up), null);
+for (const degrees of [120, 150, 180, -120, -150]) {
+  const radians = degrees * Math.PI / 180;
+  assert.equal(isRearDamageDirection(new Vector3(Math.sin(radians), 0, -Math.cos(radians)), identity, up), true);
+}
+assert.equal(isRearDamageDirection(new Vector3(1, 0, 0), identity, up), false);
+assert.equal(isRearDamageDirection(new Vector3(0, 0, -1), identity, up), false);
 
 // Retained directions are snapshots; repeated hits merge and expired hits do not.
 const feedback = useDamageFeedbackStore.getState();
@@ -74,6 +81,8 @@ useNetworkStore.setState({ playerId: 'local' });
 useSceneStore.setState({ currentScene: 'EMBER_PLANET' });
 usePlayerDeathStore.setState({ status: 'alive' });
 usePlayerStatsStore.setState({ health: 100, maxHealth: 100, serverHealthRevision: -1 });
+const camera = new PerspectiveCamera();
+useCameraStore.setState({ basicCameraRef: camera, isDebugCamera: false });
 const hit: PlayerDamagePayload = { playerId: 'local', hp: 90, damage: 10, healthRevision: 1,
   sourcePosition: { x: 0, y: 500, z: 10 }, damageKind: 'HITSCAN' };
 function apply(event: PlayerDamagePayload) {
@@ -83,6 +92,11 @@ function apply(event: PlayerDamagePayload) {
 try {
   apply(hit);
   assert.equal(useDamageFeedbackStore.getState().hits.length, 1);
+  const rearDeadline = useDamageFeedbackStore.getState().rearHitUntil;
+  near(rearDeadline - useDamageFeedbackStore.getState().hits[0].createdAt, 200);
+  camera.quaternion.setFromAxisAngle(up, Math.PI);
+  assert.equal(useDamageFeedbackStore.getState().rearHitUntil, rearDeadline, 'turning cannot change the impact-time rear classification');
+  camera.quaternion.identity();
   position.z = 100; // Player movement cannot change the captured incoming vector.
   near(getDamageDirectionAngle(useDamageFeedbackStore.getState().hits[0].direction!, identity, up), Math.PI);
   position.z = 0;
@@ -90,11 +104,13 @@ try {
   apply({ ...hit, healthRevision: 0 });
   apply({ ...hit, playerId: 'other' });
   assert.equal(useDamageFeedbackStore.getState().hits[0].damage, 10);
+  assert.equal(useDamageFeedbackStore.getState().rearHitUntil, rearDeadline, 'duplicate hits cannot refresh the flash');
   feedback.clear();
   apply({ ...hit, healthRevision: 2, initialSync: true });
   apply({ ...hit, healthRevision: 3, damage: 0 });
   apply({ ...hit, healthRevision: 4, damage: NaN });
   assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  assert.equal(useDamageFeedbackStore.getState().rearHitUntil, 0);
   apply({ ...hit, healthRevision: 5, sourcePosition: undefined, damageKind: undefined });
   assert.equal(useDamageFeedbackStore.getState().hits[0].direction, null);
   feedback.clear();
@@ -106,10 +122,25 @@ try {
   useSceneStore.setState({ currentScene: 'PLANET' });
   apply({ ...hit, healthRevision: 8 });
   assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  useSceneStore.setState({ currentScene: 'EMBER_PLANET' });
+  camera.quaternion.setFromAxisAngle(up, Math.PI);
+  apply({ ...hit, healthRevision: 9 });
+  assert.equal(useDamageFeedbackStore.getState().rearHitUntil, 0, 'front hits cannot flash the mirror');
+  camera.quaternion.identity();
+  apply({ ...hit, healthRevision: 10 });
+  const secondDeadline = useDamageFeedbackStore.getState().rearHitUntil;
+  assert.ok(secondDeadline > 0);
+  apply({ ...hit, healthRevision: 11, damageKind: 'BLEED' });
+  assert.equal(useDamageFeedbackStore.getState().rearHitUntil, secondDeadline, 'bleed cannot refresh the flash');
+  apply({ ...hit, healthRevision: 12, hp: 0 });
+  assert.equal(useDamageFeedbackStore.getState().rearHitUntil, 0);
+  usePlayerDeathStore.setState({ status: 'alive' });
+  useSceneStore.setState({ currentScene: 'PLANET' });
 } finally {
   world.destroy();
   pendingPlayerDamages.length = 0;
   feedback.clear();
+  useCameraStore.setState({ basicCameraRef: null });
 }
 console.log('Damage directions, planet orientation, camera rotation, snapshots and authoritative feedback filtering passed.');
 

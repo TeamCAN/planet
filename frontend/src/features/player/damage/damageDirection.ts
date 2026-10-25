@@ -29,3 +29,8 @@ export function getDamageDirectionAngle(direction: Point, cameraRotation: Quater
   const right = new Vector3().crossVectors(forward, normal).normalize();
   return Math.atan2(incoming.dot(right), incoming.dot(forward));
 }
+
+export function isRearDamageDirection(direction: Point, cameraRotation: Quaternion, up: Point): boolean {
+  const angle = getDamageDirectionAngle(direction, cameraRotation, up);
+  return angle !== null && Math.abs(angle) >= Math.PI * 2 / 3;
+}

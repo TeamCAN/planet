@@ -1,5 +1,5 @@
 import {
-  ColorManagement, HalfFloatType, Mesh, NoToneMapping, OrthographicCamera, PlaneGeometry,
+  Color, ColorManagement, Group, HalfFloatType, Mesh, NoToneMapping, OrthographicCamera, PlaneGeometry,
   RenderTarget, Scene, Vector2, Vector4, type LightShadow, type Object3D,
 } from 'three';
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
@@ -7,6 +7,10 @@ import {
   createRearViewCamera, getRearViewRect, REAR_VIEW_INTERVAL_MS,
   REAR_VIEW_TARGET_HEIGHT, REAR_VIEW_TARGET_WIDTH,
 } from './rearViewCamera';
+import { getRearViewPresentation, type RearViewPresentation } from './rearViewPresentation';
+
+const FRAME_COLOR = new Color('#a9b6bf');
+const HIT_COLOR = new Color('#ff5148');
 
 export class RearViewPass {
   readonly camera = createRearViewCamera();
@@ -14,29 +18,37 @@ export class RearViewPass {
   private readonly overlay = new Scene();
   private readonly overlayCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 2);
   private readonly geometry = new PlaneGeometry(1, 1);
-  private readonly material = new MeshBasicNodeMaterial({ map: this.target.texture, depthTest: false, depthWrite: false });
-  private readonly frameMaterial = new MeshBasicNodeMaterial({ color: '#a9b6bf', toneMapped: false, depthTest: false, depthWrite: false });
+  private readonly material = new MeshBasicNodeMaterial({ map: this.target.texture, transparent: true, depthTest: false, depthWrite: false });
+  private readonly frameMaterial = new MeshBasicNodeMaterial({ color: FRAME_COLOR, transparent: true, toneMapped: false, depthTest: false, depthWrite: false });
   private readonly image = new Mesh(this.geometry, this.material);
-  private readonly frame = new Mesh(this.geometry, this.frameMaterial);
+  private readonly frame = new Group();
+  private readonly frameEdges = Array.from({ length: 4 }, () => new Mesh(this.geometry, this.frameMaterial));
   private readonly size = new Vector2();
   private readonly viewport = new Vector4();
   private readonly scissor = new Vector4();
   private lastUpdatedAt = -Infinity;
+  private disposed = false;
 
   constructor() {
     this.target.texture.name = 'RearViewTexture';
     this.overlayCamera.position.z = 1;
     this.frame.renderOrder = 0;
     this.image.renderOrder = 1;
+    this.frame.add(...this.frameEdges);
     this.overlay.add(this.frame, this.image);
   }
 
   needsUpdate(now: number): boolean {
-    return now - this.lastUpdatedAt >= REAR_VIEW_INTERVAL_MS;
+    return !this.disposed && now - this.lastUpdatedAt >= REAR_VIEW_INTERVAL_MS;
+  }
+
+  invalidate(): void {
+    this.lastUpdatedAt = -Infinity;
   }
 
   /** The caller submits this after the main scene. Renderer and scene changes are scoped to this call. */
-  render(renderer: WebGPURenderer, scene: Scene, now: number): void {
+  render(renderer: WebGPURenderer, scene: Scene, now: number, presentation?: RearViewPresentation): void {
+    if (this.disposed) return;
     const target = renderer.getRenderTarget();
     const mrt = renderer.getMRT();
     const autoClear = renderer.autoClear;
@@ -84,7 +96,11 @@ export class RearViewPass {
       renderer.autoClear = false;
       renderer.getSize(this.size);
       renderer.setViewport(0, 0, this.size.x, this.size.y);
-      const rect = getRearViewRect(this.size.x, this.size.y);
+      const display = getRearViewPresentation(presentation?.aimBlend ?? 0, presentation?.rearHitUntil ?? 0, now);
+      const rect = getRearViewRect(this.size.x, this.size.y, display.scale);
+      this.material.opacity = display.opacity;
+      this.frameMaterial.color.lerpColors(FRAME_COLOR, HIT_COLOR, display.flash);
+      this.frameMaterial.opacity = display.opacity + (1 - display.opacity) * display.flash;
       this.overlayCamera.left = -this.size.x / 2;
       this.overlayCamera.right = this.size.x / 2;
       this.overlayCamera.top = this.size.y / 2;
@@ -93,7 +109,14 @@ export class RearViewPass {
       this.image.position.set(rect.left + rect.width / 2 - this.size.x / 2, this.size.y / 2 - rect.top - rect.height / 2, 0);
       this.image.scale.set(rect.width, rect.height, 1);
       this.frame.position.copy(this.image.position);
-      this.frame.scale.set(rect.width + 2, rect.height + 2, 1);
+      this.frameEdges[0].position.set(0, rect.height / 2 + 0.5, 0);
+      this.frameEdges[1].position.set(0, -rect.height / 2 - 0.5, 0);
+      this.frameEdges[2].position.set(-rect.width / 2 - 0.5, 0, 0);
+      this.frameEdges[3].position.set(rect.width / 2 + 0.5, 0, 0);
+      this.frameEdges[0].scale.set(rect.width + 2, 1, 1);
+      this.frameEdges[1].scale.set(rect.width + 2, 1, 1);
+      this.frameEdges[2].scale.set(1, rect.height, 1);
+      this.frameEdges[3].scale.set(1, rect.height, 1);
       renderer.render(this.overlay, this.overlayCamera);
     } finally {
       renderer.autoClear = autoClear;
@@ -108,6 +131,8 @@ export class RearViewPass {
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.target.dispose();
     this.geometry.dispose();
     this.material.dispose();

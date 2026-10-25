@@ -65,6 +65,32 @@ export async function testRearViewBrowser(forceWebGL = false) {
     pass.render(renderer, scene, 50);
     assert(rearRenders === 1, 'rear image must refresh after 50ms');
     renderer.render = originalRender;
+    const readScreen = (x: number, topY: number) => read(output, x,
+      getRendererBackendName(renderer) === 'webgl2' ? 479 - topY : topY);
+    const drawPresentation = (now: number, aimBlend: number, rearHitUntil: number) => {
+      renderer.setRenderTarget(output);
+      renderer.render(scene, camera);
+      pass.render(renderer, scene, now, { aimBlend, rearHitUntil });
+    };
+    const originalCameraRotation = camera.quaternion.clone();
+    drawPresentation(100, 1, 0);
+    const aimedX = Math.floor(320 + projectedRed.x * 120);
+    const aimedY = Math.floor(100 + 75 / 2);
+    const aimedPixel = await readScreen(aimedX, aimedY);
+    assert(aimedPixel[0] > 0.5 && aimedPixel[0] < 0.8 && aimedPixel[1] < 0.1,
+      `aimed mirror must blend at 65% opacity without a solid frame behind it: ${aimedPixel}`);
+    const outsideAimedFrame = await readScreen(180, 99);
+    assert(outsideAimedFrame[0] < 0.1 && outsideAimedFrame[1] < 0.1, 'aimed frame must shrink around the top-centre anchor');
+    drawPresentation(150, 1, 350);
+    const flashPixel = await readScreen(320, 99);
+    assert(flashPixel[0] > 0.8 && flashPixel[1] < 0.15, `rear hit must light the frame red: ${flashPixel}`);
+    drawPresentation(350, 1, 350);
+    const expiredFlashPixel = await readScreen(320, 99);
+    assert(expiredFlashPixel[0] < 0.7 && expiredFlashPixel[1] > 0.2, `frame flash must expire after 200ms: ${expiredFlashPixel}`);
+    drawPresentation(400, 0, 350);
+    const restoredPixel = await readScreen(mirrorX, mirrorTopY);
+    assert(restoredPixel[0] > 0.8 && restoredPixel[1] < 0.1, 'leaving aim restores the normal mirror size and opacity');
+    assert(camera.quaternion.equals(originalCameraRotation), 'presentation must not rotate the main camera');
     // Readback is only for this test preview; the runtime pass keeps the texture on the GPU.
     const pixels = await renderer.readRenderTargetPixelsAsync(output, 0, 0, 640, 480);
     const preview = document.createElement('canvas'); preview.width = 640; preview.height = 480;
@@ -77,7 +103,7 @@ export async function testRearViewBrowser(forceWebGL = false) {
     }
     context.putImageData(image, 0, 0);
     document.body.replaceChildren(preview);
-    return { backend: getRendererBackendName(renderer), passed: ['rear targets', 'no mirror flip', 'local model exclusion', 'main preservation', 'GPU composite', '20Hz cache', 'state restoration'] };
+    return { backend: getRendererBackendName(renderer), passed: ['rear targets', 'no mirror flip', 'local model exclusion', 'main preservation', 'GPU composite', '20Hz cache', 'state restoration', 'aim scale and opacity', 'rear hit flash and expiry', 'aim restoration'] };
   } finally {
     renderer.setRenderTarget(null);
     pass.dispose(); output.dispose(); geometry.dispose(); materials.forEach(material => material.dispose());
