@@ -39,6 +39,7 @@ import { SnowballRef } from '@/core/traits/SnowballRef';
 import { INITIAL_SNOWBALL_SCORE } from '@/features/snowball/score';
 import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
 import { resetSnowPlayerMovementState } from '@/core/systems/updateSnowPlayerMovement';
+import { resetTpsPlayerMovementState } from '@/core/systems/updateTpsPlayerMovement';
 import { applyBodyScale, clampBodyScale } from '@/features/player/bodyScale';
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 
@@ -269,6 +270,7 @@ const Player = ({
     let disposed = false;
     let setupAttempts = 0;
     const cleanupPlayer = () => {
+      resetTpsPlayerMovementState();
       characterAnimationRef.current = null;
       if (respawnHandlerRef.current) {
         usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
@@ -301,6 +303,7 @@ const Player = ({
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
         ownedController = controller;
+        resetTpsPlayerMovementState();
         characterAnimationRef.current = controller;
         controller.visualObject = meshRef.current ?? null;
         controller.weaponAnchor = weaponAnchorRef.current ?? null;
@@ -348,6 +351,7 @@ const Player = ({
           useSnowballStore.getState().resetLocalSnowball();
           useItemEffectStore.getState().reset();
           resetSnowPlayerMovementState();
+          resetTpsPlayerMovementState();
           kootaWorld.query(SnowballRef).updateEach(([snowball]) => {
             snowball.setScore(INITIAL_SNOWBALL_SCORE);
             snowball.currentVelocity = 0;
