@@ -7,11 +7,17 @@ import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnow
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
 import { pendingRemoteSnowballs } from "@/features/network/networkEventQueue";
 import { useKillFeedStore } from "@/features/killFeed/stores/useKillFeedStore";
+import type { World } from 'koota';
+import { IsPlayer } from '@/core/traits/IsPlayer';
+import { CharacterRef } from '@/core/traits/CharacterRef';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { getDamageDirection } from '../damage/damageDirection';
+import { useDamageFeedbackStore } from '../damage/useDamageFeedbackStore';
 
 // The dedicated server owns contact damage and resulting health.
-export function processPlayerDamageSystem() {
+export function processPlayerDamageSystem(world?: World) {
   const events = pendingPlayerDamages.splice(0);
-  for (const { playerId, hp, damage, initialSync, maxHealth = 100, healthRevision, killerId } of events) {
+  for (const { playerId, hp, damage, initialSync, maxHealth = 100, healthRevision, killerId, sourcePosition, damageKind } of events) {
     // 스냅샷으로 들어온 사망 상태는 방금 일어난 킬이 아니다.
     const reportKill = () => {
       if (hp === 0 && !initialSync && playerId && typeof killerId === "string") {
@@ -37,6 +43,17 @@ export function processPlayerDamageSystem() {
     usePlayerStatsStore.setState({ health: hp, maxHealth,
       serverHealthRevision: healthRevision !== undefined && healthRevision >= 0 ? healthRevision : previousRevision });
     reportKill();
+    if (hp === 0 || initialSync || (damage === 0 && hp === maxHealth)) {
+      useDamageFeedbackStore.getState().clear();
+    } else if (world && useSceneStore.getState().currentScene === 'EMBER_PLANET'
+      && usePlayerDeathStore.getState().status === 'alive' && Number.isFinite(damage) && damage > 0
+      && !(healthRevision !== undefined && healthRevision >= 0 && healthRevision === previousRevision)) {
+      world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
+        const direction = damageKind === 'BLEED' || damageKind === 'ENVIRONMENT'
+          ? null : getDamageDirection(sourcePosition, character.position, character.up);
+        useDamageFeedbackStore.getState().push({ direction, damage, kind: damageKind ?? null, createdAt: performance.now() });
+      });
+    }
     if (hp === 0) usePlayerDeathStore.getState().triggerDeath("combat");
     else if (damage === 0 && hp === maxHealth) {
       // A new membership can have fresh server health even when the old client died before disconnecting.

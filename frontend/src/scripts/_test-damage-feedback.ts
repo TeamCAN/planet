@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { createWorld } from 'koota';
+import { Quaternion, Vector3 } from 'three';
+import { CharacterRef, type Character } from '../core/traits/CharacterRef';
+import { IsPlayer } from '../core/traits/IsPlayer';
+import { getDamageDirection, getDamageDirectionAngle } from '../features/player/damage/damageDirection';
+import { useDamageFeedbackStore } from '../features/player/damage/useDamageFeedbackStore';
+import { processPlayerDamageSystem } from '../features/player/systems/processPlayerDamageSystem';
+import { usePlayerStatsStore } from '../features/player/stores/usePlayerStatsStore';
+import { usePlayerDeathStore } from '../features/player/death/stores/usePlayerDeathStore';
+import { useNetworkStore } from '../features/network/stores/useNetworkStore';
+import { pendingPlayerDamages, queuePlayerDamage } from '../features/network/networkEventQueue';
+import type { PlayerDamagePayload } from '../features/network/types';
+import { useSceneStore } from '../scenes/stores/useSceneStore';
+
+const up = new Vector3(0, 1, 0);
+const identity = new Quaternion();
+function near(actual: number | null, expected: number) {
+  assert.ok(actual !== null && Math.abs(actual - expected) < 1e-6, `${actual} != ${expected}`);
+}
+
+// Cardinal and diagonal directions stay correct on every side of the planet.
+for (const tilt of [0, Math.PI / 3, Math.PI / 2, Math.PI]) {
+  const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), tilt);
+  const normal = up.clone().applyQuaternion(rotation);
+  const position = normal.clone().multiplyScalar(500);
+  for (const angle of [0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    const offset = new Vector3(Math.sin(angle), 0, -Math.cos(angle)).applyQuaternion(rotation);
+    const direction = getDamageDirection(position.clone().add(offset), position, normal);
+    assert.ok(direction);
+    near(getDamageDirectionAngle(direction, rotation, normal), angle);
+  }
+}
+const rear = new Vector3(0, 0, 1);
+near(getDamageDirectionAngle(rear, new Quaternion().setFromAxisAngle(up, Math.PI), up), 0);
+near(getDamageDirectionAngle(new Vector3(0, 0, -1),
+  new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2), up), 0);
+assert.equal(getDamageDirection(up, new Vector3(), up), null);
+assert.equal(getDamageDirection({ x: NaN, y: 0, z: 0 }, new Vector3(), up), null);
+assert.equal(getDamageDirection(undefined, new Vector3(), up), null);
+assert.equal(getDamageDirectionAngle(up, identity, up), null);
+
+// Retained directions are snapshots; repeated hits merge and expired hits do not.
+const feedback = useDamageFeedbackStore.getState();
+const mutable = rear.clone();
+feedback.push({ direction: mutable, damage: 10, kind: 'HITSCAN', createdAt: 0 });
+mutable.set(1, 0, 0);
+assert.deepEqual(useDamageFeedbackStore.getState().hits[0].direction?.toArray(), [0, 0, 1]);
+feedback.push({ direction: rear, damage: 15, kind: 'HITSCAN', createdAt: 100 });
+assert.equal(useDamageFeedbackStore.getState().hits[0].damage, 25);
+for (const direction of [new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(-1, 0, 0)]) {
+  feedback.push({ direction, damage: 10, kind: 'MELEE', createdAt: 200 });
+}
+assert.equal(useDamageFeedbackStore.getState().hits.length, 3);
+feedback.push({ direction: null, damage: 5, kind: 'BLEED', createdAt: 1000 });
+assert.equal(useDamageFeedbackStore.getState().hits.length, 1);
+feedback.clear();
+
+const world = createWorld();
+const position = new Vector3(0, 500, 0);
+world.spawn(IsPlayer(), CharacterRef({ position, up } as unknown as Character));
+useNetworkStore.setState({ playerId: 'local' });
+useSceneStore.setState({ currentScene: 'EMBER_PLANET' });
+usePlayerDeathStore.setState({ status: 'alive' });
+usePlayerStatsStore.setState({ health: 100, maxHealth: 100, serverHealthRevision: -1 });
+const hit: PlayerDamagePayload = { playerId: 'local', hp: 90, damage: 10, healthRevision: 1,
+  sourcePosition: { x: 0, y: 500, z: 10 }, damageKind: 'HITSCAN' };
+function apply(event: PlayerDamagePayload) {
+  queuePlayerDamage(event);
+  processPlayerDamageSystem(world);
+}
+try {
+  apply(hit);
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 1);
+  position.z = 100; // Player movement cannot change the captured incoming vector.
+  near(getDamageDirectionAngle(useDamageFeedbackStore.getState().hits[0].direction!, identity, up), Math.PI);
+  position.z = 0;
+  apply(hit);
+  apply({ ...hit, healthRevision: 0 });
+  apply({ ...hit, playerId: 'other' });
+  assert.equal(useDamageFeedbackStore.getState().hits[0].damage, 10);
+  feedback.clear();
+  apply({ ...hit, healthRevision: 2, initialSync: true });
+  apply({ ...hit, healthRevision: 3, damage: 0 });
+  apply({ ...hit, healthRevision: 4, damage: NaN });
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  apply({ ...hit, healthRevision: 5, sourcePosition: undefined, damageKind: undefined });
+  assert.equal(useDamageFeedbackStore.getState().hits[0].direction, null);
+  feedback.clear();
+  apply({ ...hit, healthRevision: 6, damageKind: 'BLEED' });
+  assert.equal(useDamageFeedbackStore.getState().hits[0].direction, null);
+  apply({ ...hit, healthRevision: 7, hp: 0 });
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  usePlayerDeathStore.setState({ status: 'alive' });
+  useSceneStore.setState({ currentScene: 'PLANET' });
+  apply({ ...hit, healthRevision: 8 });
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+} finally {
+  world.destroy();
+  pendingPlayerDamages.length = 0;
+  feedback.clear();
+}
+console.log('Damage directions, planet orientation, camera rotation, snapshots and authoritative feedback filtering passed.');
