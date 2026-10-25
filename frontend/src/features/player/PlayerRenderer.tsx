@@ -7,7 +7,8 @@ import { Character, CharacterRef } from '@/core/traits/CharacterRef';
 import { COLLISION_GROUPS } from '@/global/constants';
 import type { ReactNode } from "react";
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-import { scheduleLoadingRetry, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
+import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
+import { prepareInvisiblePlayerReveal } from '@/features/player/prepareInvisiblePlayerReveal';
 import { endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
@@ -103,43 +104,7 @@ const Player = ({
       return;
     }
 
-    const originalRootVisibility = playerRoot.visible;
-    const originalScales = new Map<THREE.Object3D, THREE.Vector3>();
-    const originalWarmupFlags = new Map<THREE.Object3D, unknown>();
-    const hiddenLights = new Map<THREE.Light, boolean>();
-    dissolveRoot.traverse((object) => {
-      if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
-        originalScales.set(object, object.scale.clone());
-        originalWarmupFlags.set(object, object.userData.spawnWarmup);
-        object.userData.spawnWarmup = true;
-        object.scale.setScalar(0);
-      } else if (object instanceof THREE.Light) {
-        hiddenLights.set(object, object.visible);
-        object.visible = false;
-      }
-    });
-
-    playerRoot.visible = true;
-    dissolveRoot.visible = true;
-    let cancelSecond: () => void = () => undefined;
-    const cancelFirst = scheduleLoadingTask(() => {
-      cancelSecond = scheduleLoadingTask(() => {
-        dissolveRoot.visible = false;
-        playerRoot.visible = originalRootVisibility;
-        originalScales.forEach((scale, object) => object.scale.copy(scale));
-        originalWarmupFlags.forEach((flag, object) => {
-          if (flag === undefined) delete object.userData.spawnWarmup;
-          else object.userData.spawnWarmup = flag;
-        });
-        hiddenLights.forEach((visible, light) => { light.visible = visible; });
-        setSpawnRevealReady(true);
-      });
-    });
-
-    return () => {
-      cancelFirst();
-      cancelSecond();
-    };
+    return prepareInvisiblePlayerReveal(playerRoot, dissolveRoot, () => setSpawnRevealReady(true));
   }, []);
 
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
