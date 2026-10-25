@@ -49,6 +49,7 @@ export class RearViewPass {
   /** The caller submits this after the main scene. Renderer and scene changes are scoped to this call. */
   render(renderer: WebGPURenderer, scene: Scene, now: number, presentation?: RearViewPresentation): void {
     if (this.disposed) return;
+    if (presentation?.settings?.enabled === false) { this.invalidate(); return; }
     const target = renderer.getRenderTarget();
     const mrt = renderer.getMRT();
     const autoClear = renderer.autoClear;
@@ -97,7 +98,7 @@ export class RearViewPass {
       renderer.getSize(this.size);
       renderer.setViewport(0, 0, this.size.x, this.size.y);
       const display = getRearViewPresentation(presentation?.aimBlend ?? 0, presentation?.rearHitUntil ?? 0, now);
-      const rect = getRearViewRect(this.size.x, this.size.y, display.scale);
+      const rect = getRearViewRect(this.size.x, this.size.y, display.scale, presentation?.settings, presentation?.insets);
       this.material.opacity = display.opacity;
       this.frameMaterial.color.lerpColors(FRAME_COLOR, HIT_COLOR, display.flash);
       this.frameMaterial.opacity = display.opacity + (1 - display.opacity) * display.flash;

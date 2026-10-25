@@ -11,18 +11,23 @@ import { FRAME_PRIORITY } from '@/global/framePriorities';
 import { RearViewPass } from './RearViewPass';
 import { getRearViewEyeHeight, updateRearViewCamera } from './rearViewCamera';
 import { isRearViewActive, subscribeRearViewInvalidation } from './rearViewLifecycle';
+import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
+import { useRearViewViewport } from './useRearViewViewport';
 
 export default function RearViewRenderer({ enabled = true }: { enabled?: boolean }) {
   const world = useWorld();
   const runtime = useGraphicsRuntime();
+  const preferenceEnabled = useSettingsStore(state => state.settings.hud.rearView.enabled);
+  const active = enabled && preferenceEnabled;
+  const { insets } = useRearViewViewport();
   const passRef = useRef<RearViewPass | null>(null);
   useLayoutEffect(() => {
-    if (!enabled) return;
+    if (!active) return;
     const pass = new RearViewPass();
     passRef.current = pass;
     const unsubscribe = subscribeRearViewInvalidation(() => pass.invalidate());
     return () => { unsubscribe(); passRef.current = null; pass.dispose(); };
-  }, [enabled]);
+  }, [active]);
 
   useFrame(({ gl, scene, camera }) => {
     const pass = passRef.current;
@@ -38,6 +43,7 @@ export default function RearViewRenderer({ enabled = true }: { enabled?: boolean
     }
     runtime.run(() => pass.render(gl as unknown as WebGPURenderer, scene, now, {
       aimBlend: getAimBlend(), rearHitUntil: useDamageFeedbackStore.getState().rearHitUntil,
+      settings: useSettingsStore.getState().settings.hud.rearView, insets,
     }), 'rear view');
   }, FRAME_PRIORITY.rearView);
   return null;

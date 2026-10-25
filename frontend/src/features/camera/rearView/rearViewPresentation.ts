@@ -1,8 +1,12 @@
 import { REAR_HIT_FLASH_MS } from '@/features/player/damage/useDamageFeedbackStore';
+import type { RearViewSettings } from '@/features/accounts/settings/types';
+import type { RearViewInsets } from './rearViewLayout';
 
 export interface RearViewPresentation {
   aimBlend: number;
   rearHitUntil: number;
+  settings?: RearViewSettings;
+  insets?: RearViewInsets;
 }
 
 export function getRearViewPresentation(aimBlend: number, rearHitUntil: number, now: number) {

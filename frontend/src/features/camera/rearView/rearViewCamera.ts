@@ -2,10 +2,9 @@ import { PerspectiveCamera, Vector3, type Camera, type Vector3Like } from 'three
 import { Ray, type RigidBody, type World } from '@dimforge/rapier3d-compat';
 import { WATER_DEPTH_EXCLUDED_LAYER, WATER_RENDER_LAYER } from '@/features/planet/renderLayers';
 
-export const REAR_VIEW_TARGET_WIDTH = 512;
-export const REAR_VIEW_TARGET_HEIGHT = 160;
+import { REAR_VIEW_ASPECT } from './rearViewLayout';
+export { REAR_VIEW_TARGET_WIDTH, REAR_VIEW_TARGET_HEIGHT, REAR_VIEW_ASPECT, getRearViewRect } from './rearViewLayout';
 export const REAR_VIEW_INTERVAL_MS = 50;
-export const REAR_VIEW_ASPECT = REAR_VIEW_TARGET_WIDTH / REAR_VIEW_TARGET_HEIGHT;
 
 const normal = new Vector3();
 const forward = new Vector3();
@@ -50,15 +49,4 @@ export function updateRearViewCamera(
   lookAt.copy(rear.position).add(forward);
   rear.lookAt(lookAt);
   rear.updateMatrixWorld();
-}
-
-export function getRearViewRect(width: number, height: number, scale = 1) {
-  const viewWidth = Math.max(1, Math.min(300, width - 24, (height - 24) * REAR_VIEW_ASPECT));
-  const viewHeight = viewWidth / REAR_VIEW_ASPECT;
-  return {
-    left: (width - viewWidth * scale) / 2,
-    top: Math.max(2, Math.min(Math.max(100, height * 0.03), height - viewHeight - 12)),
-    width: viewWidth * scale,
-    height: viewHeight * scale,
-  };
 }
