@@ -1,0 +1,46 @@
+{
+  "capturedAt": "2026-10-25T13:48:51.901Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "backend": "webgl2",
+      "actualGameplay": false,
+      "clock": "R3F manual advance in seconds",
+      "durationSeconds": 2.6,
+      "samples": [
+        {
+          "fps": 15,
+          "completedAtSeconds": 2.6
+        },
+        {
+          "fps": 30,
+          "completedAtSeconds": 2.6
+        },
+        {
+          "fps": 60,
+          "completedAtSeconds": 2.6
+        }
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "actualGameplay": false,
+      "clock": "R3F manual advance in seconds",
+      "durationSeconds": 2.6,
+      "samples": [
+        {
+          "fps": 15,
+          "completedAtSeconds": 2.6
+        },
+        {
+          "fps": 30,
+          "completedAtSeconds": 2.6
+        },
+        {
+          "fps": 60,
+          "completedAtSeconds": 2.6
+        }
+      ]
+    }
+  ]
+}
