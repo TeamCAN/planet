@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
 import { planetSettings } from '@/features/planet/constants';
 import { TerrainTileIndex, type UnitDirection } from './terrainTileIndex';
+import { takeQueuedColliderIds } from './terrainColliderQueue';
 import type { PlanetColliderTile } from '@/features/planet/planetColliderGeometry';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
@@ -84,15 +85,10 @@ export default function TerrainColliderStreamer({
     if (cancelMountRef.current || queueRef.current.length === 0) return;
     cancelMountRef.current = scheduleLoadingTask(() => {
       cancelMountRef.current = null;
-      let id = queueRef.current.shift();
-      while (id !== undefined && mountedSetRef.current.has(id)) {
-        queuedIdsRef.current.delete(id);
-        id = queueRef.current.shift();
-      }
-      if (id === undefined) return;
-      queuedIdsRef.current.delete(id);
-      mountedSetRef.current.add(id);
-      setMountedIds((current) => [...current, id]);
+      // 최초 준비만 묶어서 처리하고 플레이 중 스트리밍은 한 타일씩 유지
+      const limit = initialCompleteRef.current ? 1 : 4;
+      const nextIds = takeQueuedColliderIds(queueRef.current, queuedIdsRef.current, mountedSetRef.current, limit);
+      if (nextIds.length) setMountedIds((current) => [...current, ...nextIds]);
     });
   }, []);
 
@@ -113,7 +109,7 @@ export default function TerrainColliderStreamer({
       useLoadingStore.getState().setSceneProgress(initialReadyRef.current.size / targetCount * 100);
       if (initialReadyRef.current.size >= targetCount) {
         initialCompleteRef.current = true;
-        markLoading('terrain-colliders-ready');
+        markLoading('terrain-colliders-ready', { terrainColliderTiles: targetCount });
         useLoadingStore.getState().completeScenePreparation();
       }
     }

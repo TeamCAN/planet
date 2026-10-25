@@ -76,6 +76,7 @@ import { markLoading } from '@/global/utils/loadingMetrics';
 import { LOBBY_SKYBOX_FILES } from '@/scenes/lobbyAssets';
 import { isGameplayBackgroundObject, withGameplayBackground } from '@/features/graphic/gpuPreparation/gameplayBackgroundPreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { enqueueGpuPreparation } from '@/features/graphic/gpuPreparation/preparationQueue';
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
@@ -974,7 +975,7 @@ function PreviewReadySignal() {
       markLoading('preview-gpu-ready');
       entryUi().setPreviewReady(true);
     };
-    void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error))
+    void enqueueGpuPreparation(gl, prepare, () => cancelled).catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error))
       .finally(() => preparationTarget.dispose());
     return () => { cancelled = true; };
   }, [active, camera, gl, scene, shaderStatus, target, total]);
@@ -999,7 +1000,10 @@ function LobbyReadySignal({
   useEffect(() => {
     // The initial pass plans the spawn. The final pass must wait for the
     // preparation tracker to reveal procedural batches before compiling them.
-    if (gameplayPrepared && (!objectCollidersReady || shaderStatus !== "complete" || sceneProgress < 100 || playerSpawnStatus !== 'ready')) return;
+    if (gameplayPrepared && (!objectCollidersReady || shaderStatus !== "complete" || sceneProgress < 100 || playerSpawnStatus !== 'ready')) {
+      setResourcesReady(false);
+      return;
+    }
 
     let cancelled = false;
     const prepare = async () => {
@@ -1052,7 +1056,7 @@ function LobbyReadySignal({
       if (cancelled) return;
       await targetView(() => prepareLandingScene(scene, gameplayCamera, gl, prepareSceneView));
     };
-    void prepare().then(async () => {
+    void enqueueGpuPreparation(gl, prepare, () => cancelled).then(async () => {
       if (cancelled) return;
       await yieldToLoadingTask();
       await yieldToLoadingTask();
@@ -1121,7 +1125,6 @@ function Scene() {
   const currentScene = useSceneStore((state) => state.currentScene);
   const isGameplay = currentScene === "PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
-  const previewReady = useEntryUiStore((state) => state.previewReady);
   const allPreviewsPrepared = useEntryUiStore((state) => state.preparedPreviews.length === PLANET_SELECT_PREVIEW_VARIANTS.length);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
@@ -1186,8 +1189,8 @@ function Scene() {
         </group>
         <GameplayBackgroundPreparation />
       </>}
-      {/* 눈 깊이 compute 준비는 스폰 위치와 무관하므로 선택 화면이 공개되면 미리 시작해 클릭 후 대기를 줄인다 */}
-      {(previewReady || gameplayPrepared) && <SnowSurfaceProvider />}
+      {/* 눈 깊이는 입장 요청 이후 준비하고 재입장용 기존 자원은 유지 */}
+      {(gameplayPrepared || hasPreparedResources) && <SnowSurfaceProvider />}
       {gameplayPrepared && <SnowyPlanetTerrainPhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
       />}
@@ -1276,7 +1279,7 @@ function PlanetBackground() {
   const isGameplay = currentScene === "PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
-  const physicsActive = isGameplay || resourcesReady;
+  const physicsActive = isGameplay || (resourcesReady && lobbyPhase === 'launching');
   const landingPosition = useSpawnStore((state) => state.landingPosition);
   const depthOfFieldActive = isGameplay && lobbyPhase === "idle";
   return (
