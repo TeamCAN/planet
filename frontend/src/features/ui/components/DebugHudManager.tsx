@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Crosshair } from './Crosshair';
+import { DamageIndicator } from './DamageIndicator';
 import { PlayerHealthHud } from './PlayerHealthHud';
 import { ProgressionHud } from '@/features/progression/ProgressionHud';
 import { PositionDisplay } from './PositionDisplay';
@@ -59,6 +60,7 @@ function EmberHud({ developmentMode }: { developmentMode: boolean }) {
       {!isMobileBrowser() && <WeaponHud />}
       <SniperScopeOverlay />
       <Crosshair />
+      <DamageIndicator />
     </>
   );
 }
