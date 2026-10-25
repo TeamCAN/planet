@@ -641,3 +641,10 @@ GPU 사용률 하락만으로 CPU 병목을 확정하지 않는다. 메인 스�
 
 - 새 스폰의 컨트롤러가 콜라이더 참조를 인수할 때 현재 생존 상태에 맞춰 body/sensor 콜라이더의 enabled를 명시적으로 복원한다. 이전 사망·준비 effect 정리 순서에 따라 남은 비활성 상태가 새 생으로 이어지지 않게 한다.
 - 실게임 리스폰 검사는 모델·재질 동일성/컨트롤러 수뿐 아니라 활성 콜라이더와 지면 아래로 떨어지지 않는 조건도 검사한다. 자동 새로고침을 끈 실제 서버 연결 환경에서 반복 검증한다.
+
+### 구현 체크포인트 32 — Firebase 캐시 누락 시 기존 세션 입장 재시도 (2026-10-26)
+
+- 실제 자동 배정·다중 접속 검토 중 transaction의 첫 로컬 값이 null이면 join이 즉시 SESSION_NOT_FOUND로 중단되는 경로를 확인했다. Firebase는 서버에 데이터가 있어도 초기 transaction 콜백에 캐시되지 않은 null을 줄 수 있다.
+- null에 대한 도메인 오류는 값을 변경하지 않는 compare-and-set으로 서버 판정을 기다리며, 최신 서버 값으로 다시 호출되면 이전 임시 오류를 지운다. 서버가 실제 null을 확정하면 기존 도메인 오류를 반환한다. 값이 있는 상태에서의 권한/정원 오류는 즉시 중단한다.
+- 캐시 null→실제 record 재시도 성공 및 실제 null 확정 시 오류 반환 테스트를 추가했고 수정 전 실패·수정 후 통과를 확인했다. 기존 등록부·SocketHandler 검사도 통과했다.
+- 근거: https://firebase.google.com/docs/database/admin/save-data 의 Transaction Function is Called Multiple Times. 실제 서버의 명시적 합류·방 생성도 다시 검증한다.
