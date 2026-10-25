@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { beginCpuFrame, finishCpuFrame, setCpuFrameProfilerActive, takeCpuCounterTotals } from '../global/utils/cpuFrameProfiler';
 import { createWorld } from 'koota';
 import { BoxGeometry, Frustum, Group, InstancedMesh, Matrix4, PerspectiveCamera, Sphere, WebGPUCoordinateSystem, WebGLCoordinateSystem } from 'three';
 import { Cullable } from '../core/traits/Cullable';
@@ -12,7 +13,9 @@ for (const coordinateSystem of [WebGLCoordinateSystem, WebGPUCoordinateSystem]) 
   world.spawn(Cullable(target));
   const camera = new PerspectiveCamera(70, 1.5, .1, 180); camera.coordinateSystem = coordinateSystem;
   const frustum = new Frustum(), projection = new Matrix4(), sphere = new Sphere();
+  setCpuFrameProfilerActive(true);
   for (let frame = 0; frame < 160; frame++) {
+    beginCpuFrame();
     camera.position.set(Math.sin(frame * .02) * 4, 0, frame < 100 ? frame * .025 : 20);
     camera.rotation.y = frame * .002;
     if (frame === 80) { camera.fov = 95; camera.updateProjectionMatrix(); }
@@ -20,9 +23,12 @@ for (const coordinateSystem of [WebGLCoordinateSystem, WebGPUCoordinateSystem]) 
     updateCullingSystem(world, camera, root);
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projection, coordinateSystem, camera.reversedDepth);
+    finishCpuFrame();
     const expected = target.instances.flatMap((instance, i) => frustum.intersectsSphere(sphere.copy(instance.localBoundingSphere).applyMatrix4(root.matrixWorld)) ? [i] : []);
     assert.deepEqual(target.visibleIndices, expected, `Exact visibility differs at frame ${frame}, coordinateSystem ${coordinateSystem}`);
   }
+  assert((takeCpuCounterTotals().get('Culling index cache hits') ?? 0) > 0, 'Moving cameras must actually reuse candidates');
+  setCpuFrameProfilerActive(false);
   applyVisibleInstances(target, [0, 1, 2, 3]); mesh.instanceMatrix.clearUpdateRanges();
   const version = mesh.instanceMatrix.version;
   applyVisibleInstances(target, [0, 1]);

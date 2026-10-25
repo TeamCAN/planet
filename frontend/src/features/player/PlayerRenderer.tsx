@@ -441,6 +441,7 @@ const Player = ({
               jumpMotionRef={characterAnimationRef}
               bodyColor={playerColor}
               isDead={isDead}
+              animationKey={`${spawnSequence}:${position.join(':')}`}
               isInvulnerable={isInvulnerable || isSpawnProtected}
             />
             <StunStars playerId={playerId} />
