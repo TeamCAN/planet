@@ -24,6 +24,12 @@ export async function testRearViewCanvasBrowser(forceWebGL: boolean) {
   const rearMaterial = new THREE.MeshBasicNodeMaterial({ color: '#ff0000' });
   const front = new THREE.Mesh(geometry, frontMaterial); front.position.set(0, 1, -6);
   const back = new THREE.Mesh(geometry, rearMaterial); back.position.set(-2, 1, 6); scene.add(front, back);
+  const markerGeometry = new THREE.BoxGeometry(.5, .5, .5);
+  const upperMaterial = new THREE.MeshBasicNodeMaterial({ color: '#ffff00' });
+  const lowerMaterial = new THREE.MeshBasicNodeMaterial({ color: '#00ffff' });
+  const upper = new THREE.Mesh(markerGeometry, upperMaterial); upper.position.set(0, 2.2, 6);
+  const lower = new THREE.Mesh(markerGeometry, lowerMaterial); lower.position.set(0, -.2, 6);
+  scene.add(upper, lower);
   const camera = new THREE.PerspectiveCamera(75, 640 / 480, .05, 100);
   camera.position.set(0, 1, 0); camera.updateMatrixWorld();
   const passes = createScenePasses(scene, camera, true);
@@ -58,14 +64,24 @@ export async function testRearViewCanvasBrowser(forceWebGL: boolean) {
           const width = index === 3 ? 240 : 300;
           const pixel = read(Math.floor(320 + projected.x * width / 2), Math.floor(100 + width / 3.2 / 2));
           if (pixel[0] < 100 || pixel[0] <= pixel[1] * 2) throw new Error(`Mirror missing from canvas: ${pixel}`);
+          const markerPixel = (marker: THREE.Mesh) => {
+            const point = marker.position.clone().project(mirror.camera);
+            return read(Math.floor(320 + point.x * width / 2), Math.floor(100 + (1 - point.y) * width / 3.2 / 2));
+          };
+          const topPixel = markerPixel(upper), bottomPixel = markerPixel(lower);
+          if (topPixel[0] < 100 || topPixel[1] < 100 || topPixel[0] < topPixel[2] * 1.5
+            || bottomPixel[1] < 100 || bottomPixel[2] < 100 || bottomPixel[2] < bottomPixel[0] * 1.3)
+            throw new Error(`Rear image upside down: backend=${getRendererBackendName(renderer)}, top=${topPixel}, bottom=${bottomPixel}`);
           if (renderer.toneMapping !== THREE.ACESFilmicToneMapping || renderer.outputColorSpace !== THREE.SRGBColorSpace || !renderer.autoClear)
             throw new Error('Canvas output settings were not restored');
         }
         modes.push(postProcessing ? 'post-processing canvas preservation' : 'direct canvas preservation');
       } finally { mirror.dispose(); }
     }
-    return { backend: getRendererBackendName(renderer), passed: [...modes, 'stale output buffer isolation', 'fresh and cached mirrors', 'aim transparency', 'output conversion restoration'] };
+    return { backend: getRendererBackendName(renderer), passed: [...modes, 'upright upper and lower markers', 'stale output buffer isolation', 'fresh and cached mirrors', 'aim transparency', 'output conversion restoration'] };
   } finally {
-    renderer.setRenderTarget(null); post.dispose(); passes.retire(); geometry.dispose(); frontMaterial.dispose(); rearMaterial.dispose(); renderer.dispose();
+    renderer.setRenderTarget(null); post.dispose(); passes.retire(); geometry.dispose(); frontMaterial.dispose(); rearMaterial.dispose();
+    markerGeometry.dispose(); upperMaterial.dispose(); lowerMaterial.dispose();
+    renderer.dispose();
   }
 }
