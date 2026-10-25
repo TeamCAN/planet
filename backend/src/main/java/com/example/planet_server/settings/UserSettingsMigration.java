@@ -8,6 +8,12 @@ public final class UserSettingsMigration {
             if (!(raw.get("schemaVersion") instanceof Number n) || n.doubleValue() != 2)
                 throw new SettingsApiException(409, "SETTINGS_SCHEMA_UNSUPPORTED", "Unsupported stored settings version.");
             var normalized = new LinkedHashMap<>(raw);
+            if (!raw.containsKey("hud")) normalized.put("hud", Map.of("rearView", UserSettingsDefaults.rearView()));
+            else if (raw.get("hud") instanceof Map<?, ?> hud && !hud.containsKey("rearView")) {
+                var updatedHud = new LinkedHashMap<Object, Object>(hud);
+                updatedHud.put("rearView", UserSettingsDefaults.rearView());
+                normalized.put("hud", updatedHud);
+            }
             if (raw.get("controls") instanceof Map<?, ?> controls) {
                 var updatedControls = new LinkedHashMap<String, Object>();
                 controls.forEach((key, value) -> updatedControls.put((String) key, value));

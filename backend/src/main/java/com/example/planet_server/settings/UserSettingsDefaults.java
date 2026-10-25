@@ -2,6 +2,9 @@ package com.example.planet_server.settings;
 import java.util.*;
 public final class UserSettingsDefaults {
     private UserSettingsDefaults() {}
+    public static Map<String, Object> rearView() {
+        return Map.of("enabled", true, "position", "top-center", "size", "medium", "horizontalOffset", 0.0, "topMargin", .03);
+    }
     public static final List<String> SNOW_CONTROL_IDS = List.of("stick", "jump", "boost", "prone");
     public static final List<String> EMBER_CONTROL_IDS =
         List.of("stick", "sprint", "fireLeft", "fire", "aim", "jump", "prone", "reload", "weapons");
@@ -47,6 +50,7 @@ public final class UserSettingsDefaults {
                 "postprocessing", Map.of("enabled", true, "dofEnabled", true, "radialBlurEnabled", true, "speedLinesEnabled", true),
                 "water", Map.of("depthEnabled", true, "depthScale", 1))),
             "audio", Map.of("masterVolume", 0.0, "sfxVolume", 1.0, "musicVolume", 0.5),
-            "controls", Map.of("mouseSensitivity", 0.002, "invertY", false, "mobileLayout", mobileLayout())));
+            "controls", Map.of("mouseSensitivity", 0.002, "invertY", false, "mobileLayout", mobileLayout()),
+            "hud", Map.of("rearView", rearView())));
     }
 }

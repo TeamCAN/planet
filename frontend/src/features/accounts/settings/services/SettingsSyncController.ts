@@ -1,13 +1,14 @@
 import { createDefaultSettings } from '../constants';
-import { mergeSettings, validateSettingsChanges, validateUserSettings } from '../validateUserSettings';
+import { mergeSettings, normalizeUserSettings, validateSettingsChanges } from '../validateUserSettings';
 import { loadSettingsCache, saveSettingsCache, cacheKey } from '../storage/settingsCache';
 import type { CacheStorage } from '../storage/settingsCache';
-import type { GraphicsPreferences, SettingsChanges, UpdateSettingsRequest, UserSettingsV2 } from '../types';
+import type { GraphicsPreferences, RearViewSettings, SettingsChanges, UpdateSettingsRequest, UserSettingsV2 } from '../types';
 import type { SyncStatus } from '../stores/useSettingsSyncStore';
 import { ApiError } from '@/global/services/ApiError';
 
-type Field = 'graphics' | 'audio.masterVolume' | 'audio.sfxVolume' | 'audio.musicVolume' | 'controls.mouseSensitivity' | 'controls.invertY' | 'controls.mobileLayout';
-const fields: Field[] = ['graphics', 'audio.masterVolume', 'audio.sfxVolume', 'audio.musicVolume', 'controls.mouseSensitivity', 'controls.invertY', 'controls.mobileLayout'];
+type Field = 'graphics' | 'audio.masterVolume' | 'audio.sfxVolume' | 'audio.musicVolume' | 'controls.mouseSensitivity' | 'controls.invertY' | 'controls.mobileLayout' | `hud.rearView.${keyof RearViewSettings}`;
+const fields: Field[] = ['graphics', 'audio.masterVolume', 'audio.sfxVolume', 'audio.musicVolume', 'controls.mouseSensitivity', 'controls.invertY', 'controls.mobileLayout',
+  'hud.rearView.enabled', 'hud.rearView.position', 'hud.rearView.size', 'hud.rearView.horizontalOffset', 'hud.rearView.topMargin'];
 function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
@@ -17,11 +18,19 @@ function equal(a: unknown, b: unknown): boolean {
 }
 function read(value: SettingsChanges, field: Field): unknown {
   if (field === 'graphics') return value.graphics;
+  if (field.startsWith('hud.')) return value.hud?.rearView?.[field.split('.')[2] as keyof RearViewSettings];
   const [section, key] = field.split('.');
   return (value[section as 'audio' | 'controls'] as Record<string, unknown> | undefined)?.[key];
 }
 function write(value: SettingsChanges, field: Field, item: unknown) {
   if (field === 'graphics') { if (item === undefined) delete value.graphics; else value.graphics = item as GraphicsPreferences; return; }
+  if (field.startsWith('hud.')) {
+    const key = field.split('.')[2];
+    const rear = { ...value.hud?.rearView } as Record<string, unknown>;
+    if (item === undefined) delete rear[key]; else rear[key] = item;
+    if (Object.keys(rear).length) value.hud = { rearView: rear as Partial<RearViewSettings> }; else delete value.hud;
+    return;
+  }
   const [section, key] = field.split('.') as ['audio' | 'controls', string];
   const nested = { ...value[section] } as Record<string, unknown>;
   if (item === undefined) delete nested[key]; else nested[key] = item;
@@ -122,9 +131,9 @@ export class SettingsSyncController {
     const generation = this.generation;
     this.report('loading');
     try {
-      const server = await this.deps.api.get(this.uid, this.abort.signal);
+      let server = await this.deps.api.get(this.uid, this.abort.signal);
       if (!this.active || generation !== this.generation) return;
-      validateUserSettings(server);
+      server = normalizeUserSettings(server);
       this.acceptBaseline(server);
       this.ready = true;
       // A readable server does not mean pending writes have recovered.
@@ -160,9 +169,9 @@ export class SettingsSyncController {
     this.report('saving');
     let success = false;
     try {
-      const server = await this.deps.api.patch(this.uid, { schemaVersion: 2, expectedRevision: this.base.revision, changes: sent }, this.abort.signal);
+      let server = await this.deps.api.patch(this.uid, { schemaVersion: 2, expectedRevision: this.base.revision, changes: sent }, this.abort.signal);
       if (!this.active || generation !== this.generation) return;
-      validateUserSettings(server);
+      server = normalizeUserSettings(server);
       for (const field of fields) if (read(sent, field) !== undefined && sequences[field] === this.sequences[field]) write(this.pending, field, undefined);
       this.acceptBaseline(server);
       this.attempt = 0; this.conflicts = 0; success = true;
@@ -171,8 +180,7 @@ export class SettingsSyncController {
       if (!this.active || generation !== this.generation) return;
       if (error instanceof ApiError && error.code === 'SETTINGS_REVISION_CONFLICT' && error.body.current) {
         try {
-          validateUserSettings(error.body.current);
-          this.acceptBaseline(error.body.current);
+          this.acceptBaseline(normalizeUserSettings(error.body.current));
           if (++this.conflicts >= 3) { this.blocked = true; this.report('error', '다른 곳에서 설정이 계속 변경되고 있습니다. 재시도하세요.'); }
           else { success = true; this.report('pending'); }
         } catch (invalid) { this.blocked = true; this.report('error', String(invalid)); }
