@@ -57,6 +57,8 @@ export default function LoadingScreen({
   const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
   const geometryProgress = useLoadingStore((state) => state.geometryProgress);
   const sceneProgress = useLoadingStore((state) => state.sceneProgress);
+  const gpuPreparationCompleted = useLoadingStore((state) => state.gpuPreparationCompleted);
+  const gpuPreparationTotal = useLoadingStore((state) => state.gpuPreparationTotal);
   const setTransitionComplete = useLoadingStore((state) => state.setTransitionComplete);
   const setWorldRevealActive = useLoadingStore((state) => state.setWorldRevealActive);
   const lobbyResourcesReady = useEntryUiStore((state) => state.resourcesReady);
@@ -79,6 +81,15 @@ export default function LoadingScreen({
       : !resourcesComplete || !geometryComplete || !sceneComplete || !shadersComplete
         || playerSpawnStatus === 'resolving'
         || !worldReady || (waitForPlayer && playerSpawnStatus !== 'ready');
+
+  const shaderProgress = shadersComplete ? 100 : gpuPreparationTotal > 0
+    ? (gpuPreparationCompleted / gpuPreparationTotal) * 100 : 0;
+  // 최종 준비 신호가 도착하기 전에는 100% 표시 방지
+  const loadingProgress = !isLoading ? 100 : presentationOnly ? undefined : Math.min(99,
+    lobby
+      ? resourceProgress * 0.8 + shaderProgress * 0.15
+      : resourceProgress * 0.5 + geometryProgress * 0.2 + sceneProgress * 0.15 + shaderProgress * 0.1,
+  );
 
   const nextPhase: LoadingPhase = shadersComplete
     ? 'finalizing'
@@ -148,5 +159,5 @@ export default function LoadingScreen({
 
   if (headless || !visible) return null;
 
-  return <LoadingOverlay exiting={exiting && !isLoading} entrance={entrance} entered={entered} />;
+  return <LoadingOverlay progress={loadingProgress} exiting={exiting && !isLoading} entrance={entrance} entered={entered} />;
 }
