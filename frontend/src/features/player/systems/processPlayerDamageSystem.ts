@@ -1,6 +1,6 @@
 import { pendingPlayerDamages } from "@/features/network/networkEventQueue";
 import { usePlayerDeathStore } from "@/features/player/death/stores/usePlayerDeathStore";
-import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
+import { MAX_PLAYER_HEALTH, usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
@@ -29,7 +29,7 @@ export function processPlayerDamageSystem(world?: World) {
       }
     };
     if (playerId && playerId !== useNetworkStore.getState().playerId) {
-      if (!Number.isFinite(hp) || hp < 0 || hp > 200) continue;
+      if (!Number.isFinite(hp) || hp < 0 || hp > MAX_PLAYER_HEALTH) continue;
       const previousRevision = useRemotePlayerStore.getState().remoteHealth[playerId]?.revision ?? -1;
       if (healthRevision !== undefined && healthRevision < previousRevision) continue;
       useRemotePlayerStore.getState().updateRemoteHealth(playerId, hp, healthRevision ?? 0);
@@ -41,7 +41,7 @@ export function processPlayerDamageSystem(world?: World) {
       }
       continue;
     }
-    if (!Number.isFinite(maxHealth) || maxHealth < 100 || maxHealth > 200 || !Number.isFinite(hp) || hp < 0 || hp > maxHealth) continue;
+    if (!Number.isFinite(maxHealth) || maxHealth < 100 || maxHealth > MAX_PLAYER_HEALTH || !Number.isFinite(hp) || hp < 0 || hp > maxHealth) continue;
     const previousRevision = usePlayerStatsStore.getState().serverHealthRevision;
     if (healthRevision !== undefined && healthRevision >= 0 && healthRevision < previousRevision) continue;
     usePlayerStatsStore.setState({ health: hp, maxHealth,

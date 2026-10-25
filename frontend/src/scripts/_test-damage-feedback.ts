@@ -15,6 +15,7 @@ import { useSceneStore } from '../scenes/stores/useSceneStore';
 import { getDamageFeedbackOpacity } from '../features/player/damage/damageFeedbackPresentation';
 import { subscribeDamageFeedbackResets } from '../features/player/damage/damageFeedbackLifecycle';
 import { useCameraStore } from '../features/camera/stores/useCameraStore';
+import { useRemotePlayerStore } from '../features/player/stores/useRemotePlayerStore';
 
 const up = new Vector3(0, 1, 0);
 const identity = new Quaternion();
@@ -135,6 +136,15 @@ try {
   apply({ ...hit, healthRevision: 12, hp: 0 });
   assert.equal(useDamageFeedbackStore.getState().rearHitUntil, 0);
   usePlayerDeathStore.setState({ status: 'alive' });
+  apply({ ...hit, healthRevision: 13, maxHealth: 300, hp: 290 });
+  assert.equal(usePlayerStatsStore.getState().health, 290, 'server vitality rank 5 must be accepted');
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 1, 'high-vitality players must receive damage feedback');
+  const acceptedRevision = usePlayerStatsStore.getState().serverHealthRevision;
+  apply({ ...hit, healthRevision: 14, maxHealth: 301, hp: 290 });
+  assert.equal(usePlayerStatsStore.getState().serverHealthRevision, acceptedRevision);
+  apply({ ...hit, playerId: 'high-vitality-remote', healthRevision: 1, maxHealth: 300, hp: 290 });
+  assert.equal(useRemotePlayerStore.getState().remoteHealth['high-vitality-remote'].hp, 290);
+  feedback.clear();
   useSceneStore.setState({ currentScene: 'PLANET' });
 } finally {
   world.destroy();

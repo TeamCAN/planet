@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test:rear-view": "tsx src/scripts/_test-rear-view.ts",
+    "test:rear-view-browser": "node scripts/test-rear-view-browser.mjs",
     "test:damage-feedback": "tsx src/scripts/_test-damage-feedback.ts",
     "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "tsc -b && vite build",
