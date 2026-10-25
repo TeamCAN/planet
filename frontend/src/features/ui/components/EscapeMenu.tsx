@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { requestCameraPointerLock } from '@/features/camera/requestCameraPointerLock';
 import ScreenSettingsPanel from '@/features/ui/components/ScreenSettingsPanel';
 import AudioSettingsPanel from '@/features/ui/components/AudioSettingsPanel';
@@ -18,6 +18,7 @@ import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import { createEscapeMenuInput } from '@/features/ui/escapeMenuInput';
 import { getActiveCameraCanvas } from '@/features/camera/activeCameraCanvas';
+import { useCameraUiStore } from '@/features/camera/cameraPointerLockPolicy';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
@@ -43,6 +44,13 @@ export default function EscapeMenu() {
   const hidden = isDead || playerSpawnStatus === 'resolving' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
 
+  useLayoutEffect(() => {
+    useCameraUiStore.setState({ menuOpen: open || resumePrompt, transitioning: entryTransition !== null });
+  }, [open, resumePrompt, entryTransition]);
+  useEffect(() => () => {
+    useCameraUiStore.setState({ menuOpen: false, transitioning: false });
+  }, []);
+
   const resume = async () => {
     if (resumePendingRef.current || hidden || progressionBlocksInput() || entryTransitionRef.current) return;
     if (isMobileBrowser()) {
@@ -59,7 +67,7 @@ export default function EscapeMenu() {
     resumePendingRef.current = true;
     setResumePending(true);
     setResumeError('');
-    const result = await requestCameraPointerLock(canvas);
+    const result = await requestCameraPointerLock(canvas, 'resume');
     if (request !== resumeRequestRef.current) return;
     resumePendingRef.current = false;
     setResumePending(false);
@@ -91,6 +99,7 @@ export default function EscapeMenu() {
     setOpenedScene(null);
     setEntryTransition(mode);
     entryTransitionRef.current = true;
+    useCameraUiStore.setState({ transitioning: true });
     menuInputRef.current?.invalidateLockSession();
     if (document.pointerLockElement) document.exitPointerLock();
 

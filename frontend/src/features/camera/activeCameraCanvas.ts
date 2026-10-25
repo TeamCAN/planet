@@ -1,10 +1,19 @@
 let activeCanvas: HTMLCanvasElement | null = null;
+let revision = 0;
 
 export function registerCameraCanvas(canvas: HTMLCanvasElement) {
   activeCanvas = canvas;
+  const registration = ++revision;
   return () => {
-    if (activeCanvas === canvas) activeCanvas = null;
+    if (registration === revision) {
+      activeCanvas = null;
+      revision++;
+    }
   };
+}
+
+export function getCameraCanvasRevision() {
+  return revision;
 }
 
 export function getActiveCameraCanvas() {
