@@ -43,7 +43,7 @@ export default function EscapeMenu() {
   const menuInputRef = useRef<ReturnType<typeof createEscapeMenuInput> | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
-  const hidden = isDead || playerSpawnStatus === 'resolving' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
+  const hidden = isDead || playerSpawnStatus === 'resolving' || playerSpawnStatus === 'failed' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
   const focusMode = hidden || progressionOpen || entryTransition ? null : open ? 'menu' : resumePrompt ? 'resume' : null;
 
@@ -53,7 +53,7 @@ export default function EscapeMenu() {
       restoreFocus: () => {
         const loading = useLoadingStore.getState();
         if (usePlayerDeathStore.getState().status !== 'alive' || !loading.isTransitionComplete
-          || loading.playerSpawnStatus === 'resolving' || entryTransitionRef.current
+          || ['resolving', 'failed'].includes(loading.playerSpawnStatus) || entryTransitionRef.current
           || progressionBlocksInput() || useSceneStore.getState().currentScene !== currentScene) return null;
         return getActiveCameraCanvas();
       },
@@ -151,6 +151,7 @@ export default function EscapeMenu() {
       const loading = useLoadingStore.getState();
       return usePlayerDeathStore.getState().status !== 'dead'
         && loading.playerSpawnStatus !== 'resolving'
+        && loading.playerSpawnStatus !== 'failed'
         && loading.isTransitionComplete
         && !HIDDEN_SCENES.has(useSceneStore.getState().currentScene)
         && !entryTransitionRef.current

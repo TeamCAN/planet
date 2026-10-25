@@ -53,6 +53,7 @@ for (const [block, restore] of [
   [() => useCameraUiStore.setState({ transitioning: true }), () => useCameraUiStore.setState({ transitioning: false })],
   [() => usePlayerDeathStore.setState({ status: 'dead' }), () => usePlayerDeathStore.setState({ status: 'alive' })],
   [() => useLoadingStore.setState({ playerSpawnStatus: 'resolving' }), () => useLoadingStore.setState({ playerSpawnStatus: 'ready' })],
+  [() => useLoadingStore.setState({ playerSpawnStatus: 'failed' }), () => useLoadingStore.setState({ playerSpawnStatus: 'ready' })],
   [() => useLoadingStore.setState({ isTransitionComplete: false }), () => useLoadingStore.setState({ isTransitionComplete: true })],
   [() => useSceneStore.setState({ currentScene: 'ENTRY' }), () => useSceneStore.setState({ currentScene: 'EMBER_PLANET' })],
   [() => useProgressionStore.setState({ open: true }), () => useProgressionStore.setState({ open: false })],

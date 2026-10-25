@@ -36,6 +36,7 @@ export function canRequestCameraPointerLock(canvas: HTMLCanvasElement, source: '
     && usePlayerDeathStore.getState().status === 'alive'
     && loading.isTransitionComplete
     && loading.playerSpawnStatus !== 'resolving'
+    && loading.playerSpawnStatus !== 'failed'
     && (!(scene === 'PLANET' || scene === 'EMBER_PLANET') || loading.playerSpawnStatus === 'ready')
     && !['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT'].includes(scene)
     && !progressionBlocksInput()

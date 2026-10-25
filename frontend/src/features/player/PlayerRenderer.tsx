@@ -290,8 +290,6 @@ const Player = ({
           weapon.lastConsumedSwitchSeq = weaponInput.switchWeaponRequestSeq;
         }
         resetBasicCameraState();
-        useLoadingStore.getState().completePlayerSpawn();
-        markLoading('player-spawn-ready');
 
         const respawnHandler = () => {
           const [x, y, z] = positionRef.current;
@@ -343,6 +341,8 @@ const Player = ({
 
         respawnHandlerRef.current = respawnHandler;
         usePlayerDeathStore.getState().setRespawnHandler(respawnHandler);
+        useLoadingStore.getState().completePlayerSpawn();
+        markLoading('player-spawn-ready');
         return true;
       } catch (e) {
         cleanupPlayer();
@@ -357,6 +357,8 @@ const Player = ({
 
       setupAttempts += 1;
       if (setupAttempts >= PLAYER_SETUP_MAX_ATTEMPTS) {
+        cleanupPlayer();
+        useLoadingStore.getState().failPlayerSpawn('캐릭터 준비를 완료하지 못했습니다. 다시 시도해 주세요.');
         console.error('[PlayerRenderer] Player collider was not ready; camera/player ECS setup was skipped.');
         return true;
       }
