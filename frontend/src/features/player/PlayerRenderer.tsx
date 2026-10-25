@@ -277,6 +277,9 @@ const Player = ({
         const collisionGroups = useSnowballStore.getState().invulnerableUntil > Date.now()
           ? COLLISION_GROUPS.PLAYER_INVULNERABLE
           : COLLISION_GROUPS.PLAYER;
+        const collidersEnabled = usePlayerDeathStore.getState().status !== 'dead';
+        bodyColliderRef.current.setEnabled(collidersEnabled);
+        sensorColliderRef.current?.setEnabled(collidersEnabled);
         bodyColliderRef.current.setCollisionGroups(collisionGroups);
         sensorColliderRef.current?.setCollisionGroups(collisionGroups);
 
