@@ -315,7 +315,7 @@ function updateInstancedTarget(
   applyVisibleInstances(target, visibleIndices);
 }
 
-function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: number[]): void {
+export function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: number[]): void {
   if (arraysEqual(target.visibleIndices, visibleIndices)) return;
 
   for (const object of target.objects) {
