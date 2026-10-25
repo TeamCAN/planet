@@ -67,14 +67,17 @@ try {
   })()`);
   const results = [];
   const rearView = process.argv.includes('--rear-view');
+  const culling = process.argv.includes('--rear-culling');
   for (const forceWebGL of [true, false]) {
-    results.push(await evaluate(rearView
+    results.push(await evaluate(culling
+      ? `import('/src/scripts/_test-rear-view-browser.ts').then(m => m.testRearViewBrowser(${forceWebGL}))`
+      : rearView
       ? `import('/src/scripts/_measure-rear-view-browser.ts').then(m => m.measureRearViewBrowser(${forceWebGL}))`
       : `import('/src/scripts/_test-tps-render-preparation-browser.ts').then(m => m.testTpsRenderPreparation(${forceWebGL}))`));
   }
   if (browserErrors.length) throw new Error(browserErrors.join('\n'));
   const report = { capturedAt: new Date().toISOString(), mode: 'Vite development fixture', results };
-  const reportPath = resolve(root, rearView
+  const reportPath = resolve(root, culling ? '../docs/performance/tps-rear-culling.json' : rearView
     ? `../docs/performance/tps-rear-view-${process.argv.includes('--baseline') ? 'before' : 'after'}.json`
     : '../docs/performance/tps-render-preparation.json');
   await mkdir(dirname(reportPath), { recursive: true });
