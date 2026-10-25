@@ -1,0 +1,54 @@
+{
+  "capturedAt": "2026-10-25T13:25:41.124Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "backend": "webgl2",
+      "fixture": {
+        "actualGameplay": false,
+        "viewport": [
+          128,
+          64
+        ],
+        "playersPerBuildBatch": 25,
+        "materialsPerPlayer": 5,
+        "measuredBatches": 10
+      },
+      "passed": [
+        "shader compile and render",
+        "independent per-player dissolve uniforms",
+        "uniform updates after compile"
+      ],
+      "firstCpuSubmitMs": 141.5,
+      "warmMedianCpuSubmitMs": 1,
+      "graphBuildMedianMs": {
+        "previous": 33.5,
+        "shared": 9.699999999254942
+      }
+    },
+    {
+      "backend": "webgpu",
+      "fixture": {
+        "actualGameplay": false,
+        "viewport": [
+          128,
+          64
+        ],
+        "playersPerBuildBatch": 25,
+        "materialsPerPlayer": 5,
+        "measuredBatches": 10
+      },
+      "passed": [
+        "shader compile and render",
+        "independent per-player dissolve uniforms",
+        "uniform updates after compile"
+      ],
+      "firstCpuSubmitMs": 50.40000000037253,
+      "warmMedianCpuSubmitMs": 0.599999999627471,
+      "graphBuildMedianMs": {
+        "previous": 28.800000000745058,
+        "shared": 6.099999999627471
+      }
+    }
+  ]
+}
