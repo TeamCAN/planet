@@ -3,7 +3,7 @@ import {
   RenderTarget, Scene, Vector2, Vector4, type LightShadow, type Object3D,
 } from 'three';
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
-import { output, renderOutput } from 'three/tsl';
+import { output, renderOutput, texture, uv } from 'three/tsl';
 import {
   createRearViewCamera, getRearViewRect, REAR_VIEW_INTERVAL_MS,
   REAR_VIEW_TARGET_HEIGHT, REAR_VIEW_TARGET_WIDTH,
@@ -20,7 +20,8 @@ export class RearViewPass {
   private readonly overlay = new Scene();
   private readonly overlayCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 2);
   private readonly geometry = new PlaneGeometry(1, 1);
-  private readonly material = new MeshBasicNodeMaterial({ map: this.target.texture, transparent: true, depthTest: false, depthWrite: false });
+  // PlaneGeometry has V=1 at the top; TSL render-target sampling expects V=0.
+  private readonly material = new MeshBasicNodeMaterial({ colorNode: texture(this.target.texture, uv().flipY()), transparent: true, depthTest: false, depthWrite: false });
   private readonly frameMaterial = new MeshBasicNodeMaterial({ color: FRAME_COLOR, transparent: true, toneMapped: false, depthTest: false, depthWrite: false });
   private readonly image = new Mesh(this.geometry, this.material);
   private readonly frame = new Group();
