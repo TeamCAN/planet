@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRapier } from "@react-three/rapier";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers';
@@ -29,6 +29,8 @@ const NO_PLANNERS: LocalPlayerSpawnPlanners = {};
 export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
   position: PlayerSpawnPosition | null;
   key: string | undefined;
+  retainedPosition: PlayerSpawnPosition | null;
+  sequence: number;
 } {
   const { world: rapierWorld } = useRapier();
   const roomId = useNetworkStore(state => state.roomId);
@@ -40,9 +42,14 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
     return { position: state.landingPosition, direction: state.landingDirection };
   });
   const plannedLandingDirectionRef = useRef(initialLandingPlan.position ? null : initialLandingPlan.direction);
-  const [position, setPosition] = useState<PlayerSpawnPosition | null>(
+  const [position, updatePosition] = useState<PlayerSpawnPosition | null>(
     initialLandingPlan.position,
   );
+  const [retainedPosition, setRetainedPosition] = useState(initialLandingPlan.position);
+  const setPosition = useCallback((next: PlayerSpawnPosition | null) => {
+    updatePosition(next);
+    if (next) setRetainedPosition(next);
+  }, []);
   const [spawnSequence, setSpawnSequence] = useState(0);
   const spawnStartedAtRef = useRef(0);
   const resolveStartedAtRef = useRef(0);
@@ -71,7 +78,7 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
         setSpawnSequence(sequence => sequence + 1);
       });
     }
-  }, [position, roomId]);
+  }, [position, roomId, setPosition]);
 
   useEffect(() => {
     if (previousSpawnRequestIdRef.current === spawnRequestId) return;
@@ -88,7 +95,7 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [active, initialLandingPlan.position, spawnRequestId]);
+  }, [active, initialLandingPlan.position, spawnRequestId, setPosition]);
 
   useEffect(() => {
     if (previousRespawnRequestIdRef.current === respawnRequestId) return;
@@ -101,7 +108,7 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [respawnRequestId, roomId]);
+  }, [respawnRequestId, roomId, setPosition]);
 
   useLayoutEffect(() => {
     if (position || preparedSpawnSequenceRef.current === spawnSequence) return;
@@ -194,10 +201,12 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
         endCpuSection(resolveScope);
       }
     });
-  }, [position, rapierWorld, spawnSequence]);
+  }, [position, rapierWorld, spawnSequence, setPosition]);
 
   return {
     position,
     key: position?.join(":"),
+    retainedPosition,
+    sequence: spawnSequence,
   };
 }
