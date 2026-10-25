@@ -107,13 +107,26 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
   useEffect(() => {
     if (!active) return;
     const resetTimer = window.setTimeout(() => {
+      launchAbortRef.current = null;
       setIsLaunching(false);
       setPhase("idle");
     }, 0);
     return () => window.clearTimeout(resetTimer);
   }, [active, setPhase]);
 
-  // 미리보기가 아직 준비되지 않은 행성은 빈 모델 대신 준비가 끝난 뒤 전환된다
+  const ensureLandingPlan = useCallback(() => {
+    const network = useNetworkStore.getState();
+    if (!useSpawnStore.getState().landingPosition || plannedRoomIdRef.current !== network.roomId
+      || plannedSpawnRequestIdRef.current !== network.spawnRequestId) {
+      const planned = planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
+      useEntryUiStore.getState().setResourcesReady(false);
+      useSpawnStore.getState().setLandingPlan(planned);
+      markLoading('landing-planned');
+      plannedRoomIdRef.current = network.roomId;
+      plannedSpawnRequestIdRef.current = network.spawnRequestId;
+    }
+  }, []);
+  // 미준비 행성은 기존 모델을 유지하고 준비 완료 후 전환
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
     const from = pendingIndex ?? selectedIndex;
@@ -141,20 +154,13 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
         useSpawnStore.getState().clearLandingPlan();
         markLoading('gameplay-scene-set');
         if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
+        launchAbortRef.current = null;
         return;
       }
       while (!controller.signal.aborted) {
         await waitForPlanetAccess(controller.signal);
         const network = useNetworkStore.getState();
-        if (!useSpawnStore.getState().landingPosition || plannedRoomIdRef.current !== network.roomId
-          || plannedSpawnRequestIdRef.current !== network.spawnRequestId) {
-          const planned = planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
-          useEntryUiStore.getState().setResourcesReady(false);
-          useSpawnStore.getState().setLandingPlan(planned);
-          markLoading('landing-planned');
-          plannedRoomIdRef.current = network.roomId;
-          plannedSpawnRequestIdRef.current = network.spawnRequestId;
-        }
+        ensureLandingPlan();
         await waitForLandingResources(controller.signal);
         const current = useNetworkStore.getState();
         if (current.roomId === network.roomId && current.spawnRequestId === network.spawnRequestId
@@ -165,21 +171,27 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       useLoadingStore.getState().setWorldRevealActive(false);
       markLoading('flight-start');
       setPhase("launching");
-      const entryAudioPromise = sound.play('planetEntry', { volume: 0.8 });
+      const entryAudioPromise = sound.play('planetEntry', { volume: 0.8 }).catch(() => undefined);
       const motionVersion = setEntryPlanetMotionTarget("launch");
       await waitForEntryPlanetMotion(motionVersion, controller.signal);
       markLoading('flight-end');
-      const entryAudio = await entryAudioPromise;
-      if (entryAudio?.isPlaying) entryAudio.stop();
+      void entryAudioPromise.then((entryAudio) => {
+        if (entryAudio?.isPlaying) entryAudio.stop();
+      }).catch(() => undefined);
       markLoading('gameplay-scene-set');
       if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
+      launchAbortRef.current = null;
     } catch (error) {
       cancelLoadingSegment('landing');
+      launchAbortRef.current = null;
       if (!controller.signal.aborted) {
         console.error('행성 입장 준비 실패', error);
         setLaunchError(error instanceof Error && error.message === 'Session connection timed out'
           ? 'Could not join a session. Please try again.'
           : 'Planet entry failed. Please try again.');
+        useSpawnStore.getState().clearLandingPlan();
+        useEntryUiStore.getState().setResourcesReady(false);
+        setEntryPlanetMotionTarget('select');
         setIsLaunching(false);
         setPhase("idle");
       }

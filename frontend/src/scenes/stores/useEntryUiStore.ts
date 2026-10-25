@@ -20,7 +20,7 @@ export const TRANSITION_MS = {
   selectArrive: 1500,
   /** Back: PlanetSelect 행성이 멀어지며 Entry로 넘어가기까지 */
   selectLeave: 1600,
-  /** Selected planet accelerates toward the camera before game loading. */
+  /** 준비 완료 후 착륙 연출과 카메라 인계 */
   planetLaunch: 3400,
   /** Camera rises from the surface back to the planet-selection orbit. */
   planetReturn: 2400,
