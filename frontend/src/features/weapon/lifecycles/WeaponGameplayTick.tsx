@@ -83,7 +83,7 @@ export default function WeaponGameplayTick() {
   useFrame(() => {
     if (!isColliderWorldReady(rapierWorld)) return;
     updateThrowableSystem(world);
-    processRemoteWeaponFireSystem(world, rapierWorld);
+    processRemoteWeaponFireSystem();
     processRemoteGrenadeSystem();
     updateGrenadeSystem(world);
   }, FRAME_PRIORITY.weaponSimulation);
