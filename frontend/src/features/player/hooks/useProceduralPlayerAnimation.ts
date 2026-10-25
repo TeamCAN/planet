@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
-import { useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { createSurfaceQueryContext, PhysicsService } from '@/global/utils/PhysicsService';
@@ -17,6 +17,7 @@ type ProceduralPlayerAnimationOptions = {
   bodyHalfHeight: number;
   colliderBottom: number;
   isDead?: boolean;
+  resetKey?: string | number;
   sampleGround?: boolean;
   visualLod?: boolean;
 };
@@ -90,6 +91,7 @@ export function useProceduralPlayerAnimation({
   bodyHalfHeight,
   colliderBottom,
   isDead = false,
+  resetKey = 0,
   sampleGround = true,
   visualLod = false,
 }: ProceduralPlayerAnimationOptions) {
@@ -114,6 +116,21 @@ export function useProceduralPlayerAnimation({
     scale: THREE.Vector3;
   } | null>(null);
 
+  useLayoutEffect(() => {
+    phaseRef.current = visualElapsed.current = motionBlendRef.current = previousHopRef.current = visualHopRef.current = 0;
+    landingSquashRef.current = fallSpeedRef.current = 0;
+    wasMovingRef.current = wasAirborneRef.current = hasGroundSampleRef.current = false;
+    deathPoseRef.current = null;
+    const slime = slimeRef.current;
+    if (slime) {
+      slime.position.set(0, colliderBottom + bodyHalfHeight, 0);
+      slime.quaternion.identity();
+      slime.scale.setScalar(1);
+    }
+    if (rootRef.current) rootRef.current.visible = true;
+    if (faceRef.current) { faceRef.current.position.y = 0; faceRef.current.scale.y = 1; }
+  }, [resetKey, rootRef, slimeRef, faceRef, colliderBottom, bodyHalfHeight]);
+
   useFrame((state, delta) => {
     const root = rootRef.current;
     const slime = slimeRef.current;
@@ -129,14 +146,14 @@ export function useProceduralPlayerAnimation({
 
     if (isDead) {
       // 사망 시 현재 점프·경사 자세 유지
-      const pose = deathPoseRef.current ?? {
+      const previousPose = deathPoseRef.current ?? {
         elapsed: 0,
         position: slime.position.clone(),
         rotation: slime.quaternion.clone(),
         scale: slime.scale.clone(),
       };
+      const pose = { ...previousPose, elapsed: previousPose.elapsed + delta };
       deathPoseRef.current = pose;
-      pose.elapsed += delta;
       // 조명 부모를 남기고 모델만 숨김
       root.visible = pose.elapsed < 1.2;
       const collapse = THREE.MathUtils.smoothstep(pose.elapsed, 0, 0.45);

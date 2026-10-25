@@ -17,6 +17,7 @@ type ProceduralPlayerModelProps = {
   jumpMotionRef?: RefObject<{ readonly isGrounded: boolean; verticalVelocity: number } | null>;
   bodyColor?: THREE.ColorRepresentation;
   isDead?: boolean;
+  animationKey?: string | number;
   sampleGround?: boolean;
   visualLod?: boolean;
   isInvulnerable?: boolean;
@@ -63,6 +64,7 @@ export function ProceduralPlayerModel({
   jumpMotionRef,
   bodyColor = DEFAULT_PLAYER_COLOR,
   isDead = false,
+  animationKey = 0,
   sampleGround = true,
   visualLod = false,
   isInvulnerable = false,
@@ -90,6 +92,7 @@ export function ProceduralPlayerModel({
     motionSpeedRef,
     jumpMotionRef,
     isDead,
+    resetKey: animationKey,
     bodyHalfHeight: BODY_HALF_HEIGHT,
     colliderBottom: COLLIDER_BOTTOM,
     sampleGround,
