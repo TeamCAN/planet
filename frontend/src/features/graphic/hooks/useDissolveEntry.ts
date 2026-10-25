@@ -197,7 +197,8 @@ export const useDissolveEntry = (
       return;
     }
 
-    elapsedRef.current += Math.min(delta, 1 / 30);
+    // Visual reveal follows elapsed time, including frames slower than 30 FPS.
+    elapsedRef.current += Math.max(0, delta);
     const t = Math.min(1, elapsedRef.current / Math.max(duration, 1e-4));
     // ease-out cubic — 마지막에 살짝 천천히 들어옴
     const eased = 1 - Math.pow(1 - t, 3);
