@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 
+// Server vitality: base 100 + 40 per rank, capped at rank 5.
+export const MAX_PLAYER_HEALTH = 300;
+
 export interface PlayerStatsState {
   serverHealthRevision: number;
   health: number;

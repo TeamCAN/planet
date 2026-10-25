@@ -396,7 +396,7 @@ const Player = ({
     <>
       {/* 준비 단계와 게임 중 동일한 조명을 렌더 목록에 유지 */}
       <PlayerNightLight enabled={active && !isDead} bodyRef={rbRef} />
-      <group ref={playerRootRef} name="local-player-visual" visible={active} userData={{ loadingPrepared: spawnRevealReady }}>
+      <group ref={playerRootRef} name="local-player-visual" visible={active} userData={{ loadingPrepared: spawnRevealReady, excludeFromRearView: true }}>
         <group ref={groupRef} name="local-player-dissolve" visible={spawnRevealReady}>
           <PlayerBiomeTracker />
           {spawnRevealReady && <PlayerMovementVFX enabled={active && !isDead} />}

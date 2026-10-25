@@ -7,4 +7,5 @@ export const FRAME_PRIORITY = {
   hitscan: 0.5,
   heldWeapon: 0.75,
   render: 1,
+  rearView: 1.1,
 } as const;

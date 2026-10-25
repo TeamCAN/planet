@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { requestCameraPointerLock } from '@/features/camera/requestCameraPointerLock';
-import GraphicsSettingsPanel from '@/features/graphic/settings/GraphicsSettingsPanel';
+import ScreenSettingsPanel from '@/features/ui/components/ScreenSettingsPanel';
 import AudioSettingsPanel from '@/features/ui/components/AudioSettingsPanel';
 import ControlsSettingsPanel from '@/features/ui/components/ControlsSettingsPanel';
 import LoadingScreen from '@/features/ui/components/LoadingScreen';
@@ -194,7 +194,7 @@ export default function EscapeMenu() {
                 </>}
               </section>
             )}
-            {tab === 'graphics' && <GraphicsSettingsPanel />}
+            {tab === 'graphics' && <ScreenSettingsPanel />}
             {tab === 'audio' && <AudioSettingsPanel />}
             {tab === 'controls' && <ControlsSettingsPanel />}
             {tab === 'user' && (
