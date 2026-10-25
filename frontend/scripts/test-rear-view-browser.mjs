@@ -64,12 +64,13 @@ try {
     runtime.injectIntoGlobalHook(window); window.$RefreshReg$ = () => {}; window.$RefreshSig$ = () => type => type;
     window.__vite_plugin_react_preamble_installed__ = true;
   })()`);
-  const report = { capturedAt: new Date().toISOString(), rendering: [], integration: [], performance: [], settings: null, mobile: null };
+  const report = { capturedAt: new Date().toISOString(), rendering: [], canvas: [], integration: [], performance: [], settings: null, mobile: null };
   for (const forceWebGL of [true, false]) {
     report.rendering.push(await evaluate(`import('/src/scripts/_test-rear-view-browser.ts').then(m => m.testRearViewBrowser(${forceWebGL}))`));
+    report.canvas.push(await evaluate(`import('/src/scripts/_test-rear-view-canvas-browser.ts').then(m => m.testRearViewCanvasBrowser(${forceWebGL}))`));
     report.integration.push(await evaluate(`import('/src/scripts/_test-rear-view-integration-browser.ts').then(m => m.testRearViewIntegrationBrowser(${forceWebGL}))`));
     report.performance.push(await evaluate(`import('/src/scripts/_measure-rear-view-browser.ts').then(m => m.measureRearViewBrowser(${forceWebGL}))`));
-    if (!forceWebGL && [report.rendering.at(-1), report.integration.at(-1), report.performance.at(-1)].some(value => value.backend !== 'webgpu'))
+    if (!forceWebGL && [report.rendering.at(-1), report.canvas.at(-1), report.integration.at(-1), report.performance.at(-1)].some(value => value.backend !== 'webgpu'))
       throw new Error('WebGPU validation requires an actual WebGPU backend; WebGL fallback is not sufficient.');
     console.log(`Rear view rendering, integration and measurement completed: ${forceWebGL ? 'WebGL' : 'WebGPU'}`);
   }

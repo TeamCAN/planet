@@ -3,6 +3,7 @@ import {
   RenderTarget, Scene, Vector2, Vector4, type LightShadow, type Object3D,
 } from 'three';
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
+import { output, renderOutput } from 'three/tsl';
 import {
   createRearViewCamera, getRearViewRect, REAR_VIEW_INTERVAL_MS,
   REAR_VIEW_TARGET_HEIGHT, REAR_VIEW_TARGET_WIDTH,
@@ -29,6 +30,7 @@ export class RearViewPass {
   private readonly scissor = new Vector4();
   private lastUpdatedAt = -Infinity;
   private disposed = false;
+  private outputTransform: string | null = null;
 
   constructor() {
     this.target.texture.name = 'RearViewTexture';
@@ -56,6 +58,8 @@ export class RearViewPass {
     const autoClear = renderer.autoClear;
     const toneMapping = renderer.toneMapping;
     const outputColorSpace = renderer.outputColorSpace;
+    const overlayToneMapping = renderer.currentToneMapping ?? NoToneMapping;
+    const overlayColorSpace = renderer.currentColorSpace ?? ColorManagement.workingColorSpace;
     const scissorTest = renderer.getScissorTest();
     renderer.getViewport(this.viewport);
     renderer.getScissor(this.scissor);
@@ -105,8 +109,18 @@ export class RearViewPass {
         }
       }
       renderer.setRenderTarget(target);
-      renderer.toneMapping = toneMapping;
-      renderer.outputColorSpace = outputColorSpace;
+      // Main post-processing already writes display colors to the canvas. Letting
+      // Renderer convert this overlay would composite through its stale, full-screen
+      // intermediate target and overwrite the main view. Convert only our fragments.
+      const outputTransform = `${overlayToneMapping}:${overlayColorSpace}`;
+      if (this.outputTransform !== outputTransform) {
+        this.material.outputNode = renderOutput(output, overlayToneMapping, overlayColorSpace);
+        this.frameMaterial.outputNode = renderOutput(output, NoToneMapping, overlayColorSpace);
+        this.material.needsUpdate = this.frameMaterial.needsUpdate = true;
+        this.outputTransform = outputTransform;
+      }
+      renderer.toneMapping = NoToneMapping;
+      renderer.outputColorSpace = ColorManagement.workingColorSpace;
       renderer.autoClear = false;
       renderer.getSize(this.size);
       renderer.setViewport(0, 0, this.size.x, this.size.y);
