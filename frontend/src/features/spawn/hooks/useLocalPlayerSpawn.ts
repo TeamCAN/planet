@@ -16,6 +16,7 @@ import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 import * as THREE from 'three';
 
 const RESOLVE_RETRY_MS = 8000;
+const RESOLVE_TIMEOUT_MS = 24000;
 
 /** 행성별 스폰 지점 선정 규칙. 없으면 물리 레이캐스트로 지면을 찾는다. */
 export interface LocalPlayerSpawnPlanners {
@@ -43,6 +44,7 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
   );
   const [spawnSequence, setSpawnSequence] = useState(0);
   const spawnStartedAtRef = useRef(0);
+  const resolveStartedAtRef = useRef(0);
   const spawnDirectionRef = useRef(
     initialLandingPlan.direction
       ? new THREE.Vector3(...initialLandingPlan.direction).normalize()
@@ -106,8 +108,16 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
     preparedSpawnSequenceRef.current = spawnSequence;
     const shouldUseNetworkSpawn = Boolean(roomId) || networkSpawnPendingRef.current;
     spawnStartedAtRef.current = performance.now();
+    resolveStartedAtRef.current = spawnStartedAtRef.current;
     const planSpawn = respawnPendingRef.current ? planners.respawn : planners.spawn;
-    const spawnPlan = planSpawn?.(getNetworkSpawnPlayers(), shouldUseNetworkSpawn) ?? null;
+    let spawnPlan;
+    try {
+      spawnPlan = planSpawn?.(getNetworkSpawnPlayers(), shouldUseNetworkSpawn) ?? null;
+    } catch (error) {
+      console.error('[useLocalPlayerSpawn] Spawn planning failed:', error);
+      useLoadingStore.getState().failPlayerSpawn('스폰 위치를 준비하지 못했습니다. 다시 시도해 주세요.');
+      return;
+    }
     respawnPendingRef.current = false;
     plannedSpawnPositionRef.current = spawnPlan?.position ?? null;
     spawnDirectionRef.current = spawnPlan
@@ -125,7 +135,12 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
   useEffect(() => {
     if (position) return;
 
-    return scheduleLoadingRetry(() => {
+    const resolve = () => {
+      if (useLoadingStore.getState().playerSpawnStatus === 'failed') return true;
+      if (performance.now() - resolveStartedAtRef.current >= RESOLVE_TIMEOUT_MS) {
+        useLoadingStore.getState().failPlayerSpawn('안전한 스폰 위치를 찾지 못했습니다. 다시 시도해 주세요.');
+        return true;
+      }
       if (plannedSpawnPositionRef.current) {
         const plannedPosition = plannedSpawnPositionRef.current;
         plannedSpawnPositionRef.current = null;
@@ -163,6 +178,14 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
       }
 
       return false;
+    };
+    return scheduleLoadingRetry(() => {
+      try { return resolve(); }
+      catch (error) {
+        console.error('[useLocalPlayerSpawn] Spawn resolution failed:', error);
+        useLoadingStore.getState().failPlayerSpawn('스폰 지면을 준비하지 못했습니다. 다시 시도해 주세요.');
+        return true;
+      }
     });
   }, [position, rapierWorld, spawnSequence]);
 
