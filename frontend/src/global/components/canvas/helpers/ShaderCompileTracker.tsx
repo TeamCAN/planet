@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { useThree } from '@react-three/fiber';
+import { enqueueGpuPreparation } from '@/features/graphic/gpuPreparation/preparationQueue';
 import { useProgress } from '@react-three/drei';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import {
@@ -9,6 +11,7 @@ import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingS
 import { markLoading } from '@/global/utils/loadingMetrics';
 
 export default function ShaderCompileTracker({ waitForGameplay = true }: { waitForGameplay?: boolean }) {
+  const renderer = useThree((state) => state.gl);
   const preparedTaskIdsRef = useRef(new Set<number>());
   const compileQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lastRequestKeyRef = useRef('');
@@ -43,13 +46,13 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
         loadingStore.setShaderStatus('compiling');
         loadingStore.beginGpuPreparation(customTasks.length);
         try {
-          await prepareRegisteredGpuTasks(
+          await enqueueGpuPreparation(renderer, () => prepareRegisteredGpuTasks(
             preparationTasks,
             customTasks,
             preparedTaskIdsRef.current,
             (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
             () => disposed,
-          );
+          ), () => disposed);
         } catch (error: unknown) {
           if (disposed) return;
           useLoadingStore.getState().setShaderStatus('idle');
@@ -68,7 +71,7 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
       cancelStart();
       if (lastRequestKeyRef.current === requestKey) lastRequestKeyRef.current = '';
     };
-  }, [preparationTasks, readyForFinalPass, resourcesReady, total]);
+  }, [preparationTasks, readyForFinalPass, resourcesReady, total, renderer]);
 
   return null;
 }
@@ -100,7 +103,6 @@ async function prepareRegisteredGpuTasks(
       onProgress(completed, task.label);
       preparedTaskIds.add(task.id);
       task.reveal();
-      await yieldToLoadingTask();
     }
   } catch (error) {
     for (const task of registeredTasks) task.reveal();

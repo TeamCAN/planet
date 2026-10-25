@@ -1,5 +1,6 @@
 import { Camera, Object3D, Scene } from 'three';
-import { areLoadingTasksPaced, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { areLoadingTasksPaced } from '@/global/utils/loadingScheduler';
+import { createPreparationBudget } from './preparationBudget';
 
 const describePreparationFailure = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -29,6 +30,7 @@ export async function prepareSceneInBatches(
     objects.forEach((object) => { object.visible = selected.has(object); });
   };
   try {
+    const yieldWithinBudget = createPreparationBudget();
     let batchSize = 4;
     // compileAsync의 렌더러 상태 공유를 고려해 각 배치 완료 후 다음 배치 준비
     for (let start = 0; compile && start < Math.max(1, eligible.length);) {
@@ -59,8 +61,8 @@ export async function prepareSceneInBatches(
         if (compileMs > 12) batchSize = Math.max(1, Math.floor(batchSize / 2));
         else if (compileMs < 6) batchSize = Math.min(4, batchSize + 1);
       } else if (compileMs > 15) batchSize = 1;
-      else if (compileMs < 8) batchSize = Math.min(16, batchSize + 1);
-      await yieldToLoadingTask();
+      else if (compileMs < 8) batchSize = Math.min(32, batchSize * 2);
+      await yieldWithinBudget(start < eligible.length || Boolean(render && eligible.length));
     }
     if (!render) return;
     batchSize = 4;
@@ -80,9 +82,8 @@ export async function prepareSceneInBatches(
         if (renderMs > 12) batchSize = Math.max(1, Math.floor(batchSize / 2));
         else if (renderMs < 6) batchSize = Math.min(4, batchSize + 1);
       } else if (renderMs > 20) batchSize = 1;
-      else if (renderMs < 8) batchSize = Math.min(16, batchSize + 1);
-      await yieldToLoadingTask();
-      await yieldToLoadingTask();
+      else if (renderMs < 8) batchSize = Math.min(32, batchSize * 2);
+      await yieldWithinBudget(start < eligible.length);
     }
   } finally {
     restore();
