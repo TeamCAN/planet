@@ -6,6 +6,7 @@ import {
 } from "@/features/camera/cameraInputBuffer";
 import { requestCameraPointerLock } from "@/features/camera/requestCameraPointerLock";
 import { registerCameraCanvas } from "@/features/camera/activeCameraCanvas";
+import { canCaptureMovementInput } from '@/features/player/movementInput';
 
 export const useCameraInput = (enabled = true) => {
   const { gl } = useThree();
@@ -15,7 +16,7 @@ export const useCameraInput = (enabled = true) => {
     const unregisterCanvas = registerCameraCanvas(gl.domElement);
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (document.pointerLockElement === gl.domElement) {
+      if (document.pointerLockElement === gl.domElement && canCaptureMovementInput()) {
         addCameraMouseDelta(e.movementX, e.movementY);
       }
     };
