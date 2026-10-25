@@ -82,6 +82,7 @@ try {
   }
   console.log(JSON.stringify(await invoke('finishModalFocusTest'), null, 2));
   console.log(JSON.stringify(await evaluate("import('/src/scripts/_test-spawn-failure-browser.ts').then(m => m.testSpawnFailureBrowser())"), null, 2));
+  console.log(JSON.stringify(await evaluate("import('/src/scripts/_test-planet-return-browser.ts').then(m => m.testPlanetReturnBrowser())"), null, 2));
   if (browserErrors.length) throw new Error(browserErrors.join('\n'));
   await send('Browser.close').catch(() => undefined);
 } finally { socket?.close(); chrome.kill(); vite.kill(); }
