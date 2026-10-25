@@ -275,7 +275,7 @@ public class DedicatedRoomRuntime {
     public record ProgressionResult(PlayerProgression.Snapshot state, String result) {}
     public record SkillEvent(String id, String playerId, String skillId, Position origin, List<Position> targets, double radius) {}
 
-	private record PlayerPosition(String playerId, Vec3 position) {}
+	record PlayerPosition(String playerId, Vec3 position) {}
 
 	private static final class SnowTrailBudget {
 		double tokens = SNOW_TRAIL_BURST;
@@ -807,6 +807,7 @@ public class DedicatedRoomRuntime {
 			Map<String, Vec3> slotPlayers = new HashMap<>(), slotEnemies = new HashMap<>();
 			players.forEach(player -> slotPlayers.put(player.playerId(), player.position()));
 			enemyPositions.forEach(enemy -> slotEnemies.put(enemy.playerId(), enemy.position()));
+			EnemySeparationIndex separationIndex = new EnemySeparationIndex(enemyPositions, ENEMY_MOVE_SEPARATION_RADIUS);
 			room.meleeSlots.begin(slotPlayers, slotEnemies, tuning.melee(), now, this::isSlotStandable);
 
 			for (var entry : room.enemies.entrySet()) {
@@ -876,7 +877,8 @@ public class DedicatedRoomRuntime {
 				boolean holding = spot != null || overflow;
 
 				Vec3 separation = new Vec3(0, 0, 0);
-				for (PlayerPosition other : enemyPositions) {
+				for (EnemySeparationIndex.Neighbor neighbor : separationIndex.nearby(position)) {
+					PlayerPosition other = neighbor.enemy();
 					if (other.playerId().equals(enemyId)) continue;
 					double distance = position.distanceTo(other.position());
 					if (distance <= 1e-6 || distance >= ENEMY_MOVE_SEPARATION_RADIUS) continue;
