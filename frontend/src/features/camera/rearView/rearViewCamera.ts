@@ -52,13 +52,13 @@ export function updateRearViewCamera(
   rear.updateMatrixWorld();
 }
 
-export function getRearViewRect(width: number, height: number) {
+export function getRearViewRect(width: number, height: number, scale = 1) {
   const viewWidth = Math.max(1, Math.min(300, width - 24, (height - 24) * REAR_VIEW_ASPECT));
   const viewHeight = viewWidth / REAR_VIEW_ASPECT;
   return {
-    left: (width - viewWidth) / 2,
+    left: (width - viewWidth * scale) / 2,
     top: Math.max(2, Math.min(Math.max(100, height * 0.03), height - viewHeight - 12)),
-    width: viewWidth,
-    height: viewHeight,
+    width: viewWidth * scale,
+    height: viewHeight * scale,
   };
 }

@@ -3,6 +3,7 @@ import type { Vector3 } from 'three';
 import type { PlayerDamageKind } from '@/features/network/types';
 
 export const DAMAGE_FEEDBACK_DURATION_MS = 800;
+export const REAR_HIT_FLASH_MS = 200;
 const MERGE_COSINE = Math.cos(Math.PI / 6);
 
 export interface DamageFeedback {
@@ -14,13 +15,15 @@ export interface DamageFeedback {
 
 interface DamageFeedbackState {
   hits: DamageFeedback[];
-  push: (hit: DamageFeedback) => void;
+  rearHitUntil: number;
+  push: (hit: DamageFeedback, rearHit?: boolean) => void;
   clear: () => void;
 }
 
 export const useDamageFeedbackStore = create<DamageFeedbackState>((set) => ({
   hits: [],
-  push: (hit) => set(state => {
+  rearHitUntil: 0,
+  push: (hit, rearHit = false) => set(state => {
     const hits = state.hits.filter(previous => hit.createdAt - previous.createdAt < DAMAGE_FEEDBACK_DURATION_MS);
     const index = hits.findIndex(previous => previous.direction && hit.direction
       ? previous.direction.dot(hit.direction) >= MERGE_COSINE
@@ -28,7 +31,8 @@ export const useDamageFeedbackStore = create<DamageFeedbackState>((set) => ({
     const previous = index < 0 ? undefined : hits.splice(index, 1)[0];
     hits.push({ ...hit, direction: hit.direction?.clone() ?? null,
       damage: Math.min(200, hit.damage + (previous?.damage ?? 0)) });
-    return { hits: hits.slice(-3) };
+    return { hits: hits.slice(-3), rearHitUntil: rearHit
+      ? Math.max(state.rearHitUntil, hit.createdAt + REAR_HIT_FLASH_MS) : state.rearHitUntil };
   }),
-  clear: () => set(state => state.hits.length ? { hits: [] } : state),
+  clear: () => set(state => state.hits.length || state.rearHitUntil ? { hits: [], rearHitUntil: 0 } : state),
 }));

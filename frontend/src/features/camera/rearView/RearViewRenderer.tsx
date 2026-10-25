@@ -5,36 +5,40 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { CharacterRef, type Character } from '@/core/traits/CharacterRef';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { useGraphicsRuntime } from '@/features/graphic/settings/GraphicsRuntimeContext';
-import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
-import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
+import { useDamageFeedbackStore } from '@/features/player/damage/useDamageFeedbackStore';
+import { getAimBlend } from '@/features/camera/cameraInputBuffer';
 import { FRAME_PRIORITY } from '@/global/framePriorities';
 import { RearViewPass } from './RearViewPass';
 import { getRearViewEyeHeight, updateRearViewCamera } from './rearViewCamera';
+import { isRearViewActive, subscribeRearViewInvalidation } from './rearViewLifecycle';
 
-export default function RearViewRenderer() {
+export default function RearViewRenderer({ enabled = true }: { enabled?: boolean }) {
   const world = useWorld();
   const runtime = useGraphicsRuntime();
   const passRef = useRef<RearViewPass | null>(null);
   useLayoutEffect(() => {
+    if (!enabled) return;
     const pass = new RearViewPass();
     passRef.current = pass;
-    return () => { passRef.current = null; pass.dispose(); };
-  }, []);
+    const unsubscribe = subscribeRearViewInvalidation(() => pass.invalidate());
+    return () => { unsubscribe(); passRef.current = null; pass.dispose(); };
+  }, [enabled]);
 
   useFrame(({ gl, scene, camera }) => {
     const pass = passRef.current;
-    if (!pass || document.hidden || !useLoadingStore.getState().isTransitionComplete
-      || usePlayerDeathStore.getState().status !== 'alive' || usePlanetReturnStore.getState().phase !== 'idle') return;
+    if (!pass) return;
+    if (!isRearViewActive(document.hidden)) { pass.invalidate(); return; }
+    let player: Character | undefined;
+    world.query(IsPlayer, CharacterRef).updateEach(([, character]) => { player = character; });
+    if (!player) { pass.invalidate(); return; }
     const now = performance.now();
     if (pass.needsUpdate(now)) {
-      let player: Character | undefined;
-      world.query(IsPlayer, CharacterRef).updateEach(([, character]) => { player = character; });
-      if (!player) return;
       const eyeHeight = getRearViewEyeHeight(player.world, player.position, player.up, player.isProne ? 0.45 : 1, player.rigidBody);
       updateRearViewCamera(pass.camera, camera, player.position, player.up, eyeHeight);
     }
-    runtime.run(() => pass.render(gl as unknown as WebGPURenderer, scene, now), 'rear view');
+    runtime.run(() => pass.render(gl as unknown as WebGPURenderer, scene, now, {
+      aimBlend: getAimBlend(), rearHitUntil: useDamageFeedbackStore.getState().rearHitUntil,
+    }), 'rear view');
   }, FRAME_PRIORITY.rearView);
   return null;
 }

@@ -11,8 +11,12 @@ import type { World } from 'koota';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
-import { getDamageDirection } from '../damage/damageDirection';
+import { getDamageDirection, isRearDamageDirection } from '../damage/damageDirection';
 import { useDamageFeedbackStore } from '../damage/useDamageFeedbackStore';
+import { useCameraStore } from '@/features/camera/stores/useCameraStore';
+import { Quaternion } from 'three';
+
+const damageCameraRotation = new Quaternion();
 
 // The dedicated server owns contact damage and resulting health.
 export function processPlayerDamageSystem(world?: World) {
@@ -51,7 +55,12 @@ export function processPlayerDamageSystem(world?: World) {
       world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
         const direction = damageKind === 'BLEED' || damageKind === 'ENVIRONMENT'
           ? null : getDamageDirection(sourcePosition, character.position, character.up);
-        useDamageFeedbackStore.getState().push({ direction, damage, kind: damageKind ?? null, createdAt: performance.now() });
+        const cameraState = useCameraStore.getState();
+        const camera = cameraState.isDebugCamera
+          ? cameraState.debugCameraRef ?? cameraState.basicCameraRef : cameraState.basicCameraRef;
+        const rearHit = !!direction && !!camera
+          && isRearDamageDirection(direction, camera.getWorldQuaternion(damageCameraRotation), character.up);
+        useDamageFeedbackStore.getState().push({ direction, damage, kind: damageKind ?? null, createdAt: performance.now() }, rearHit);
       });
     }
     if (hp === 0) usePlayerDeathStore.getState().triggerDeath("combat");
