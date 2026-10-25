@@ -213,6 +213,7 @@ export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite
             primaryMaterialRef={materialRef}
             motionSpeedRef={motionSpeedRef}
             sampleGround={false}
+            visualLod
             bodyColor={bodyColor}
             // Enemies come in crowds; one shadow caster each in every cascade is too many draws.
             castShadow={false}
