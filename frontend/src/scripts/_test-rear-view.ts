@@ -12,6 +12,8 @@ import { usePlayerDeathStore } from '../features/player/death/stores/usePlayerDe
 import { useNetworkStore } from '../features/network/stores/useNetworkStore';
 import { useSceneStore } from '../scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '../scenes/stores/usePlanetReturnStore';
+import { createDefaultRearViewSettings } from '../features/accounts/settings/constants';
+import type { RearViewSettings } from '../features/accounts/settings/types';
 
 function near(actual: number, expected: number) { assert.ok(Math.abs(actual - expected) < 1e-5, `${actual} != ${expected}`); }
 const rear = createRearViewCamera();
@@ -35,6 +37,34 @@ for (const [width, height] of [[1920, 1080], [640, 480], [320, 200], [160, 80]])
   near(rect.width / rect.height, rear.aspect);
 }
 assert.ok(getRearViewRect(1920, 1080).top >= 100, 'must avoid the existing compass');
+const defaults = createDefaultRearViewSettings();
+for (const position of ['top-left', 'top-center', 'top-right'] as const) {
+  for (const size of ['small', 'medium', 'large'] as const) {
+    for (const horizontalOffset of [-0.2, 0, 0.2]) {
+      for (const topMargin of [0.02, 0.25]) {
+        const settings: RearViewSettings = { ...defaults, position, size, horizontalOffset, topMargin };
+        for (const [width, height] of [[1920, 1080], [640, 480], [320, 200]]) {
+          const insets = { top: 24, left: 16, right: 16, bottom: 20 };
+          const rect = getRearViewRect(width, height, 1, settings, insets);
+          const aimed = getRearViewRect(width, height, 0.8, settings, insets);
+          assert.ok(rect.left >= insets.left && rect.top >= insets.top && rect.left + rect.width <= width - insets.right
+            && rect.top + rect.height <= height - insets.bottom, JSON.stringify({ width, height, rect, settings }));
+          near(aimed.top, rect.top);
+          const anchor = position === 'top-left' ? 0 : position === 'top-right' ? 1 : 0.5;
+          near(aimed.left + aimed.width * anchor, rect.left + rect.width * anchor);
+          near(rect.width / rect.height, rear.aspect);
+        }
+      }
+    }
+  }
+}
+for (const [size, expected] of [['small', 240], ['medium', 300], ['large', 360]] as const) {
+  near(getRearViewRect(1920, 1080, 1, { ...defaults, size }).width, expected);
+}
+const leftLayout = getRearViewRect(1920, 1080, 1, { ...defaults, position: 'top-left' });
+assert.ok(leftLayout.top < 100, 'side layouts may use the space beside the compass');
+const nearCompass = getRearViewRect(1920, 1080, 1, { ...defaults, position: 'top-left', horizontalOffset: 0.2 });
+assert.ok(nearCompass.top >= 100, 'horizontal adjustment must not move a mirror over the compass');
 for (const [width, height] of [[640, 480], [160, 80]]) {
   const base = getRearViewRect(width, height), aimed = getRearViewRect(width, height, 0.8);
   near(aimed.top, base.top); near(aimed.left + aimed.width / 2, base.left + base.width / 2);
@@ -114,6 +144,10 @@ try {
   near((frameEdge.material as MeshBasicNodeMaterial).color.r, 1);
   pass.invalidate();
   pass.render(renderer as unknown as WebGPURenderer, scene, 52); restored(); assert.equal(rearRenders, 3);
+  const beforeDisabled = rearRenders + compositeRenders;
+  pass.render(renderer as unknown as WebGPURenderer, scene, 53, { aimBlend: 0, rearHitUntil: 0, settings: { ...defaults, enabled: false } });
+  assert.equal(rearRenders + compositeRenders, beforeDisabled, 'disabled mirrors must not render or composite');
+  assert.equal(pass.needsUpdate(53), true, 're-enabling forces a fresh image');
   fail = true;
   assert.throws(() => pass.render(renderer as unknown as WebGPURenderer, scene, 102), /simulated rear render failure/);
   restored(); assert.equal(pass.needsUpdate(102), true, 'failed renders must not delay a retry');

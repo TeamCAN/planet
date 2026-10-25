@@ -2,6 +2,9 @@ import * as THREE from 'three/webgpu';
 import { RearViewPass } from '../features/camera/rearView/RearViewPass';
 import { updateRearViewCamera } from '../features/camera/rearView/rearViewCamera';
 import { getRendererBackendName } from '../features/graphic/renderer/rendererCapabilities';
+import { createDefaultRearViewSettings } from '../features/accounts/settings/constants';
+import type { RearViewSettings } from '../features/accounts/settings/types';
+import { getRearViewRect } from '../features/camera/rearView/rearViewLayout';
 
 /** Isolated GPU fixture: exercise the actual pass without loading the combat planet. */
 export async function testRearViewBrowser(forceWebGL = false) {
@@ -67,10 +70,10 @@ export async function testRearViewBrowser(forceWebGL = false) {
     renderer.render = originalRender;
     const readScreen = (x: number, topY: number) => read(output, x,
       getRendererBackendName(renderer) === 'webgl2' ? 479 - topY : topY);
-    const drawPresentation = (now: number, aimBlend: number, rearHitUntil: number) => {
+    const drawPresentation = (now: number, aimBlend: number, rearHitUntil: number, settings?: RearViewSettings) => {
       renderer.setRenderTarget(output);
       renderer.render(scene, camera);
-      pass.render(renderer, scene, now, { aimBlend, rearHitUntil });
+      pass.render(renderer, scene, now, { aimBlend, rearHitUntil, settings });
     };
     const originalCameraRotation = camera.quaternion.clone();
     drawPresentation(100, 1, 0);
@@ -91,6 +94,22 @@ export async function testRearViewBrowser(forceWebGL = false) {
     const restoredPixel = await readScreen(mirrorX, mirrorTopY);
     assert(restoredPixel[0] > 0.8 && restoredPixel[1] < 0.1, 'leaving aim restores the normal mirror size and opacity');
     assert(camera.quaternion.equals(originalCameraRotation), 'presentation must not rotate the main camera');
+    for (const [index, position] of (['top-left', 'top-center', 'top-right'] as const).entries()) {
+      const settings: RearViewSettings = { ...createDefaultRearViewSettings(), position,
+        size: index === 0 ? 'small' : 'large', horizontalOffset: index === 0 ? 0.1 : -0.1, topMargin: 0.25 };
+      for (const aimBlend of [0, 1]) {
+        drawPresentation(500 + index * 100 + aimBlend * 50, aimBlend, 0, settings);
+        const rect = getRearViewRect(640, 480, aimBlend ? 0.8 : 1, settings);
+        const pixel = await readScreen(Math.floor(rect.left + rect.width * (projectedRed.x + 1) / 2), Math.floor(rect.top + rect.height / 2));
+        assert(pixel[0] > (aimBlend ? 0.5 : 0.8) && pixel[1] < 0.1, `configured ${position} mirror missing: ${pixel}`);
+      }
+    }
+    let disabledRenders = 0;
+    renderer.render = (value, view) => { disabledRenders++; originalRender(value, view); };
+    pass.render(renderer, scene, 800, { aimBlend: 0, rearHitUntil: 0, settings: { ...createDefaultRearViewSettings(), enabled: false } });
+    assert(disabledRenders === 0, 'disabled preference must suppress all GPU work');
+    renderer.render = originalRender;
+    drawPresentation(850, 0, 0, createDefaultRearViewSettings());
     // Readback is only for this test preview; the runtime pass keeps the texture on the GPU.
     const pixels = await renderer.readRenderTargetPixelsAsync(output, 0, 0, 640, 480);
     const preview = document.createElement('canvas'); preview.width = 640; preview.height = 480;
@@ -103,7 +122,7 @@ export async function testRearViewBrowser(forceWebGL = false) {
     }
     context.putImageData(image, 0, 0);
     document.body.replaceChildren(preview);
-    return { backend: getRendererBackendName(renderer), passed: ['rear targets', 'no mirror flip', 'local model exclusion', 'main preservation', 'GPU composite', '20Hz cache', 'state restoration', 'aim scale and opacity', 'rear hit flash and expiry', 'aim restoration'] };
+    return { backend: getRendererBackendName(renderer), passed: ['rear targets', 'no mirror flip', 'local model exclusion', 'main preservation', 'GPU composite', '20Hz cache', 'state restoration', 'aim scale and opacity', 'rear hit flash and expiry', 'aim restoration', 'configured layouts and sizes', 'disabled rendering'] };
   } finally {
     renderer.setRenderTarget(null);
     pass.dispose(); output.dispose(); geometry.dispose(); materials.forEach(material => material.dispose());
