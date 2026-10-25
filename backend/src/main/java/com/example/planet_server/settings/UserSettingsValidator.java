@@ -26,7 +26,7 @@ public final class UserSettingsValidator {
     }
     private static void bool(Object value, String path) { if (!(value instanceof Boolean)) throw SettingsApiException.invalid(path); }
     public static void changes(Map<String, Object> changes) {
-        object(changes, "changes", true, "graphics", "audio", "controls");
+        object(changes, "changes", true, "graphics", "audio", "controls", "hud");
         if (changes.containsKey("graphics")) graphics(changes.get("graphics"));
         if (changes.containsKey("audio")) {
             var audio = object(changes.get("audio"), "audio", true, "masterVolume", "sfxVolume", "musicVolume");
@@ -38,16 +38,39 @@ public final class UserSettingsValidator {
             if (controls.containsKey("invertY")) bool(controls.get("invertY"), "controls.invertY");
             if (controls.containsKey("mobileLayout")) mobileLayout(controls.get("mobileLayout"));
         }
+        if (changes.containsKey("hud")) {
+            var hud = object(changes.get("hud"), "hud", true, "rearView");
+            if (hud.containsKey("rearView")) rearView(hud.get("rearView"), true);
+        }
     }
     public static void document(Map<String, Object> doc) {
-        object(doc, "settings", false, "schemaVersion", "revision", "updatedAt", "graphics", "audio", "controls");
+        object(doc, "settings", false, "schemaVersion", "revision", "updatedAt", "graphics", "audio", "controls", "hud");
         if (integer(doc.get("schemaVersion"), "schemaVersion") != 2) throw SettingsApiException.invalid("schemaVersion");
         integer(doc.get("revision"), "revision"); integer(doc.get("updatedAt"), "updatedAt");
         object(doc.get("audio"), "audio", false, "masterVolume", "sfxVolume", "musicVolume");
         object(doc.get("controls"), "controls", false, "mouseSensitivity", "invertY", "mobileLayout");
+        var hud = object(doc.get("hud"), "hud", false, "rearView");
+        rearView(hud.get("rearView"), false);
         var changes = new HashMap<String, Object>();
-        for (String key : List.of("graphics", "audio", "controls")) changes.put(key, doc.get(key));
+        for (String key : List.of("graphics", "audio", "controls", "hud")) changes.put(key, doc.get(key));
         changes(changes);
+    }
+    private static void rearView(Object value, boolean partial) {
+        var rear = object(value, "hud.rearView", true, "enabled", "position", "size", "horizontalOffset", "topMargin", "customPosition");
+        if (!partial && !rear.keySet().containsAll(List.of("enabled", "position", "size", "horizontalOffset", "topMargin")))
+            throw SettingsApiException.invalid("hud.rearView");
+        if (rear.containsKey("enabled")) bool(rear.get("enabled"), "hud.rearView.enabled");
+        if (rear.containsKey("position") && (!(rear.get("position") instanceof String p) || !Set.of("top-left", "top-center", "top-right").contains(p)))
+            throw SettingsApiException.invalid("hud.rearView.position");
+        if (rear.containsKey("size") && (!(rear.get("size") instanceof String s) || !Set.of("small", "medium", "large").contains(s)))
+            throw SettingsApiException.invalid("hud.rearView.size");
+        if (rear.containsKey("horizontalOffset")) number(rear.get("horizontalOffset"), -.2, .2, "hud.rearView.horizontalOffset");
+        if (rear.containsKey("topMargin")) number(rear.get("topMargin"), .02, .25, "hud.rearView.topMargin");
+        if (rear.get("customPosition") != null) {
+            var point = object(rear.get("customPosition"), "hud.rearView.customPosition", false, "x", "y");
+            number(point.get("x"), 0, 1, "hud.rearView.customPosition.x");
+            number(point.get("y"), 0, 1, "hud.rearView.customPosition.y");
+        }
     }
     private static void mobileLayout(Object value) {
         var profiles = object(value, "controls.mobileLayout", false, "snow", "ember");

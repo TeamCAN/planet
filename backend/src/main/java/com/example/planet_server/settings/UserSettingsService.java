@@ -18,6 +18,16 @@ public class UserSettingsService {
             var next = new LinkedHashMap<>(current);
             request.changes().forEach((key, value) -> {
                 if (key.equals("graphics")) next.put(key, value);
+                else if (key.equals("hud")) {
+                    var hud = new LinkedHashMap<Object, Object>((Map<?, ?>) current.get("hud"));
+                    var changes = (Map<?, ?>) value;
+                    if (changes.containsKey("rearView")) {
+                        var rear = new LinkedHashMap<Object, Object>((Map<?, ?>) hud.get("rearView"));
+                        rear.putAll((Map<?, ?>) changes.get("rearView"));
+                        hud.put("rearView", rear);
+                    }
+                    next.put("hud", hud);
+                }
                 else {
                     var merged = new LinkedHashMap<Object, Object>((Map<?, ?>) current.get(key));
                     merged.putAll((Map<?, ?>) value);

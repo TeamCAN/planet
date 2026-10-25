@@ -1,4 +1,4 @@
-import { validateSettingsChanges, validateUserSettings } from '../validateUserSettings';
+import { normalizeUserSettings, validateSettingsChanges } from '../validateUserSettings';
 import type { SettingsChanges, UserSettingsV2 } from '../types';
 import { DEFAULT_MOBILE_LAYOUTS, SNOW_CONTROL_IDS, isCurrentEmberLayout } from '@/features/ui/mobileLayout';
 
@@ -36,7 +36,7 @@ export function loadSettingsCache(storage: CacheStorage | null, uid: string | nu
     if (data.cacheVersion !== 2) return null;
     upgradeMobileLayout(data.serverSnapshot?.controls);
     upgradeMobileLayout(data.pending?.controls);
-    validateUserSettings(data.serverSnapshot); validateSettingsChanges(data.pending);
+    data.serverSnapshot = normalizeUserSettings(data.serverSnapshot); validateSettingsChanges(data.pending);
     return data;
   } catch { return null; }
 }

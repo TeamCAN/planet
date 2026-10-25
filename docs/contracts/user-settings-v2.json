@@ -62,9 +62,20 @@
           "weapons": { "x": 0.5, "y": 0.92 }
         }
       }
+    },
+    "hud": {
+      "rearView": {
+        "enabled": true,
+        "position": "top-center",
+        "size": "medium",
+        "horizontalOffset": 0,
+        "topMargin": 0.03
+      }
     }
   },
   "validPatches": [
+    { "changes": { "hud": { "rearView": { "customPosition": { "x": 0.7, "y": 0.6 } } } } },
+    { "changes": { "hud": { "rearView": { "customPosition": null } } } },
     {
       "schemaVersion": 2,
       "expectedRevision": 0,
@@ -74,11 +85,26 @@
         },
         "controls": {
           "invertY": true
+        },
+        "hud": {
+          "rearView": { "position": "top-right", "horizontalOffset": -0.1 }
         }
       }
     }
   ],
   "invalidChanges": [
+    { "hud": { "rearView": { "customPosition": { "x": -0.1, "y": 0.5 } } } },
+    { "hud": { "rearView": { "customPosition": { "x": 0.5, "y": 1.1 } } } },
+    { "hud": { "rearView": { "customPosition": { "x": 0.5 } } } },
+    { "hud": null },
+    { "hud": { "rearView": null } },
+    { "hud": { "rearView": { "enabled": "true" } } },
+    { "hud": { "rearView": { "position": "bottom-left" } } },
+    { "hud": { "rearView": { "size": "huge" } } },
+    { "hud": { "rearView": { "horizontalOffset": 0.21 } } },
+    { "hud": { "rearView": { "topMargin": 0.01 } } },
+    { "hud": { "rearView": { "topMargin": 0.26 } } },
+    { "hud": { "rearView": { "unknown": 1 } } },
     {
       "audio": {
         "masterVolume": 2

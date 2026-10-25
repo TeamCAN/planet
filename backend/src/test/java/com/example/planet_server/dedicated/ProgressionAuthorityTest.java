@@ -343,6 +343,44 @@ class ProgressionAuthorityTest {
         shot.withObject("/hitDirection").put("y", 0).put("z", 1);
         return shot;
     }
+    @Test void hitscanFeedbackUsesTheRecordedShotOriginDespiteLaterMovement() throws Exception {
+        rival("q", 10);
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
+        var shot = playerShot(1, "q", "RIFLE");
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        runtime.apply("a", "p", new DedicatedNetworkMessage("transform", transform(2, 500, 0), "p"));
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().accepted()).isTrue();
+        assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
+            assertThat(event.playerId()).isEqualTo("q");
+            assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 0));
+            assertThat(event.damageKind()).isEqualTo(DamageKind.HITSCAN);
+            assertThat(event.damage()).isEqualTo(18);
+            var wire = JSON.valueToTree(event);
+            assertThat(wire.path("sourcePosition").path("y").asDouble()).isEqualTo(500);
+            assertThat(wire.path("damageKind").asText()).isEqualTo("HITSCAN");
+        });
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().accepted()).isFalse();
+        assertThat(runtime.drainContactDamage("a")).isEmpty();
+    }
+
+    @Test void environmentalDeathAndRespawnHaveNoDirectionalSource() {
+        runtime.requestPlayerDeath("a", "p");
+        assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
+            assertThat(event.sourcePosition()).isNull();
+            assertThat(event.damageKind()).isEqualTo(DamageKind.ENVIRONMENT);
+            assertThat(event.hp()).isZero();
+        });
+        now.addAndGet(1000);
+        var respawn = runtime.requestPlayerRespawn("a", "p").orElseThrow();
+        assertThat(respawn.damage()).isZero();
+        assertThat(respawn.sourcePosition()).isNull();
+        assertThat(respawn.damageKind()).isNull();
+        var legacy = new ContactDamageEvent("p", 10, 90, 100, 1, "killer");
+        assertThat(legacy.killerId()).isEqualTo("killer");
+        assertThat(legacy.sourcePosition()).isNull();
+        assertThat(legacy.damageKind()).isNull();
+    }
+
     @Test void damageUpgradesCountAgainstPlayersAndVitalityOutgrowsThem() throws Exception {
         rival("q", 10);
         now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
@@ -373,6 +411,10 @@ class ProgressionAuthorityTest {
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(1, "none"))).isTrue();
         assertThat(enemyHp("cut")).isEqualTo(680);
         assertThat(health().get("q")).isEqualTo(230);
+        assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
+            assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 0));
+            assertThat(event.damageKind()).isEqualTo(DamageKind.MELEE);
+        });
         runtime.tickProgression("a"); // no tick is due yet
         assertThat(enemyHp("cut")).isEqualTo(680);
         for (int tick = 1; tick <= 6; tick++) {
@@ -381,6 +423,12 @@ class ProgressionAuthorityTest {
             int applied = Math.min(tick, DedicatedRoomRuntime.KATANA_BLEED_TICKS);
             assertThat(enemyHp("cut")).isEqualTo(680 - 15 * applied);
             assertThat(health().get("q")).isEqualTo(230 - 15 * applied);
+            var events = runtime.drainContactDamage("a");
+            assertThat(events).hasSize(tick <= DedicatedRoomRuntime.KATANA_BLEED_TICKS ? 1 : 0);
+            assertThat(events).allSatisfy(event -> {
+                assertThat(event.sourcePosition()).isNull();
+                assertThat(event.damageKind()).isEqualTo(DamageKind.BLEED);
+            });
         }
         // The bleed finishes an enemy the cut left barely alive, and it dies only once.
         assertThat(runtime.drainEnemyDeaths("a")).singleElement().matches(death -> death.id().equals("frail"));
@@ -393,6 +441,10 @@ class ProgressionAuthorityTest {
         assertThat(runtime.applyGrenadeThrow("a", "p", grenade("g", 0))).isTrue();
         runtime.applyGrenadeExplode("a", "p", grenade("g", 10));
         assertThat(health().get("q")).isEqualTo(100 - PvpBalance.GRENADE_MAX_DAMAGE);
+        assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
+            assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 10));
+            assertThat(event.damageKind()).isEqualTo(DamageKind.EXPLOSION);
+        });
         assertThat(health().get("covered")).isEqualTo(100);
         assertThat(health().get("p")).isEqualTo(100); // 10 m away, outside the 7 m blast
         // The thrower is not spared when standing in it, and armor takes its share.
@@ -433,9 +485,14 @@ class ProgressionAuthorityTest {
         assertThat(health().get("p")).isEqualTo(100);
         grant("ULT_RPG", 1); health().put("q", 100.0);
         now.addAndGet(3000); player("p"); rival("q", 8); rival("far", 60);
+        runtime.drainContactDamage("a");
         // The rocket stops on the first player in its path and its blast falls off from there.
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(2, "none"))).isTrue();
         assertThat(health().get("q")).isEqualTo(40);  // 60 at the centre of the blast
+        assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
+            assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 8));
+            assertThat(event.damageKind()).isEqualTo(DamageKind.EXPLOSION);
+        });
         assertThat(health().get("far")).isEqualTo(100);
         assertThat(health().get("p")).isEqualTo(100); // the blast 8 m away spares its owner
     }

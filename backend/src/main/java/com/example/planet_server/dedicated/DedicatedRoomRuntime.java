@@ -226,11 +226,12 @@ public class DedicatedRoomRuntime {
 	private static final class EnemyProjectile {
 		final String id, targetId;
 		final EnemyBalance.Projectile tuning;
+		final Vec3 origin;
 		Vec3 position, direction;
 		double traveled;
 
 		EnemyProjectile(String id, String targetId, Vec3 position, Vec3 direction, EnemyBalance.Projectile tuning) {
-			this.id = id; this.targetId = targetId; this.position = position; this.direction = direction; this.tuning = tuning;
+			this.id = id; this.targetId = targetId; this.origin = position; this.position = position; this.direction = direction; this.tuning = tuning;
 		}
 	}
 
@@ -256,8 +257,15 @@ public class DedicatedRoomRuntime {
 
 	private record SnowballHitCredit(String attackerId, long at) {}
 
-	/** killerId: on a lethal event, the last player whose snowball hit this one recently (kill feed); else null. */
-	public record ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision, String killerId) {
+	public enum DamageKind { HITSCAN, MELEE, PROJECTILE, EXPLOSION, BLEED, ENVIRONMENT }
+
+	/** sourcePosition is captured at attack time; health-only updates have no source or kind.
+	 * killerId remains the recent snowball attacker on lethal events (kill feed). */
+	public record ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision,
+                                    String killerId, Position sourcePosition, DamageKind damageKind) {
+        public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision, String killerId) {
+            this(playerId, damage, hp, maxHealth, healthRevision, killerId, null, null);
+        }
 		public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth, long healthRevision) { this(playerId, damage, hp, maxHealth, healthRevision, null); }
         public ContactDamageEvent(String playerId, double damage, double hp, double maxHealth) { this(playerId, damage, hp, maxHealth, -1); }
 		public ContactDamageEvent(String playerId, double damage, double hp) { this(playerId, damage, hp, 100); }
@@ -826,7 +834,7 @@ public class DedicatedRoomRuntime {
 							&& (touching || hasClearLine(position, player.position()))) {
 						room.contactCooldowns.put(contactKey(enemyId, player.playerId()), now);
                         damagePlayer(room, player.playerId(), Math.max(1, ENEMY_CONTACT_DAMAGE * (enemyId.equals(room.bossId) ? BOSS_DAMAGE_MULTIPLIER : 1)
-                                - progression(room, player.playerId()).stats().armor()));
+                                - progression(room, player.playerId()).stats().armor()), position, DamageKind.MELEE);
 					}
 				}
 
@@ -1046,7 +1054,7 @@ public class DedicatedRoomRuntime {
 				shot.traveled += step;
 				if (victim != null) {
 					double armor = progression(room, victim.playerId()).stats().armor();
-					damagePlayer(room, victim.playerId(), tuning.damage() <= 0 ? 0 : Math.max(1, tuning.damage() - armor));
+					damagePlayer(room, victim.playerId(), tuning.damage() <= 0 ? 0 : Math.max(1, tuning.damage() - armor), shot.origin, DamageKind.PROJECTILE);
 					room.projectileImpacts.add(new EnemyProjectileImpact(shot.id, victim.position().toPosition()));
 					iterator.remove();
 				} else if (wall != null || shot.traveled >= tuning.maxDistance() - 1e-9) {
@@ -1272,7 +1280,7 @@ public class DedicatedRoomRuntime {
 				if (distance > stats.grenadeRadius() || !hasClearLine(blast, player.position())) continue;
 				double ratio = distance / stats.grenadeRadius();
 				damagePlayerByPlayer(room, player.playerId(), upgrade
-						* (PvpBalance.GRENADE_MAX_DAMAGE + (PvpBalance.GRENADE_MIN_DAMAGE - PvpBalance.GRENADE_MAX_DAMAGE) * ratio));
+						* (PvpBalance.GRENADE_MAX_DAMAGE + (PvpBalance.GRENADE_MIN_DAMAGE - PvpBalance.GRENADE_MAX_DAMAGE) * ratio), center, DamageKind.EXPLOSION);
 			}
 		}
 	}
@@ -1303,7 +1311,7 @@ public class DedicatedRoomRuntime {
 		double playerBlast = progression(room, playerId).secondaryPlayerDamage();
 		for (PlayerPosition player : others) {
 			double distance = player.position().distanceTo(center);
-			if (distance <= weapon.areaRadius()) damagePlayerByPlayer(room, player.playerId(), playerBlast * (1 - .6 * distance / weapon.areaRadius()));
+			if (distance <= weapon.areaRadius()) damagePlayerByPlayer(room, player.playerId(), playerBlast * (1 - .6 * distance / weapon.areaRadius()), center, DamageKind.EXPLOSION);
 		}
 		for (AtomicReference<EnemySnapshot> ref : List.copyOf(room.enemies.values())) {
 			Vec3 position = Vec3.fromPosition(ref.get().position());
@@ -1345,7 +1353,7 @@ public class DedicatedRoomRuntime {
 			double along = lengthSq < 1e-9 ? 0 : Math.max(0, Math.min(1, other.position().subtract(start).dot(path) / lengthSq));
 			double reach = weapon.areaRadius() * progression(room, other.playerId()).stats().bodyScale();
 			if (start.add(path.scale(along)).distanceTo(other.position()) > reach) continue;
-			damagePlayerByPlayer(room, other.playerId(), playerCut);
+			damagePlayerByPlayer(room, other.playerId(), playerCut, player, DamageKind.MELEE);
 			room.bleeds.put("player:" + other.playerId(), new Bleed(playerId, clock.getAsLong() + KATANA_BLEED_INTERVAL_MS));
 		}
 		room.pendingSkills.add(new SkillEvent(UUID.randomUUID().toString(), playerId, "SLASH", start.toPosition(), List.of(end.toPosition()), weapon.areaRadius()));
@@ -1384,7 +1392,8 @@ public class DedicatedRoomRuntime {
 						|| !isValidHitscanCandidate(room, playerId, new EnemySnapshot(target, targetPosition.toPosition(),
 							Rotation.IDENTITY, 100, 100, false, 0), weapon, data)) return Optional.of(rejected);
 				double applied = damagePlayerByPlayer(room, target, "PISTOL".equals(weapon)
-						? progression(room, playerId).secondaryPlayerDamage() : progression(room, playerId).riflePlayerDamage());
+						? progression(room, playerId).secondaryPlayerDamage() : progression(room, playerId).riflePlayerDamage(),
+                        budget(room, playerId).shot(id).origin(), DamageKind.HITSCAN);
 				double hp = room.playerHealth.get(target);
 				return Optional.of(new HitscanResult(id, target, weapon, applied > 0, applied, hp, hp == 0));
 			}
@@ -1427,11 +1436,15 @@ public class DedicatedRoomRuntime {
 	}
 
 	/** A hit from another player: the victim's PvP armor share applies before the common health path. */
-	private double damagePlayerByPlayer(RoomState room, String victimId, double damage) {
-		return damagePlayer(room, victimId, damage * progression(room, victimId).pvpDamageTaken());
+	private double damagePlayerByPlayer(RoomState room, String victimId, double damage, Vec3 source, DamageKind kind) {
+		return damagePlayer(room, victimId, damage * progression(room, victimId).pvpDamageTaken(), source, kind);
 	}
 
 	private double damagePlayer(RoomState room, String playerId, double damage) {
+        return damagePlayer(room, playerId, damage, null, DamageKind.ENVIRONMENT);
+    }
+
+	private double damagePlayer(RoomState room, String playerId, double damage, Vec3 source, DamageKind kind) {
         if (progression(room, playerId).shieldUntil > clock.getAsLong()
                 || progression(room, playerId).dashInvulnerableUntil > clock.getAsLong()) return 0;
 		if (room.spawnProtectedUntil.getOrDefault(playerId, 0L) > clock.getAsLong()) return 0;
@@ -1446,9 +1459,8 @@ public class DedicatedRoomRuntime {
 			room.snowballs.remove(playerId);
 			room.pendingSnowballs.remove(playerId);
         }
-		room.pendingContactDamage.add(hp == 0
-				? healthEvent(room, playerId, applied, takeSnowballKiller(room, playerId))
-				: healthEvent(room, playerId, applied));
+		room.pendingContactDamage.add(healthEvent(room, playerId, applied,
+                hp == 0 ? takeSnowballKiller(room, playerId) : null, source, kind));
 		return applied;
 	}
 
@@ -1563,13 +1575,13 @@ public class DedicatedRoomRuntime {
     }
 
     private ContactDamageEvent healthEvent(RoomState room, String playerId, double damage) {
-        return healthEvent(room, playerId, damage, null);
+        return healthEvent(room, playerId, damage, null, null, null);
     }
 
-    private ContactDamageEvent healthEvent(RoomState room, String playerId, double damage, String killerId) {
+    private ContactDamageEvent healthEvent(RoomState room, String playerId, double damage, String killerId, Vec3 source, DamageKind kind) {
         long revision = room.healthRevisions.merge(playerId, 1L, Long::sum);
         return new ContactDamageEvent(playerId, damage, room.playerHealth.getOrDefault(playerId, 0.0),
-                progression(room, playerId).stats().maxHealth(), revision, killerId);
+                progression(room, playerId).stats().maxHealth(), revision, killerId, source == null ? null : source.toPosition(), kind);
     }
 
     /** Consumes the victim's last snowball hit; returns the attacker if it landed recently enough. */
@@ -1627,7 +1639,7 @@ public class DedicatedRoomRuntime {
             bleed.nextAt += KATANA_BLEED_INTERVAL_MS;
             if (enemy) strikeEnemy(room, bleed.attackerId, ref, KATANA_BLEED_DAMAGE,
                     Vec3.fromPosition(ref.get().position()).normalizeOrDefault(new Vec3(0, 1, 0)));
-            else damagePlayerByPlayer(room, targetId, KATANA_BLEED_DAMAGE);
+            else damagePlayerByPlayer(room, targetId, KATANA_BLEED_DAMAGE, null, DamageKind.BLEED);
             if (--bleed.ticksLeft == 0) iterator.remove();
         }
     }
