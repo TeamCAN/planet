@@ -18,6 +18,12 @@ export function getRearViewRect(
   const bottomEdge = Math.min(insets.bottom + 12, (height - 1) / 2);
   const baseWidth = Math.max(1, Math.min(WIDTHS[settings.size], width - leftEdge - rightEdge, (height - topEdge - bottomEdge) * REAR_VIEW_ASPECT));
   const baseHeight = baseWidth / REAR_VIEW_ASPECT;
+  if (settings.customPosition) {
+    const left = Math.max(leftEdge, Math.min(width * settings.customPosition.x - baseWidth / 2, width - rightEdge - baseWidth));
+    const top = Math.max(topEdge, Math.min(height * settings.customPosition.y - baseHeight / 2, height - bottomEdge - baseHeight));
+    return { left: left + baseWidth * (1 - scale) / 2, top: top + baseHeight * (1 - scale) / 2,
+      width: baseWidth * scale, height: baseHeight * scale };
+  }
   const anchor = settings.position === 'top-left' ? 0 : settings.position === 'top-right' ? 1 : 0.5;
   const presetLeft = leftEdge + (width - leftEdge - rightEdge - baseWidth) * anchor;
   const baseLeft = Math.max(leftEdge, Math.min(presetLeft + width * settings.horizontalOffset, width - rightEdge - baseWidth));

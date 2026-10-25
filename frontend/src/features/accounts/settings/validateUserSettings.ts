@@ -43,12 +43,16 @@ export function validateSettingsChanges(value: unknown): asserts value is Settin
   if ('hud' in root) {
     const hud = object(root.hud, ['rearView'], true);
     if ('rearView' in hud) {
-      const rear = object(hud.rearView, ['enabled', 'position', 'size', 'horizontalOffset', 'topMargin'], true);
+      const rear = object(hud.rearView, ['enabled', 'position', 'size', 'horizontalOffset', 'topMargin', 'customPosition'], true);
       if ('enabled' in rear && typeof rear.enabled !== 'boolean') throw new Error('rearView.enabled must be boolean');
       if ('position' in rear && !['top-left', 'top-center', 'top-right'].includes(rear.position as string)) throw new Error('Invalid rear view position');
       if ('size' in rear && !['small', 'medium', 'large'].includes(rear.size as string)) throw new Error('Invalid rear view size');
       if ('horizontalOffset' in rear) number(rear.horizontalOffset, -0.2, 0.2);
       if ('topMargin' in rear) number(rear.topMargin, 0.02, 0.25);
+      if (rear.customPosition !== undefined && rear.customPosition !== null) {
+        const point = object(rear.customPosition, ['x', 'y']);
+        number(point.x, 0, 1); number(point.y, 0, 1);
+      }
     }
   }
 }
@@ -62,7 +66,8 @@ export function validateUserSettings(value: unknown): asserts value is UserSetti
   object(root.audio, ['masterVolume', 'sfxVolume', 'musicVolume']);
   object(root.controls, ['mouseSensitivity', 'invertY', 'mobileLayout']);
   const hud = object(root.hud, ['rearView']);
-  object(hud.rearView, ['enabled', 'position', 'size', 'horizontalOffset', 'topMargin']);
+  const rear = object(hud.rearView, ['enabled', 'position', 'size', 'horizontalOffset', 'topMargin', 'customPosition'], true);
+  if (['enabled', 'position', 'size', 'horizontalOffset', 'topMargin'].some(key => !Object.hasOwn(rear, key))) throw new Error('Incomplete rear view settings');
   validateSettingsChanges({ graphics: root.graphics, audio: root.audio, controls: root.controls, hud: root.hud });
 }
 /** Add only fields absent from pre-rear-view V2 documents; malformed existing values still fail validation. */

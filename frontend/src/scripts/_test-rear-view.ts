@@ -40,6 +40,16 @@ for (const [width, height] of [[1920, 1080], [640, 480], [320, 200], [160, 80]])
 }
 assert.ok(getRearViewRect(1920, 1080).top >= 100, 'must avoid the existing compass');
 const defaults = createDefaultRearViewSettings();
+for (const [width, height] of [[1920, 1080], [390, 844], [160, 80]]) {
+  for (const x of [0, .5, 1]) for (const y of [0, .5, 1]) {
+    const settings = { ...defaults, customPosition: { x, y } };
+    const rect = getRearViewRect(width, height, 1, settings);
+    const aimed = getRearViewRect(width, height, .8, settings);
+    assert.ok(rect.left >= 0 && rect.top >= 0 && rect.left + rect.width <= width && rect.top + rect.height <= height);
+    near(rect.left + rect.width / 2, aimed.left + aimed.width / 2);
+    near(rect.top + rect.height / 2, aimed.top + aimed.height / 2);
+  }
+}
 for (const position of ['top-left', 'top-center', 'top-right'] as const) {
   for (const size of ['small', 'medium', 'large'] as const) {
     for (const horizontalOffset of [-0.2, 0, 0.2]) {

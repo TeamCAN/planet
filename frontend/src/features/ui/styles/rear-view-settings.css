@@ -6,18 +6,33 @@
 .rear-view-preview__mirror { position:absolute; display:grid; place-items:center; border:1px solid #d1dce1; background:linear-gradient(165deg,#7c989b,#776b3b); color:#fff; font-size:8px; }
 .rear-view-preview__health { position:absolute; bottom:4%; left:4%; color:#f6ded2; font-size:8px; }
 .rear-view-preview__off { position:absolute; top:22%; left:50%; transform:translateX(-50%); padding:4px 7px; border-radius:4px; background:rgba(22,39,42,.65); color:#f5faf8; font-size:10px; white-space:nowrap; }
-.rear-view-settings select { min-height:40px; min-width:126px; padding:8px 10px; border:1px solid rgba(65,89,96,.18); border-radius:8px; background:#f3f7f5; color:#31494f; font-family:inherit; font-size:14px; font-weight:600; }
 .rear-view-settings input[type='checkbox'] { width:22px; height:22px; flex-shrink:0; accent-color:#648b94; }
 .rear-view-settings__actions { display:flex; justify-content:flex-end; margin-top:18px; }
+.rear-view-settings__edit { min-height:44px; padding:10px 16px; border:1px solid #648b94; border-radius:9px; color:#31494f; background:#f3f7f5; cursor:pointer; flex-shrink:0; }
+.screen-settings__tabs { display:flex; gap:8px; margin:0 0 20px; }
+.screen-settings__tabs button { padding:10px 18px; border:1px solid #c3d0cf; border-radius:8px; color:#425b62; background:#f3f7f5; cursor:pointer; }
+.screen-settings__tabs button[aria-selected='true'] { background:#425b62; color:#fff; }
+.rear-view-layout-editor { position:fixed; inset:0; z-index:2500; color:#f3f7f5; background:rgba(16,29,33,.86); font-family:inherit; }
+.rear-view-layout-editor__stage { position:absolute; inset:0; overflow:hidden; }
+.rear-view-layout-editor__crosshair { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:24px; opacity:.6; }
+.rear-view-layout-editor__compass { position:absolute; left:50%; top:max(12px,env(safe-area-inset-top)); transform:translateX(-50%); letter-spacing:12px; opacity:.6; }
+.rear-view-layout-editor__mirror { position:absolute; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:0; border:2px solid #d1dce1; border-radius:4px; background:linear-gradient(165deg,#7c989b,#776b3b); color:#fff; font:inherit; cursor:grab; touch-action:none; user-select:none; }
+.rear-view-layout-editor__mirror:active { cursor:grabbing; }
+.rear-view-layout-editor__mirror span { font-size:12px; }
+.rear-view-layout-editor__mirror:focus-visible { outline:3px solid #f0ce83; outline-offset:3px; }
+.rear-view-layout-editor__toolbar { position:absolute; bottom:max(16px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); box-sizing:border-box; width:min(800px,calc(100% - 32px)); display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; padding:16px; border:1px solid #668087; border-radius:12px; background:#233b42; box-shadow:0 8px 30px #0005; }
+.rear-view-layout-editor__toolbar > div { flex:1 0 100%; }
+.rear-view-layout-editor__toolbar p { margin:6px 0 0; font-size:13px; line-height:1.5; color:#c9d8d9; }
+.rear-view-layout-editor__toolbar :is(button,select) { min-height:44px; padding:8px 12px; border:1px solid #8ba3a8; border-radius:7px; background:#324f58; color:#fff; font:inherit; cursor:pointer; }
+.rear-view-layout-editor__toolbar label { margin-right:auto; }
+.rear-view-layout-editor__toolbar .rear-view-layout-editor__save { background:#d4e6df; color:#233b42; }
 .rear-view-settings__actions button { min-height:42px; padding:10px 16px; border:1px solid rgba(65,89,96,.18); border-radius:9px; background:rgba(255,255,255,.6); color:#425b62; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; }
 .rear-view-settings :is(select,input,button):focus-visible { outline:2px solid #648b94; outline-offset:3px; }
 @media(max-width:680px) {
+  .rear-view-layout-editor__toolbar label { flex-basis:100%; }
+  .rear-view-layout-editor__toolbar button { flex:1; }
   .rear-view-settings .settings-row { gap:12px; padding:14px; }
   .rear-view-settings .settings-row__copy { min-width:0; }
   .rear-view-settings .settings-row__copy strong { font-size:15px; }
   .rear-view-settings .settings-row__copy small { font-size:12px; }
-  .rear-view-settings .settings-row--slider { align-items:stretch; flex-direction:column; }
-  .rear-view-settings .settings-slider { width:100%; min-width:0; }
-  .rear-view-settings .settings-slider input { min-width:0; }
-  .rear-view-settings select { min-width:105px; }
 }

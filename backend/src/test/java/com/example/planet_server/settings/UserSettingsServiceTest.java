@@ -55,6 +55,16 @@ class UserSettingsServiceTest {
         expected.put("size", "large"); expected.put("horizontalOffset", -.2); expected.put("topMargin", .25);
         assertEquals(Map.of("rearView", expected), saved.get("hud")); assertEquals(2L, saved.get("revision"));
     }
+    @Test void savesAndClearsCustomRearViewPosition() {
+        var service = new UserSettingsService(new MemoryRepository());
+        var position = Map.of("x", .7, "y", .6);
+        var saved = service.patch("layout", patch(0, Map.of("hud", Map.of("rearView", Map.of("customPosition", position)))));
+        assertEquals(position, ((Map<?, ?>) ((Map<?, ?>) saved.get("hud")).get("rearView")).get("customPosition"));
+        assertEquals(position, ((Map<?, ?>) ((Map<?, ?>) service.get("layout").get("hud")).get("rearView")).get("customPosition"));
+        var reset = new LinkedHashMap<String, Object>(); reset.put("customPosition", null);
+        saved = service.patch("layout", patch(1, Map.of("hud", Map.of("rearView", reset))));
+        assertNull(((Map<?, ?>) ((Map<?, ?>) saved.get("hud")).get("rearView")).get("customPosition"));
+    }
     @Test void upgradesMissingRearViewWithoutResettingExistingV2Preferences() {
         var repo = new MemoryRepository(); var service = new UserSettingsService(repo);
         var old = new LinkedHashMap<>(UserSettingsDefaults.create()); old.remove("hud"); old.put("revision", 7L); old.put("updatedAt", 123L);

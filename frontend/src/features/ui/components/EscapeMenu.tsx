@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { requestCameraPointerLock } from '@/features/camera/requestCameraPointerLock';
-import GraphicsSettingsPanel from '@/features/graphic/settings/GraphicsSettingsPanel';
+import ScreenSettingsPanel from '@/features/ui/components/ScreenSettingsPanel';
 import AudioSettingsPanel from '@/features/ui/components/AudioSettingsPanel';
 import ControlsSettingsPanel from '@/features/ui/components/ControlsSettingsPanel';
-import RearViewSettingsPanel from '@/features/ui/components/RearViewSettingsPanel';
 import LoadingScreen from '@/features/ui/components/LoadingScreen';
 import { useAuth } from '@/features/accounts/auth/hooks/useAuth';
 import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
@@ -29,7 +28,7 @@ export default function EscapeMenu() {
   const user = useAuthStore((state) => state.user);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const { logout } = useAuth();
-  const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'controls' | 'rearView' | 'user'>('general');
+  const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'controls' | 'user'>('general');
   const [entryTransition, setEntryTransition] = useState<'login' | 'logout' | null>(null);
   const previousPointerLockElementRef = useRef<HTMLCanvasElement | null>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
@@ -127,7 +126,6 @@ export default function EscapeMenu() {
 
   if (!open || hidden || progressionOpen) return null;
   const titles = {
-    rearView: ['백미러', '후방 화면의 위치와 크기를 설정합니다.'],
     general: ['게임', '게임으로 돌아가거나 기본 조작을 확인합니다.'],
     graphics: ['화면', '행성의 품질과 렌더링 효과를 설정합니다.'],
     audio: ['소리', '음악과 효과음의 크기를 설정합니다.'],
@@ -159,8 +157,7 @@ export default function EscapeMenu() {
             <button type="button" role="tab" aria-selected={tab === 'graphics'} onClick={() => setTab('graphics')}><span>02</span> 화면</button>
             <button type="button" role="tab" aria-selected={tab === 'audio'} onClick={() => setTab('audio')}><span>03</span> 소리</button>
             <button type="button" role="tab" aria-selected={tab === 'controls'} onClick={() => setTab('controls')}><span>04</span> 조작</button>
-            <button type="button" role="tab" aria-selected={tab === 'rearView'} onClick={() => setTab('rearView')}><span>05</span> 백미러</button>
-            <button type="button" role="tab" aria-selected={tab === 'user'} onClick={() => setTab('user')}><span>06</span> 유저</button>
+            <button type="button" role="tab" aria-selected={tab === 'user'} onClick={() => setTab('user')}><span>05</span> 유저</button>
           </nav>
           {!isMobileBrowser() && <p className="escape-menu__hint"><kbd>ESC</kbd> 눌러서 돌아가기</p>}
         </aside>
@@ -197,10 +194,9 @@ export default function EscapeMenu() {
                 </>}
               </section>
             )}
-            {tab === 'graphics' && <GraphicsSettingsPanel />}
+            {tab === 'graphics' && <ScreenSettingsPanel />}
             {tab === 'audio' && <AudioSettingsPanel />}
             {tab === 'controls' && <ControlsSettingsPanel />}
-            {tab === 'rearView' && <RearViewSettingsPanel />}
             {tab === 'user' && (
               <section className="settings-page account-settings">
                 <div className="account-settings__profile">

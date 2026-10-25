@@ -24,6 +24,9 @@ assert.equal(createDefaultSettings().graphics.values.shadows.mapSizes[0], 4096);
 clone.hud.rearView.position = 'top-left'; assert.equal(createDefaultSettings().hud.rearView.position, 'top-center');
 assert.throws(() => validateSettingsChanges({ hud: { rearView: { horizontalOffset: NaN } } }));
 assert.throws(() => validateSettingsChanges({ hud: { rearView: { topMargin: Infinity } } }));
+for (const customPosition of [{ x: -1, y: .5 }, { x: .5, y: NaN }, { x: .5 }, []]) {
+  assert.throws(() => validateSettingsChanges({ hud: { rearView: { customPosition } } }));
+}
 const tick = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 function deferred<T>() {
   let resolve!: (value: T) => void; let reject!: (error: unknown) => void;
@@ -98,10 +101,12 @@ function harness() {
 // Partial rear-view changes preserve other preferences and cache per account/guest.
 {
   const h = harness(); h.controller.start('mirror'); await tick();
-  h.controller.change({ hud: { rearView: { enabled: false, position: 'top-right', horizontalOffset: -.2, topMargin: .25 } } });
+  h.controller.change({ hud: { rearView: { enabled: false, position: 'top-right', horizontalOffset: -.2, topMargin: .25, customPosition: { x: .7, y: .6 } } } });
   await h.advance(500);
   assert.deepEqual(h.server.hud.rearView, { ...createDefaultSettings().hud.rearView,
-    enabled: false, position: 'top-right', horizontalOffset: -.2, topMargin: .25 });
+    enabled: false, position: 'top-right', horizontalOffset: -.2, topMargin: .25, customPosition: { x: .7, y: .6 } });
+  h.controller.change({ hud: { rearView: { customPosition: null } } }); await h.advance(500);
+  assert.equal(h.server.hud.rearView.customPosition, null);
   assert.deepEqual(h.server.audio, createDefaultSettings().audio);
   h.controller.stop(); h.controller.start(null);
   h.controller.change({ hud: { rearView: { size: 'small' } } }); h.controller.stop(); h.controller.start(null);

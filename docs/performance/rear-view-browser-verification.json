@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-25T08:59:33.378Z",
+  "capturedAt": "2026-10-25T09:31:08.232Z",
   "rendering": [
     {
       "backend": "webgl2",
@@ -117,14 +117,14 @@
       },
       "off": {
         "cpuSubmitMs": {
-          "mean": 1.999999999968956,
-          "median": 1.900000000372529,
-          "p95": 2.799999998882413
+          "mean": 2.7066666666728754,
+          "median": 2.5,
+          "p95": 5.799999998882413
         },
         "gpuMs": {
-          "mean": 1.8804708833333337,
-          "median": 1.833593,
-          "p95": 2.247135
+          "mean": 1.866778216666666,
+          "median": 1.827968,
+          "p95": 2.281718
         },
         "drawCalls": {
           "mean": 143,
@@ -135,14 +135,14 @@
       },
       "on": {
         "cpuSubmitMs": {
-          "mean": 3.2966666668343048,
-          "median": 3,
-          "p95": 6.600000001490116
+          "mean": 3.1749999998137355,
+          "median": 3.099999999627471,
+          "p95": 6.099999999627471
         },
         "gpuMs": {
-          "mean": 2.21880625,
-          "median": 2.04052,
-          "p95": 3.291145
+          "mean": 2.1361169833333333,
+          "median": 1.813489,
+          "p95": 2.986769
         },
         "drawCalls": {
           "mean": 180.66666666666666,
@@ -151,10 +151,10 @@
         },
         "rearUpdates": 20
       },
-      "deltaMedianCpuMs": 1.099999999627471,
-      "deltaMedianGpuMs": 0.20692699999999986,
-      "deltaMeanCpuMs": 1.2966666668653488,
-      "deltaMeanGpuMs": 0.3383353666666664
+      "deltaMedianCpuMs": 0.599999999627471,
+      "deltaMedianGpuMs": -0.01447900000000013,
+      "deltaMeanCpuMs": 0.4683333331408601,
+      "deltaMeanGpuMs": 0.26933876666666734
     },
     {
       "backend": "webgpu",
@@ -181,14 +181,14 @@
       },
       "off": {
         "cpuSubmitMs": {
-          "mean": 1.2983333331843216,
-          "median": 1.299999998882413,
-          "p95": 1.700000001117587
+          "mean": 1.0566666666728755,
+          "median": 0.900000000372529,
+          "p95": 2.299999998882413
         },
         "gpuMs": {
-          "mean": 2.0756138166666664,
-          "median": 2.067487,
-          "p95": 2.124727
+          "mean": 2.1282940999999997,
+          "median": 2.090769,
+          "p95": 2.62764
         },
         "drawCalls": {
           "mean": 143,
@@ -199,14 +199,14 @@
       },
       "on": {
         "cpuSubmitMs": {
-          "mean": 1.7000000001241764,
-          "median": 1.599999999627471,
-          "p95": 2.300000000745058
+          "mean": 1.5333333333022892,
+          "median": 1.299999998882413,
+          "p95": 3.300000000745058
         },
         "gpuMs": {
-          "mean": 2.4331237333333333,
-          "median": 2.184205,
-          "p95": 3.0528969999999997
+          "mean": 2.4950948,
+          "median": 2.247642,
+          "p95": 3.140033
         },
         "drawCalls": {
           "mean": 180.66666666666666,
@@ -215,21 +215,25 @@
         },
         "rearUpdates": 20
       },
-      "deltaMedianCpuMs": 0.30000000074505806,
-      "deltaMedianGpuMs": 0.1167180000000001,
-      "deltaMeanCpuMs": 0.40166666693985476,
-      "deltaMeanGpuMs": 0.35750991666666687
+      "deltaMedianCpuMs": 0.3999999985098839,
+      "deltaMedianGpuMs": 0.15687300000000004,
+      "deltaMeanCpuMs": 0.4766666666294137,
+      "deltaMeanGpuMs": 0.3668007000000002
     }
   ],
   "settings": {
     "passed": [
-      "settings tab",
-      "position and size",
-      "offset sliders",
+      "screen submenu",
+      "touch drag and size",
+      "keyboard movement",
+      "cancel discards draft",
+      "save commits draft",
       "live preview",
       "toggle",
       "scoped reset",
-      "guest persistence"
+      "guest persistence",
+      "native mouse drag",
+      "native touch drag"
     ]
   },
   "mobile": {

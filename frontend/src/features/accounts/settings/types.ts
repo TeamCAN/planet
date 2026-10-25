@@ -10,6 +10,7 @@ export interface RearViewSettings {
   size: 'small' | 'medium' | 'large';
   horizontalOffset: number;
   topMargin: number;
+  customPosition?: { x: number; y: number } | null;
 }
 export interface HudSettings { rearView: RearViewSettings }
 export interface UserSettingsV2 {
