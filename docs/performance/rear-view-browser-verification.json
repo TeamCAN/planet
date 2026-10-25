@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-25T08:05:01.500Z",
+  "capturedAt": "2026-10-25T08:36:29.330Z",
   "rendering": [
     {
       "backend": "webgl2",
@@ -33,6 +33,30 @@
         "aim restoration",
         "configured layouts and sizes",
         "disabled rendering"
+      ]
+    }
+  ],
+  "canvas": [
+    {
+      "backend": "webgl2",
+      "passed": [
+        "post-processing canvas preservation",
+        "direct canvas preservation",
+        "stale output buffer isolation",
+        "fresh and cached mirrors",
+        "aim transparency",
+        "output conversion restoration"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "passed": [
+        "post-processing canvas preservation",
+        "direct canvas preservation",
+        "stale output buffer isolation",
+        "fresh and cached mirrors",
+        "aim transparency",
+        "output conversion restoration"
       ]
     }
   ],
@@ -91,14 +115,14 @@
       },
       "off": {
         "cpuSubmitMs": {
-          "mean": 3.419999999925494,
-          "median": 3.199999999254942,
-          "p95": 6.400000000372529
+          "mean": 2.7733333331222334,
+          "median": 2.599999999627471,
+          "p95": 4.699999999254942
         },
         "gpuMs": {
-          "mean": 2.0583849333333335,
-          "median": 1.940052,
-          "p95": 2.821041
+          "mean": 2.012843283333333,
+          "median": 1.87052,
+          "p95": 2.759531
         },
         "drawCalls": {
           "mean": 143,
@@ -109,14 +133,14 @@
       },
       "on": {
         "cpuSubmitMs": {
-          "mean": 3.6750000000620884,
-          "median": 3.299999998882413,
-          "p95": 6.599999999627471
+          "mean": 3.0933333333271245,
+          "median": 3,
+          "p95": 6.5
         },
         "gpuMs": {
-          "mean": 2.1732802333333336,
-          "median": 1.9270310000000002,
-          "p95": 2.990312
+          "mean": 2.1519052333333324,
+          "median": 1.843957,
+          "p95": 3.083332
         },
         "drawCalls": {
           "mean": 180.66666666666666,
@@ -125,10 +149,10 @@
         },
         "rearUpdates": 20
       },
-      "deltaMedianCpuMs": 0.09999999962747097,
-      "deltaMedianGpuMs": -0.01302099999999995,
-      "deltaMeanCpuMs": 0.2550000001365942,
-      "deltaMeanGpuMs": 0.11489530000000014
+      "deltaMedianCpuMs": 0.40000000037252903,
+      "deltaMedianGpuMs": -0.026562999999999892,
+      "deltaMeanCpuMs": 0.32000000020489106,
+      "deltaMeanGpuMs": 0.13906194999999943
     },
     {
       "backend": "webgpu",
@@ -155,14 +179,14 @@
       },
       "off": {
         "cpuSubmitMs": {
-          "mean": 1.5283333331346511,
-          "median": 1.599999999627471,
-          "p95": 2.199999999254942
+          "mean": 1.4499999999379118,
+          "median": 1.300000000745058,
+          "p95": 2.400000000372529
         },
         "gpuMs": {
-          "mean": 2.18664335,
-          "median": 2.1867579999999998,
-          "p95": 2.337433
+          "mean": 2.1654977833333335,
+          "median": 2.146185,
+          "p95": 2.315194
         },
         "drawCalls": {
           "mean": 143,
@@ -173,14 +197,14 @@
       },
       "on": {
         "cpuSubmitMs": {
-          "mean": 2.025000000093132,
-          "median": 1.900000000372529,
-          "p95": 3.5
+          "mean": 2.063333333407839,
+          "median": 1.800000000745058,
+          "p95": 3.900000000372529
         },
         "gpuMs": {
-          "mean": 2.5363705166666666,
-          "median": 2.317641,
-          "p95": 3.1959710000000006
+          "mean": 2.524695216666667,
+          "median": 2.296965,
+          "p95": 3.2556059999999998
         },
         "drawCalls": {
           "mean": 180.66666666666666,
@@ -189,10 +213,10 @@
         },
         "rearUpdates": 20
       },
-      "deltaMedianCpuMs": 0.30000000074505806,
-      "deltaMedianGpuMs": 0.1308830000000003,
-      "deltaMeanCpuMs": 0.49666666695848094,
-      "deltaMeanGpuMs": 0.34972716666666637
+      "deltaMedianCpuMs": 0.5,
+      "deltaMedianGpuMs": 0.15078000000000014,
+      "deltaMeanCpuMs": 0.6133333334699274,
+      "deltaMeanGpuMs": 0.35919743333333365
     }
   ],
   "settings": {
