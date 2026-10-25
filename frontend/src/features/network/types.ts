@@ -94,7 +94,7 @@ export interface SnowTrailSyncPayload {
 export interface WeaponFirePayload {
     shotId: string;
     weaponId: "RIFLE" | "PISTOL";
-    // 보조무기 슬롯이 종결 무기일 때만 실린다. 받는 쪽의 피해 예측과 이펙트 구분에 쓴다.
+    // 보조무기 슬롯이 종결 무기일 때만 실린다. 받는 쪽의 이펙트 구분에 쓴다.
     secondary?: SecondaryWeaponId;
     origin: { x: number; y: number; z: number };
     tracerTarget?: { x: number; y: number; z: number };
