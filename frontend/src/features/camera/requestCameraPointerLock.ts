@@ -1,18 +1,36 @@
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
-export async function requestCameraPointerLock(element: HTMLCanvasElement) {
+export async function requestCameraPointerLock(element: HTMLCanvasElement): Promise<'locked' | 'failed' | 'skipped'> {
   // 터치 환경은 시점 드래그 영역으로 조작하므로 커서 잠금을 요청하지 않음
-  if (isMobileBrowser()) return;
-  try {
-    await element.requestPointerLock({ unadjustedMovement: true });
-  } catch {
-    if (document.pointerLockElement === element) return;
+  if (isMobileBrowser()) return 'skipped';
+  if (!element.isConnected || !element.requestPointerLock) return 'failed';
+  if (document.pointerLockElement === element) return 'locked';
 
-    // 원시 입력을 지원하지 않는 환경에서는 일반 포인터 락으로 동작을 유지
+  const attempt = (raw: boolean) => new Promise<boolean>((resolve) => {
+    const finish = (locked: boolean) => {
+      clearTimeout(timer);
+      document.removeEventListener('pointerlockchange', onChange);
+      document.removeEventListener('pointerlockerror', onError);
+      resolve(locked);
+    };
+    const onChange = () => finish(document.pointerLockElement === element);
+    const onError = () => finish(false);
+    const timer = setTimeout(() => finish(document.pointerLockElement === element), 2000);
+    document.addEventListener('pointerlockchange', onChange);
+    document.addEventListener('pointerlockerror', onError);
     try {
-      await element.requestPointerLock();
+      const result = raw ? element.requestPointerLock({ unadjustedMovement: true }) : element.requestPointerLock();
+      // Older implementations return void; their result is reported by the events above.
+      void Promise.resolve(result).then(() => {
+        if (document.pointerLockElement === element) finish(true);
+      }, onError);
     } catch {
-      // 포인터 락 실패는 다음 사용자 클릭에서 다시 시도
+      finish(false);
     }
-  }
+  });
+
+  if (await attempt(true)) return 'locked';
+  // 원시 입력 미지원 시 한 번만 일반 잠금으로 재시도한다.
+  if (!element.isConnected) return 'failed';
+  return await attempt(false) ? 'locked' : 'failed';
 }

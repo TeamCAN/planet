@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { requestCameraPointerLock } from '@/features/camera/requestCameraPointerLock';
 import ScreenSettingsPanel from '@/features/ui/components/ScreenSettingsPanel';
 import AudioSettingsPanel from '@/features/ui/components/AudioSettingsPanel';
@@ -17,6 +17,7 @@ import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import { createEscapeMenuInput } from '@/features/ui/escapeMenuInput';
+import { getActiveCameraCanvas } from '@/features/camera/activeCameraCanvas';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
@@ -31,18 +32,53 @@ export default function EscapeMenu() {
   const { logout } = useAuth();
   const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'controls' | 'user'>('general');
   const [entryTransition, setEntryTransition] = useState<'login' | 'logout' | null>(null);
-  const previousPointerLockElementRef = useRef<HTMLCanvasElement | null>(null);
+  const [resumePrompt, setResumePrompt] = useState(false);
+  const [resumeError, setResumeError] = useState('');
+  const [resumePending, setResumePending] = useState(false);
+  const resumeRequestRef = useRef(0);
+  const resumePendingRef = useRef(false);
   const entryTransitionRef = useRef(false);
   const menuInputRef = useRef<ReturnType<typeof createEscapeMenuInput> | null>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
   const hidden = isDead || playerSpawnStatus === 'resolving' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
 
-  const resume = () => {
-    const previousElement = previousPointerLockElementRef.current;
-    if (previousElement?.isConnected) void requestCameraPointerLock(previousElement);
-    setOpenedScene(null);
+  const resume = async () => {
+    if (resumePendingRef.current || hidden || progressionBlocksInput() || entryTransitionRef.current) return;
+    if (isMobileBrowser()) {
+      setOpenedScene(null);
+      setResumePrompt(false);
+      return;
+    }
+    const canvas = getActiveCameraCanvas();
+    if (!canvas) {
+      setResumeError('게임 화면이 준비되지 않았습니다. 잠시 후 다시 눌러 주세요.');
+      return;
+    }
+    const request = ++resumeRequestRef.current;
+    resumePendingRef.current = true;
+    setResumePending(true);
+    setResumeError('');
+    const result = await requestCameraPointerLock(canvas);
+    if (request !== resumeRequestRef.current) return;
+    resumePendingRef.current = false;
+    setResumePending(false);
+    if (result === 'locked' && getActiveCameraCanvas() === canvas) {
+      setOpenedScene(null);
+      setResumePrompt(false);
+      canvas.focus();
+    } else {
+      setResumeError('마우스를 잠그지 못했습니다. 게임으로 돌아가기를 다시 눌러 주세요.');
+    }
   };
+
+  const handleEscape = useEffectEvent(() => {
+    if (open) void resume();
+    else {
+      setResumeError('');
+      setOpenedScene(useSceneStore.getState().currentScene);
+    }
+  });
 
   const handleRespawn = () => {
     if (!window.confirm('현재 위치에서 벗어나 리스폰 화면으로 이동할까요?')) return;
@@ -103,20 +139,13 @@ export default function EscapeMenu() {
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
       if (!menuInput.escapeDown(!!document.pointerLockElement, canOpenMenu())) return;
       event.preventDefault();
-      const scene = useSceneStore.getState().currentScene;
-      setOpenedScene((current) => current === scene ? null : scene);
+      handleEscape();
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.key === 'Escape') menuInput.escapeUp();
     };
-    if (document.pointerLockElement instanceof HTMLCanvasElement) {
-      previousPointerLockElementRef.current = document.pointerLockElement;
-    }
     const onPointerLockChange = () => {
       const currentPointerLockElement = document.pointerLockElement;
-      if (currentPointerLockElement instanceof HTMLCanvasElement) {
-        previousPointerLockElementRef.current = currentPointerLockElement;
-      }
       if (menuInput.pointerLockChanged(currentPointerLockElement instanceof HTMLCanvasElement, canOpenMenu())) {
         setOpenedScene(useSceneStore.getState().currentScene);
       }
@@ -140,23 +169,46 @@ export default function EscapeMenu() {
   }, []);
 
   useEffect(() => {
+    const resumeRequest = resumeRequestRef;
+    let awaitingRespawn = usePlayerDeathStore.getState().status === 'dead';
+    const resetResume = () => {
+      resumeRequest.current++;
+      resumePendingRef.current = false;
+      setResumePending(false);
+      setResumePrompt(false);
+      setResumeError('');
+    };
+    const showRespawnResume = () => {
+      if (awaitingRespawn && usePlayerDeathStore.getState().status === 'alive'
+        && useLoadingStore.getState().playerSpawnStatus === 'ready') {
+        awaitingRespawn = false;
+        if (!isMobileBrowser()) setResumePrompt(true);
+      }
+    };
     const unsubscribeDeath = usePlayerDeathStore.subscribe((state, previous) => {
       if (state.status === 'dead' && previous.status !== 'dead') {
+        awaitingRespawn = true;
+        resetResume();
         menuInputRef.current?.invalidateLockSession();
         setOpenedScene(null);
       }
+      showRespawnResume();
     });
     const unsubscribeLoading = useLoadingStore.subscribe((state, previous) => {
       if (
         state.playerSpawnStatus !== previous.playerSpawnStatus
         || (!state.isTransitionComplete && previous.isTransitionComplete)
       ) {
+        resetResume();
         menuInputRef.current?.invalidateLockSession();
         setOpenedScene(null);
       }
+      showRespawnResume();
     });
     const unsubscribeScene = useSceneStore.subscribe((state, previous) => {
       if (state.currentScene !== previous.currentScene) {
+        awaitingRespawn = false;
+        resetResume();
         menuInputRef.current?.invalidateLockSession();
         setOpenedScene(null);
       }
@@ -165,6 +217,7 @@ export default function EscapeMenu() {
       unsubscribeDeath();
       unsubscribeLoading();
       unsubscribeScene();
+      resumeRequest.current++;
     };
   }, []);
 
@@ -172,7 +225,20 @@ export default function EscapeMenu() {
     return <LoadingScreen presentationOnly />;
   }
 
-  if (!open || hidden || progressionOpen) return null;
+  if (hidden || progressionOpen) return null;
+  if (!open) return resumePrompt ? (
+    <div className="escape-menu escape-menu--resume" role="dialog" aria-modal="true" aria-label="게임 복귀"
+      onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}
+      onMouseUp={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
+      <div className="settings-page">
+        <p>리스폰이 완료되었습니다. 클릭하면 게임을 계속합니다.</p>
+        {resumeError && <p role="alert">{resumeError}</p>}
+        <button className="settings-resume" type="button" disabled={resumePending} onClick={() => void resume()}>
+          {resumePending ? '마우스 잠금 중…' : '게임으로 돌아가기'}
+        </button>
+      </div>
+    </div>
+  ) : null;
   const titles = {
     general: ['게임', '게임으로 돌아가거나 기본 조작을 확인합니다.'],
     graphics: ['화면', '행성의 품질과 렌더링 효과를 설정합니다.'],
@@ -187,6 +253,9 @@ export default function EscapeMenu() {
       role="dialog"
       aria-modal="true"
       aria-label="게임 메뉴"
+      onPointerDown={event => event.stopPropagation()}
+      onMouseDown={event => event.stopPropagation()}
+      onMouseUp={event => event.stopPropagation()}
       onClick={(event) => {
         if (event.target === event.currentTarget) resume();
       }}
@@ -215,6 +284,7 @@ export default function EscapeMenu() {
             <div><h2>{titles[tab][0]}</h2><p>{titles[tab][1]}</p></div>
             <button className="escape-menu__close" type="button" onClick={resume} aria-label="설정 닫기">×</button>
           </header>
+          {resumeError && <p role="alert">{resumeError}</p>}
           <div className="escape-menu__body" role="tabpanel">
             {tab === 'general' && (
               <section className="settings-page general-settings">
