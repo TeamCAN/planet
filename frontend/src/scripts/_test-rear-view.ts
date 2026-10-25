@@ -14,6 +14,8 @@ import { useSceneStore } from '../scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '../scenes/stores/usePlanetReturnStore';
 import { createDefaultRearViewSettings } from '../features/accounts/settings/constants';
 import type { RearViewSettings } from '../features/accounts/settings/types';
+import { WaterNodeMaterial } from '../features/graphic/materials/WaterMaterial';
+import { PlaneGeometry } from 'three';
 
 function near(actual: number, expected: number) { assert.ok(Math.abs(actual - expected) < 1e-5, `${actual} != ${expected}`); }
 const rear = createRearViewCamera();
@@ -96,6 +98,9 @@ const scene = new Scene();
 const local = new Group(); local.userData.excludeFromRearView = true; scene.add(local);
 const alreadyHidden = new Group(); alreadyHidden.visible = false; alreadyHidden.userData.excludeFromRearView = true; scene.add(alreadyHidden);
 const light = new DirectionalLight(); light.shadow.autoUpdate = true; light.shadow.needsUpdate = true; scene.add(light);
+const waterMaterial = new WaterNodeMaterial(); waterMaterial.uniforms.uDepthEnabled.value = 1;
+const waterGeometry = new PlaneGeometry(1, 1);
+scene.add(new Mesh(waterGeometry, waterMaterial), new Mesh(waterGeometry, [waterMaterial]));
 const originalTarget = new RenderTarget(640, 480);
 const originalMrt = {};
 const viewport = new Vector4(3, 4, 600, 400), scissor = new Vector4(10, 20, 200, 150);
@@ -119,6 +124,7 @@ const renderer = {
       assert.equal(local.visible, false); assert.equal(alreadyHidden.visible, false);
       assert.equal(light.shadow.autoUpdate, false); assert.equal(light.shadow.needsUpdate, false);
       assert.equal(mrt, null);
+      assert.equal(waterMaterial.uniforms.uDepthEnabled.value, 0, 'main camera water depth cannot be reused for a rear view');
       if (fail) throw new Error('simulated rear render failure');
     } else { compositeRenders++; lastComposite = value; assert.equal(renderer.autoClear, false); }
   },
@@ -129,6 +135,7 @@ function restored() {
   assert.equal(scissorTest, true); assert.deepEqual(viewport.toArray(), [3, 4, 600, 400]); assert.deepEqual(scissor.toArray(), [10, 20, 200, 150]);
   assert.equal(local.visible, true); assert.equal(alreadyHidden.visible, false);
   assert.equal(light.shadow.autoUpdate, true); assert.equal(light.shadow.needsUpdate, true);
+  assert.equal(waterMaterial.uniforms.uDepthEnabled.value, 1, 'main view water depth must be restored, including on failure');
 }
 const pass = new RearViewPass();
 try {
@@ -151,7 +158,7 @@ try {
   fail = true;
   assert.throws(() => pass.render(renderer as unknown as WebGPURenderer, scene, 102), /simulated rear render failure/);
   restored(); assert.equal(pass.needsUpdate(102), true, 'failed renders must not delay a retry');
-} finally { pass.dispose(); originalTarget.dispose(); }
+} finally { pass.dispose(); originalTarget.dispose(); waterGeometry.dispose(); waterMaterial.dispose(); }
 const callsAfterDispose = rearRenders + compositeRenders;
 pass.render(renderer as unknown as WebGPURenderer, scene, 200);
 assert.equal(rearRenders + compositeRenders, callsAfterDispose);

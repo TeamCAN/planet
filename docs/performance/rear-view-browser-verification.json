@@ -1,0 +1,215 @@
+{
+  "capturedAt": "2026-10-25T08:05:01.500Z",
+  "rendering": [
+    {
+      "backend": "webgl2",
+      "passed": [
+        "rear targets",
+        "no mirror flip",
+        "local model exclusion",
+        "main preservation",
+        "GPU composite",
+        "20Hz cache",
+        "state restoration",
+        "aim scale and opacity",
+        "rear hit flash and expiry",
+        "aim restoration",
+        "configured layouts and sizes",
+        "disabled rendering"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "passed": [
+        "rear targets",
+        "no mirror flip",
+        "local model exclusion",
+        "main preservation",
+        "GPU composite",
+        "20Hz cache",
+        "state restoration",
+        "aim scale and opacity",
+        "rear hit flash and expiry",
+        "aim restoration",
+        "configured layouts and sizes",
+        "disabled rendering"
+      ]
+    }
+  ],
+  "integration": [
+    {
+      "backend": "webgl2",
+      "passed": [
+        "ECS damage to HUD",
+        "300 HP feedback",
+        "camera-relative live arcs",
+        "replay suppression",
+        "live settings toggle",
+        "target recreation/disposal",
+        "death/respawn",
+        "tab visibility",
+        "spawn loading",
+        "scene transitions",
+        "GPU validation"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "passed": [
+        "ECS damage to HUD",
+        "300 HP feedback",
+        "camera-relative live arcs",
+        "replay suppression",
+        "live settings toggle",
+        "target recreation/disposal",
+        "death/respawn",
+        "tab visibility",
+        "spawn loading",
+        "scene transitions",
+        "GPU validation"
+      ]
+    }
+  ],
+  "performance": [
+    {
+      "backend": "webgl2",
+      "adapter": null,
+      "fixture": {
+        "resolution": [
+          960,
+          540
+        ],
+        "boxes": 256,
+        "shadowMap": 512,
+        "csmCascades": 0,
+        "water": true,
+        "mainMrt": true,
+        "samplesPerMode": 60,
+        "warmupPerMode": 12,
+        "simulatedFrameIntervalMs": 17,
+        "actualGameplay": false
+      },
+      "off": {
+        "cpuSubmitMs": {
+          "mean": 3.419999999925494,
+          "median": 3.199999999254942,
+          "p95": 6.400000000372529
+        },
+        "gpuMs": {
+          "mean": 2.0583849333333335,
+          "median": 1.940052,
+          "p95": 2.821041
+        },
+        "drawCalls": {
+          "mean": 143,
+          "median": 143,
+          "p95": 143
+        },
+        "rearUpdates": 0
+      },
+      "on": {
+        "cpuSubmitMs": {
+          "mean": 3.6750000000620884,
+          "median": 3.299999998882413,
+          "p95": 6.599999999627471
+        },
+        "gpuMs": {
+          "mean": 2.1732802333333336,
+          "median": 1.9270310000000002,
+          "p95": 2.990312
+        },
+        "drawCalls": {
+          "mean": 180.66666666666666,
+          "median": 148,
+          "p95": 246
+        },
+        "rearUpdates": 20
+      },
+      "deltaMedianCpuMs": 0.09999999962747097,
+      "deltaMedianGpuMs": -0.01302099999999995,
+      "deltaMeanCpuMs": 0.2550000001365942,
+      "deltaMeanGpuMs": 0.11489530000000014
+    },
+    {
+      "backend": "webgpu",
+      "adapter": {
+        "vendor": "qualcomm",
+        "architecture": "adreno-7xx",
+        "device": "",
+        "description": ""
+      },
+      "fixture": {
+        "resolution": [
+          960,
+          540
+        ],
+        "boxes": 256,
+        "shadowMap": 512,
+        "csmCascades": 1,
+        "water": true,
+        "mainMrt": true,
+        "samplesPerMode": 60,
+        "warmupPerMode": 12,
+        "simulatedFrameIntervalMs": 17,
+        "actualGameplay": false
+      },
+      "off": {
+        "cpuSubmitMs": {
+          "mean": 1.5283333331346511,
+          "median": 1.599999999627471,
+          "p95": 2.199999999254942
+        },
+        "gpuMs": {
+          "mean": 2.18664335,
+          "median": 2.1867579999999998,
+          "p95": 2.337433
+        },
+        "drawCalls": {
+          "mean": 143,
+          "median": 143,
+          "p95": 143
+        },
+        "rearUpdates": 0
+      },
+      "on": {
+        "cpuSubmitMs": {
+          "mean": 2.025000000093132,
+          "median": 1.900000000372529,
+          "p95": 3.5
+        },
+        "gpuMs": {
+          "mean": 2.5363705166666666,
+          "median": 2.317641,
+          "p95": 3.1959710000000006
+        },
+        "drawCalls": {
+          "mean": 180.66666666666666,
+          "median": 148,
+          "p95": 246
+        },
+        "rearUpdates": 20
+      },
+      "deltaMedianCpuMs": 0.30000000074505806,
+      "deltaMedianGpuMs": 0.1308830000000003,
+      "deltaMeanCpuMs": 0.49666666695848094,
+      "deltaMeanGpuMs": 0.34972716666666637
+    }
+  ],
+  "settings": {
+    "passed": [
+      "settings tab",
+      "position and size",
+      "offset sliders",
+      "live preview",
+      "toggle",
+      "scoped reset",
+      "guest persistence"
+    ]
+  },
+  "mobile": {
+    "width": 390,
+    "height": 844,
+    "previewMatches": true,
+    "noHorizontalOverflow": true
+  }
+}

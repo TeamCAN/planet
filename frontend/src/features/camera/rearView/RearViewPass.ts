@@ -8,6 +8,7 @@ import {
   REAR_VIEW_TARGET_HEIGHT, REAR_VIEW_TARGET_WIDTH,
 } from './rearViewCamera';
 import { getRearViewPresentation, type RearViewPresentation } from './rearViewPresentation';
+import { WaterNodeMaterial } from '@/features/graphic/materials/WaterMaterial';
 
 const FRAME_COLOR = new Color('#a9b6bf');
 const HIT_COLOR = new Color('#ff5148');
@@ -64,6 +65,12 @@ export class RearViewPass {
       if (this.needsUpdate(now)) {
         const hidden: { object: Object3D; visible: boolean }[] = [];
         const shadows: { shadow: LightShadow; autoUpdate: boolean; needsUpdate: boolean }[] = [];
+        const waterDepth = new Map<WaterNodeMaterial, number>();
+        const disableWaterDepth = (material: import('three').Material) => {
+          if (!(material instanceof WaterNodeMaterial) || waterDepth.has(material)) return;
+          waterDepth.set(material, material.uniforms.uDepthEnabled.value);
+          material.uniforms.uDepthEnabled.value = 0;
+        };
         scene.traverse(object => {
           if (object.userData.excludeFromRearView) {
             hidden.push({ object, visible: object.visible });
@@ -74,6 +81,11 @@ export class RearViewPass {
             shadows.push({ shadow, autoUpdate: shadow.autoUpdate, needsUpdate: shadow.needsUpdate });
             shadow.autoUpdate = false;
             shadow.needsUpdate = false;
+          }
+          const mesh = object as Mesh;
+          if (mesh.isMesh) {
+            if (Array.isArray(mesh.material)) mesh.material.forEach(disableWaterDepth);
+            else disableWaterDepth(mesh.material);
           }
         });
         try {
@@ -89,6 +101,7 @@ export class RearViewPass {
             shadow.autoUpdate = update;
             shadow.needsUpdate = needsUpdate;
           });
+          waterDepth.forEach((value, material) => { material.uniforms.uDepthEnabled.value = value; });
         }
       }
       renderer.setRenderTarget(target);
