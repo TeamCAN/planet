@@ -16,6 +16,7 @@ import { usePlayerDeathStore } from '@/features/player/death';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
+import { createEscapeMenuInput } from '@/features/ui/escapeMenuInput';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
@@ -31,6 +32,8 @@ export default function EscapeMenu() {
   const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'controls' | 'user'>('general');
   const [entryTransition, setEntryTransition] = useState<'login' | 'logout' | null>(null);
   const previousPointerLockElementRef = useRef<HTMLCanvasElement | null>(null);
+  const entryTransitionRef = useRef(false);
+  const menuInputRef = useRef<ReturnType<typeof createEscapeMenuInput> | null>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
   const hidden = isDead || playerSpawnStatus === 'resolving' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
@@ -51,6 +54,8 @@ export default function EscapeMenu() {
     if (entryTransition) return;
     setOpenedScene(null);
     setEntryTransition(mode);
+    entryTransitionRef.current = true;
+    menuInputRef.current?.invalidateLockSession();
     if (document.pointerLockElement) document.exitPointerLock();
 
     // 전환 오버레이가 그려진 뒤 인증·씬 상태 정리
@@ -68,6 +73,7 @@ export default function EscapeMenu() {
     // Entry 화면 반영 후 전환 오버레이 제거
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     setEntryTransition(null);
+    entryTransitionRef.current = false;
   };
 
   useEffect(() => {
@@ -81,52 +87,79 @@ export default function EscapeMenu() {
   }, [currentScene, hidden]);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.repeat || hidden || progressionBlocksInput()) return;
-      // 포인터 잠금 중 ESC는 브라우저의 잠금 해제를 우선 사용
-      if (document.pointerLockElement) return;
-      event.preventDefault();
-      setOpenedScene((current) => current === currentScene ? null : currentScene);
+    const canOpenMenu = () => {
+      const loading = useLoadingStore.getState();
+      return usePlayerDeathStore.getState().status !== 'dead'
+        && loading.playerSpawnStatus !== 'resolving'
+        && loading.isTransitionComplete
+        && !HIDDEN_SCENES.has(useSceneStore.getState().currentScene)
+        && !entryTransitionRef.current
+        && document.visibilityState === 'visible'
+        && !progressionBlocksInput();
     };
-    let previousPointerLockElement = document.pointerLockElement;
-    if (previousPointerLockElement instanceof HTMLCanvasElement) {
-      previousPointerLockElementRef.current = previousPointerLockElement;
+    const menuInput = createEscapeMenuInput(document.pointerLockElement instanceof HTMLCanvasElement);
+    menuInputRef.current = menuInput;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
+      if (!menuInput.escapeDown(!!document.pointerLockElement, canOpenMenu())) return;
+      event.preventDefault();
+      const scene = useSceneStore.getState().currentScene;
+      setOpenedScene((current) => current === scene ? null : scene);
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') menuInput.escapeUp();
+    };
+    if (document.pointerLockElement instanceof HTMLCanvasElement) {
+      previousPointerLockElementRef.current = document.pointerLockElement;
     }
     const onPointerLockChange = () => {
       const currentPointerLockElement = document.pointerLockElement;
       if (currentPointerLockElement instanceof HTMLCanvasElement) {
         previousPointerLockElementRef.current = currentPointerLockElement;
       }
-      if (previousPointerLockElement && !currentPointerLockElement && !hidden && !progressionBlocksInput()) {
-        if (previousPointerLockElement instanceof HTMLCanvasElement) {
-          previousPointerLockElementRef.current = previousPointerLockElement;
-        }
-        setOpenedScene(currentScene);
+      if (menuInput.pointerLockChanged(currentPointerLockElement instanceof HTMLCanvasElement, canOpenMenu())) {
+        setOpenedScene(useSceneStore.getState().currentScene);
       }
-      previousPointerLockElement = currentPointerLockElement;
     };
     window.addEventListener('keydown', onKeyDown);
-    const unsubscribeProgression = useProgressionStore.subscribe(state => { if (state.open) setOpenedScene(null); });
+    window.addEventListener('keyup', onKeyUp, true);
+    const unsubscribeProgression = useProgressionStore.subscribe(state => {
+      if (state.open) {
+        menuInput.invalidateLockSession();
+        setOpenedScene(null);
+      }
+    });
     document.addEventListener('pointerlockchange', onPointerLockChange);
     return () => {
       unsubscribeProgression();
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp, true);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
+      menuInputRef.current = null;
     };
-  }, [currentScene, hidden]);
+  }, []);
 
   useEffect(() => {
     const unsubscribeDeath = usePlayerDeathStore.subscribe((state, previous) => {
-      if (state.status === 'dead' && previous.status !== 'dead') setOpenedScene(null);
+      if (state.status === 'dead' && previous.status !== 'dead') {
+        menuInputRef.current?.invalidateLockSession();
+        setOpenedScene(null);
+      }
     });
     const unsubscribeLoading = useLoadingStore.subscribe((state, previous) => {
       if (
         state.playerSpawnStatus !== previous.playerSpawnStatus
         || (!state.isTransitionComplete && previous.isTransitionComplete)
-      ) setOpenedScene(null);
+      ) {
+        menuInputRef.current?.invalidateLockSession();
+        setOpenedScene(null);
+      }
     });
     const unsubscribeScene = useSceneStore.subscribe((state, previous) => {
-      if (state.currentScene !== previous.currentScene) setOpenedScene(null);
+      if (state.currentScene !== previous.currentScene) {
+        menuInputRef.current?.invalidateLockSession();
+        setOpenedScene(null);
+      }
     });
     return () => {
       unsubscribeDeath();
