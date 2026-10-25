@@ -1,4 +1,4 @@
-import { Box3, Sphere, Vector3, type Frustum } from 'three';
+import { Box3, Sphere, Vector3, type Ray, type Frustum } from 'three';
 
 interface Entry<T> { value: T; sphere: Sphere; order: number }
 interface Node<T> { bounds: Box3; entries?: Entry<T>[]; left?: Node<T>; right?: Node<T> }
@@ -32,6 +32,28 @@ export class StaticSphereIndex<T> {
       if (node.entries) for (const entry of node.entries) {
         this.visited++;
         if (entry.sphere.intersectsSphere(this.querySphere)) found.push(entry);
+      }
+      else { visit(node.left!); visit(node.right!); }
+    };
+    if (this.root) visit(this.root);
+    found.sort((a, b) => a.order - b.order);
+    for (const entry of found) output.push(entry.value);
+    return output;
+  }
+  queryRay(ray: Ray, maxDistance: number, output: T[]): T[] {
+    output.length = 0; this.visited = 0;
+    const point = new Vector3();
+    const found: Entry<T>[] = [];
+    const visit = (node: Node<T>) => {
+      if (!node.bounds.containsPoint(ray.origin)) {
+        const hit = ray.intersectBox(node.bounds, point);
+        if (!hit || ray.origin.distanceToSquared(hit) > maxDistance * maxDistance) return;
+      }
+      if (node.entries) for (const entry of node.entries) {
+        this.visited++;
+        const inside = entry.sphere.containsPoint(ray.origin);
+        const hit = inside ? ray.origin : ray.intersectSphere(entry.sphere, point);
+        if (hit && ray.origin.distanceToSquared(hit) <= maxDistance * maxDistance) found.push(entry);
       }
       else { visit(node.left!); visit(node.right!); }
     };

@@ -196,7 +196,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     } };
     useWeaponFxStore.getState().addFire(visualPayload, false);
     useNetworkStore.getState().syncWeaponFire?.(visualPayload);
-    if (!cameraHit && !visibleEnemyId) return;
+    if (!cameraHit && !aim.obstacleHit && !visibleEnemyId) return;
 
     _hitPosition.copy(_intendedHitPosition);
     const colliderHandle = visibleEnemyId ? null : cameraHit?.collider.handle;
@@ -209,8 +209,9 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
 
 
     if (!targetId && !enemyId) {
-      if (!cameraHit || !isSurfaceCollider(cameraHit.collider)) return;
-      const normal = { x: cameraHit.normal.x, y: cameraHit.normal.y, z: cameraHit.normal.z };
+      const surface = aim.obstacleHit ?? (cameraHit && isSurfaceCollider(cameraHit.collider) ? cameraHit : null);
+      if (!surface) return;
+      const normal = { x: surface.normal.x, y: surface.normal.y, z: surface.normal.z };
       const position = { x: _hitPosition.x, y: _hitPosition.y, z: _hitPosition.z };
       useWeaponFxStore.getState().addImpact(position, { normal, weaponId, kind: "surface" });
       useWeaponFxStore.getState().addDecal(position, { normal, weaponId });

@@ -1,5 +1,6 @@
+import { castStaticObjectRay } from '@/features/planet/objects/rendering/staticObjectQueries';
 import * as THREE from "three";
-import { Ray, type World as RapierWorld, type RigidBody } from "@dimforge/rapier3d-compat";
+import { Ray, type World as RapierWorld, type RigidBody, type RayIntersection } from "@dimforge/rapier3d-compat";
 import type { World } from "koota";
 import { EnemyRef } from "@/core/traits/EnemyRef";
 import { ThreeRef } from "@/core/traits/ThreeRef";
@@ -25,6 +26,7 @@ export interface ScreenAim {
   direction: THREE.Vector3;
   point: THREE.Vector3;
   enemyId: string | null;
+  obstacleHit?: RayIntersection | null;
   cameraHit: ReturnType<RapierWorld["castRayAndGetNormal"]>;
 }
 
@@ -49,9 +51,11 @@ export function resolveAimRay(world: World, physics: RapierWorld, origin: THREE.
   const scope = beginCpuSection('Aim resolve');
   try {
     recordCpuCounter('Aim physics casts', 1);
-    const cameraHit = physics.castRayAndGetNormal(new Ray(origin, direction), range,
+    let cameraHit = physics.castRayAndGetNormal(new Ray(origin, direction), range,
       true, undefined, RAY_GROUPS, undefined, excludeBody);
-    let distance = cameraHit?.timeOfImpact ?? range;
+    const obstacleHit = castStaticObjectRay(physics, new Ray(origin, direction), cameraHit?.timeOfImpact ?? range);
+    if (obstacleHit) cameraHit = null;
+    let distance = obstacleHit?.timeOfImpact ?? cameraHit?.timeOfImpact ?? range;
     let enemyId: string | null = null;
     raycaster.set(origin, direction);
     raycaster.near = 0;
@@ -85,7 +89,7 @@ export function resolveAimRay(world: World, physics: RapierWorld, origin: THREE.
       }
     }
     const result = { origin: origin.clone(), direction: direction.clone(),
-      point: origin.clone().addScaledVector(direction, distance), enemyId, cameraHit };
+      point: origin.clone().addScaledVector(direction, distance), enemyId, cameraHit, obstacleHit };
     if (cacheActive && aimCache.length < 8) aimCache.push({ world, physics, range, excludeBody, result });
     return result;
   } finally { if (!cacheActive) targetIndex = null; endCpuSection(scope); }
