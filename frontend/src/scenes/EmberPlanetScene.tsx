@@ -34,6 +34,7 @@ import { getEmberBounceMap } from '@/features/planet/ember/emberTerrain';
 import { updatePlanetBounceTexture } from '@/features/graphic/planetBounceTexture';
 import Geometry from '@/features/planet/Geometry';
 import CloudField from '@/features/cloud/CloudField';
+import RearViewRenderer from '@/features/camera/rearView/RearViewRenderer';
 
 const EMBER_SPAWN_PLANNERS: LocalPlayerSpawnPlanners = { spawn: planEmberSpawn, respawn: planEmberSpawn };
 
@@ -61,6 +62,7 @@ export default function EmberPlanetScene() {
       <EnemyGameplayTick />
       <NetworkTick active={gameplayRevealed} />
       <NetworkEventDrainer />
+      <RearViewRenderer />
       {localSpawnPosition && <PlayerRenderer key={localSpawnKey} position={localSpawnPosition} />}
       <EmberPlanetWorldRenderer />
       <CloudField radius={planetSettings.radius + 680} opacity={0.23} />

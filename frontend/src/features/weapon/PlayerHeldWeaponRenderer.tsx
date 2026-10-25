@@ -52,7 +52,7 @@ export default function PlayerHeldWeaponRenderer() {
   }, FRAME_PRIORITY.heldWeapon);
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} userData={{ excludeFromRearView: true }}>
       <HeldWeaponModel weaponId={weaponId} secondaryWeaponId={secondaryWeaponId} />
     </group>
   );

@@ -1,0 +1,86 @@
+import * as THREE from 'three/webgpu';
+import { RearViewPass } from '../features/camera/rearView/RearViewPass';
+import { updateRearViewCamera } from '../features/camera/rearView/rearViewCamera';
+import { getRendererBackendName } from '../features/graphic/renderer/rendererCapabilities';
+
+/** Isolated GPU fixture: exercise the actual pass without loading the combat planet. */
+export async function testRearViewBrowser(forceWebGL = false) {
+  const assert = (condition: boolean, message: string) => { if (!condition) throw new Error(message); };
+  const renderer = new THREE.WebGPURenderer({ forceWebGL, antialias: false });
+  renderer.setSize(640, 480);
+  renderer.setPixelRatio(1);
+  document.body.style.margin = '0';
+  document.body.replaceChildren(renderer.domElement);
+  await renderer.init();
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#203040');
+  const geometry = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+  const materials: THREE.MeshBasicNodeMaterial[] = [];
+  const add = (color: string, x: number, z: number) => {
+    const material = new THREE.MeshBasicNodeMaterial({ color }); materials.push(material);
+    const mesh = new THREE.Mesh(geometry, material); mesh.position.set(x, 1, z); scene.add(mesh); return mesh;
+  };
+  const red = add('#ff0000', -2, 6);
+  const green = add('#00ff00', 2, 6);
+  add('#0000ff', 0, -6);
+  const local = add('#ff00ff', 0, 3); local.userData.excludeFromRearView = true;
+  const weapon = add('#ffff00', 0, 2); weapon.userData.excludeFromRearView = true;
+  const camera = new THREE.PerspectiveCamera(75, 640 / 480, 0.05, 100);
+  camera.position.set(0, 1, 0); camera.updateMatrixWorld();
+  const pass = new RearViewPass();
+  const output = new THREE.RenderTarget(640, 480);
+  try {
+    renderer.setRenderTarget(output);
+    renderer.render(scene, camera);
+    updateRearViewCamera(pass.camera, camera, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    pass.render(renderer, scene, 0);
+    assert(renderer.getRenderTarget() === output && renderer.autoClear, 'render target and autoClear restoration');
+    assert(local.visible && weapon.visible, 'local model and weapon visibility restoration');
+    const projectedRed = red.position.clone().project(pass.camera);
+    const projectedGreen = green.position.clone().project(pass.camera);
+    assert(projectedGreen.x < 0 && projectedRed.x > 0, 'rear view must not mirror left and right');
+    const read = async (target: THREE.RenderTarget, x: number, y: number) => {
+      const pixel = await renderer.readRenderTargetPixelsAsync(target, x, y, 1, 1);
+      return Array.from(pixel as Uint16Array | Uint8Array, value => target.texture.type === THREE.HalfFloatType ? THREE.DataUtils.fromHalfFloat(value) : value / 255);
+    };
+    const redPixel = await read(pass.target, Math.floor((projectedRed.x + 1) * 256), 80);
+    const greenPixel = await read(pass.target, Math.floor((projectedGreen.x + 1) * 256), 80);
+    const centerPixel = await read(pass.target, 256, 80);
+    assert(redPixel[0] > 0.8 && redPixel[1] < 0.1, `rear red target missing: ${redPixel}`);
+    assert(greenPixel[1] > 0.8 && greenPixel[0] < 0.1, `rear green target missing: ${greenPixel}`);
+    assert(centerPixel[0] < 0.1 && centerPixel[1] < 0.1 && centerPixel[2] < 0.1, 'local model/weapon must not appear in the rear target');
+    const mainPixel = await read(output, 320, 240);
+    assert(mainPixel[2] > 0.8 && mainPixel[0] < 0.1, `main view was cleared or overwritten: ${mainPixel}`);
+    // Prove the sampled texture is actually composited, rather than only rendered offscreen.
+    const mirrorX = Math.floor(320 + projectedRed.x * 150);
+    const mirrorTopY = Math.floor(100 + 93.75 / 2);
+    const candidateRows = [mirrorTopY, 480 - mirrorTopY - 1];
+    const compositePixels = await Promise.all(candidateRows.map(y => read(output, mirrorX, y)));
+    assert(compositePixels.some(pixel => pixel[0] > 0.8 && pixel[1] < 0.1), `rear texture was not composited: ${compositePixels}`);
+    const originalRender = renderer.render.bind(renderer);
+    let rearRenders = 0;
+    renderer.render = (value, view) => { if (value === scene) rearRenders++; originalRender(value, view); };
+    pass.render(renderer, scene, 25);
+    assert(rearRenders === 0, 'cached rear image must be reused between 20Hz updates');
+    pass.render(renderer, scene, 50);
+    assert(rearRenders === 1, 'rear image must refresh after 50ms');
+    renderer.render = originalRender;
+    // Readback is only for this test preview; the runtime pass keeps the texture on the GPU.
+    const pixels = await renderer.readRenderTargetPixelsAsync(output, 0, 0, 640, 480);
+    const preview = document.createElement('canvas'); preview.width = 640; preview.height = 480;
+    const context = preview.getContext('2d')!;
+    const image = context.createImageData(640, 480);
+    const flipY = getRendererBackendName(renderer) === 'webgl2';
+    for (let row = 0; row < 480; row++) {
+      const sourceRow = flipY ? 479 - row : row;
+      image.data.set((pixels as Uint8Array).subarray(sourceRow * 640 * 4, (sourceRow + 1) * 640 * 4), row * 640 * 4);
+    }
+    context.putImageData(image, 0, 0);
+    document.body.replaceChildren(preview);
+    return { backend: getRendererBackendName(renderer), passed: ['rear targets', 'no mirror flip', 'local model exclusion', 'main preservation', 'GPU composite', '20Hz cache', 'state restoration'] };
+  } finally {
+    renderer.setRenderTarget(null);
+    pass.dispose(); output.dispose(); geometry.dispose(); materials.forEach(material => material.dispose());
+    renderer.dispose();
+  }
+}

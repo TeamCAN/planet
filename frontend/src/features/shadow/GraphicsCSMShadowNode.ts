@@ -28,7 +28,7 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
 
   override updateBefore(frame: NodeFrame): void {
     // 정지한 map의 좌표와 일치하도록 휴면 중 cascade light와 camera 위치도 유지
-    if (!this.shadowUpdatesActive) return;
+    if (!this.shadowUpdatesActive || frame.camera?.userData.skipShadowUpdates) return;
     super.updateBefore(frame);
   }
 
