@@ -485,6 +485,13 @@ GPU 사용률 하락만으로 CPU 병목을 확정하지 않는다. 메인 스�
 - 결과: `docs/performance/tps-rear-view-before.json`, `tps-rear-view-after.json`. 재현은 frontend에서 `node scripts/test-tps-render-preparation-browser.mjs --rear-view`이며 `--baseline`은 before 파일을 기록한다.
 - P04 전체 장면 순회와 추가 GPU 패스 비용은 미해결이다. 이후 객체 등록/해제 기반 후보 목록과 카메라별 가시성을 함께 검토해야 한다.
 
+### 구현 체크포인트 14 — P05 스냅샷 ID 비교 선형화 (2026-10-25)
+
+- 기존 적 목록을 한 번 Map으로 인덱싱하고 스냅샷을 ID로 조회한다. 같은 ID/elite/type 구성이면 순서·위치 변경만으로 목록을 교체하지 않는다. 추가/삭제/메타데이터 변경 시에도 기존 적 객체 참조를 보존한다.
+- 25/50/100/200개 역순 스냅샷에서 실제 ID getter 호출 수가 2N 이하임을 검사했다. 기존 중첩 탐색은 같은 역순 구성에서 N(N+1)/2회 비교가 필요했다. 이는 비교 경로 검증이며 실게임 프레임 시간 개선 수치가 아니다.
+- 목록 참조/알림 유지, 기본 MELEE 타입, 추가·삭제, elite/type 변경, 빈 목록 회귀 테스트와 TypeScript/변경 파일 ESLint가 통과했다.
+- 다음: P06 서버 적 분리 이동의 근접 후보 검색.
+
 아래는 최초 조사 시점의 작업 범위 기록이다.
 
 - 생성한 파일: 이 Markdown 문서 1개.
