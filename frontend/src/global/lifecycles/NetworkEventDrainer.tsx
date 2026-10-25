@@ -52,7 +52,7 @@ export default function NetworkEventDrainer({ active = true }: { active?: boolea
         if (!active) return;
         const scope = beginCpuSection('Network apply');
         try {
-            processPlayerDamageSystem();
+            processPlayerDamageSystem(world);
             const replace = consumeWorldReplacement();
             const processedImpacts = processedImpactsRef.current;
             if (replace) {
