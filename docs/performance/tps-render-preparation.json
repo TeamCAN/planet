@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-25T13:25:41.124Z",
+  "capturedAt": "2026-10-25T16:08:22.243Z",
   "mode": "Vite development fixture",
   "results": [
     {
@@ -17,13 +17,14 @@
       "passed": [
         "shader compile and render",
         "independent per-player dissolve uniforms",
-        "uniform updates after compile"
+        "uniform updates after compile",
+        "shared blink graph with independent material states"
       ],
-      "firstCpuSubmitMs": 141.5,
-      "warmMedianCpuSubmitMs": 1,
+      "firstCpuSubmitMs": 62,
+      "warmMedianCpuSubmitMs": 0.6999999992549419,
       "graphBuildMedianMs": {
-        "previous": 33.5,
-        "shared": 9.699999999254942
+        "previous": 14.199999999254942,
+        "shared": 3.399999998509884
       }
     },
     {
@@ -41,13 +42,14 @@
       "passed": [
         "shader compile and render",
         "independent per-player dissolve uniforms",
-        "uniform updates after compile"
+        "uniform updates after compile",
+        "shared blink graph with independent material states"
       ],
-      "firstCpuSubmitMs": 50.40000000037253,
-      "warmMedianCpuSubmitMs": 0.599999999627471,
+      "firstCpuSubmitMs": 27.100000001490116,
+      "warmMedianCpuSubmitMs": 0.29999999701976776,
       "graphBuildMedianMs": {
-        "previous": 28.800000000745058,
-        "shared": 6.099999999627471
+        "previous": 14.199999999254942,
+        "shared": 3.399999998509884
       }
     }
   ]
