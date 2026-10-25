@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { createInvulnerabilityBlinkShader } from '../features/graphic/shader/tsl/invulnerabilityBlinkShader';
 import { createDissolveUniforms, injectDissolveShader } from '../features/graphic/modifiers/injectDissolveShader';
 import { createDissolveShader } from '../features/graphic/shader/tsl/dissolveShader';
 import { addNodeMaterialEmissive } from '../features/graphic/materials/nodeMaterialUtils';
@@ -38,6 +39,19 @@ export async function testTpsRenderPreparation(forceWebGL: boolean) {
     [left, right] = await render();
     assert(left.slice(0, 3).every(value => value < 5) && right[0] > 50, 'reveal uniforms must remain independent after compilation');
     for (let iteration = 0; iteration < 5; iteration++) await render();
+    const blink = createInvulnerabilityBlinkShader({ baseColor: '#00aa00', materialState: true });
+    materials.forEach((material, index) => {
+      material.colorNode = blink.colorNode;
+      material.userData.blink = { time: 0, enabled: index === 0 ? 1 : 0, immune: 0 };
+      material.needsUpdate = true;
+      uniforms[index].uProgress.value = -1;
+    });
+    [left, right] = await render();
+    assert(left[0] > right[0] + 30, 'shared blink graph must read independent material state');
+    materials[0].userData.blink.enabled = 0;
+    materials[1].userData.blink.enabled = 1;
+    [left, right] = await render();
+    assert(right[0] > left[0] + 30, 'blink state swap must remain independent after compile');
 
     const graphBuildMs: Record<string, number[]> = { previous: [], shared: [] };
     for (let block = 0; block < 12; block++) {
@@ -63,7 +77,7 @@ export async function testTpsRenderPreparation(forceWebGL: boolean) {
     }
     const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
     return { backend, fixture: { actualGameplay: false, viewport: [128, 64], playersPerBuildBatch: 25, materialsPerPlayer: 5, measuredBatches: 10 },
-      passed: ['shader compile and render', 'independent per-player dissolve uniforms', 'uniform updates after compile'],
+      passed: ['shader compile and render', 'independent per-player dissolve uniforms', 'uniform updates after compile', 'shared blink graph with independent material states'],
       firstCpuSubmitMs: timings[0], warmMedianCpuSubmitMs: median(timings.slice(1)),
       graphBuildMedianMs: { previous: median(graphBuildMs.previous), shared: median(graphBuildMs.shared) } };
   } finally {
