@@ -265,8 +265,25 @@ const Player = ({
     if (!rbRef.current || !rapierWorld) return;
 
     let playerEntity: ReturnType<typeof kootaWorld.spawn> | null = null;
+    let ownedController: Character | null = null;
     let disposed = false;
     let setupAttempts = 0;
+    const cleanupPlayer = () => {
+      characterAnimationRef.current = null;
+      if (respawnHandlerRef.current) {
+        usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
+        respawnHandlerRef.current = null;
+      }
+      bodyColliderRef.current = null;
+      sensorColliderRef.current = null;
+      try {
+        playerEntity?.destroy();
+      } finally {
+        playerEntity = null;
+        ownedController?.dispose();
+        ownedController = null;
+      }
+    };
 
     // Attempts to create the controller + ECS entity once; returns true on success or when already done.
     const setupPlayer = () => {
@@ -283,6 +300,7 @@ const Player = ({
         sensorColliderRef.current?.setCollisionGroups(collisionGroups);
 
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
+        ownedController = controller;
         characterAnimationRef.current = controller;
         controller.visualObject = meshRef.current ?? null;
         controller.weaponAnchor = weaponAnchorRef.current ?? null;
@@ -358,6 +376,7 @@ const Player = ({
         usePlayerDeathStore.getState().setRespawnHandler(respawnHandler);
         return true;
       } catch (e) {
+        cleanupPlayer();
         console.error("물리 엔진 초기화 중 오류:", e);
         return false;
       }
@@ -380,15 +399,8 @@ const Player = ({
 
     return () => {
       disposed = true;
-      characterAnimationRef.current = null;
       cancelSetupRetry();
-      if (respawnHandlerRef.current) {
-        usePlayerDeathStore.getState().clearRespawnHandler(respawnHandlerRef.current);
-        respawnHandlerRef.current = null;
-      }
-      bodyColliderRef.current = null;
-      sensorColliderRef.current = null;
-      if (playerEntity) playerEntity.destroy();
+      cleanupPlayer();
     };
   }, [kootaWorld, rapierWorld, requestRespawn]);
 

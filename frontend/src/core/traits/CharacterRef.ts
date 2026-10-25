@@ -44,6 +44,7 @@ export class Character {
   // Point on the animated body the held weapon is carried at, so it follows hops and squash.
   weaponAnchor: THREE.Object3D | null = null;
   private _visualPos = new THREE.Vector3();
+  private disposed = false;
 
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
     this.world = world;
@@ -51,6 +52,15 @@ export class Character {
     this.characterRigidBody = characterRigidBody;
     // Configure Rapier's kinematic character controller with slope/step/ground-snap behavior from settings
     this.characterController = world.createCharacterController(playerSettings.controller.offset);
+    try {
+      this.initializeController();
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+  }
+
+  private initializeController() {
     this.characterController.setUp({ x: 0, y: 1, z: 0 });
     this.characterController.setMaxSlopeClimbAngle(playerSettings.controller.maxSlopeClimbAngle);
     this.characterController.setMinSlopeSlideAngle(playerSettings.controller.minSlopeSlideAngle);
@@ -63,7 +73,7 @@ export class Character {
     this.characterController.setApplyImpulsesToDynamicBodies(true);
 
     // 구면의 임의 spawn 지점에서도 첫 프레임부터 올바른 로컬 좌표계 사용
-    const spawnPosition = characterRigidBody.translation();
+    const spawnPosition = this.characterRigidBody.translation();
     this.currentUp.set(spawnPosition.x, spawnPosition.y, spawnPosition.z).normalize();
     if (this.currentUp.lengthSq() < 0.000001) this.currentUp.set(0, 1, 0);
     this.oldUp.copy(this.currentUp);
@@ -76,6 +86,16 @@ export class Character {
 
     this.characterController.setUp(this.currentUp);
     this.applyPostureCollider();
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.world.characterControllers.has(this.characterController)) {
+      this.world.removeCharacterController(this.characterController);
+    }
+    this.visualObject = null;
+    this.weaponAnchor = null;
   }
 
   get collider() {
