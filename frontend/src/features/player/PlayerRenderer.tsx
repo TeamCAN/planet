@@ -64,10 +64,14 @@ const Player = ({
   position = DEFAULT_PLAYER_POSITION,
   children,
   active = true,
+  spawnSequence = 0,
+  spawnPending = false,
 }: {
   position?: [number, number, number];
   children?: ReactNode;
   active?: boolean;
+  spawnSequence?: number;
+  spawnPending?: boolean;
 }) => {
   const kootaWorld = useWorld();
   const { world: rapierWorld } = useRapier();
@@ -86,7 +90,8 @@ const Player = ({
   const animationMoveSpeedRef = useRef(0);
   const characterAnimationRef = useRef<Character | null>(null);
 
-  const [spawnRevealReady, setSpawnRevealReady] = useState(false);
+  const [readySequence, setReadySequence] = useState<number | null>(null);
+  const spawnRevealReady = readySequence === spawnSequence && !spawnPending;
   const playerId = useNetworkStore(state => state.playerId);
   const roomId = useNetworkStore(state => state.roomId);
   const playerColors = useNetworkStore(state => state.playerColors);
@@ -101,12 +106,12 @@ const Player = ({
     const playerRoot = playerRootRef.current;
     const dissolveRoot = groupRef.current;
     if (!playerRoot || !dissolveRoot) {
-      setSpawnRevealReady(true);
+      setReadySequence(spawnSequence);
       return;
     }
 
-    return prepareInvisiblePlayerReveal(playerRoot, dissolveRoot, () => setSpawnRevealReady(true));
-  }, []);
+    return prepareInvisiblePlayerReveal(playerRoot, dissolveRoot, () => setReadySequence(spawnSequence));
+  }, [spawnSequence]);
 
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
   const releasePlayerPhysics = useCallback(() => {
@@ -129,6 +134,7 @@ const Player = ({
   // 플레이어 입장 시 dissolve 효과로 등장
   useDissolveEntry(groupRef, {
     duration: 2.6,
+    replayKey: spawnSequence,
     freq: 4.0,
     edgeIntensity: 2.0,
     enabled: active && spawnRevealReady,
@@ -141,14 +147,15 @@ const Player = ({
   });
 
   useEffect(() => {
-    if (!active || !isTransitionComplete) return;
+    if (!active || spawnPending || !isTransitionComplete) return;
     releasePlayerPhysics();
-  }, [active, isTransitionComplete, releasePlayerPhysics]);
+  }, [active, spawnPending, isTransitionComplete, releasePlayerPhysics]);
 
   useEffect(() => {
-    bodyColliderRef.current?.setEnabled(!isDead);
-    sensorColliderRef.current?.setEnabled(!isDead);
-  }, [isDead]);
+    rbRef.current?.setEnabled(!spawnPending);
+    bodyColliderRef.current?.setEnabled(!isDead && !spawnPending);
+    sensorColliderRef.current?.setEnabled(!isDead && !spawnPending);
+  }, [isDead, spawnPending]);
 
   useEffect(() => {
     const collisionGroups = isInvulnerable
@@ -163,6 +170,7 @@ const Player = ({
   }, [position]);
 
   useFrame((_, delta) => {
+    if (spawnPending) return;
     if (playerMaterialRef.current) {
       playerMaterialRef.current.emissiveIntensity = THREE.MathUtils.damp(
         playerMaterialRef.current.emissiveIntensity,
@@ -229,7 +237,7 @@ const Player = ({
   // Once the rigid body's collider is ready, create the koota Character controller and spawn
   // the ECS player entity; retries across frames since the collider may not exist immediately.
   useEffect(() => {
-    if (!rbRef.current || !rapierWorld) return;
+    if (spawnPending || !rbRef.current || !rapierWorld) return;
 
     let playerEntity: ReturnType<typeof kootaWorld.spawn> | null = null;
     let ownedController: Character | null = null;
@@ -268,6 +276,17 @@ const Player = ({
         bodyColliderRef.current.setCollisionGroups(collisionGroups);
         sensorColliderRef.current?.setCollisionGroups(collisionGroups);
 
+        const [x, y, z] = positionRef.current;
+        const spawnPosition = { x, y, z };
+        rbRef.current.setTranslation(spawnPosition, true);
+        rbRef.current.setNextKinematicTranslation(spawnPosition);
+        rbRef.current.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+        rbRef.current.setNextKinematicRotation({ x: 0, y: 0, z: 0, w: 1 });
+        previousFramePositionRef.current = null;
+        smoothedPlayerSpeedRef.current = 0;
+        animationMoveSpeedRef.current = 0;
+        meshRef.current?.scale.set(1, 1, 1);
+        meshRef.current?.position.set(0, 0, 0);
         const controller = new Character(rapierWorld, rawCollider, rbRef.current);
         ownedController = controller;
         resetTpsPlayerMovementState();
@@ -377,13 +396,13 @@ const Player = ({
       cancelSetupRetry();
       cleanupPlayer();
     };
-  }, [kootaWorld, rapierWorld, requestRespawn]);
+  }, [kootaWorld, rapierWorld, requestRespawn, spawnSequence, spawnPending]);
 
   return (
     <>
       {/* 준비 단계와 게임 중 동일한 조명을 렌더 목록에 유지 */}
       <PlayerNightLight enabled={active && !isDead} bodyRef={rbRef} />
-      <group ref={playerRootRef} name="local-player-visual" visible={active} userData={{ loadingPrepared: spawnRevealReady, excludeFromRearView: true }}>
+      <group ref={playerRootRef} name="local-player-visual" visible={active && !spawnPending} userData={{ loadingPrepared: spawnRevealReady, excludeFromRearView: true }}>
         <group ref={groupRef} name="local-player-dissolve" visible={spawnRevealReady}>
           <PlayerBiomeTracker />
           {spawnRevealReady && <PlayerMovementVFX enabled={active && !isDead} />}
@@ -433,10 +452,14 @@ export default function PlayerRenderer({
   position,
   children,
   active = true,
+  spawnSequence = 0,
+  spawnPending = false,
 }: {
   position?: [number, number, number];
   children?: ReactNode;
   active?: boolean;
+  spawnSequence?: number;
+  spawnPending?: boolean;
 }) {
-  return <Player position={position} active={active}>{children}</Player>;
+  return <Player position={position} active={active} spawnSequence={spawnSequence} spawnPending={spawnPending}>{children}</Player>;
 }

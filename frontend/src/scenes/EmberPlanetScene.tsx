@@ -39,7 +39,7 @@ import RearViewRenderer from '@/features/camera/rearView/RearViewRenderer';
 const EMBER_SPAWN_PLANNERS: LocalPlayerSpawnPlanners = { spawn: planEmberSpawn, respawn: planEmberSpawn };
 
 export default function EmberPlanetScene() {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(true, EMBER_SPAWN_PLANNERS);
+  const { position: localSpawnPosition, retainedPosition, sequence } = useLocalPlayerSpawn(true, EMBER_SPAWN_PLANNERS);
   // 서버의 스폰 무적은 첫 transform부터 흐르므로 로딩 화면이 걷힌 뒤에 동기화를 시작한다
   const gameplayRevealed = useLoadingStore(state => state.isTransitionComplete);
   useLayoutEffect(() => {
@@ -63,7 +63,7 @@ export default function EmberPlanetScene() {
       <NetworkTick active={gameplayRevealed} />
       <NetworkEventDrainer />
       <RearViewRenderer />
-      {localSpawnPosition && <PlayerRenderer key={localSpawnKey} position={localSpawnPosition} />}
+      {retainedPosition && <PlayerRenderer position={retainedPosition} spawnSequence={sequence} spawnPending={!localSpawnPosition} />}
       <EmberPlanetWorldRenderer />
       <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
       <PlayerBiomeTracker terrain={getEmberTerrainChunks()} />

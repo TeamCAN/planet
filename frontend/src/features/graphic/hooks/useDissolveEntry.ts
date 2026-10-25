@@ -10,6 +10,8 @@ import {
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 
 type Options = {
+  /** Replay existing uniforms without reinjecting material graphs. */
+  replayKey?: number;
   /** 표시 전체 재생 시간 (초) */
   duration?: number;
   /** 진행도 시작값 (1 = 완전 분해) */
@@ -48,6 +50,7 @@ export const useDissolveEntry = (
   options: Options = {},
 ) => {
   const {
+    replayKey = 0,
     duration = 1.5,
     startProgress = 1.0,
     endProgress = -0.15,
@@ -73,6 +76,8 @@ export const useDissolveEntry = (
   const delayElapsedRef = useRef(0);
   const completedRef = useRef(false);
 
+  const previousReplayKey = useRef(replayKey);
+  const cancelReadyRef = useRef<void | (() => void)>(undefined);
   const isStartedRef = useRef(false);
   const disappearanceRef = useRef<{ elapsed: number; from: number } | null>(null);
 
@@ -110,7 +115,7 @@ export const useDissolveEntry = (
     completedRef.current = false;
     hasAppliedRef.current = false;
     isStartedRef.current = false;
-    let cancelReady: void | (() => void);
+
 
     const applyToMeshes = () => {
       const root = groupRef.current;
@@ -132,7 +137,7 @@ export const useDissolveEntry = (
       if (foundAny) {
         hasAppliedRef.current = true;
         if (showWhenReady) root.visible = true;
-        cancelReady = onReadyRef.current?.();
+        cancelReadyRef.current = onReadyRef.current?.();
         if (enabledRef.current) isStartedRef.current = true;
         return true;
       }
@@ -142,9 +147,25 @@ export const useDissolveEntry = (
     const cancelRetry = scheduleLoadingRetry(applyToMeshes);
     return () => {
       cancelRetry();
-      cancelReady?.();
+      cancelReadyRef.current?.();
+      cancelReadyRef.current = undefined;
     };
   }, [startProgress, freq, edge, edgeColor, edgeIntensity, groupRef, showWhenReady]);
+  useEffect(() => {
+    if (previousReplayKey.current === replayKey) return;
+    previousReplayKey.current = replayKey;
+    const uniforms = uniformsRef.current;
+    if (!uniforms || !hasAppliedRef.current) return;
+    cancelReadyRef.current?.();
+    elapsedRef.current = 0;
+    delayElapsedRef.current = 0;
+    completedRef.current = false;
+    disappearanceRef.current = null;
+    isStartedRef.current = enabledRef.current;
+    uniforms.uProgress.value = startProgress;
+    cancelReadyRef.current = onReadyRef.current?.();
+  }, [replayKey, startProgress]);
+
   // Once the shader has been applied, allow `enabled` to (re)start the animation.
   useLayoutEffect(() => {
     const uniforms = uniformsRef.current;
@@ -170,9 +191,9 @@ export const useDissolveEntry = (
     const uniforms = uniformsRef.current;
     if (uniforms && hasAppliedRef.current && disappearing) {
       const transition = disappearanceRef.current ?? { elapsed: 0, from: uniforms.uProgress.value };
-      disappearanceRef.current = transition;
-      transition.elapsed += delta;
-      const t = Math.min(1, transition.elapsed / Math.max(disappearDuration, 1e-4));
+      const elapsed = transition.elapsed + delta;
+      disappearanceRef.current = { elapsed, from: transition.from };
+      const t = Math.min(1, elapsed / Math.max(disappearDuration, 1e-4));
       const eased = t * t * (3 - 2 * t);
       uniforms.uProgress.value = THREE.MathUtils.lerp(transition.from, 1, eased);
       if (groupRef.current && hideOnDisappear) groupRef.current.visible = t < 1;

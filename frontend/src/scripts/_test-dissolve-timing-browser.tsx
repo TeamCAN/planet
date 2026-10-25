@@ -8,12 +8,12 @@ import { getRendererBackendName } from '../features/graphic/renderer/rendererCap
 type Advance = (time: number) => void;
 const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
-function Driver({ material, geometry, ready, complete }: {
+function Driver({ material, geometry, ready, complete, replayKey = 0 }: {
   material: THREE.MeshStandardNodeMaterial; geometry: THREE.BufferGeometry;
-  ready: (advance: Advance) => void; complete: () => void;
+  ready: (advance: Advance) => void; complete: () => void; replayKey?: number;
 }) {
   const group = useRef<THREE.Group>(null);
-  useDissolveEntry(group, { duration: 2.6, onComplete: complete });
+  useDissolveEntry(group, { duration: 2.6, onComplete: complete, replayKey });
   const advance = useThree(state => state.advance);
   useLayoutEffect(() => { ready(advance); }, [advance, ready]);
   return <group ref={group}><mesh material={material} geometry={geometry} /></group>;
@@ -48,6 +48,16 @@ export async function testDissolveTiming(forceWebGL: boolean) {
       }
       advance(elapsed + 1);
       if (completions !== 1) throw new Error('Dissolve completion must run once');
+      const mask = material.maskNode, emissive = material.emissiveNode;
+      const readyAgain = new Promise<void>(resolve => {
+        root.render(createElement(Driver, { material, geometry, replayKey: 1,
+          complete: () => completions++, ready: value => { advance = value; resolve(); } }));
+      });
+      await readyAgain; await frames(); await frames();
+      if (material.maskNode !== mask || material.emissiveNode !== emissive) throw new Error('Replay rebuilt dissolve graphs');
+      const replayStart = elapsed + 1;
+      for (let frame = 1; frame <= Math.ceil(2.6 * fps) + 2; frame++) advance(replayStart + frame / fps);
+      if (Number(completions) !== 2) throw new Error(`Replay must complete once: ${completions}`);
       samples.push({ fps, completedAtSeconds: elapsed });
     } finally {
       root.unmount();
