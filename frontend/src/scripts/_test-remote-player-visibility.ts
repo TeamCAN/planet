@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { visibleRemotePeerIds } from '../features/player/remotePlayerVisibility';
+import { useRemotePlayerStore } from '../features/player/stores/useRemotePlayerStore';
+import type { NetworkTransform } from '../features/network/types';
+
+const transform: NetworkTransform = { scene: 'PLANET', position: { x: 0, y: 500, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
+useRemotePlayerStore.setState({ remotePlayers: { self: transform, other: transform, unknown: { ...transform, scene: undefined } } });
+assert.deepEqual(visibleRemotePeerIds(useRemotePlayerStore.getState().remotePlayers, 'PLANET', 'self'), ['other']);
+let updates = 0;
+const stop = useRemotePlayerStore.subscribe(() => updates++);
+useRemotePlayerStore.getState().updateRemotePlayer('other', { ...transform, scene: 'EMBER_PLANET' });
+assert.equal(updates, 1, 'scene-only changes must be published');
+assert.deepEqual(visibleRemotePeerIds(useRemotePlayerStore.getState().remotePlayers, 'PLANET', 'self'), []);
+assert.deepEqual(visibleRemotePeerIds(useRemotePlayerStore.getState().remotePlayers, 'EMBER_PLANET', 'self'), ['other']);
+useRemotePlayerStore.getState().updateRemotePlayers(new Map([['other', { ...transform, scene: 'EMBER_PLANET', bodyScale: .5 }]]));
+assert.equal(updates, 2, 'batch scale-only changes must be published');
+assert.equal(useRemotePlayerStore.getState().remotePlayers.other.bodyScale, .5);
+useRemotePlayerStore.getState().updateRemotePlayers(new Map([['other', { ...transform, scene: 'EMBER_PLANET', bodyScale: .5 }]]));
+assert.equal(updates, 2, 'identical transforms preserve store identity');
+stop();
+console.log('Remote player scene visibility and scene/scale-only store updates passed');
