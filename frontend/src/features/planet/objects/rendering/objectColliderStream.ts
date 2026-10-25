@@ -32,6 +32,8 @@ export class ObjectColliderStream<T> {
   private unloadedCandidates = new Set<StreamedCollider<T>>();
   private queryAnchor: ColliderPosition | null = null;
   private lastAnchor: ColliderPosition | null = null;
+  private additionalAnchors: readonly ColliderPosition[] = [];
+  private queryAdditionalAnchors: readonly ColliderPosition[] = [];
   private dirty = true;
   private settled = false;
   private work: Iterator<StreamedCollider<T> | undefined> | null = null;
@@ -115,8 +117,9 @@ export class ObjectColliderStream<T> {
 
   private *search(anchor: ColliderPosition): Generator<StreamedCollider<T> | undefined> {
     const range = OBJECT_COLLIDER_LOAD_DISTANCE + QUERY_MARGIN;
-    const min = anchor.map(value => Math.floor((value - range) / CELL_SIZE));
-    const max = anchor.map(value => Math.floor((value + range) / CELL_SIZE));
+    for (const center of [anchor, ...this.additionalAnchors]) {
+    const min = center.map(value => Math.floor((value - range) / CELL_SIZE));
+    const max = center.map(value => Math.floor((value + range) / CELL_SIZE));
     for (let x = min[0]; x <= max[0]; x++) for (let y = min[1]; y <= max[1]; y++) for (let z = min[2]; z <= max[2]; z++) {
       yield undefined;
       for (const item of this.cells.get(`${x},${y},${z}`) ?? []) {
@@ -124,6 +127,7 @@ export class ObjectColliderStream<T> {
         this.candidates.add(item);
         yield item;
       }
+    }
     }
     for (const item of this.oversized) { this.candidates.add(item); yield item; }
   }
@@ -156,19 +160,31 @@ export class ObjectColliderStream<T> {
     return first.item;
   }
 
-  update(anchor: ColliderPosition, now = () => performance.now()): boolean {
+  private distance(item: StreamedCollider<T>, anchor: ColliderPosition): number {
+    let closest = distance(item, anchor);
+    for (const other of this.additionalAnchors) closest = Math.min(closest, distance(item, other));
+    return closest;
+  }
+
+  update(anchor: ColliderPosition, now = () => performance.now(), additionalAnchors: readonly ColliderPosition[] = []): boolean {
+    const additionalMoved = additionalAnchors.length !== this.additionalAnchors.length || additionalAnchors.some((point, i) =>
+      point.some((value, axis) => value !== this.additionalAnchors[i][axis]));
+    const additionalSearch = additionalAnchors.length !== this.queryAdditionalAnchors.length || additionalAnchors.some((point, i) =>
+      Math.hypot(...point.map((value, axis) => value - this.queryAdditionalAnchors[i][axis])) >= QUERY_MARGIN);
+    this.additionalAnchors = additionalAnchors.map(point => [...point]);
     this.stats.scanned = 0;
     this.stats.releaseScanned = 0;
-    const sameAnchor = this.lastAnchor != null && anchor.every((value, i) => value === this.lastAnchor![i]);
+    const sameAnchor = !additionalMoved && this.lastAnchor != null && anchor.every((value, i) => value === this.lastAnchor![i]);
     if (sameAnchor && !this.dirty && this.settled) return true;
     const startedAt = now();
-    const search = this.dirty || !this.queryAnchor || Math.hypot(
+    const search = additionalSearch || this.dirty || !this.queryAnchor || Math.hypot(
       anchor[0] - this.queryAnchor[0], anchor[1] - this.queryAnchor[1], anchor[2] - this.queryAnchor[2],
     ) >= QUERY_MARGIN;
     if (search) {
       this.candidates.clear();
       this.unloadedCandidates.clear();
       this.queryAnchor = [...anchor];
+      this.queryAdditionalAnchors = this.additionalAnchors.map(point => [...point]);
       this.work = this.search(this.queryAnchor);
       this.workAnchor = [...anchor];
       this.pending = [];
@@ -188,7 +204,7 @@ export class ObjectColliderStream<T> {
       const item = next.value;
       if (!item || this.active.has(item) || !this.entries.has(item) || (item.id != null && this.suppressedIds.has(item.id))) continue;
       this.unloadedCandidates.add(item);
-      const itemDistance = distance(item, this.workAnchor!);
+      const itemDistance = this.distance(item, this.workAnchor!);
       if (itemDistance <= OBJECT_COLLIDER_LOAD_DISTANCE + QUERY_MARGIN) this.pushPending(item, itemDistance);
     }
     this.stats.candidates = this.candidates.size;
@@ -199,7 +215,7 @@ export class ObjectColliderStream<T> {
       checked++;
       if (operations >= OBJECT_COLLIDER_FRAME_LIMIT || (operations > 0 && now() - startedAt >= OBJECT_COLLIDER_FRAME_BUDGET_MS)) break;
       const item = this.popPending();
-      if (!this.entries.has(item) || this.active.has(item) || (item.id != null && this.suppressedIds.has(item.id)) || distance(item, anchor) > OBJECT_COLLIDER_LOAD_DISTANCE) continue;
+      if (!this.entries.has(item) || this.active.has(item) || (item.id != null && this.suppressedIds.has(item.id)) || this.distance(item, anchor) > OBJECT_COLLIDER_LOAD_DISTANCE) continue;
       const collider = item.create();
       this.entries.set(item, collider);
       this.active.set(item, collider);
@@ -214,7 +230,7 @@ export class ObjectColliderStream<T> {
       this.stats.releaseScanned++;
       const [item, collider] = next.value;
       if (!this.active.has(item)) continue;
-      if (distance(item, anchor) <= OBJECT_COLLIDER_RELEASE_DISTANCE) continue;
+      if (this.distance(item, anchor) <= OBJECT_COLLIDER_RELEASE_DISTANCE) continue;
       this.remove(collider);
       this.active.delete(item);
       if (this.candidates.has(item)) this.unloadedCandidates.add(item);

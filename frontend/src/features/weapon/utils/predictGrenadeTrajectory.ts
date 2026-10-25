@@ -1,3 +1,4 @@
+import { castStaticObjectRay } from '@/features/planet/objects/rendering/staticObjectQueries';
 import { Ray, type RigidBody, type World as RapierWorld } from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 
@@ -71,8 +72,10 @@ export function predictGrenadeTrajectory(input: GrenadeTrajectoryInput, target: 
       input.ignoredRigidBody,
     );
 
-    if (hit) {
-      _hitPosition.copy(_position).addScaledVector(_direction, hit.timeOfImpact);
+    const obstacleHit = castStaticObjectRay(input.rapierWorld, _ray, hit?.timeOfImpact ?? segmentLength);
+    const timeOfImpact = obstacleHit?.timeOfImpact ?? hit?.timeOfImpact;
+    if (timeOfImpact !== undefined) {
+      _hitPosition.copy(_position).addScaledVector(_direction, timeOfImpact);
       append(_hitPosition);
       let impact = impactPoints.get(target);
       if (!impact) { impact = new THREE.Vector3(); impactPoints.set(target, impact); }

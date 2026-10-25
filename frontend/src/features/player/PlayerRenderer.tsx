@@ -1,3 +1,4 @@
+import { isColliderWorldReady } from '@/global/utils/colliderReadiness';
 import { CuboidCollider, CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -114,6 +115,7 @@ const Player = ({
   }, [spawnSequence]);
 
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
+  const spawnIsReady = useLoadingStore(state => state.playerSpawnStatus === 'ready');
   const releasePlayerPhysics = useCallback(() => {
     kootaWorld.query(IsPlayer, CharacterRef).updateEach(([, controller]) => {
       const currentPosition = controller.characterRigidBody.translation();
@@ -147,9 +149,9 @@ const Player = ({
   });
 
   useEffect(() => {
-    if (!active || spawnPending || !isTransitionComplete) return;
+    if (!active || spawnPending || !spawnIsReady || !isTransitionComplete) return;
     releasePlayerPhysics();
-  }, [active, spawnPending, isTransitionComplete, releasePlayerPhysics]);
+  }, [active, spawnPending, spawnIsReady, isTransitionComplete, releasePlayerPhysics]);
 
   useEffect(() => {
     rbRef.current?.setEnabled(!spawnPending);
@@ -243,6 +245,7 @@ const Player = ({
     let ownedController: Character | null = null;
     let disposed = false;
     let setupAttempts = 0;
+    const setupStartedAt = performance.now();
     const cleanupPlayer = () => {
       resetTpsPlayerMovementState();
       characterAnimationRef.current = null;
@@ -266,6 +269,7 @@ const Player = ({
       const setupScope = beginCpuSection('player:controller-and-ecs-setup');
       try {
         if (disposed || playerEntity) return true;
+        if (!isColliderWorldReady(rapierWorld)) return false;
         const rawCollider = rbRef.current.collider(0);
         if (!rawCollider) return false;
         bodyColliderRef.current = rawCollider;
@@ -376,6 +380,7 @@ const Player = ({
 
     // 콜라이더 준비 완료 또는 재시도 상한까지 플레이어 설정 반복
     const retrySetupPlayer = () => {
+      if (!isColliderWorldReady(rapierWorld) && performance.now() - setupStartedAt < 24000) return false;
       if (setupPlayer()) return true;
 
       setupAttempts += 1;

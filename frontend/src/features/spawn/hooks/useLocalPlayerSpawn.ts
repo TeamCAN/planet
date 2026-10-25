@@ -48,7 +48,10 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
   const [retainedPosition, setRetainedPosition] = useState(initialLandingPlan.position);
   const setPosition = useCallback((next: PlayerSpawnPosition | null) => {
     updatePosition(next);
-    if (next) setRetainedPosition(next);
+    if (next) {
+      useSpawnStore.getState().setColliderAnchor(next);
+      setRetainedPosition(next);
+    }
   }, []);
   const [spawnSequence, setSpawnSequence] = useState(0);
   const spawnStartedAtRef = useRef(0);
@@ -131,6 +134,7 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
     }
     respawnPendingRef.current = false;
     plannedSpawnPositionRef.current = spawnPlan?.position ?? null;
+    useSpawnStore.getState().setColliderAnchor(spawnPlan?.position ?? null);
     spawnDirectionRef.current = spawnPlan
       ? new THREE.Vector3(...spawnPlan.direction)
       : plannedLandingDirectionRef.current

@@ -1,3 +1,4 @@
+import { ObjectColliderStreaming } from '@/features/planet/objects/rendering/ObjectColliderStreaming';
 import { SlimeFragmentRenderer } from "@/features/enemy/SlimeFragmentRenderer";
 import { useLayoutEffect } from 'react';
 import PlayerRenderer from "@/features/player/PlayerRenderer";
@@ -47,7 +48,7 @@ export default function EmberPlanetScene() {
     return () => updatePlanetBounceTexture(new Geometry().planetBounceMapData);
   }, []);
   return (
-    <>
+    <ObjectColliderStreaming gameplayScene="EMBER_PLANET">
       <color attach="background" args={["#29313b"]} />
       <fog attach="fog" args={["#c0b398", 70, 380]} />
       <CameraSound soundName="frozen" volume={0.8} />
@@ -78,6 +79,6 @@ export default function EmberPlanetScene() {
       <GrenadeRenderer />
       <GrenadeExplosionFxRenderer />
       <RemotePlayersRenderer />
-    </>
+    </ObjectColliderStreaming>
   );
 }
