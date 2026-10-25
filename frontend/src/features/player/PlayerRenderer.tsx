@@ -10,6 +10,7 @@ import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 import { prepareInvisiblePlayerReveal } from '@/features/player/prepareInvisiblePlayerReveal';
 import { endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
+import { beginCpuSection, endCpuSection } from '@/global/utils/cpuFrameProfiler';
 import { ThreeRef } from '@/core/traits/ThreeRef';
 import { ReceivesPlanetLightBounce } from '@/core/traits/ReceivesPlanetLightBounce';
 import { WeaponRef } from '@/core/traits/WeaponRef';
@@ -254,6 +255,7 @@ const Player = ({
 
     // Attempts to create the controller + ECS entity once; returns true on success or when already done.
     const setupPlayer = () => {
+      const setupScope = beginCpuSection('player:controller-and-ecs-setup');
       try {
         if (disposed || playerEntity) return true;
         const rawCollider = rbRef.current.collider(0);
@@ -348,6 +350,8 @@ const Player = ({
         cleanupPlayer();
         console.error("물리 엔진 초기화 중 오류:", e);
         return false;
+      } finally {
+        endCpuSection(setupScope);
       }
     };
 

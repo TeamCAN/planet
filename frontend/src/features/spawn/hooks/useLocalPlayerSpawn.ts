@@ -14,6 +14,7 @@ import {
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 import * as THREE from 'three';
+import { beginCpuSection, endCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const RESOLVE_RETRY_MS = 8000;
 const RESOLVE_TIMEOUT_MS = 24000;
@@ -111,12 +112,15 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
     resolveStartedAtRef.current = spawnStartedAtRef.current;
     const planSpawn = respawnPendingRef.current ? planners.respawn : planners.spawn;
     let spawnPlan;
+    const planScope = beginCpuSection('player:spawn-plan');
     try {
       spawnPlan = planSpawn?.(getNetworkSpawnPlayers(), shouldUseNetworkSpawn) ?? null;
     } catch (error) {
       console.error('[useLocalPlayerSpawn] Spawn planning failed:', error);
       useLoadingStore.getState().failPlayerSpawn('스폰 위치를 준비하지 못했습니다. 다시 시도해 주세요.');
       return;
+    } finally {
+      endCpuSection(planScope);
     }
     respawnPendingRef.current = false;
     plannedSpawnPositionRef.current = spawnPlan?.position ?? null;
@@ -180,11 +184,14 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
       return false;
     };
     return scheduleLoadingRetry(() => {
+      const resolveScope = beginCpuSection('player:spawn-resolve');
       try { return resolve(); }
       catch (error) {
         console.error('[useLocalPlayerSpawn] Spawn resolution failed:', error);
         useLoadingStore.getState().failPlayerSpawn('스폰 지면을 준비하지 못했습니다. 다시 시도해 주세요.');
         return true;
+      } finally {
+        endCpuSection(resolveScope);
       }
     });
   }, [position, rapierWorld, spawnSequence]);
