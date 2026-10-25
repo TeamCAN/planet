@@ -1,8 +1,9 @@
+import { VisualUpdateBudget } from '@/features/player/visualAnimationLod';
+import { latestEnemyHits } from '@/features/network/networkEventQueue';
 import { ProjectedLabel } from '@/global/components/ProjectedLabels';
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Entity } from "koota";
-import { useWorld } from "koota/react";
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import { EnemyRef } from "@/core/traits/EnemyRef";
 
@@ -15,25 +16,22 @@ interface EnemyHealthBarState {
   ratio: number;
 }
 
-export function EnemyHealthBar({ enemyId }: { enemyId: string }) {
-  const world = useWorld();
+export function EnemyHealthBar({ enemyId, entityRef }: { enemyId: string; entityRef: RefObject<Entity | null> }) {
   const camera = useThree((state) => state.camera);
   const groupRef = useRef<THREE.Group>(null);
-  const entityRef = useRef<Entity | null>(null);
+  const budget = useRef(new VisualUpdateBudget());
+  const seenHit = useRef(0);
   const displayedRef = useRef<EnemyHealthBarState>({ visible: false, ratio: 1 });
   const [barState, setBarState] = useState<EnemyHealthBarState>({ visible: false, ratio: 1 });
 
-  useFrame(() => {
+  useFrame((_, delta) => {
     if (!groupRef.current) return;
-
-    // Look the entity up once and keep it: scanning every enemy from every bar each frame
-    // was O(enemies^2).
-    let entity = entityRef.current;
-    if (!entity?.isAlive() || entity.get(EnemyRef)?.id !== enemyId) {
-      entity = world.query(EnemyRef).find((candidate) => candidate.get(EnemyRef)?.id === enemyId) ?? null;
-      entityRef.current = entity;
-    }
-    const enemy = entity?.get(EnemyRef);
+    const sequence = latestEnemyHits.get(enemyId)?.hitSequence ?? 0;
+    const urgent = sequence !== seenHit.current;
+    if (!budget.current.consume(delta, displayedRef.current.visible ? 1 / 30 : 0.1, urgent)) return;
+    seenHit.current = sequence;
+    const entity = entityRef.current;
+    const enemy = entity?.isAlive() ? entity.get(EnemyRef) : undefined;
     const found = enemy !== undefined;
     const hp = enemy?.hp ?? 0;
     const maxHp = enemy?.maxHp ?? 1;
