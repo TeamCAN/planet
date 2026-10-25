@@ -52,6 +52,11 @@ export async function testTpsRenderPreparation(forceWebGL: boolean) {
     materials[1].userData.blink.enabled = 1;
     [left, right] = await render();
     assert(right[0] > left[0] + 30, 'blink state swap must remain independent after compile');
+    delete materials[0].userData.blink;
+    const originalError = console.error, missingStateErrors: unknown[] = [];
+    console.error = (...args) => { missingStateErrors.push(args); originalError(...args); };
+    try { await render(); } finally { console.error = originalError; }
+    assert(missingStateErrors.length === 0, 'preparation/override materials without blink state must use neutral values');
 
     const graphBuildMs: Record<string, number[]> = { previous: [], shared: [] };
     for (let block = 0; block < 12; block++) {
@@ -77,7 +82,7 @@ export async function testTpsRenderPreparation(forceWebGL: boolean) {
     }
     const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
     return { backend, fixture: { actualGameplay: false, viewport: [128, 64], playersPerBuildBatch: 25, materialsPerPlayer: 5, measuredBatches: 10 },
-      passed: ['shader compile and render', 'independent per-player dissolve uniforms', 'uniform updates after compile', 'shared blink graph with independent material states'],
+      passed: ['shader compile and render', 'independent per-player dissolve uniforms', 'uniform updates after compile', 'shared blink graph with independent material states', 'missing material state uses neutral values'],
       firstCpuSubmitMs: timings[0], warmMedianCpuSubmitMs: median(timings.slice(1)),
       graphBuildMedianMs: { previous: median(graphBuildMs.previous), shared: median(graphBuildMs.shared) } };
   } finally {
