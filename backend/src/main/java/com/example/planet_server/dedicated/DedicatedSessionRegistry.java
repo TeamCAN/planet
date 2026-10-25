@@ -113,7 +113,8 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		sessions.put(sessionId, transactionRecord);
 	}
 
-	public synchronized List<DedicatedSessionView> list() {
+	// Readers expose committed cache entries without waiting for an unrelated RTDB mutation.
+	public List<DedicatedSessionView> list() {
 		requireReady();
 		return sessions.entrySet().stream()
 				.map(entry -> entry.getValue().toView(entry.getKey()))
@@ -121,7 +122,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				.toList();
 	}
 
-	public synchronized boolean exists(String sessionId) {
+	public boolean exists(String sessionId) {
 		requireReady();
 		return sessionId != null && sessions.containsKey(sessionId);
 	}

@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -18,6 +21,33 @@ import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 
 class DedicatedSessionRegistryTest {
+
+	@Test
+	void cacheReadsDoNotWaitForPendingStoreTransaction() throws Exception {
+		FakeStore store = new FakeStore();
+		DedicatedSessionRegistry registry = registry(store);
+		registry.afterPropertiesSet();
+		var session = registry.create("player-a", new DedicatedCreateSessionPayload("Room", 4, false, false, null));
+		CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
+		store.beforeTransaction = () -> {
+			entered.countDown();
+			try { if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("test transaction timed out"); }
+			catch (InterruptedException error) { Thread.currentThread().interrupt(); throw new IllegalStateException(error); }
+		};
+		var pool = Executors.newFixedThreadPool(2);
+		try {
+			var join = pool.submit(() -> registry.join("player-b", session.sessionId(), null));
+			assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+			var read = pool.submit(() -> {
+				assertThat(registry.exists(session.sessionId())).isTrue();
+				return registry.list();
+			});
+			assertThat(read.get(2, TimeUnit.SECONDS).getFirst().members()).containsExactly("player-a");
+			release.countDown();
+			join.get(2, TimeUnit.SECONDS);
+			assertThat(registry.list().getFirst().members()).containsExactly("player-a", "player-b");
+		} finally { release.countDown(); pool.shutdownNow(); }
+	}
 
 	@Test
 	void afterPropertiesSetDoesNotRestoreLegacyMembership() {
@@ -397,6 +427,7 @@ class DedicatedSessionRegistryTest {
 	}
 
 	private static final class FakeStore implements DedicatedSessionStore {
+		Runnable beforeTransaction = () -> {};
 		final Map<String, DedicatedSessionRecord> records = new LinkedHashMap<>();
 		final java.util.List<String> deletedOwners = new java.util.ArrayList<>();
 		boolean failLoad;
@@ -440,6 +471,7 @@ class DedicatedSessionRegistryTest {
 
 		@Override
 		public DedicatedSessionRecord transaction(String sessionId, Function<DedicatedSessionRecord, DedicatedSessionRecord> mutation) {
+			beforeTransaction.run();
 			if (failTransaction) throw new IllegalStateException("store transaction failed");
 			DedicatedSessionRecord next = mutation.apply(records.get(sessionId));
 			if (next == null) {

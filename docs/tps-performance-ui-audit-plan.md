@@ -500,6 +500,15 @@ GPU 사용률 하락만으로 CPU 병목을 확정하지 않는다. 메인 스�
 - 신규 인덱스·기존 적 행동/전투/룸 회귀 테스트와 전체 backend `gradlew test`가 통과했다. 실제 다중 방 tick/RTT/p95는 아직 측정하지 않았다.
 - 다음: P07/P08 공통 잠금과 외부 저장소 대기를 측정 근거 및 순서 보장 조건과 함께 검토한다.
 
+### 구현 체크포인트 16 — P07 검토 및 P08 캐시 읽기 대기 분리 (2026-10-25)
+
+- 세션 목록/존재 조회에서 registry monitor를 제거했다. 캐시는 기존 ConcurrentHashMap의 저장 완료된 record만 읽고, 쓰기는 기존 lease 검증·transaction·잠금을 유지한다.
+- transaction을 latch로 정지한 동안 list/exists가 먼저 완료되고 이전 확정 멤버만 반환하며, 저장 완료 후 새 멤버가 보이는 동시성 테스트를 추가했다. 세션 registry·socket handler 회귀 테스트가 통과했다.
+- 쓰기 작업끼리의 외부 저장소 대기는 아직 분리하지 않았다. P08은 부분 개선이다.
+- P07의 enterSession/message/sendRoomState는 여전히 공통 monitor를 사용한다. envelope sequence와 초기 동기화 전송 순서, snow 큐 접근이 함께 보호되므로 monitor만 제거하는 변경은 적용하지 않았다. 실제 다중 방 입장 부하 측정과 방별 직렬화 설계는 미완료다.
+- P09도 TPS 스폰 anchor·장거리 사격 쿼리 범위를 보존할 설계/측정 없이 Snow 전용 스트리밍 wrapper만 추가하지 않는다. 아직 미착수로 유지한다.
+- 다음: P10 시각 애니메이션 LOD, P11 기존 컬링 비용 및 단계 E 상태 정합성 검토.
+
 아래는 최초 조사 시점의 작업 범위 기록이다.
 
 - 생성한 파일: 이 Markdown 문서 1개.
