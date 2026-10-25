@@ -31,7 +31,7 @@ type Options = {
   /** 재생 완료 콜백 */
   onComplete?: () => void;
   /** 대상 머티리얼에 디졸브 셰이더가 모두 적용된 직후 호출 */
-  onReady?: () => void;
+  onReady?: () => void | (() => void);
   /** 셰이더 준비 직후 hook이 직접 대상을 표시할지 여부 */
   showWhenReady?: boolean;
   /** Reverse the current reveal smoothly when the player dies. */
@@ -110,6 +110,7 @@ export const useDissolveEntry = (
     completedRef.current = false;
     hasAppliedRef.current = false;
     isStartedRef.current = false;
+    let cancelReady: void | (() => void);
 
     const applyToMeshes = () => {
       const root = groupRef.current;
@@ -131,14 +132,18 @@ export const useDissolveEntry = (
       if (foundAny) {
         hasAppliedRef.current = true;
         if (showWhenReady) root.visible = true;
-        onReadyRef.current?.();
+        cancelReady = onReadyRef.current?.();
         if (enabledRef.current) isStartedRef.current = true;
         return true;
       }
       return false;
     };
 
-    return scheduleLoadingRetry(applyToMeshes);
+    const cancelRetry = scheduleLoadingRetry(applyToMeshes);
+    return () => {
+      cancelRetry();
+      cancelReady?.();
+    };
   }, [startProgress, freq, edge, edgeColor, edgeIntensity, groupRef, showWhenReady]);
   // Once the shader has been applied, allow `enabled` to (re)start the animation.
   useLayoutEffect(() => {
