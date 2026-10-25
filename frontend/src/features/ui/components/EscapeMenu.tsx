@@ -19,6 +19,7 @@ import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import { createEscapeMenuInput } from '@/features/ui/escapeMenuInput';
 import { getActiveCameraCanvas } from '@/features/camera/activeCameraCanvas';
 import { useCameraUiStore } from '@/features/camera/cameraPointerLockPolicy';
+import { activateModalFocus } from '@/features/ui/modalFocus';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
@@ -40,9 +41,24 @@ export default function EscapeMenu() {
   const resumePendingRef = useRef(false);
   const entryTransitionRef = useRef(false);
   const menuInputRef = useRef<ReturnType<typeof createEscapeMenuInput> | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
   const hidden = isDead || playerSpawnStatus === 'resolving' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
+  const focusMode = hidden || progressionOpen || entryTransition ? null : open ? 'menu' : resumePrompt ? 'resume' : null;
+
+  useLayoutEffect(() => {
+    if (!focusMode || !dialogRef.current) return;
+    return activateModalFocus(dialogRef.current, {
+      restoreFocus: () => {
+        const loading = useLoadingStore.getState();
+        if (usePlayerDeathStore.getState().status !== 'alive' || !loading.isTransitionComplete
+          || loading.playerSpawnStatus === 'resolving' || entryTransitionRef.current
+          || progressionBlocksInput() || useSceneStore.getState().currentScene !== currentScene) return null;
+        return getActiveCameraCanvas();
+      },
+    });
+  }, [focusMode, currentScene]);
 
   useLayoutEffect(() => {
     useCameraUiStore.setState({ menuOpen: open || resumePrompt, transitioning: entryTransition !== null });
@@ -74,7 +90,6 @@ export default function EscapeMenu() {
     if (result === 'locked' && getActiveCameraCanvas() === canvas) {
       setOpenedScene(null);
       setResumePrompt(false);
-      canvas.focus();
     } else {
       setResumeError('마우스를 잠그지 못했습니다. 게임으로 돌아가기를 다시 눌러 주세요.');
     }
@@ -236,7 +251,7 @@ export default function EscapeMenu() {
 
   if (hidden || progressionOpen) return null;
   if (!open) return resumePrompt ? (
-    <div className="escape-menu escape-menu--resume" role="dialog" aria-modal="true" aria-label="게임 복귀"
+    <div ref={dialogRef} tabIndex={-1} className="escape-menu escape-menu--resume" role="dialog" aria-modal="true" aria-label="게임 복귀"
       onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}
       onMouseUp={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
       <div className="settings-page">
@@ -258,6 +273,8 @@ export default function EscapeMenu() {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="escape-menu"
       role="dialog"
       aria-modal="true"
