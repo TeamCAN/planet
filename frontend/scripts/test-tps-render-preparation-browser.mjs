@@ -66,12 +66,17 @@ try {
     window.__vite_plugin_react_preamble_installed__ = true;
   })()`);
   const results = [];
+  const rearView = process.argv.includes('--rear-view');
   for (const forceWebGL of [true, false]) {
-    results.push(await evaluate(`import('/src/scripts/_test-tps-render-preparation-browser.ts').then(m => m.testTpsRenderPreparation(${forceWebGL}))`));
+    results.push(await evaluate(rearView
+      ? `import('/src/scripts/_measure-rear-view-browser.ts').then(m => m.measureRearViewBrowser(${forceWebGL}))`
+      : `import('/src/scripts/_test-tps-render-preparation-browser.ts').then(m => m.testTpsRenderPreparation(${forceWebGL}))`));
   }
   if (browserErrors.length) throw new Error(browserErrors.join('\n'));
   const report = { capturedAt: new Date().toISOString(), mode: 'Vite development fixture', results };
-  const reportPath = resolve(root, '../docs/performance/tps-render-preparation.json');
+  const reportPath = resolve(root, rearView
+    ? `../docs/performance/tps-rear-view-${process.argv.includes('--baseline') ? 'before' : 'after'}.json`
+    : '../docs/performance/tps-render-preparation.json');
   await mkdir(dirname(reportPath), { recursive: true });
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));

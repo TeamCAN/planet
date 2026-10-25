@@ -477,6 +477,14 @@ GPU 사용률 하락만으로 CPU 병목을 확정하지 않는다. 메인 스�
 - 재현: frontend에서 `node scripts/test-tps-render-preparation-browser.mjs`. 결과는 `docs/performance/tps-render-preparation.json`. TypeScript와 테스트 파일 ESLint도 통과했다.
 - 다음: P04 후방 패스 준비 비용과 P05 스냅샷 비교. P01의 실제 리스폰 전체 기준선과 상태 보존 최적화는 미완료다.
 
+### 구현 체크포인트 13 — P04 후방 패스 비용 실험 (2026-10-25)
+
+- 기존 256개 객체·물·그림자·MRT fixture를 실제 WebGL2/WebGPU에서 측정했다. 같은 60개 표본으로 복원 기록 재사용 실험 전후를 비교했다.
+- CPU 제출 중앙값(후방 ON)은 WebGL2 2.5→3.3ms, WebGPU 1.6→2.3ms였다. OFF 기준값도 함께 상승해 환경 편차를 분리할 수 없으며, 실험의 성능 개선 근거는 확보하지 못했다.
+- 따라서 복원 배열/객체 재사용 실험은 채택하지 않고 게임 코드를 원래대로 유지했다. 이전 렌더 상태 복원 테스트는 통과했으나 성능 최적화 완료로 기록하지 않는다.
+- 결과: `docs/performance/tps-rear-view-before.json`, `tps-rear-view-after.json`. 재현은 frontend에서 `node scripts/test-tps-render-preparation-browser.mjs --rear-view`이며 `--baseline`은 before 파일을 기록한다.
+- P04 전체 장면 순회와 추가 GPU 패스 비용은 미해결이다. 이후 객체 등록/해제 기반 후보 목록과 카메라별 가시성을 함께 검토해야 한다.
+
 아래는 최초 조사 시점의 작업 범위 기록이다.
 
 - 생성한 파일: 이 Markdown 문서 1개.
