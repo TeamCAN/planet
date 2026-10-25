@@ -1,0 +1,32 @@
+.damage-indicator {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.damage-indicator__ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 160px;
+  height: 160px;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 1px 2px rgba(20, 0, 0, 0.85));
+}
+
+.damage-indicator__arc {
+  fill: none;
+  stroke: #ff5148;
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.damage-indicator__edge {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 48px 10px rgba(230, 48, 38, 0.45);
+  opacity: 0;
+}

@@ -12,6 +12,8 @@ import { useNetworkStore } from '../features/network/stores/useNetworkStore';
 import { pendingPlayerDamages, queuePlayerDamage } from '../features/network/networkEventQueue';
 import type { PlayerDamagePayload } from '../features/network/types';
 import { useSceneStore } from '../scenes/stores/useSceneStore';
+import { getDamageFeedbackOpacity } from '../features/player/damage/damageFeedbackPresentation';
+import { subscribeDamageFeedbackResets } from '../features/player/damage/damageFeedbackLifecycle';
 
 const up = new Vector3(0, 1, 0);
 const identity = new Quaternion();
@@ -55,6 +57,15 @@ assert.equal(useDamageFeedbackStore.getState().hits.length, 3);
 feedback.push({ direction: null, damage: 5, kind: 'BLEED', createdAt: 1000 });
 assert.equal(useDamageFeedbackStore.getState().hits.length, 1);
 feedback.clear();
+
+const visibleHit = { direction: rear, damage: 10, kind: 'HITSCAN' as const, createdAt: 1000 };
+near(getDamageFeedbackOpacity(visibleHit, 1000), 1);
+near(getDamageFeedbackOpacity(visibleHit, 1500), 1);
+near(getDamageFeedbackOpacity(visibleHit, 1650), 0.5);
+near(getDamageFeedbackOpacity(visibleHit, 1800), 0);
+near(getDamageFeedbackOpacity(visibleHit, 10_000), 0);
+near(getDamageFeedbackOpacity({ ...visibleHit, direction: null }, 1150), 0.5);
+near(getDamageFeedbackOpacity({ ...visibleHit, direction: null }, 1300), 0);
 
 const world = createWorld();
 const position = new Vector3(0, 500, 0);
@@ -101,3 +112,36 @@ try {
   feedback.clear();
 }
 console.log('Damage directions, planet orientation, camera rotation, snapshots and authoritative feedback filtering passed.');
+
+// HUD lifetime subscriptions cover local deaths, respawn, scene changes and network transitions.
+feedback.push(visibleHit);
+const stopResets = subscribeDamageFeedbackResets();
+assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+try {
+  feedback.push(visibleHit);
+  usePlayerDeathStore.getState().triggerDeath('combat');
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  feedback.push(visibleHit);
+  usePlayerDeathStore.getState().markAlive();
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  feedback.push(visibleHit);
+  useSceneStore.setState({ currentScene: 'EMBER_PLANET' });
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  feedback.push(visibleHit);
+  useNetworkStore.setState({ roomId: 'new-room', connectionState: 'connected' });
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  feedback.push(visibleHit);
+  useNetworkStore.setState({ connectionState: 'disconnected' });
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  feedback.push(visibleHit);
+  usePlayerDeathStore.setState({ message: 'unrelated state update' });
+  assert.equal(useDamageFeedbackStore.getState().hits.length, 1);
+} finally {
+  stopResets();
+}
+assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+feedback.push(visibleHit);
+useSceneStore.setState({ currentScene: 'PLANET' });
+assert.equal(useDamageFeedbackStore.getState().hits.length, 1, 'unmount must remove reset subscriptions');
+feedback.clear();
+console.log('Damage fade timing and death, respawn, scene, connection and HUD lifetime resets passed.');
