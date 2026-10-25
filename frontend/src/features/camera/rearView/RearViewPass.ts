@@ -1,0 +1,117 @@
+import {
+  ColorManagement, HalfFloatType, Mesh, NoToneMapping, OrthographicCamera, PlaneGeometry,
+  RenderTarget, Scene, Vector2, Vector4, type LightShadow, type Object3D,
+} from 'three';
+import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
+import {
+  createRearViewCamera, getRearViewRect, REAR_VIEW_INTERVAL_MS,
+  REAR_VIEW_TARGET_HEIGHT, REAR_VIEW_TARGET_WIDTH,
+} from './rearViewCamera';
+
+export class RearViewPass {
+  readonly camera = createRearViewCamera();
+  readonly target = new RenderTarget(REAR_VIEW_TARGET_WIDTH, REAR_VIEW_TARGET_HEIGHT, { type: HalfFloatType });
+  private readonly overlay = new Scene();
+  private readonly overlayCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  private readonly geometry = new PlaneGeometry(1, 1);
+  private readonly material = new MeshBasicNodeMaterial({ map: this.target.texture, depthTest: false, depthWrite: false });
+  private readonly frameMaterial = new MeshBasicNodeMaterial({ color: '#a9b6bf', toneMapped: false, depthTest: false, depthWrite: false });
+  private readonly image = new Mesh(this.geometry, this.material);
+  private readonly frame = new Mesh(this.geometry, this.frameMaterial);
+  private readonly size = new Vector2();
+  private readonly viewport = new Vector4();
+  private readonly scissor = new Vector4();
+  private lastUpdatedAt = -Infinity;
+
+  constructor() {
+    this.target.texture.name = 'RearViewTexture';
+    this.overlayCamera.position.z = 1;
+    this.frame.renderOrder = 0;
+    this.image.renderOrder = 1;
+    this.overlay.add(this.frame, this.image);
+  }
+
+  needsUpdate(now: number): boolean {
+    return now - this.lastUpdatedAt >= REAR_VIEW_INTERVAL_MS;
+  }
+
+  /** The caller submits this after the main scene. Renderer and scene changes are scoped to this call. */
+  render(renderer: WebGPURenderer, scene: Scene, now: number): void {
+    const target = renderer.getRenderTarget();
+    const mrt = renderer.getMRT();
+    const autoClear = renderer.autoClear;
+    const toneMapping = renderer.toneMapping;
+    const outputColorSpace = renderer.outputColorSpace;
+    const scissorTest = renderer.getScissorTest();
+    renderer.getViewport(this.viewport);
+    renderer.getScissor(this.scissor);
+    try {
+      renderer.setMRT(null);
+      renderer.setScissorTest(false);
+      if (this.needsUpdate(now)) {
+        const hidden: { object: Object3D; visible: boolean }[] = [];
+        const shadows: { shadow: LightShadow; autoUpdate: boolean; needsUpdate: boolean }[] = [];
+        scene.traverse(object => {
+          if (object.userData.excludeFromRearView) {
+            hidden.push({ object, visible: object.visible });
+            object.visible = false;
+          }
+          const shadow = (object as Object3D & { shadow?: LightShadow }).shadow;
+          if (shadow) {
+            shadows.push({ shadow, autoUpdate: shadow.autoUpdate, needsUpdate: shadow.needsUpdate });
+            shadow.autoUpdate = false;
+            shadow.needsUpdate = false;
+          }
+        });
+        try {
+          renderer.autoClear = true;
+          renderer.toneMapping = NoToneMapping;
+          renderer.outputColorSpace = ColorManagement.workingColorSpace;
+          renderer.setRenderTarget(this.target);
+          renderer.render(scene, this.camera);
+          this.lastUpdatedAt = now;
+        } finally {
+          hidden.forEach(({ object, visible }) => { object.visible = visible; });
+          shadows.forEach(({ shadow, autoUpdate: update, needsUpdate }) => {
+            shadow.autoUpdate = update;
+            shadow.needsUpdate = needsUpdate;
+          });
+        }
+      }
+      renderer.setRenderTarget(target);
+      renderer.toneMapping = toneMapping;
+      renderer.outputColorSpace = outputColorSpace;
+      renderer.autoClear = false;
+      renderer.getSize(this.size);
+      renderer.setViewport(0, 0, this.size.x, this.size.y);
+      const rect = getRearViewRect(this.size.x, this.size.y);
+      this.overlayCamera.left = -this.size.x / 2;
+      this.overlayCamera.right = this.size.x / 2;
+      this.overlayCamera.top = this.size.y / 2;
+      this.overlayCamera.bottom = -this.size.y / 2;
+      this.overlayCamera.updateProjectionMatrix();
+      this.image.position.set(rect.left + rect.width / 2 - this.size.x / 2, this.size.y / 2 - rect.top - rect.height / 2, 0);
+      this.image.scale.set(rect.width, rect.height, 1);
+      this.frame.position.copy(this.image.position);
+      this.frame.scale.set(rect.width + 2, rect.height + 2, 1);
+      renderer.render(this.overlay, this.overlayCamera);
+    } finally {
+      renderer.autoClear = autoClear;
+      renderer.toneMapping = toneMapping;
+      renderer.outputColorSpace = outputColorSpace;
+      renderer.setRenderTarget(target);
+      renderer.setMRT(mrt);
+      renderer.setViewport(this.viewport);
+      renderer.setScissor(this.scissor);
+      renderer.setScissorTest(scissorTest);
+    }
+  }
+
+  dispose(): void {
+    this.target.dispose();
+    this.geometry.dispose();
+    this.material.dispose();
+    this.frameMaterial.dispose();
+    this.overlay.clear();
+  }
+}
