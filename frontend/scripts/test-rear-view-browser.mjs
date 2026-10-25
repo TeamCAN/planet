@@ -54,6 +54,7 @@ try {
     return result.result.value;
   };
   await send('Runtime.enable');
+  await send('Page.bringToFront');
   for (let attempt = 0; attempt < 100; attempt++) {
     if (await evaluate("location.pathname === '/scripts/runtime-cpu.html' && document.readyState === 'complete'")) break;
     await new Promise(yes => setTimeout(yes, 100));
@@ -65,7 +66,7 @@ try {
     window.__vite_plugin_react_preamble_installed__ = true;
   })()`);
   const report = { capturedAt: new Date().toISOString(), rendering: [], canvas: [], integration: [], performance: [], settings: null, mobile: null };
-  for (const forceWebGL of [true, false]) {
+  for (const forceWebGL of process.argv.includes('--settings-only') ? [] : [true, false]) {
     report.rendering.push(await evaluate(`import('/src/scripts/_test-rear-view-browser.ts').then(m => m.testRearViewBrowser(${forceWebGL}))`));
     report.canvas.push(await evaluate(`import('/src/scripts/_test-rear-view-canvas-browser.ts').then(m => m.testRearViewCanvasBrowser(${forceWebGL}))`));
     report.integration.push(await evaluate(`import('/src/scripts/_test-rear-view-integration-browser.ts').then(m => m.testRearViewIntegrationBrowser(${forceWebGL}))`));
@@ -76,16 +77,38 @@ try {
   }
   report.settings = await evaluate("import('/src/scripts/_test-rear-view-settings-browser.ts').then(m => m.testRearViewSettingsBrowser())");
   const artifacts = resolve(root, '../backend/build'); await mkdir(artifacts, { recursive: true });
+  const captureEditor = async (label, touch) => {
+    const start = await evaluate("import('/src/scripts/_test-rear-view-settings-browser.ts').then(m => m.openRearViewEditorPreview())");
+    const end = await evaluate('({x: innerWidth * .5, y: innerHeight * .4})');
+    if (touch) {
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...start, id: 1 }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...end, id: 1 }] });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else {
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...start, button: 'left', buttons: 1, clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...end, buttons: 1 });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...end, button: 'left', clickCount: 1 });
+    }
+    await evaluate("import('/src/scripts/_test-rear-view-settings-browser.ts').then(m => m.verifyRearViewEditorPreview())");
+    report.settings.passed.push(touch ? 'native touch drag' : 'native mouse drag');
+    const screenshot = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(artifacts, `rear-view-editor-${label}.png`), Buffer.from(screenshot.data, 'base64'));
+    await evaluate("import('/src/scripts/_test-rear-view-settings-browser.ts').then(m => m.closeRearViewEditorPreview())");
+  };
   const desktop = await send('Page.captureScreenshot', { format: 'png' });
   await writeFile(join(artifacts, 'rear-view-settings-desktop.png'), Buffer.from(desktop.data, 'base64'));
+  await captureEditor('desktop', false);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   report.mobile = await evaluate("import('/src/scripts/_test-rear-view-settings-browser.ts').then(m => m.verifyRearViewSettingsViewport())");
   const mobile = await send('Page.captureScreenshot', { format: 'png' });
   await writeFile(join(artifacts, 'rear-view-settings-mobile.png'), Buffer.from(mobile.data, 'base64'));
+  await captureEditor('mobile', true);
   await evaluate("import('/src/scripts/_test-rear-view-settings-browser.ts').then(m => m.cleanupRearViewSettingsBrowser())");
   if (browserErrors.length) throw new Error(browserErrors.join('\n'));
   const reportPath = resolve(root, '../docs/performance/rear-view-browser-verification.json');
-  await mkdir(dirname(reportPath), { recursive: true }); await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
-  console.log(JSON.stringify(report.performance, null, 2)); console.log(`Report: ${reportPath}`);
+  await mkdir(dirname(reportPath), { recursive: true });
+  if (report.rendering.length) await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
+  if (report.rendering.length) { console.log(JSON.stringify(report.performance, null, 2)); console.log(`Report: ${reportPath}`); }
+  else console.log('Rear view settings, native mouse and touch dragging passed.');
   await send('Browser.close').catch(() => undefined);
 } finally { socket?.close(); chrome.kill(); vite.kill(); }

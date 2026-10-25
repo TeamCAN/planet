@@ -56,7 +56,9 @@ public final class UserSettingsValidator {
         changes(changes);
     }
     private static void rearView(Object value, boolean partial) {
-        var rear = object(value, "hud.rearView", partial, "enabled", "position", "size", "horizontalOffset", "topMargin");
+        var rear = object(value, "hud.rearView", true, "enabled", "position", "size", "horizontalOffset", "topMargin", "customPosition");
+        if (!partial && !rear.keySet().containsAll(List.of("enabled", "position", "size", "horizontalOffset", "topMargin")))
+            throw SettingsApiException.invalid("hud.rearView");
         if (rear.containsKey("enabled")) bool(rear.get("enabled"), "hud.rearView.enabled");
         if (rear.containsKey("position") && (!(rear.get("position") instanceof String p) || !Set.of("top-left", "top-center", "top-right").contains(p)))
             throw SettingsApiException.invalid("hud.rearView.position");
@@ -64,6 +66,11 @@ public final class UserSettingsValidator {
             throw SettingsApiException.invalid("hud.rearView.size");
         if (rear.containsKey("horizontalOffset")) number(rear.get("horizontalOffset"), -.2, .2, "hud.rearView.horizontalOffset");
         if (rear.containsKey("topMargin")) number(rear.get("topMargin"), .02, .25, "hud.rearView.topMargin");
+        if (rear.get("customPosition") != null) {
+            var point = object(rear.get("customPosition"), "hud.rearView.customPosition", false, "x", "y");
+            number(point.get("x"), 0, 1, "hud.rearView.customPosition.x");
+            number(point.get("y"), 0, 1, "hud.rearView.customPosition.y");
+        }
     }
     private static void mobileLayout(Object value) {
         var profiles = object(value, "controls.mobileLayout", false, "snow", "ember");

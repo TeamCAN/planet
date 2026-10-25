@@ -23,6 +23,31 @@ function setValue(element: HTMLInputElement | HTMLSelectElement, value: string) 
   Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(element, value);
   element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
 }
+function click(text: string) {
+  const button = [...document.querySelectorAll<HTMLButtonElement>('button')].find(element => element.textContent === text);
+  assert(!!button, `Button missing: ${text}`); button!.click();
+}
+async function editLayout(save: boolean) {
+  click('배치 편집'); await frames();
+  const mirror = control<HTMLButtonElement>('백미러 이동');
+  const before = mirror.getBoundingClientRect();
+  // Synthetic pointers have no native active-pointer registration.
+  mirror.setPointerCapture = () => {};
+  const pointer = (type: string, x: number, y: number) => mirror.dispatchEvent(new PointerEvent(type, {
+    pointerId: 1, pointerType: 'touch', clientX: x, clientY: y, bubbles: true,
+  }));
+  pointer('pointerdown', before.left + before.width / 2, before.top + before.height / 2);
+  pointer('pointermove', window.innerWidth * .6, window.innerHeight * .5); await frames();
+  pointer('pointerup', window.innerWidth * .6, window.innerHeight * .5);
+  const moved = mirror.getBoundingClientRect();
+  assert(Math.abs(moved.top + moved.height / 2 - window.innerHeight * .5) < 1, 'drag did not move mirror vertically');
+  setValue(control<HTMLSelectElement>('편집 백미러 크기'), 'large'); await frames();
+  mirror.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); await frames();
+  const resized = mirror.getBoundingClientRect();
+  assert(resized.left >= 12 && resized.right <= window.innerWidth - 11, 'editor mirror leaves safe bounds');
+  click(save ? '저장' : '취소'); await frames();
+  assert(!document.querySelector('[aria-label="백미러 배치 편집"]'), 'editor did not close');
+}
 
 export async function verifyRearViewSettingsViewport() {
   await frames();
@@ -59,16 +84,16 @@ export async function testRearViewSettingsBrowser() {
   try {
     root.render(createElement(EscapeMenu)); await frames(); await frames();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await frames();
-    const tab = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(element => element.textContent?.includes('백미러'));
-    assert(!!tab, 'rear view settings tab missing'); tab!.click(); await frames();
-    assert(tab!.getAttribute('aria-selected') === 'true', 'rear view tab not selected');
-    setValue(control<HTMLSelectElement>('백미러 위치'), 'top-right');
-    setValue(control<HTMLSelectElement>('백미러 크기'), 'large');
-    setValue(control<HTMLInputElement>('백미러 가로 보정'), '-10');
-    setValue(control<HTMLInputElement>('백미러 위쪽 여백'), '20'); await frames();
+    assert(![...document.querySelectorAll('[aria-label="설정 탭"] [role="tab"]')].some(element => element.textContent?.includes('백미러')), 'rear view must not be a root settings tab');
+    const screen = [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(element => element.textContent?.includes('화면'));
+    assert(!!screen, 'screen settings missing'); screen!.click(); await frames();
+    click('백미러'); await frames();
+    const initial = JSON.stringify(useSettingsStore.getState().settings.hud.rearView);
+    await editLayout(false);
+    assert(JSON.stringify(useSettingsStore.getState().settings.hud.rearView) === initial, 'cancel must discard draft');
+    await editLayout(true);
     const settings = useSettingsStore.getState().settings.hud.rearView;
-    assert(settings.position === 'top-right' && settings.size === 'large' && settings.horizontalOffset === -0.1 && settings.topMargin === 0.2,
-      'settings controls did not update the live store');
+    assert(settings.customPosition !== undefined && settings.customPosition !== null && settings.customPosition.y > .5 && settings.size === 'large', 'saved layout missing');
     await verifyRearViewSettingsViewport();
     control<HTMLInputElement>('백미러 표시').click(); await frames();
     assert(!useSettingsStore.getState().settings.hud.rearView.enabled && !document.querySelector('.rear-view-preview__mirror'), 'disabled preview must hide the mirror');
@@ -76,16 +101,29 @@ export async function testRearViewSettingsBrowser() {
     assert(!!document.querySelector('.rear-view-preview__mirror'), 'enabled preview must restore the mirror');
     const reset = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === '백미러 기본값 복원');
     assert(!!reset, 'reset button missing'); reset!.click(); await frames();
-    assert(JSON.stringify(useSettingsStore.getState().settings.hud.rearView) === JSON.stringify(createDefaultRearViewSettings()), 'reset must restore mirror defaults');
+    assert(JSON.stringify(useSettingsStore.getState().settings.hud.rearView) === JSON.stringify({ ...createDefaultRearViewSettings(), customPosition: null }), 'reset must restore mirror defaults');
     assert(useSettingsStore.getState().settings.audio.musicVolume === 0.37 && useSettingsStore.getState().settings.controls.invertY,
       'mirror reset must preserve unrelated settings');
-    setValue(control<HTMLSelectElement>('백미러 위치'), 'top-right');
-    setValue(control<HTMLSelectElement>('백미러 크기'), 'large'); await frames();
+    await editLayout(true);
     const cache = loadSettingsCache(storage, null);
-    assert(cache?.pending.hud?.rearView?.position === 'top-right' && cache.pending.hud.rearView.size === 'large', 'UI edits were not persisted');
+    assert(!!cache?.pending.hud?.rearView?.customPosition && cache.pending.hud.rearView.size === 'large', 'UI edits were not persisted');
     await verifyRearViewSettingsViewport();
-    return { passed: ['settings tab', 'position and size', 'offset sliders', 'live preview', 'toggle', 'scoped reset', 'guest persistence'] };
+    return { passed: ['screen submenu', 'touch drag and size', 'keyboard movement', 'cancel discards draft', 'save commits draft', 'live preview', 'toggle', 'scoped reset', 'guest persistence'] };
   } catch (error) { cleanupRearViewSettingsBrowser(); throw error; }
 }
 
 export function cleanupRearViewSettingsBrowser() { cleanup?.(); cleanup = null; }
+
+export async function openRearViewEditorPreview() {
+  click('배치 편집'); await frames();
+  const rect = control<HTMLElement>('백미러 이동').getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+}
+export async function verifyRearViewEditorPreview() {
+  await frames();
+  const rect = control<HTMLElement>('백미러 이동').getBoundingClientRect();
+  assert(Math.abs(rect.top + rect.height / 2 - window.innerHeight * .4) < 1, 'native pointer drag failed');
+  const toolbar = document.querySelector('.rear-view-layout-editor__toolbar')!.getBoundingClientRect();
+  assert(toolbar.left >= 0 && toolbar.right <= window.innerWidth && toolbar.bottom <= window.innerHeight, 'editor toolbar overflows viewport');
+}
+export async function closeRearViewEditorPreview() { click('취소'); await frames(); }

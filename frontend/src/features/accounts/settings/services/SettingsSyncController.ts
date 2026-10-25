@@ -8,7 +8,7 @@ import { ApiError } from '@/global/services/ApiError';
 
 type Field = 'graphics' | 'audio.masterVolume' | 'audio.sfxVolume' | 'audio.musicVolume' | 'controls.mouseSensitivity' | 'controls.invertY' | 'controls.mobileLayout' | `hud.rearView.${keyof RearViewSettings}`;
 const fields: Field[] = ['graphics', 'audio.masterVolume', 'audio.sfxVolume', 'audio.musicVolume', 'controls.mouseSensitivity', 'controls.invertY', 'controls.mobileLayout',
-  'hud.rearView.enabled', 'hud.rearView.position', 'hud.rearView.size', 'hud.rearView.horizontalOffset', 'hud.rearView.topMargin'];
+  'hud.rearView.enabled', 'hud.rearView.position', 'hud.rearView.size', 'hud.rearView.horizontalOffset', 'hud.rearView.topMargin', 'hud.rearView.customPosition'];
 function equal(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;

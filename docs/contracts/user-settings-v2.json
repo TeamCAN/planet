@@ -74,6 +74,8 @@
     }
   },
   "validPatches": [
+    { "changes": { "hud": { "rearView": { "customPosition": { "x": 0.7, "y": 0.6 } } } } },
+    { "changes": { "hud": { "rearView": { "customPosition": null } } } },
     {
       "schemaVersion": 2,
       "expectedRevision": 0,
@@ -91,6 +93,9 @@
     }
   ],
   "invalidChanges": [
+    { "hud": { "rearView": { "customPosition": { "x": -0.1, "y": 0.5 } } } },
+    { "hud": { "rearView": { "customPosition": { "x": 0.5, "y": 1.1 } } } },
+    { "hud": { "rearView": { "customPosition": { "x": 0.5 } } } },
     { "hud": null },
     { "hud": { "rearView": null } },
     { "hud": { "rearView": { "enabled": "true" } } },
