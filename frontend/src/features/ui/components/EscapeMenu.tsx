@@ -32,7 +32,7 @@ export default function EscapeMenu() {
   const [entryTransition, setEntryTransition] = useState<'login' | 'logout' | null>(null);
   const previousPointerLockElementRef = useRef<HTMLCanvasElement | null>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
-  const hidden = isDead || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
+  const hidden = isDead || playerSpawnStatus === 'resolving' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
 
   const resume = () => {
@@ -43,6 +43,7 @@ export default function EscapeMenu() {
 
   const handleRespawn = () => {
     if (!window.confirm('현재 위치에서 벗어나 리스폰 화면으로 이동할까요?')) return;
+    setOpenedScene(null);
     usePlayerDeathStore.getState().triggerDeath('environment');
   };
 
@@ -115,10 +116,24 @@ export default function EscapeMenu() {
   }, [currentScene, hidden]);
 
   useEffect(() => {
-    if (playerSpawnStatus !== 'ready') return;
-    const frameId = window.requestAnimationFrame(() => setOpenedScene(null));
-    return () => window.cancelAnimationFrame(frameId);
-  }, [playerSpawnStatus]);
+    const unsubscribeDeath = usePlayerDeathStore.subscribe((state, previous) => {
+      if (state.status === 'dead' && previous.status !== 'dead') setOpenedScene(null);
+    });
+    const unsubscribeLoading = useLoadingStore.subscribe((state, previous) => {
+      if (
+        state.playerSpawnStatus !== previous.playerSpawnStatus
+        || (!state.isTransitionComplete && previous.isTransitionComplete)
+      ) setOpenedScene(null);
+    });
+    const unsubscribeScene = useSceneStore.subscribe((state, previous) => {
+      if (state.currentScene !== previous.currentScene) setOpenedScene(null);
+    });
+    return () => {
+      unsubscribeDeath();
+      unsubscribeLoading();
+      unsubscribeScene();
+    };
+  }, []);
 
   if (entryTransition) {
     return <LoadingScreen presentationOnly />;
