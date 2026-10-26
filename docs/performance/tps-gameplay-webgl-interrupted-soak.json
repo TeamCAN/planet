@@ -1,0 +1,529 @@
+{
+  "capturedAt": "2026-10-25T23:50:07.560Z",
+  "actualGameplay": true,
+  "server": "local isolated RTDB namespace",
+  "backend": "webgl",
+  "viewport": [
+    960,
+    640
+  ],
+  "passed": [
+    "real guest authentication, automatic room join and TPS entry",
+    "trusted ESC opens real settings, settings respawn clears menu, trusted resume grants pointer lock and keyboard movement works"
+  ],
+  "respawns": [
+    {
+      "iteration": 1,
+      "readyMs": 3811.1646000000183,
+      "controllers": 1,
+      "bodies": 75,
+      "colliders": 99,
+      "heapBytes": 481682396
+    },
+    {
+      "iteration": 2,
+      "readyMs": 5714.507899999997,
+      "controllers": 1,
+      "bodies": 77,
+      "colliders": 99,
+      "heapBytes": 620188641
+    },
+    {
+      "iteration": 3,
+      "readyMs": 4694.705599999987,
+      "controllers": 1,
+      "bodies": 78,
+      "colliders": 100,
+      "heapBytes": 748749837
+    },
+    {
+      "iteration": 4,
+      "readyMs": 4193.631699999998,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 88,
+      "heapBytes": 890047461
+    },
+    {
+      "iteration": 5,
+      "readyMs": 4187.503100000002,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 96,
+      "heapBytes": 423900840
+    },
+    {
+      "iteration": 6,
+      "readyMs": 4161.861800000013,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 538084537
+    },
+    {
+      "iteration": 7,
+      "readyMs": 3607.638100000011,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 99,
+      "heapBytes": 676606076
+    },
+    {
+      "iteration": 8,
+      "readyMs": 4672.6408999999985,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 90,
+      "heapBytes": 826176877
+    },
+    {
+      "iteration": 9,
+      "readyMs": 3578.5474000000104,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 98,
+      "heapBytes": 944118893
+    },
+    {
+      "iteration": 10,
+      "readyMs": 3443.3951000000234,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 93,
+      "heapBytes": 529253864
+    },
+    {
+      "iteration": 11,
+      "readyMs": 3794.0458000000217,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 89,
+      "heapBytes": 662120997
+    },
+    {
+      "iteration": 12,
+      "readyMs": 3568.294099999999,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 97,
+      "heapBytes": 798572103
+    },
+    {
+      "iteration": 13,
+      "readyMs": 4037.37420000002,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 99,
+      "heapBytes": 926831305
+    },
+    {
+      "iteration": 14,
+      "readyMs": 4160.777000000002,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 100,
+      "heapBytes": 503227653
+    },
+    {
+      "iteration": 15,
+      "readyMs": 3126.906399999978,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 90,
+      "heapBytes": 626125052
+    },
+    {
+      "iteration": 16,
+      "readyMs": 3428.4099999999744,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 95,
+      "heapBytes": 742081533
+    },
+    {
+      "iteration": 17,
+      "readyMs": 3542.9053999999887,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 98,
+      "heapBytes": 884268654
+    },
+    {
+      "iteration": 18,
+      "readyMs": 3824.9133000000147,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 93,
+      "heapBytes": 472015322
+    },
+    {
+      "iteration": 19,
+      "readyMs": 3823.629099999962,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 94,
+      "heapBytes": 614675947
+    },
+    {
+      "iteration": 20,
+      "readyMs": 3271.6718999999575,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 87,
+      "heapBytes": 717372880
+    },
+    {
+      "iteration": 21,
+      "readyMs": 4049.058699999994,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 90,
+      "heapBytes": 864809540
+    },
+    {
+      "iteration": 22,
+      "readyMs": 4244.912000000011,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 101,
+      "heapBytes": 990428997
+    },
+    {
+      "iteration": 23,
+      "readyMs": 3726.405299999984,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 90,
+      "heapBytes": 530325898
+    },
+    {
+      "iteration": 24,
+      "readyMs": 3872.8430000000517,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 94,
+      "heapBytes": 675158755
+    },
+    {
+      "iteration": 25,
+      "readyMs": 4134.699999999953,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 91,
+      "heapBytes": 798422372
+    },
+    {
+      "iteration": 26,
+      "readyMs": 3676.923300000024,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 97,
+      "heapBytes": 918713363
+    },
+    {
+      "iteration": 27,
+      "readyMs": 3355.3834999999963,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 91,
+      "heapBytes": 531934856
+    },
+    {
+      "iteration": 28,
+      "readyMs": 4016.383899999957,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 97,
+      "heapBytes": 677327582
+    },
+    {
+      "iteration": 29,
+      "readyMs": 3745.133199999982,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 88,
+      "heapBytes": 788703238
+    },
+    {
+      "iteration": 30,
+      "readyMs": 4104.485400000005,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 99,
+      "heapBytes": 934276577
+    },
+    {
+      "iteration": 31,
+      "readyMs": 4149.326799999981,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 94,
+      "heapBytes": 488653560
+    },
+    {
+      "iteration": 32,
+      "readyMs": 4109.522100000002,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 80,
+      "heapBytes": 616459067
+    },
+    {
+      "iteration": 33,
+      "readyMs": 3993.416799999948,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 98,
+      "heapBytes": 756524199
+    },
+    {
+      "iteration": 34,
+      "readyMs": 3831.8322000000044,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 91,
+      "heapBytes": 874688906
+    },
+    {
+      "iteration": 35,
+      "readyMs": 4336.199099999969,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 80,
+      "heapBytes": 459579533
+    },
+    {
+      "iteration": 36,
+      "readyMs": 3716.9760999999708,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 91,
+      "heapBytes": 576551978
+    },
+    {
+      "iteration": 37,
+      "readyMs": 4304.535600000003,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 97,
+      "heapBytes": 704580411
+    },
+    {
+      "iteration": 38,
+      "readyMs": 3656.810200000007,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 88,
+      "heapBytes": 840500089
+    },
+    {
+      "iteration": 39,
+      "readyMs": 4304.214399999997,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 94,
+      "heapBytes": 403373160
+    },
+    {
+      "iteration": 40,
+      "readyMs": 4505.833500000008,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 94,
+      "heapBytes": 532039425
+    },
+    {
+      "iteration": 41,
+      "readyMs": 3918.584499999997,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 94,
+      "heapBytes": 673700499
+    },
+    {
+      "iteration": 42,
+      "readyMs": 4699.876800000027,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 101,
+      "heapBytes": 801237402
+    },
+    {
+      "iteration": 43,
+      "readyMs": 3518.081499999971,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 93,
+      "heapBytes": 932117045
+    },
+    {
+      "iteration": 44,
+      "readyMs": 4486.816200000001,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 84,
+      "heapBytes": 493284915
+    },
+    {
+      "iteration": 45,
+      "readyMs": 3970.472599999979,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 94,
+      "heapBytes": 631506608
+    },
+    {
+      "iteration": 46,
+      "readyMs": 3930.462999999989,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 92,
+      "heapBytes": 743197856
+    },
+    {
+      "iteration": 47,
+      "readyMs": 4015.84030000004,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 91,
+      "heapBytes": 862417806
+    },
+    {
+      "iteration": 48,
+      "readyMs": 4616.716899999999,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 103,
+      "heapBytes": 439328007
+    },
+    {
+      "iteration": 49,
+      "readyMs": 4053.208900000027,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 105,
+      "heapBytes": 559960602
+    },
+    {
+      "iteration": 50,
+      "readyMs": 3967.051299999992,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 92,
+      "heapBytes": 709275389
+    },
+    {
+      "iteration": 51,
+      "readyMs": 4485.2929,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 91,
+      "heapBytes": 840286181
+    },
+    {
+      "iteration": 52,
+      "readyMs": 4275.073900000018,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 89,
+      "heapBytes": 966459191
+    },
+    {
+      "iteration": 53,
+      "readyMs": 4157.304300000018,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 90,
+      "heapBytes": 530268858
+    },
+    {
+      "iteration": 54,
+      "readyMs": 3894.22490000003,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 94,
+      "heapBytes": 679760934
+    },
+    {
+      "iteration": 55,
+      "readyMs": 4388.007500000007,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 97,
+      "heapBytes": 810364294
+    },
+    {
+      "iteration": 56,
+      "readyMs": 3595.3438000000315,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 98,
+      "heapBytes": 935532926
+    },
+    {
+      "iteration": 57,
+      "readyMs": 4011.720100000035,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 104,
+      "heapBytes": 486890604
+    },
+    {
+      "iteration": 58,
+      "readyMs": 4362.006999999983,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 89,
+      "heapBytes": 630193800
+    },
+    {
+      "iteration": 59,
+      "readyMs": 4142.656100000022,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 95,
+      "heapBytes": 747282600
+    },
+    {
+      "iteration": 60,
+      "readyMs": 4663.565199999954,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 89,
+      "heapBytes": 889484699
+    },
+    {
+      "iteration": 61,
+      "readyMs": 4443.3902000000235,
+      "controllers": 1,
+      "bodies": 70,
+      "colliders": 95,
+      "heapBytes": 437320220
+    }
+  ],
+  "cycles": [],
+  "errors": [],
+  "screenshots": [],
+  "limitations": [
+    "Development build and headless browser; timings are not a production/device performance baseline."
+  ],
+  "browser": "Chrome/155.0.8059.86",
+  "initialEntryMs": 82206.957,
+  "pointerLock": {
+    "granted": true,
+    "movementDistance": 1.3185077994516736
+  },
+  "wasmMemory": [
+    {
+      "label": "initial entry",
+      "bytes": [
+        9830400
+      ],
+      "totalBytes": 9830400
+    }
+  ],
+  "success": false,
+  "failure": "Error: CDP timeout: Runtime.evaluate\n    at Timeout._onTimeout (file:///C:/Users/KIMDH/Documents/Higashiaka/planet/frontend/scripts/test-tps-gameplay-browser.mjs:28:134)\n    at listOnTimeout (node:internal/timers:585:17)\n    at process.processTimers (node:internal/timers:521:7)",
+  "cleanupWarning": "Error: CDP timeout: Runtime.evaluate",
+  "description": "Interrupted soak: 61 completed iterations; the CDP timeout is not a completed 100-iteration result. Screenshots from the old temporary run are not retained."
+}

@@ -1,0 +1,2 @@
+players,enemies,p50_ms,p95_ms,p99_ms,max_skill_events,max_hit_events
+8,16,0.008,0.296,1.292,16,145
