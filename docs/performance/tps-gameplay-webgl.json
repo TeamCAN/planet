@@ -1,0 +1,1260 @@
+{
+  "capturedAt": "2026-10-26T01:35:34.715Z",
+  "actualGameplay": true,
+  "server": "local isolated RTDB namespace",
+  "backend": "webgl",
+  "viewport": [
+    960,
+    640
+  ],
+  "passed": [
+    "real guest authentication, automatic room join and TPS entry",
+    "trusted ESC opens real settings, settings respawn clears menu, trusted resume grants pointer lock and keyboard movement works",
+    "100 real server-approved respawns; persistent model/materials; one live character controller",
+    "death screen -> selection -> TPS reentry twice, with interactive selector",
+    "actual controller setup retry exhaustion, failure dialog and successful retry",
+    "two authenticated browsers enter the same live room and receive remote player snapshots",
+    "cold Snow landing deadline shows a retryable error; retry enters the live planet",
+    "second client can leave TPS and enter Snow; the primary retains peer state but removes the other planet body",
+    "real second-room creation and initial sync do not move or disconnect the first-room client"
+  ],
+  "respawns": [
+    {
+      "iteration": 1,
+      "readyMs": 3267.89999999851,
+      "controllers": 1,
+      "bodies": 77,
+      "colliders": 95,
+      "heapBytes": 536352405
+    },
+    {
+      "iteration": 2,
+      "readyMs": 1838.5,
+      "controllers": 1,
+      "bodies": 73,
+      "colliders": 93,
+      "heapBytes": 674736494
+    },
+    {
+      "iteration": 3,
+      "readyMs": 1863.7999999970198,
+      "controllers": 1,
+      "bodies": 74,
+      "colliders": 91,
+      "heapBytes": 813888494
+    },
+    {
+      "iteration": 4,
+      "readyMs": 1884.2000000029802,
+      "controllers": 1,
+      "bodies": 75,
+      "colliders": 102,
+      "heapBytes": 935304178
+    },
+    {
+      "iteration": 5,
+      "readyMs": 2117,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 100,
+      "heapBytes": 435942276
+    },
+    {
+      "iteration": 6,
+      "readyMs": 2016.3000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 87,
+      "heapBytes": 588794553
+    },
+    {
+      "iteration": 7,
+      "readyMs": 1818.3000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 89,
+      "heapBytes": 715366397
+    },
+    {
+      "iteration": 8,
+      "readyMs": 1850.0999999940395,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 88,
+      "heapBytes": 866534688
+    },
+    {
+      "iteration": 9,
+      "readyMs": 1949.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 96,
+      "heapBytes": 414209732
+    },
+    {
+      "iteration": 10,
+      "readyMs": 1824,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 96,
+      "heapBytes": 535084383
+    },
+    {
+      "iteration": 11,
+      "readyMs": 1813.7000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 95,
+      "heapBytes": 682031814
+    },
+    {
+      "iteration": 12,
+      "readyMs": 1901.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 829128229
+    },
+    {
+      "iteration": 13,
+      "readyMs": 1889.8999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 92,
+      "heapBytes": 943438618
+    },
+    {
+      "iteration": 14,
+      "readyMs": 1850.8000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 96,
+      "heapBytes": 532797707
+    },
+    {
+      "iteration": 15,
+      "readyMs": 1888.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 89,
+      "heapBytes": 665827959
+    },
+    {
+      "iteration": 16,
+      "readyMs": 1840.7000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 97,
+      "heapBytes": 816605051
+    },
+    {
+      "iteration": 17,
+      "readyMs": 1843.8000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 118,
+      "heapBytes": 950125388
+    },
+    {
+      "iteration": 18,
+      "readyMs": 2014.2000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 94,
+      "heapBytes": 518462448
+    },
+    {
+      "iteration": 19,
+      "readyMs": 1851.3999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 655983730
+    },
+    {
+      "iteration": 20,
+      "readyMs": 1850.1000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 101,
+      "heapBytes": 800498004
+    },
+    {
+      "iteration": 21,
+      "readyMs": 1934.2000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 919160250
+    },
+    {
+      "iteration": 22,
+      "readyMs": 2018.8000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 93,
+      "heapBytes": 425526026
+    },
+    {
+      "iteration": 23,
+      "readyMs": 1835.8999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 113,
+      "heapBytes": 576545791
+    },
+    {
+      "iteration": 24,
+      "readyMs": 2020.1999999955297,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 110,
+      "heapBytes": 705047912
+    },
+    {
+      "iteration": 25,
+      "readyMs": 1873.2000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 838022772
+    },
+    {
+      "iteration": 26,
+      "readyMs": 1865.9000000059605,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 97,
+      "heapBytes": 972996183
+    },
+    {
+      "iteration": 27,
+      "readyMs": 1933.2999999970198,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 109,
+      "heapBytes": 487032231
+    },
+    {
+      "iteration": 28,
+      "readyMs": 1956.0999999940395,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 99,
+      "heapBytes": 619362280
+    },
+    {
+      "iteration": 29,
+      "readyMs": 1869,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 101,
+      "heapBytes": 747837413
+    },
+    {
+      "iteration": 30,
+      "readyMs": 1893.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 107,
+      "heapBytes": 895069910
+    },
+    {
+      "iteration": 31,
+      "readyMs": 2129.6999999955297,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 446871225
+    },
+    {
+      "iteration": 32,
+      "readyMs": 1865.8000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 90,
+      "heapBytes": 590760944
+    },
+    {
+      "iteration": 33,
+      "readyMs": 1789.7000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 110,
+      "heapBytes": 709075469
+    },
+    {
+      "iteration": 34,
+      "readyMs": 1830.8999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 102,
+      "heapBytes": 838039141
+    },
+    {
+      "iteration": 35,
+      "readyMs": 1869,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 110,
+      "heapBytes": 967333370
+    },
+    {
+      "iteration": 36,
+      "readyMs": 1864.8999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 99,
+      "heapBytes": 546991964
+    },
+    {
+      "iteration": 37,
+      "readyMs": 1784.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 96,
+      "heapBytes": 669564756
+    },
+    {
+      "iteration": 38,
+      "readyMs": 1824.8999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 95,
+      "heapBytes": 802043624
+    },
+    {
+      "iteration": 39,
+      "readyMs": 1800.2999999970198,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 119,
+      "heapBytes": 926205523
+    },
+    {
+      "iteration": 40,
+      "readyMs": 1834.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 94,
+      "heapBytes": 546651811
+    },
+    {
+      "iteration": 41,
+      "readyMs": 1801.1000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 87,
+      "heapBytes": 670064751
+    },
+    {
+      "iteration": 42,
+      "readyMs": 1755.1999999955297,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 105,
+      "heapBytes": 817007870
+    },
+    {
+      "iteration": 43,
+      "readyMs": 1991.0999999940395,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 930311184
+    },
+    {
+      "iteration": 44,
+      "readyMs": 1836.1000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 94,
+      "heapBytes": 535607222
+    },
+    {
+      "iteration": 45,
+      "readyMs": 1871.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 90,
+      "heapBytes": 694622415
+    },
+    {
+      "iteration": 46,
+      "readyMs": 1884.8999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 107,
+      "heapBytes": 825531661
+    },
+    {
+      "iteration": 47,
+      "readyMs": 1917.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 119,
+      "heapBytes": 945709522
+    },
+    {
+      "iteration": 48,
+      "readyMs": 1881.3999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 101,
+      "heapBytes": 545278167
+    },
+    {
+      "iteration": 49,
+      "readyMs": 1837.2000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 87,
+      "heapBytes": 677839144
+    },
+    {
+      "iteration": 50,
+      "readyMs": 2027.7000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 100,
+      "heapBytes": 821352089
+    },
+    {
+      "iteration": 51,
+      "readyMs": 1789.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 114,
+      "heapBytes": 964220194
+    },
+    {
+      "iteration": 52,
+      "readyMs": 1893,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 104,
+      "heapBytes": 553139794
+    },
+    {
+      "iteration": 53,
+      "readyMs": 1802.5,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 91,
+      "heapBytes": 683189767
+    },
+    {
+      "iteration": 54,
+      "readyMs": 1880.0999999940395,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 105,
+      "heapBytes": 814306952
+    },
+    {
+      "iteration": 55,
+      "readyMs": 1842.8999999985099,
+      "controllers": 1,
+      "bodies": 73,
+      "colliders": 112,
+      "heapBytes": 934879022
+    },
+    {
+      "iteration": 56,
+      "readyMs": 1854.5,
+      "controllers": 1,
+      "bodies": 73,
+      "colliders": 87,
+      "heapBytes": 528698539
+    },
+    {
+      "iteration": 57,
+      "readyMs": 1910.6000000014901,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 100,
+      "heapBytes": 686383723
+    },
+    {
+      "iteration": 58,
+      "readyMs": 1832,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 91,
+      "heapBytes": 814213552
+    },
+    {
+      "iteration": 59,
+      "readyMs": 1857.3000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 98,
+      "heapBytes": 938683663
+    },
+    {
+      "iteration": 60,
+      "readyMs": 1910.7999999970198,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 97,
+      "heapBytes": 553786865
+    },
+    {
+      "iteration": 61,
+      "readyMs": 1763.7000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 123,
+      "heapBytes": 688591591
+    },
+    {
+      "iteration": 62,
+      "readyMs": 1821.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 90,
+      "heapBytes": 796276809
+    },
+    {
+      "iteration": 63,
+      "readyMs": 1867.2999999970198,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 929250583
+    },
+    {
+      "iteration": 64,
+      "readyMs": 1902.3999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 86,
+      "heapBytes": 547565121
+    },
+    {
+      "iteration": 65,
+      "readyMs": 1800.1999999955297,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 106,
+      "heapBytes": 690751129
+    },
+    {
+      "iteration": 66,
+      "readyMs": 1787.7000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 101,
+      "heapBytes": 795129151
+    },
+    {
+      "iteration": 67,
+      "readyMs": 1894.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 99,
+      "heapBytes": 956267717
+    },
+    {
+      "iteration": 68,
+      "readyMs": 1880.1000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 97,
+      "heapBytes": 529855138
+    },
+    {
+      "iteration": 69,
+      "readyMs": 1890.3000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 92,
+      "heapBytes": 666939210
+    },
+    {
+      "iteration": 70,
+      "readyMs": 1783,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 109,
+      "heapBytes": 812577644
+    },
+    {
+      "iteration": 71,
+      "readyMs": 1918.9000000059605,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 96,
+      "heapBytes": 937500746
+    },
+    {
+      "iteration": 72,
+      "readyMs": 1917.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 96,
+      "heapBytes": 545112239
+    },
+    {
+      "iteration": 73,
+      "readyMs": 1849.9000000059605,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 98,
+      "heapBytes": 669509781
+    },
+    {
+      "iteration": 74,
+      "readyMs": 1914.7000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 122,
+      "heapBytes": 809056161
+    },
+    {
+      "iteration": 75,
+      "readyMs": 1827.3000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 91,
+      "heapBytes": 946925846
+    },
+    {
+      "iteration": 76,
+      "readyMs": 1786.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 106,
+      "heapBytes": 534814116
+    },
+    {
+      "iteration": 77,
+      "readyMs": 1960.0999999940395,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 93,
+      "heapBytes": 683805793
+    },
+    {
+      "iteration": 78,
+      "readyMs": 1852,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 97,
+      "heapBytes": 825158658
+    },
+    {
+      "iteration": 79,
+      "readyMs": 2028.0999999940395,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 102,
+      "heapBytes": 935163453
+    },
+    {
+      "iteration": 80,
+      "readyMs": 1829.2000000029802,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 89,
+      "heapBytes": 538548918
+    },
+    {
+      "iteration": 81,
+      "readyMs": 1820.8999999985099,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 85,
+      "heapBytes": 664629297
+    },
+    {
+      "iteration": 82,
+      "readyMs": 1752.2000000029802,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 90,
+      "heapBytes": 805611049
+    },
+    {
+      "iteration": 83,
+      "readyMs": 1749.7000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 100,
+      "heapBytes": 938157232
+    },
+    {
+      "iteration": 84,
+      "readyMs": 1797.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 89,
+      "heapBytes": 535196763
+    },
+    {
+      "iteration": 85,
+      "readyMs": 1885.5999999940395,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 114,
+      "heapBytes": 674314806
+    },
+    {
+      "iteration": 86,
+      "readyMs": 1872.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 100,
+      "heapBytes": 820337633
+    },
+    {
+      "iteration": 87,
+      "readyMs": 1896.1000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 94,
+      "heapBytes": 929485469
+    },
+    {
+      "iteration": 88,
+      "readyMs": 1814.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 111,
+      "heapBytes": 533214360
+    },
+    {
+      "iteration": 89,
+      "readyMs": 1829.5,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 95,
+      "heapBytes": 674181758
+    },
+    {
+      "iteration": 90,
+      "readyMs": 1766,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 103,
+      "heapBytes": 816558774
+    },
+    {
+      "iteration": 91,
+      "readyMs": 1850.6999999955297,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 96,
+      "heapBytes": 927544252
+    },
+    {
+      "iteration": 92,
+      "readyMs": 1799.2999999970198,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 104,
+      "heapBytes": 555765762
+    },
+    {
+      "iteration": 93,
+      "readyMs": 1842.8999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 94,
+      "heapBytes": 671052424
+    },
+    {
+      "iteration": 94,
+      "readyMs": 1828.2999999970198,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 112,
+      "heapBytes": 817036683
+    },
+    {
+      "iteration": 95,
+      "readyMs": 1832.1000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 105,
+      "heapBytes": 930976068
+    },
+    {
+      "iteration": 96,
+      "readyMs": 1992.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 98,
+      "heapBytes": 542582231
+    },
+    {
+      "iteration": 97,
+      "readyMs": 1788.8000000044703,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 109,
+      "heapBytes": 695137020
+    },
+    {
+      "iteration": 98,
+      "readyMs": 1848.1999999955297,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 90,
+      "heapBytes": 806580739
+    },
+    {
+      "iteration": 99,
+      "readyMs": 1845.6000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 90,
+      "heapBytes": 960535600
+    },
+    {
+      "iteration": 100,
+      "readyMs": 1876.8999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 102,
+      "heapBytes": 536271773
+    }
+  ],
+  "cycles": [
+    {
+      "cycle": 1,
+      "selectionInteractive": true,
+      "reentryMs": 27210.687399999937,
+      "controllers": 1
+    },
+    {
+      "cycle": 2,
+      "selectionInteractive": true,
+      "reentryMs": 27284.96710000001,
+      "controllers": 1
+    }
+  ],
+  "errors": [],
+  "screenshots": [
+    "tps-gameplay-webgl-initial.png",
+    "tps-gameplay-webgl-recovered.png"
+  ],
+  "limitations": [
+    "Development build and headless browser; timings are not a production/device performance baseline."
+  ],
+  "browser": "Chrome/155.0.8059.86",
+  "initialEntryMs": 54635.3946,
+  "pointerLock": {
+    "granted": true,
+    "heldInput": {
+      "scene": "EMBER_PLANET",
+      "spawn": "ready",
+      "error": null,
+      "revealed": true,
+      "frozen": false,
+      "shaders": "complete",
+      "preview": false,
+      "selected": 1,
+      "pendingPreview": null,
+      "preparedPreviews": [],
+      "returnPhase": "idle",
+      "network": "connected",
+      "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+      "initialSync": true,
+      "death": "alive",
+      "pendingRespawn": false,
+      "model": "bfc00abf-1e53-4703-a345-09e5b755ba6f",
+      "materials": [
+        "a729e31f-6410-4ce5-b85b-85a1683ffafc",
+        "5d57c3b8-84e7-42a9-9dc9-1b9e224dcbac",
+        "0e8212a0-aa71-4038-911a-2ea09206e951",
+        "a39b51dc-74cb-4812-bc1a-d0273c0257ca",
+        "9f0ccbe8-e61c-49f7-8b04-6c5e759e72f8"
+      ],
+      "position": {
+        "x": -23.242910385131836,
+        "y": 124.77452087402344,
+        "z": -502.3762512207031
+      },
+      "bodyColliderEnabled": true,
+      "controllers": 1,
+      "bodies": 73,
+      "colliders": 97,
+      "remoteBodies": 0,
+      "remoteCount": 0,
+      "renderer": "webgl2",
+      "visible": true,
+      "focused": true,
+      "captureMovement": true,
+      "forwardInput": true,
+      "menuOpen": false,
+      "activityAllowed": true,
+      "colliderReady": true,
+      "heapBytes": 548199307
+    },
+    "movementDistance": 0.2500498234778124
+  },
+  "wasmMemory": [
+    {
+      "label": "initial entry",
+      "bytes": [
+        9764864
+      ],
+      "totalBytes": 9764864
+    },
+    {
+      "label": "after 100 respawns",
+      "bytes": [
+        9830400
+      ],
+      "totalBytes": 9830400
+    },
+    {
+      "label": "after return/reentry and setup recovery, collected garbage",
+      "bytes": [
+        9830400
+      ],
+      "totalBytes": 9830400
+    }
+  ],
+  "respawnClock": "Browser performance.now(); death button DOM click; real server approval",
+  "frameSamples": [
+    {
+      "label": "post-reentry idle",
+      "frames": 295,
+      "medianMs": 16.699999999953434,
+      "p95Ms": 16.800000000046566,
+      "p99Ms": 33.40000000002328,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "7ff77a11-abff-4827-ae4e-9ad50a3fb953",
+        "materials": [
+          "f84f24d8-37f2-4930-8788-2f5c7f263387",
+          "bbd79962-6b88-404b-bf0f-5989aac6eff3",
+          "8434b906-29e6-49e4-96e9-eea25a22d9f3",
+          "fc1d1a71-7219-4991-b2ae-fa1e75fe78cd",
+          "5fd319b7-fee2-41d9-9c0f-74531eb98ef9"
+        ],
+        "position": {
+          "x": -35.20075988769531,
+          "y": 194.42347717285156,
+          "z": 461.4365539550781
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 75,
+        "colliders": 95,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 551724178
+      }
+    },
+    {
+      "label": "rear-view-off",
+      "frames": 301,
+      "medianMs": 16.699999999953434,
+      "p95Ms": 16.800000000046566,
+      "p99Ms": 16.900000000023283,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "dead",
+        "pendingRespawn": false,
+        "model": "7ff77a11-abff-4827-ae4e-9ad50a3fb953",
+        "materials": [
+          "f84f24d8-37f2-4930-8788-2f5c7f263387",
+          "bbd79962-6b88-404b-bf0f-5989aac6eff3",
+          "8434b906-29e6-49e4-96e9-eea25a22d9f3",
+          "fc1d1a71-7219-4991-b2ae-fa1e75fe78cd",
+          "5fd319b7-fee2-41d9-9c0f-74531eb98ef9"
+        ],
+        "position": {
+          "x": -35.201263427734375,
+          "y": 194.42237854003906,
+          "z": 461.4366149902344
+        },
+        "bodyColliderEnabled": false,
+        "controllers": 1,
+        "bodies": 75,
+        "colliders": 95,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 560007339
+      }
+    },
+    {
+      "label": "rear-view-on",
+      "frames": 301,
+      "medianMs": 16.699999999953434,
+      "p95Ms": 16.800000000046566,
+      "p99Ms": 16.900000000023283,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "dead",
+        "pendingRespawn": false,
+        "model": "7ff77a11-abff-4827-ae4e-9ad50a3fb953",
+        "materials": [
+          "f84f24d8-37f2-4930-8788-2f5c7f263387",
+          "bbd79962-6b88-404b-bf0f-5989aac6eff3",
+          "8434b906-29e6-49e4-96e9-eea25a22d9f3",
+          "fc1d1a71-7219-4991-b2ae-fa1e75fe78cd",
+          "5fd319b7-fee2-41d9-9c0f-74531eb98ef9"
+        ],
+        "position": {
+          "x": -35.201263427734375,
+          "y": 194.42237854003906,
+          "z": 461.4366149902344
+        },
+        "bodyColliderEnabled": false,
+        "controllers": 1,
+        "bodies": 75,
+        "colliders": 95,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 565459855
+      }
+    },
+    {
+      "label": "second client present",
+      "frames": 301,
+      "medianMs": 16.699999999953434,
+      "p95Ms": 16.800000000046566,
+      "p99Ms": 17.300000000046566,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "dead",
+        "pendingRespawn": false,
+        "model": "7ff77a11-abff-4827-ae4e-9ad50a3fb953",
+        "materials": [
+          "f84f24d8-37f2-4930-8788-2f5c7f263387",
+          "bbd79962-6b88-404b-bf0f-5989aac6eff3",
+          "8434b906-29e6-49e4-96e9-eea25a22d9f3",
+          "fc1d1a71-7219-4991-b2ae-fa1e75fe78cd",
+          "5fd319b7-fee2-41d9-9c0f-74531eb98ef9"
+        ],
+        "position": {
+          "x": -35.201263427734375,
+          "y": 194.42237854003906,
+          "z": 461.4366149902344
+        },
+        "bodyColliderEnabled": false,
+        "controllers": 1,
+        "bodies": 76,
+        "colliders": 96,
+        "remoteBodies": 1,
+        "remoteCount": 1,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 591839530
+      }
+    }
+  ],
+  "multiplayer": {
+    "secondEntryMs": 43386.8443,
+    "primary": {
+      "scene": "EMBER_PLANET",
+      "spawn": "ready",
+      "error": null,
+      "revealed": true,
+      "frozen": false,
+      "shaders": "complete",
+      "preview": false,
+      "selected": 1,
+      "pendingPreview": null,
+      "preparedPreviews": [],
+      "returnPhase": "idle",
+      "network": "connected",
+      "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+      "initialSync": true,
+      "death": "dead",
+      "pendingRespawn": false,
+      "model": "7ff77a11-abff-4827-ae4e-9ad50a3fb953",
+      "materials": [
+        "f84f24d8-37f2-4930-8788-2f5c7f263387",
+        "bbd79962-6b88-404b-bf0f-5989aac6eff3",
+        "8434b906-29e6-49e4-96e9-eea25a22d9f3",
+        "fc1d1a71-7219-4991-b2ae-fa1e75fe78cd",
+        "5fd319b7-fee2-41d9-9c0f-74531eb98ef9"
+      ],
+      "position": {
+        "x": -35.201263427734375,
+        "y": 194.42237854003906,
+        "z": 461.4366149902344
+      },
+      "bodyColliderEnabled": false,
+      "controllers": 1,
+      "bodies": 76,
+      "colliders": 96,
+      "remoteBodies": 1,
+      "remoteCount": 1,
+      "renderer": "webgl2",
+      "visible": true,
+      "focused": true,
+      "captureMovement": false,
+      "forwardInput": false,
+      "menuOpen": false,
+      "activityAllowed": true,
+      "colliderReady": true,
+      "heapBytes": 588893578
+    },
+    "secondary": {
+      "scene": "EMBER_PLANET",
+      "spawn": "ready",
+      "error": null,
+      "revealed": true,
+      "frozen": false,
+      "shaders": "complete",
+      "preview": false,
+      "selected": 1,
+      "pendingPreview": null,
+      "preparedPreviews": [],
+      "returnPhase": "idle",
+      "network": "connected",
+      "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+      "initialSync": true,
+      "death": "dead",
+      "pendingRespawn": false,
+      "model": "68426405-6708-4c3d-9f53-c96e2a3d0605",
+      "materials": [
+        "b98fd297-c0cf-4f7d-baa6-6d229c1d9786",
+        "e81d5075-8ffd-41b7-9904-2a3ef03d5d4e",
+        "5ef4c368-3591-4c17-bb58-9cdfabf181ec",
+        "386ad379-6aeb-4038-abee-c3e199d6bbf0",
+        "255badff-e244-4437-8239-94b419f1a8ab"
+      ],
+      "position": {
+        "x": -43.13191223144531,
+        "y": 202.54029846191406,
+        "z": 458.7984313964844
+      },
+      "bodyColliderEnabled": false,
+      "controllers": 1,
+      "bodies": 76,
+      "colliders": 95,
+      "remoteBodies": 1,
+      "remoteCount": 1,
+      "renderer": "webgl2",
+      "visible": true,
+      "focused": true,
+      "captureMovement": false,
+      "forwardInput": false,
+      "menuOpen": false,
+      "activityAllowed": true,
+      "colliderReady": true,
+      "heapBytes": 481699800
+    }
+  },
+  "recoveredLandingTimeouts": 1,
+  "expectedErrors": [
+    {
+      "expected": true,
+      "text": "[PlayerRenderer] Player collider was not ready; camera/player ECS setup was skipped."
+    }
+  ],
+  "activityRtt": [
+    {
+      "page": 0,
+      "samples": 2266,
+      "medianMs": 1.0499999989406206,
+      "p95Ms": 24.07600000151433,
+      "maxMs": 23691.028000001097
+    },
+    {
+      "page": 1,
+      "samples": 223,
+      "medianMs": 1.914000000397209,
+      "p95Ms": 955.6640000009793,
+      "maxMs": 27763.276000005135
+    }
+  ],
+  "recoveredErrors": [
+    {
+      "page": 1,
+      "text": "행성 입장 준비 실패 Error: Landing preparation timed out\n    at http://127.0.0.1:3011/src/scenes/entry/landingReadiness.ts:10:14"
+    }
+  ],
+  "success": true
+}
