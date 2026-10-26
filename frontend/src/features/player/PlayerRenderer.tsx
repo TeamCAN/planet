@@ -437,6 +437,7 @@ const Player = ({
                 : COLLISION_GROUPS.PLAYER}
             />
             <ProceduralPlayerModel
+              hitPlayerId={playerId}
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}
               weaponAnchorRef={weaponAnchorRef}

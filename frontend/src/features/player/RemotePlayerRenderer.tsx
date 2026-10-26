@@ -266,6 +266,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             </group>}
 
             <ProceduralPlayerModel
+                hitPlayerId={peerId}
                 rootRef={meshRef}
                 motionSpeedRef={motionSpeedRef}
                 bodyColor={getPlayerColor(peerId, playerColors)}
