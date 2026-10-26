@@ -1,4 +1,5 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { activateModalFocus } from '@/features/ui/modalFocus';
 import { createPortal } from 'react-dom';
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
 import { DEFAULT_MOBILE_LAYOUTS, EMBER_CONTROL_IDS, MOBILE_CONTROL_SIZE, SNOW_CONTROL_IDS, mobileControlStyle, mobileProfileForScene, type MobileControlId, type MobileControlPosition, type MobileLayouts, type MobileProfileId } from '@/features/ui/mobileLayout';
@@ -20,6 +21,9 @@ export default function MobileLayoutEditor({ onClose }: { onClose: () => void })
   const [layouts, setLayouts] = useState<MobileLayouts>(() => structuredClone(saved));
   const [active, setActive] = useState<MobileControlId | null>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const closeEditor = useEffectEvent(onClose);
+  useLayoutEffect(() => activateModalFocus(dialog.current!, { onEscape: () => closeEditor() }), []);
 
   const move = (id: MobileControlId, event: PointerEvent<HTMLButtonElement>) => {
     const bounds = stage.current?.getBoundingClientRect();
@@ -37,7 +41,7 @@ export default function MobileLayoutEditor({ onClose }: { onClose: () => void })
     onClose();
   };
 
-  return createPortal(<div className="mobile-layout-editor" role="dialog" aria-modal="true" aria-label="모바일 버튼 위치 편집">
+  return createPortal(<div ref={dialog} tabIndex={-1} className="mobile-layout-editor" role="dialog" aria-modal="true" aria-label="모바일 버튼 위치 편집">
     <div className="mobile-layout-editor__toolbar">
       <div><strong>모바일 버튼 위치</strong><span>행성을 선택하고 버튼을 드래그하세요. 각 행성의 배치가 따로 저장됩니다.</span></div>
       <div className="mobile-layout-editor__tools">

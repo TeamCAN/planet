@@ -10,6 +10,8 @@ import {
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 
 type Options = {
+  /** Replay existing uniforms without reinjecting material graphs. */
+  replayKey?: number;
   /** 표시 전체 재생 시간 (초) */
   duration?: number;
   /** 진행도 시작값 (1 = 완전 분해) */
@@ -31,7 +33,7 @@ type Options = {
   /** 재생 완료 콜백 */
   onComplete?: () => void;
   /** 대상 머티리얼에 디졸브 셰이더가 모두 적용된 직후 호출 */
-  onReady?: () => void;
+  onReady?: () => void | (() => void);
   /** 셰이더 준비 직후 hook이 직접 대상을 표시할지 여부 */
   showWhenReady?: boolean;
   /** Reverse the current reveal smoothly when the player dies. */
@@ -48,6 +50,7 @@ export const useDissolveEntry = (
   options: Options = {},
 ) => {
   const {
+    replayKey = 0,
     duration = 1.5,
     startProgress = 1.0,
     endProgress = -0.15,
@@ -73,6 +76,8 @@ export const useDissolveEntry = (
   const delayElapsedRef = useRef(0);
   const completedRef = useRef(false);
 
+  const previousReplayKey = useRef(replayKey);
+  const cancelReadyRef = useRef<void | (() => void)>(undefined);
   const isStartedRef = useRef(false);
   const disappearanceRef = useRef<{ elapsed: number; from: number } | null>(null);
 
@@ -111,6 +116,7 @@ export const useDissolveEntry = (
     hasAppliedRef.current = false;
     isStartedRef.current = false;
 
+
     const applyToMeshes = () => {
       const root = groupRef.current;
       if (!root) return false;
@@ -131,15 +137,35 @@ export const useDissolveEntry = (
       if (foundAny) {
         hasAppliedRef.current = true;
         if (showWhenReady) root.visible = true;
-        onReadyRef.current?.();
+        cancelReadyRef.current = onReadyRef.current?.();
         if (enabledRef.current) isStartedRef.current = true;
         return true;
       }
       return false;
     };
 
-    return scheduleLoadingRetry(applyToMeshes);
+    const cancelRetry = scheduleLoadingRetry(applyToMeshes);
+    return () => {
+      cancelRetry();
+      cancelReadyRef.current?.();
+      cancelReadyRef.current = undefined;
+    };
   }, [startProgress, freq, edge, edgeColor, edgeIntensity, groupRef, showWhenReady]);
+  useEffect(() => {
+    if (previousReplayKey.current === replayKey) return;
+    previousReplayKey.current = replayKey;
+    const uniforms = uniformsRef.current;
+    if (!uniforms || !hasAppliedRef.current) return;
+    cancelReadyRef.current?.();
+    elapsedRef.current = 0;
+    delayElapsedRef.current = 0;
+    completedRef.current = false;
+    disappearanceRef.current = null;
+    isStartedRef.current = enabledRef.current;
+    uniforms.uProgress.value = startProgress;
+    cancelReadyRef.current = onReadyRef.current?.();
+  }, [replayKey, startProgress]);
+
   // Once the shader has been applied, allow `enabled` to (re)start the animation.
   useLayoutEffect(() => {
     const uniforms = uniformsRef.current;
@@ -165,9 +191,9 @@ export const useDissolveEntry = (
     const uniforms = uniformsRef.current;
     if (uniforms && hasAppliedRef.current && disappearing) {
       const transition = disappearanceRef.current ?? { elapsed: 0, from: uniforms.uProgress.value };
-      disappearanceRef.current = transition;
-      transition.elapsed += delta;
-      const t = Math.min(1, transition.elapsed / Math.max(disappearDuration, 1e-4));
+      const elapsed = transition.elapsed + delta;
+      disappearanceRef.current = { elapsed, from: transition.from };
+      const t = Math.min(1, elapsed / Math.max(disappearDuration, 1e-4));
       const eased = t * t * (3 - 2 * t);
       uniforms.uProgress.value = THREE.MathUtils.lerp(transition.from, 1, eased);
       if (groupRef.current && hideOnDisappear) groupRef.current.visible = t < 1;
@@ -192,7 +218,8 @@ export const useDissolveEntry = (
       return;
     }
 
-    elapsedRef.current += Math.min(delta, 1 / 30);
+    // Visual reveal follows elapsed time, including frames slower than 30 FPS.
+    elapsedRef.current += Math.max(0, delta);
     const t = Math.min(1, elapsedRef.current / Math.max(duration, 1e-4));
     // ease-out cubic — 마지막에 살짝 천천히 들어옴
     const eased = 1 - Math.pow(1 - t, 3);

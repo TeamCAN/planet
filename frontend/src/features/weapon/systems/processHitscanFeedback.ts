@@ -71,7 +71,7 @@ export function processHitscanFeedback(world: World) {
       applyTargetDummyHitReaction(world, hit, now, settings);
       playHitscanImpactFeedback(hit, settings);
       hit.targetProcessed = true;
-    } else if (!hit.targetProcessed && hit.targetKind === "enemy" && hit.targetId) {
+    } else if (!hit.targetProcessed && (hit.targetKind === "enemy" || hit.targetKind === "player") && hit.targetId) {
       const settings = getHitFeelSettings(hit.weaponId);
       playHitscanImpactFeedback(hit, settings, true);
       hit.targetProcessed = true;

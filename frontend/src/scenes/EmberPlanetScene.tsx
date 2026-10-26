@@ -1,3 +1,4 @@
+import { ObjectColliderStreaming } from '@/features/planet/objects/rendering/ObjectColliderStreaming';
 import { SlimeFragmentRenderer } from "@/features/enemy/SlimeFragmentRenderer";
 import { useLayoutEffect } from 'react';
 import PlayerRenderer from "@/features/player/PlayerRenderer";
@@ -39,7 +40,7 @@ import RearViewRenderer from '@/features/camera/rearView/RearViewRenderer';
 const EMBER_SPAWN_PLANNERS: LocalPlayerSpawnPlanners = { spawn: planEmberSpawn, respawn: planEmberSpawn };
 
 export default function EmberPlanetScene() {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(true, EMBER_SPAWN_PLANNERS);
+  const { position: localSpawnPosition, retainedPosition, sequence } = useLocalPlayerSpawn(true, EMBER_SPAWN_PLANNERS);
   // 서버의 스폰 무적은 첫 transform부터 흐르므로 로딩 화면이 걷힌 뒤에 동기화를 시작한다
   const gameplayRevealed = useLoadingStore(state => state.isTransitionComplete);
   useLayoutEffect(() => {
@@ -47,7 +48,7 @@ export default function EmberPlanetScene() {
     return () => updatePlanetBounceTexture(new Geometry().planetBounceMapData);
   }, []);
   return (
-    <>
+    <ObjectColliderStreaming gameplayScene="EMBER_PLANET">
       <color attach="background" args={["#29313b"]} />
       <fog attach="fog" args={["#c0b398", 70, 380]} />
       <CameraSound soundName="frozen" volume={0.8} />
@@ -63,7 +64,7 @@ export default function EmberPlanetScene() {
       <NetworkTick active={gameplayRevealed} />
       <NetworkEventDrainer />
       <RearViewRenderer />
-      {localSpawnPosition && <PlayerRenderer key={localSpawnKey} position={localSpawnPosition} />}
+      {retainedPosition && <PlayerRenderer position={retainedPosition} spawnSequence={sequence} spawnPending={!localSpawnPosition} />}
       <EmberPlanetWorldRenderer />
       <CloudField radius={planetSettings.radius + 680} opacity={0.23} />
       <PlayerBiomeTracker terrain={getEmberTerrainChunks()} />
@@ -78,6 +79,6 @@ export default function EmberPlanetScene() {
       <GrenadeRenderer />
       <GrenadeExplosionFxRenderer />
       <RemotePlayersRenderer />
-    </>
+    </ObjectColliderStreaming>
   );
 }

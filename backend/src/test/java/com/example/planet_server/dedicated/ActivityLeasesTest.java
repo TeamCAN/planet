@@ -34,6 +34,20 @@ class ActivityLeasesTest {
         assertThat(message.activityLease()).isNull();
     }
 
+    @Test void leaseSurvivesRoutineProbesUntilItsOwnExpiry() {
+        var now = new AtomicLong(10000);
+        var leases = new ActivityLeases(now::get);
+        var socket = UUID.randomUUID();
+        String first = leases.issue(socket);
+        for (int i = 0; i < 11; i++) {
+            now.addAndGet(250);
+            leases.issue(socket);
+        }
+        assertThat(leases.accepts(socket, first)).isTrue();
+        now.set(13000);
+        assertThat(leases.accepts(socket, first)).isFalse();
+    }
+
     @Test void delayedPlayerRemainsVisibleAndStaleSnowballMotionStops() {
         var now = new AtomicLong(10000);
         var runtime = new DedicatedRoomRuntime(now::get);

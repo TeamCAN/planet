@@ -11,6 +11,8 @@
   animation:menu-veil-in 300ms ease-out both;
 }
 .escape-menu * { box-sizing:border-box; }
+.escape-menu--resume { backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(25,43,50,.25); text-align:center; }
+.escape-menu--resume .settings-page { width:min(460px,100%); padding:28px; border-radius:16px; background:#edf3f2; box-shadow:0 12px 40px rgba(25,43,50,.2); }
 .escape-menu__panel {
   display:grid; grid-template-columns:238px minmax(0,1fr); width:min(1220px,100%); height:min(840px,calc(100vh - 76px)); height:min(840px,calc(100dvh - 76px)); min-height:0; overflow:hidden;
   border:1px solid rgba(255,255,255,.62); border-radius:22px;

@@ -7,7 +7,7 @@ import { StandardNodeMaterial } from '@/features/graphic/materials/StandardNodeM
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useProceduralPlayerAnimation } from '@/features/player/hooks/useProceduralPlayerAnimation';
 import { DEFAULT_PLAYER_COLOR } from '@/features/player/playerColor';
-import { createInvulnerabilityBlinkShader } from '@/features/graphic/shader/tsl/invulnerabilityBlinkShader';
+import { BlinkMaterialState, createInvulnerabilityBlinkShader } from '@/features/graphic/shader/tsl/invulnerabilityBlinkShader';
 
 type ProceduralPlayerModelProps = {
   rootRef: RefObject<THREE.Group | null>;
@@ -17,15 +17,12 @@ type ProceduralPlayerModelProps = {
   jumpMotionRef?: RefObject<{ readonly isGrounded: boolean; verticalVelocity: number } | null>;
   bodyColor?: THREE.ColorRepresentation;
   isDead?: boolean;
+  animationKey?: string | number;
   sampleGround?: boolean;
   visualLod?: boolean;
   isInvulnerable?: boolean;
   castShadow?: boolean;
-  /**
-   * Reuse one shader graph per color instead of building new ones. WebGPU keys compiled shaders by
-   * node identity, so per-instance graphs recompile every material on each mount. Shared graphs
-   * cannot blink per instance, so only models that never use isInvulnerable may opt in.
-   */
+  /** Skip per-frame blink state updates for models that never become invulnerable. */
   sharedShaders?: boolean;
 };
 
@@ -36,16 +33,16 @@ function getSharedBlinkShader(baseColor: THREE.ColorRepresentation): BlinkShader
   const key = new THREE.Color(baseColor).getHexString();
   let shader = sharedBlinkShaders.get(key);
   if (!shader) {
-    shader = createInvulnerabilityBlinkShader({ baseColor });
+    shader = createInvulnerabilityBlinkShader({ baseColor, materialState: true });
     sharedBlinkShaders.set(key, shader);
   }
   return shader;
 }
 
-function useBlinkShader(baseColor: THREE.ColorRepresentation, shared: boolean): BlinkShader {
+function useBlinkShader(baseColor: THREE.ColorRepresentation): BlinkShader {
   return useMemo(
-    () => shared ? getSharedBlinkShader(baseColor) : createInvulnerabilityBlinkShader({ baseColor }),
-    [baseColor, shared],
+    () => getSharedBlinkShader(baseColor),
+    [baseColor],
   );
 }
 
@@ -67,6 +64,7 @@ export function ProceduralPlayerModel({
   jumpMotionRef,
   bodyColor = DEFAULT_PLAYER_COLOR,
   isDead = false,
+  animationKey = 0,
   sampleGround = true,
   visualLod = false,
   isInvulnerable = false,
@@ -75,18 +73,15 @@ export function ProceduralPlayerModel({
 }: ProceduralPlayerModelProps) {
   const slimeRef = useRef<THREE.Group>(null);
   const faceRef = useRef<THREE.Group>(null);
-  const bodyBlinkShader = useBlinkShader(bodyColor, sharedShaders);
-  const eyeBlinkShader = useBlinkShader(EYE_COLOR, sharedShaders);
-  const highlightBlinkShader = useBlinkShader(EYE_HIGHLIGHT_COLOR, sharedShaders);
+  const bodyBlinkShader = useBlinkShader(bodyColor);
+  const eyeBlinkShader = useBlinkShader(EYE_COLOR);
+  const highlightBlinkShader = useBlinkShader(EYE_HIGHLIGHT_COLOR);
 
+  // Each material refers to this model's state, while all models reuse color graphs.
+  const blinkState = useMemo(() => new BlinkMaterialState(), []);
   useFrame(({ clock }) => {
-    // Shared graphs keep their uniforms at rest; writing them here would make every sharer blink.
     if (sharedShaders) return;
-    const enabled = isInvulnerable ? 1 : 0;
-    for (const shader of [bodyBlinkShader, eyeBlinkShader, highlightBlinkShader]) {
-      shader.uniforms.time.value = clock.elapsedTime;
-      shader.uniforms.enabled.value = enabled;
-    }
+    blinkState.update(clock.elapsedTime, isInvulnerable);
   });
 
   useProceduralPlayerAnimation({
@@ -96,6 +91,7 @@ export function ProceduralPlayerModel({
     motionSpeedRef,
     jumpMotionRef,
     isDead,
+    resetKey: animationKey,
     bodyHalfHeight: BODY_HALF_HEIGHT,
     colliderBottom: COLLIDER_BOTTOM,
     sampleGround,
@@ -121,6 +117,7 @@ export function ProceduralPlayerModel({
           receiveShadow
         >
           <StandardNodeMaterial
+            userData={{ blink: blinkState }}
             ref={primaryMaterialRef}
             colorNode={bodyBlinkShader.colorNode}
             emissive={bodyColor}
@@ -135,6 +132,7 @@ export function ProceduralPlayerModel({
           <mesh position={[-0.28, 0.14, 0]}>
             <boxGeometry args={[0.18, 0.27, 0.026]} />
             <StandardNodeMaterial
+              userData={{ blink: blinkState }}
               colorNode={eyeBlinkShader.colorNode}
               roughness={0.72}
             />
@@ -142,6 +140,7 @@ export function ProceduralPlayerModel({
           <mesh position={[0.28, 0.14, 0]}>
             <boxGeometry args={[0.18, 0.27, 0.026]} />
             <StandardNodeMaterial
+              userData={{ blink: blinkState }}
               colorNode={eyeBlinkShader.colorNode}
               roughness={0.72}
             />
@@ -150,6 +149,7 @@ export function ProceduralPlayerModel({
           <mesh position={[-0.24, 0.21, 0.017]}>
             <boxGeometry args={[0.055, 0.065, 0.012]} />
             <StandardNodeMaterial
+              userData={{ blink: blinkState }}
               colorNode={highlightBlinkShader.colorNode}
               emissive={EYE_HIGHLIGHT_COLOR}
               emissiveIntensity={0.08}
@@ -158,6 +158,7 @@ export function ProceduralPlayerModel({
           <mesh position={[0.32, 0.21, 0.017]}>
             <boxGeometry args={[0.055, 0.065, 0.012]} />
             <StandardNodeMaterial
+              userData={{ blink: blinkState }}
               colorNode={highlightBlinkShader.colorNode}
               emissive={EYE_HIGHLIGHT_COLOR}
               emissiveIntensity={0.08}

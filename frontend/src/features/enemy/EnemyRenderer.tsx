@@ -1,3 +1,4 @@
+import { VisualUpdateBudget, visualAnimationInterval } from '@/features/player/visualAnimationLod';
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
 import { latestEnemySnapshots, latestEnemyHits } from "@/features/network/networkEventQueue";
 import { CuboidCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
@@ -34,6 +35,7 @@ export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite
   const hitReactionRef = useRef<THREE.Group>(null);
   const materialRef = useRef<MeshStandardNodeMaterial>(null);
   const motionSpeedRef = useRef(0);
+  const visualBudget = useRef(new VisualUpdateBudget());
   const seenHit = useRef(latestEnemyHits.get(id)?.hitSequence ?? 0);
   const smoothedPosition = useRef(new THREE.Vector3());
   const smoothedRotation = useRef(new THREE.Quaternion());
@@ -93,7 +95,8 @@ export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite
     };
   }, [id, isElite, world]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
+    let newHit = false;
     let flashUntil = 0;
     let hitStopUntil = 0;
     let hitReactUntil = 0;
@@ -111,6 +114,7 @@ export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite
         const sequence = hit?.hitSequence ?? 0;
         if (sequence > seenHit.current) {
           seenHit.current = sequence;
+          newHit = true;
           const weapon = hit?.weapon ?? "RIFLE";
           const settings = getHitFeelSettings(weapon);
           const hitAt = performance.now();
@@ -150,6 +154,12 @@ export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite
       hitWeaponId = enemy.lastHitWeaponId;
     }
 
+    const modelPosition = meshRef.current?.matrixWorld.elements;
+    const cameraPosition = state.camera.matrixWorld.elements;
+    const distanceSq = modelPosition ? (modelPosition[12] - cameraPosition[12]) ** 2
+      + (modelPosition[13] - cameraPosition[13]) ** 2 + (modelPosition[14] - cameraPosition[14]) ** 2 : 0;
+    // Pose interpolation and collider targets above still run every frame.
+    if (!visualBudget.current.consume(delta, visualAnimationInterval(distanceSq), newHit)) return;
     const now = performance.now();
     const reactionGroup = hitReactionRef.current;
     if (reactionGroup) {
@@ -198,7 +208,7 @@ export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite
       />
       <group scale={scale}>
         <group position={[0, 2.25, 0]}>
-          <EnemyHealthBar enemyId={id} />
+          <EnemyHealthBar enemyId={id} entityRef={entityRef} />
         </group>
         {/* 원거리 몹은 투사체와 같은 색의 코어를 띄워 멀리서도 구분되게 한다 */}
         {isRanged && (
@@ -213,6 +223,7 @@ export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite
             primaryMaterialRef={materialRef}
             motionSpeedRef={motionSpeedRef}
             sampleGround={false}
+            visualLod
             bodyColor={bodyColor}
             // Enemies come in crowds; one shadow caster each in every cascade is too many draws.
             castShadow={false}

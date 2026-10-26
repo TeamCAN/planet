@@ -363,6 +363,18 @@ class ProgressionAuthorityTest {
         assertThat(runtime.drainContactDamage("a")).isEmpty();
     }
 
+    @Test void hitscanCannotDamagePlayerOnAnotherPlanet() throws Exception {
+        var snowTransform = transform(0, 500, 10).put("scene", "SNOW");
+        runtime.apply("a", "q", new DedicatedNetworkMessage("transform", snowTransform, "q"));
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS);
+        player("p");
+        runtime.apply("a", "q", new DedicatedNetworkMessage("transform", snowTransform, "q"));
+        var shot = playerShot(1, "q", "RIFLE");
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().accepted()).isFalse();
+        assertThat(health().get("q")).isEqualTo(100);
+    }
+
     @Test void environmentalDeathAndRespawnHaveNoDirectionalSource() {
         runtime.requestPlayerDeath("a", "p");
         assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {

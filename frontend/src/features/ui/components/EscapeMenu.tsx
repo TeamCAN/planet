@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { requestCameraPointerLock } from '@/features/camera/requestCameraPointerLock';
 import ScreenSettingsPanel from '@/features/ui/components/ScreenSettingsPanel';
 import AudioSettingsPanel from '@/features/ui/components/AudioSettingsPanel';
@@ -16,6 +16,10 @@ import { usePlayerDeathStore } from '@/features/player/death';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
 import { PLAYER_CONTROL_BINDINGS } from '@/global/constants';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
+import { createEscapeMenuInput } from '@/features/ui/escapeMenuInput';
+import { getActiveCameraCanvas } from '@/features/camera/activeCameraCanvas';
+import { useCameraUiStore } from '@/features/camera/cameraPointerLockPolicy';
+import { activateModalFocus } from '@/features/ui/modalFocus';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
@@ -30,19 +34,72 @@ export default function EscapeMenu() {
   const { logout } = useAuth();
   const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'controls' | 'user'>('general');
   const [entryTransition, setEntryTransition] = useState<'login' | 'logout' | null>(null);
-  const previousPointerLockElementRef = useRef<HTMLCanvasElement | null>(null);
+  const [resumeError, setResumeError] = useState('');
+  const resumeRequestRef = useRef(0);
+  const resumePendingRef = useRef(false);
+  const entryTransitionRef = useRef(false);
+  const menuInputRef = useRef<ReturnType<typeof createEscapeMenuInput> | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
-  const hidden = isDead || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
+  const hidden = isDead || playerSpawnStatus === 'resolving' || playerSpawnStatus === 'failed' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
+  const focusMode = hidden || progressionOpen || entryTransition ? null : open ? 'menu' : null;
 
-  const resume = () => {
-    const previousElement = previousPointerLockElementRef.current;
-    if (previousElement?.isConnected) void requestCameraPointerLock(previousElement);
-    setOpenedScene(null);
+  useLayoutEffect(() => {
+    if (!focusMode || !dialogRef.current) return;
+    return activateModalFocus(dialogRef.current, {
+      restoreFocus: () => {
+        const loading = useLoadingStore.getState();
+        if (usePlayerDeathStore.getState().status !== 'alive' || !loading.isTransitionComplete
+          || ['resolving', 'failed'].includes(loading.playerSpawnStatus) || entryTransitionRef.current
+          || progressionBlocksInput() || useSceneStore.getState().currentScene !== currentScene) return null;
+        return getActiveCameraCanvas();
+      },
+    });
+  }, [focusMode, currentScene]);
+
+  useLayoutEffect(() => {
+    useCameraUiStore.setState({ menuOpen: open, transitioning: entryTransition !== null });
+  }, [open, entryTransition]);
+  useEffect(() => () => {
+    useCameraUiStore.setState({ menuOpen: false, transitioning: false });
+  }, []);
+
+  const resume = async () => {
+    if (resumePendingRef.current || hidden || progressionBlocksInput() || entryTransitionRef.current) return;
+    if (isMobileBrowser()) {
+      setOpenedScene(null);
+      return;
+    }
+    const canvas = getActiveCameraCanvas();
+    if (!canvas) {
+      setResumeError('게임 화면이 준비되지 않았습니다. 잠시 후 다시 눌러 주세요.');
+      return;
+    }
+    const request = ++resumeRequestRef.current;
+    resumePendingRef.current = true;
+    setResumeError('');
+    const result = await requestCameraPointerLock(canvas, 'resume');
+    if (request !== resumeRequestRef.current) return;
+    resumePendingRef.current = false;
+    if (result === 'locked' && getActiveCameraCanvas() === canvas) {
+      setOpenedScene(null);
+    } else {
+      setResumeError('마우스를 잠그지 못했습니다. 게임으로 돌아가기를 다시 눌러 주세요.');
+    }
   };
+
+  const handleEscape = useEffectEvent(() => {
+    if (open) void resume();
+    else {
+      setResumeError('');
+      setOpenedScene(useSceneStore.getState().currentScene);
+    }
+  });
 
   const handleRespawn = () => {
     if (!window.confirm('현재 위치에서 벗어나 리스폰 화면으로 이동할까요?')) return;
+    setOpenedScene(null);
     usePlayerDeathStore.getState().triggerDeath('environment');
   };
 
@@ -50,6 +107,9 @@ export default function EscapeMenu() {
     if (entryTransition) return;
     setOpenedScene(null);
     setEntryTransition(mode);
+    entryTransitionRef.current = true;
+    useCameraUiStore.setState({ transitioning: true });
+    menuInputRef.current?.invalidateLockSession();
     if (document.pointerLockElement) document.exitPointerLock();
 
     // 전환 오버레이가 그려진 뒤 인증·씬 상태 정리
@@ -67,6 +127,7 @@ export default function EscapeMenu() {
     // Entry 화면 반영 후 전환 오버레이 제거
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     setEntryTransition(null);
+    entryTransitionRef.current = false;
   };
 
   useEffect(() => {
@@ -80,51 +141,97 @@ export default function EscapeMenu() {
   }, [currentScene, hidden]);
 
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.repeat || hidden || progressionBlocksInput()) return;
-      // 포인터 잠금 중 ESC는 브라우저의 잠금 해제를 우선 사용
-      if (document.pointerLockElement) return;
-      event.preventDefault();
-      setOpenedScene((current) => current === currentScene ? null : currentScene);
+    const canOpenMenu = () => {
+      const loading = useLoadingStore.getState();
+      return usePlayerDeathStore.getState().status !== 'dead'
+        && loading.playerSpawnStatus !== 'resolving'
+        && loading.playerSpawnStatus !== 'failed'
+        && loading.isTransitionComplete
+        && !HIDDEN_SCENES.has(useSceneStore.getState().currentScene)
+        && !entryTransitionRef.current
+        && document.visibilityState === 'visible'
+        && !progressionBlocksInput();
     };
-    let previousPointerLockElement = document.pointerLockElement;
-    if (previousPointerLockElement instanceof HTMLCanvasElement) {
-      previousPointerLockElementRef.current = previousPointerLockElement;
-    }
+    const menuInput = createEscapeMenuInput(document.pointerLockElement instanceof HTMLCanvasElement);
+    menuInputRef.current = menuInput;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return;
+      if (!menuInput.escapeDown(!!document.pointerLockElement, canOpenMenu())) return;
+      event.preventDefault();
+      handleEscape();
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') menuInput.escapeUp();
+    };
     const onPointerLockChange = () => {
       const currentPointerLockElement = document.pointerLockElement;
-      if (currentPointerLockElement instanceof HTMLCanvasElement) {
-        previousPointerLockElementRef.current = currentPointerLockElement;
+      if (menuInput.pointerLockChanged(currentPointerLockElement instanceof HTMLCanvasElement, canOpenMenu())) {
+        setOpenedScene(useSceneStore.getState().currentScene);
       }
-      if (previousPointerLockElement && !currentPointerLockElement && !hidden && !progressionBlocksInput()) {
-        if (previousPointerLockElement instanceof HTMLCanvasElement) {
-          previousPointerLockElementRef.current = previousPointerLockElement;
-        }
-        setOpenedScene(currentScene);
-      }
-      previousPointerLockElement = currentPointerLockElement;
     };
     window.addEventListener('keydown', onKeyDown);
-    const unsubscribeProgression = useProgressionStore.subscribe(state => { if (state.open) setOpenedScene(null); });
+    window.addEventListener('keyup', onKeyUp, true);
+    const unsubscribeProgression = useProgressionStore.subscribe(state => {
+      if (state.open) {
+        menuInput.invalidateLockSession();
+        setOpenedScene(null);
+      }
+    });
     document.addEventListener('pointerlockchange', onPointerLockChange);
     return () => {
       unsubscribeProgression();
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp, true);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
+      menuInputRef.current = null;
     };
-  }, [currentScene, hidden]);
+  }, []);
 
   useEffect(() => {
-    if (playerSpawnStatus !== 'ready') return;
-    const frameId = window.requestAnimationFrame(() => setOpenedScene(null));
-    return () => window.cancelAnimationFrame(frameId);
-  }, [playerSpawnStatus]);
+    const resumeRequest = resumeRequestRef;
+    const resetResume = () => {
+      resumeRequest.current++;
+      resumePendingRef.current = false;
+      setResumeError('');
+    };
+    const unsubscribeDeath = usePlayerDeathStore.subscribe((state, previous) => {
+      if (state.status === 'dead' && previous.status !== 'dead') {
+        resetResume();
+        menuInputRef.current?.invalidateLockSession();
+        setOpenedScene(null);
+      }
+    });
+    const unsubscribeLoading = useLoadingStore.subscribe((state, previous) => {
+      if (
+        state.playerSpawnStatus !== previous.playerSpawnStatus
+        || (!state.isTransitionComplete && previous.isTransitionComplete)
+      ) {
+        resetResume();
+        menuInputRef.current?.invalidateLockSession();
+        setOpenedScene(null);
+      }
+    });
+    const unsubscribeScene = useSceneStore.subscribe((state, previous) => {
+      if (state.currentScene !== previous.currentScene) {
+        resetResume();
+        menuInputRef.current?.invalidateLockSession();
+        setOpenedScene(null);
+      }
+    });
+    return () => {
+      unsubscribeDeath();
+      unsubscribeLoading();
+      unsubscribeScene();
+      resumeRequest.current++;
+    };
+  }, []);
 
   if (entryTransition) {
     return <LoadingScreen presentationOnly />;
   }
 
-  if (!open || hidden || progressionOpen) return null;
+  if (hidden || progressionOpen) return null;
+  if (!open) return null;
   const titles = {
     general: ['게임', '게임으로 돌아가거나 기본 조작을 확인합니다.'],
     graphics: ['화면', '행성의 품질과 렌더링 효과를 설정합니다.'],
@@ -135,10 +242,15 @@ export default function EscapeMenu() {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="escape-menu"
       role="dialog"
       aria-modal="true"
       aria-label="게임 메뉴"
+      onPointerDown={event => event.stopPropagation()}
+      onMouseDown={event => event.stopPropagation()}
+      onMouseUp={event => event.stopPropagation()}
       onClick={(event) => {
         if (event.target === event.currentTarget) resume();
       }}
@@ -167,6 +279,7 @@ export default function EscapeMenu() {
             <div><h2>{titles[tab][0]}</h2><p>{titles[tab][1]}</p></div>
             <button className="escape-menu__close" type="button" onClick={resume} aria-label="설정 닫기">×</button>
           </header>
+          {resumeError && <p role="alert">{resumeError}</p>}
           <div className="escape-menu__body" role="tabpanel">
             {tab === 'general' && (
               <section className="settings-page general-settings">

@@ -22,6 +22,8 @@ const sameTransform = (a: NetworkTransform | undefined, b: NetworkTransform) => 
     && a.rotation.z === b.rotation.z
     && a.rotation.w === b.rotation.w
     && Boolean(a.isProne) === Boolean(b.isProne)
+    && a.scene === b.scene
+    && (a.bodyScale ?? 1) === (b.bodyScale ?? 1)
 );
 
 export const useRemotePlayerStore = create<RemotePlayersStore>((set) => ({

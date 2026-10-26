@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
-import { useKeyboardControls } from "@/global/constants";
+import { canCaptureMovementInput, listenToMovementInput } from '@/features/player/movementInput';
 import {
   addCameraMouseDelta,
   clearDebugCameraKeys,
@@ -8,11 +8,11 @@ import {
   setDebugCameraKeys,
 } from "@/features/camera/cameraInputBuffer";
 import { requestCameraPointerLock } from "@/features/camera/requestCameraPointerLock";
+import { registerCameraCanvas } from "@/features/camera/activeCameraCanvas";
 
 // 자유 이동 디버그 카메라의 마우스 및 키보드 입력 수집
 export const useDebugCameraInput = (enabled = true) => {
   const { gl } = useThree();
-  const [sub, getKeys] = useKeyboardControls();
 
   useEffect(() => {
     if (!enabled) {
@@ -21,15 +21,15 @@ export const useDebugCameraInput = (enabled = true) => {
       return;
     }
 
+    const unregisterCanvas = registerCameraCanvas(gl.domElement);
     // 캔버스에 포인터가 잠긴 동안만 마우스 이동량 수집
     const handleMouseMove = (e: MouseEvent) => {
-      if (document.pointerLockElement === gl.domElement) {
+      if (document.pointerLockElement === gl.domElement && canCaptureMovementInput()) {
         addCameraMouseDelta(e.movementX, e.movementY);
       }
     };
 
-    const updateKeys = () => {
-      const keys = getKeys();
+    const unsubscribe = listenToMovementInput(keys => {
       setDebugCameraKeys({
         forward: keys.forward,
         backward: keys.backward,
@@ -39,10 +39,7 @@ export const useDebugCameraInput = (enabled = true) => {
         down: keys.down,
         shift: keys.boost,
       });
-    };
-
-    updateKeys();
-    const unsubscribe = sub(updateKeys);
+    });
 
     // 캔버스 클릭 시 포인터 잠금 요청
     const handleCanvasClick = () => {
@@ -60,11 +57,12 @@ export const useDebugCameraInput = (enabled = true) => {
     document.addEventListener("pointerlockchange", handlePointerLockChange);
 
     return () => {
+      unregisterCanvas();
       gl.domElement.removeEventListener("click", handleCanvasClick);
       gl.domElement.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("pointerlockchange", handlePointerLockChange);
       unsubscribe();
       clearDebugCameraKeys();
     };
-  }, [enabled, gl, sub, getKeys]);
+  }, [enabled, gl]);
 };

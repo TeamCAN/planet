@@ -139,7 +139,7 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지
         if (usePlayerDeathStore.getState().status === 'dead') return;
         // A respawn is still placing the player: the old body is not where the player will be.
-        if (useLoadingStore.getState().playerSpawnStatus === 'resolving') return;
+        if (['resolving', 'failed'].includes(useLoadingStore.getState().playerSpawnStatus)) return;
 
         if (syncTransform && !knockback) {
             world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {

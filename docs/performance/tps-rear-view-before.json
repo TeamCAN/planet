@@ -1,0 +1,129 @@
+{
+  "capturedAt": "2026-10-25T13:27:18.287Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "backend": "webgl2",
+      "adapter": null,
+      "fixture": {
+        "resolution": [
+          960,
+          540
+        ],
+        "boxes": 256,
+        "shadowMap": 512,
+        "csmCascades": 0,
+        "water": true,
+        "mainMrt": true,
+        "samplesPerMode": 60,
+        "warmupPerMode": 12,
+        "simulatedFrameIntervalMs": 17,
+        "actualGameplay": false
+      },
+      "off": {
+        "cpuSubmitMs": {
+          "mean": 2.264999999726812,
+          "median": 1.8999999985098839,
+          "p95": 3.699999999254942
+        },
+        "gpuMs": {
+          "mean": 2.1588841000000003,
+          "median": 1.795989,
+          "p95": 5.493645
+        },
+        "drawCalls": {
+          "mean": 143,
+          "median": 143,
+          "p95": 143
+        },
+        "rearUpdates": 0
+      },
+      "on": {
+        "cpuSubmitMs": {
+          "mean": 2.886666666561117,
+          "median": 2.5,
+          "p95": 6.599999999627471
+        },
+        "gpuMs": {
+          "mean": 2.473145600000001,
+          "median": 2.328645,
+          "p95": 5.212186
+        },
+        "drawCalls": {
+          "mean": 180.66666666666666,
+          "median": 148,
+          "p95": 246
+        },
+        "rearUpdates": 20
+      },
+      "deltaMedianCpuMs": 0.6000000014901161,
+      "deltaMedianGpuMs": 0.5326559999999998,
+      "deltaMeanCpuMs": 0.6216666668343049,
+      "deltaMeanGpuMs": 0.31426150000000064
+    },
+    {
+      "backend": "webgpu",
+      "adapter": {
+        "vendor": "qualcomm",
+        "architecture": "adreno-7xx",
+        "device": "",
+        "description": ""
+      },
+      "fixture": {
+        "resolution": [
+          960,
+          540
+        ],
+        "boxes": 256,
+        "shadowMap": 512,
+        "csmCascades": 1,
+        "water": true,
+        "mainMrt": true,
+        "samplesPerMode": 60,
+        "warmupPerMode": 12,
+        "simulatedFrameIntervalMs": 17,
+        "actualGameplay": false
+      },
+      "off": {
+        "cpuSubmitMs": {
+          "mean": 1.1916666666356226,
+          "median": 1.099999999627471,
+          "p95": 1.900000000372529
+        },
+        "gpuMs": {
+          "mean": 2.8188461333333334,
+          "median": 2.082904,
+          "p95": 5.539496
+        },
+        "drawCalls": {
+          "mean": 143,
+          "median": 143,
+          "p95": 143
+        },
+        "rearUpdates": 0
+      },
+      "on": {
+        "cpuSubmitMs": {
+          "mean": 1.9083333334885537,
+          "median": 1.6000000014901161,
+          "p95": 3.5
+        },
+        "gpuMs": {
+          "mean": 3.2427203666666675,
+          "median": 2.939877,
+          "p95": 5.831891000000001
+        },
+        "drawCalls": {
+          "mean": 180.66666666666666,
+          "median": 148,
+          "p95": 246
+        },
+        "rearUpdates": 20
+      },
+      "deltaMedianCpuMs": 0.5000000018626451,
+      "deltaMedianGpuMs": 0.856973,
+      "deltaMeanCpuMs": 0.7166666668529311,
+      "deltaMeanGpuMs": 0.42387423333333407
+    }
+  ]
+}
