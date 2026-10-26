@@ -1,6 +1,6 @@
 import { button, folder, useControls } from 'leva';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
-import { DEFAULT_MAX_RANK, upgrades } from '@/features/progression/catalog';
+import { DEFAULT_MAX_RANK, upgrades, WEAPON_PATHS } from '@/features/progression/catalog';
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import type { CapstoneUpgradeId, MasteryUpgradeId, UpgradeId } from '@/features/progression/types';
 import { useWeaponInputStore } from '@/features/weapon/stores/useWeaponInputStore';
@@ -35,6 +35,14 @@ const equipSecondary = (capstone: CapstoneUpgradeId | null) => {
   useWeaponInputStore.getState().requestWeaponSwitch('PISTOL');
 };
 
+// 지금 든 종결 무기의 갈래 강화를 한 단계 올린다. 서버가 반대쪽 갈래를 지운다.
+const raiseHeldWeaponPath = (index: 0 | 1) => {
+  const { stats, upgradeRanks } = useProgressionStore.getState().snapshot;
+  const path = WEAPON_PATHS[stats.secondaryWeapon]?.[index];
+  if (!path) return;
+  grant({ [path]: Math.min(maxRankOf(path), (upgradeRanks[path] ?? 0) + 1) });
+};
+
 // 지금 든 종결 무기의 전용 강화 랭크를 바꾼다. 서버가 알려준 보조무기를 기준으로 하므로 다른 증강과 섞이지 않는다.
 const setHeldWeaponMastery = (nextRank: (current: number, max: number) => number) => {
   const { stats, upgradeRanks } = useProgressionStore.getState().snapshot;
@@ -50,7 +58,9 @@ export const useAugmentLeva = () => {
       rank: { value: 1, min: 0, max: DEFAULT_MAX_RANK, step: 1 },
       // 0이면 그 증강을 뺀다. 최대 랭크를 넘는 값은 서버가 자른다.
       'set rank': button((get) => grant({ [get(`${AUGMENT_FOLDER}.augment`) as UpgradeId]: get(`${AUGMENT_FOLDER}.rank`) as number })),
-      'max all': button(() => grant(Object.fromEntries(GENERAL.map(id => [id, maxRankOf(id)])))),
+      // 갈래(넷 중 하나) 증강은 서로 지우므로 일괄 지급에서 뺀다. 필요하면 드롭다운으로 하나만 지급한다.
+      'max all': button(() => grant(Object.fromEntries(GENERAL.filter(id => !id.startsWith('GRENADE_') || id === 'GRENADE_POWER')
+        .map(id => [id, maxRankOf(id)])))),
       'clear all': button(() => grant(Object.fromEntries(
         Object.keys(useProgressionStore.getState().snapshot.upgradeRanks).map(id => [id, 0])))),
       // 실제 레벨업과 같은 경로로 증강 선택 카드를 띄운다.
@@ -70,6 +80,9 @@ export const useAugmentLeva = () => {
       'mastery +1': button(() => setHeldWeaponMastery((current, max) => Math.min(max, current + 1))),
       'mastery max': button(() => setHeldWeaponMastery((_, max) => max)),
       'mastery clear': button(() => setHeldWeaponMastery(() => 0)),
+      // 갈래 A/B 순서는 증강 목록(catalog WEAPON_PATHS)과 같다. 예: 레이저는 A 과열, B 집중.
+      'path A +1': button(() => raiseHeldWeaponPath(0)),
+      'path B +1': button(() => raiseHeldWeaponPath(1)),
     }, {
       render: (get) => get('Runtime.scene') === 'EMBER_PLANET',
       collapsed: true,
