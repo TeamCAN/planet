@@ -17,7 +17,7 @@ const geometry = new THREE.BoxGeometry(1.4, 1.4, 1.4);
 const material = new THREE.MeshBasicMaterial();
 
 function shoot(distance: number, obstruction: 'none' | 'muzzle' | 'camera', lastRound = false,
-  weaponId: 'RIFLE' | 'PISTOL' = 'RIFLE', tilt = 0) {
+  weaponId: 'RIFLE' | 'PISTOL' = 'RIFLE', tilt = 0, targetKind: 'enemy' | 'player' = 'enemy') {
   const rotation = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), tilt);
   const world = createWorld();
   const physics = new RAPIER.World({ x: 0, y: 0, z: 0 });
@@ -34,8 +34,16 @@ function shoot(distance: number, obstruction: 'none' | 'muzzle' | 'camera', last
   // Intentionally stale matrices: the shot must use the final animated transform.
   model.updateMatrixWorld();
   model.scale.set(1.15, 0.9, 1.15);
-  world.spawn(EnemyRef(), ThreeRef(model));
-  world.query(EnemyRef).updateEach(([enemy]) => { enemy.id = 'near-target'; });
+  if (targetKind === 'enemy') {
+    world.spawn(EnemyRef(), ThreeRef(model));
+    world.query(EnemyRef).updateEach(([enemy]) => { enemy.id = 'near-target'; });
+  } else {
+    const remote = physics.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(model.position.x, model.position.y, model.position.z));
+    remote.userData = { peerId: 'remote-player' };
+    physics.createCollider(RAPIER.ColliderDesc.capsule(0.7, 0.5)
+      .setCollisionGroups((0x0080 << 16) | 0xffff), remote);
+  }
   if (obstruction !== 'none') {
     const at = (obstruction === 'muzzle' ? new THREE.Vector3(0.34, 1.24, -0.96) : new THREE.Vector3(0, 1, 2)).applyQuaternion(rotation);
     physics.createCollider(RAPIER.ColliderDesc.cuboid(0.15, 0.15, 0.15)
@@ -56,6 +64,10 @@ function shoot(distance: number, obstruction: 'none' | 'muzzle' | 'camera', last
   assert.ok(Math.hypot(projected.x, projected.y) < 1e-6, `impact must project to crosshair: ${projected.toArray()}`);
   assert.equal(candidates.length, obstruction === 'camera' ? 0 : 1);
   if (candidates[0]) assert.deepEqual(candidates[0].hitPosition, fire.tracerTarget);
+  if (candidates[0] && targetKind === 'player') {
+    assert.equal(candidates[0].targetKind, 'player');
+    assert.equal(candidates[0].targetId, 'remote-player');
+  }
   player.destroy();
   world.destroy(); physics.free();
 }
@@ -65,6 +77,8 @@ function shoot(distance: number, obstruction: 'none' | 'muzzle' | 'camera', last
 shoot(3.1, 'muzzle');
 for (const distance of [0.81, 0.82, 0.9, 1, 2, 3.1, 5, 30, 100]) shoot(distance, 'none');
 shoot(5, 'camera'); // A wall on the actual aim ray must still block damage.
+shoot(5, 'none', false, 'RIFLE', 0, 'player');
+shoot(5, 'camera', false, 'RIFLE', 0, 'player');
 shoot(2, 'none', true); // Auto reload must preserve the last ADS round's direction.
 for (const tilt of [0, Math.PI / 3, Math.PI / 2, Math.PI]) {
   shoot(2, 'muzzle', false, 'PISTOL', tilt);

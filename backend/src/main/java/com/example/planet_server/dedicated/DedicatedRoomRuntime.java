@@ -1390,7 +1390,8 @@ public class DedicatedRoomRuntime {
 					|| room.playerHealth.getOrDefault(playerId, 100.0) <= 0) return Optional.of(rejected);
 			if ("player".equals(data.path("targetKind").asText())) {
 				Vec3 targetPosition = requesterPosition(room, target);
-				if (target.equals(playerId) || targetPosition == null || room.playerHealth.getOrDefault(target, 0.0) <= 0
+				if (!inEnemyScene(room, playerId) || !inEnemyScene(room, target)
+						|| target.equals(playerId) || targetPosition == null || room.playerHealth.getOrDefault(target, 0.0) <= 0
 						|| !isValidHitscanCandidate(room, playerId, new EnemySnapshot(target, targetPosition.toPosition(),
 							Rotation.IDENTITY, 100, 100, false, 0), weapon, data)) return Optional.of(rejected);
 				double applied = damagePlayerByPlayer(room, target, "PISTOL".equals(weapon)
