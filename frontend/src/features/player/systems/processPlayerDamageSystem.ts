@@ -15,6 +15,7 @@ import { getDamageDirection, isRearDamageDirection } from '../damage/damageDirec
 import { useDamageFeedbackStore } from '../damage/useDamageFeedbackStore';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { Quaternion } from 'three';
+import { usePlayerHitStore } from '../damage/usePlayerHitStore';
 
 const damageCameraRotation = new Quaternion();
 
@@ -33,6 +34,17 @@ export function processPlayerDamageSystem(world?: World) {
       const previousRevision = useRemotePlayerStore.getState().remoteHealth[playerId]?.revision ?? -1;
       if (healthRevision !== undefined && healthRevision < previousRevision) continue;
       useRemotePlayerStore.getState().updateRemoteHealth(playerId, hp, healthRevision ?? 0);
+      const hitStore = usePlayerHitStore.getState();
+      if (hp === 0 || initialSync || damage === 0) hitStore.remove(playerId);
+      else if (useSceneStore.getState().currentScene === 'EMBER_PLANET'
+        && Number.isFinite(damage) && damage > 0
+        && !(healthRevision !== undefined && healthRevision >= 0 && healthRevision === previousRevision)) {
+        const transform = useRemotePlayerStore.getState().remotePlayers[playerId];
+        if (transform?.scene === 'EMBER_PLANET' && damageKind !== 'BLEED' && damageKind !== 'ENVIRONMENT') {
+          const direction = damageKind ? getDamageDirection(sourcePosition, transform.position, transform.position) : null;
+          hitStore.push(playerId, direction, damage);
+        }
+      }
       reportKill();
       if (hp === 0) {
         useRemoteSnowballStore.getState().removeSnowball(playerId);
@@ -49,12 +61,17 @@ export function processPlayerDamageSystem(world?: World) {
     reportKill();
     if (hp === 0 || initialSync || (damage === 0 && hp === maxHealth)) {
       useDamageFeedbackStore.getState().clear();
+      usePlayerHitStore.getState().remove(playerId ?? useNetworkStore.getState().playerId ?? "local");
     } else if (world && useSceneStore.getState().currentScene === 'EMBER_PLANET'
       && usePlayerDeathStore.getState().status === 'alive' && Number.isFinite(damage) && damage > 0
       && !(healthRevision !== undefined && healthRevision >= 0 && healthRevision === previousRevision)) {
       world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
         const direction = damageKind === 'BLEED' || damageKind === 'ENVIRONMENT'
           ? null : getDamageDirection(sourcePosition, character.position, character.up);
+        if (damageKind !== 'BLEED' && damageKind !== 'ENVIRONMENT') {
+          usePlayerHitStore.getState().push(playerId ?? useNetworkStore.getState().playerId ?? 'local',
+            damageKind ? direction : null, damage);
+        }
         const cameraState = useCameraStore.getState();
         const camera = cameraState.isDebugCamera
           ? cameraState.debugCameraRef ?? cameraState.basicCameraRef : cameraState.basicCameraRef;

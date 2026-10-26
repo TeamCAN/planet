@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { usePlayerHitStore } from '../features/player/damage/usePlayerHitStore';
 import { createWorld } from 'koota';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { CharacterRef, type Character } from '../core/traits/CharacterRef';
@@ -92,6 +93,9 @@ function apply(event: PlayerDamagePayload) {
 }
 try {
   apply(hit);
+  const modelHit = usePlayerHitStore.getState().hits.local;
+  assert.ok(modelHit);
+  assert.deepEqual(modelHit.direction?.toArray(), [0, 0, 1]);
   assert.equal(useDamageFeedbackStore.getState().hits.length, 1);
   const rearDeadline = useDamageFeedbackStore.getState().rearHitUntil;
   near(rearDeadline - useDamageFeedbackStore.getState().hits[0].createdAt, 200);
@@ -106,6 +110,23 @@ try {
   apply({ ...hit, playerId: 'other' });
   assert.equal(useDamageFeedbackStore.getState().hits[0].damage, 10);
   assert.equal(useDamageFeedbackStore.getState().rearHitUntil, rearDeadline, 'duplicate hits cannot refresh the flash');
+  assert.equal(usePlayerHitStore.getState().hits.local, modelHit);
+  useRemotePlayerStore.setState({ remotePlayers: { other: { position: { x: 0, y: 500, z: 0 },
+    rotation: { x: 0, y: 0, z: 0, w: 1 }, scene: 'EMBER_PLANET' } } });
+  apply({ ...hit, playerId: 'other', healthRevision: 2 });
+  const remoteHit = usePlayerHitStore.getState().hits.other;
+  assert.ok(remoteHit);
+  apply({ ...hit, playerId: 'other', healthRevision: 2 });
+  apply({ ...hit, playerId: 'other', healthRevision: 1 });
+  assert.equal(usePlayerHitStore.getState().hits.other, remoteHit);
+  apply({ ...hit, playerId: 'other', healthRevision: 3, initialSync: true });
+  assert.equal(usePlayerHitStore.getState().hits.other, undefined);
+  apply({ ...hit, playerId: 'other', healthRevision: 4, damageKind: 'BLEED' });
+  assert.equal(usePlayerHitStore.getState().hits.other, undefined);
+  apply({ ...hit, playerId: 'other', healthRevision: 5, damage: 200 });
+  assert.equal(usePlayerHitStore.getState().hits.other.strength, 1);
+  apply({ ...hit, playerId: 'other', healthRevision: 6, hp: 0 });
+  assert.equal(usePlayerHitStore.getState().hits.other, undefined);
   feedback.clear();
   apply({ ...hit, healthRevision: 2, initialSync: true });
   apply({ ...hit, healthRevision: 3, damage: 0 });
@@ -169,8 +190,13 @@ try {
   useSceneStore.setState({ currentScene: 'EMBER_PLANET' });
   assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
   feedback.push(visibleHit);
+  usePlayerHitStore.getState().push('local', rear, 10);
   useNetworkStore.setState({ roomId: 'new-room', connectionState: 'connected' });
   assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
+  assert.deepEqual(usePlayerHitStore.getState().hits, {});
+  usePlayerHitStore.getState().push('other', rear, 10);
+  useRemotePlayerStore.getState().removeRemotePlayer('other');
+  assert.equal(usePlayerHitStore.getState().hits.other, undefined);
   feedback.push(visibleHit);
   useNetworkStore.setState({ connectionState: 'disconnected' });
   assert.equal(useDamageFeedbackStore.getState().hits.length, 0);
