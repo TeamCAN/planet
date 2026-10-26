@@ -2,7 +2,7 @@ import { trait, type Entity } from "koota";
 import * as THREE from "three";
 import type { WeaponId } from "@/features/weapon/weaponDefs";
 
-export type HitscanTargetKind = "targetDummy" | "enemy";
+export type HitscanTargetKind = "targetDummy" | "enemy" | "player";
 
 export interface HitscanTargetCandidate {
   shotId: string;
