@@ -1,8 +1,8 @@
 // Keep these values in step with ActivityLeases.java. No client/server wall-clock comparison.
-export const ACTIVITY_PROTOCOL_VERSION = 1;
-export const ACTIVITY_LEASE_MS = 1000;
+export const ACTIVITY_PROTOCOL_VERSION = 2;
+export const ACTIVITY_LEASE_MS = 3000;
 export const ACTIVITY_PROBE_INTERVAL_MS = 250;
-export const ACTIVITY_MAX_RTT_MS = 500;
+export const ACTIVITY_MAX_RTT_MS = 2000;
 
 export interface ActivityProbe {
   generation: string;

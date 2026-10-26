@@ -14,6 +14,7 @@ assert.equal(connection.token(0), null);
 const initial = connection.probe(0);
 assert.equal(connection.accept(initial, 'room', 'lease', 80), true);
 assert.equal(connection.token(999), 'lease');
+assert.equal(connection.token(2000), 'lease', 'a delayed probe must not stop movement under load');
 assert.equal(connection.token(ACTIVITY_LEASE_MS), null);
 // Both the outage tail and an old reply arriving just before a delayed watchdog are rejected.
 assert.equal(connection.accept(initial, 'room', 'old-reply', 5000), false);
@@ -21,12 +22,12 @@ assert.ok(connection.probe(5000));
 connection.begin('room', 6000);
 assert.equal(connection.accept(initial, 'room', 'previous-connection', 6000), false);
 const delayed = connection.probe(6000);
-assert.equal(connection.accept(delayed, 'room', 'too-slow', 6501), false);
-const recent = connection.probe(6501);
-assert.equal(connection.accept(recent, 'room', 'fresh', 6550), true);
-assert.equal(connection.accept(delayed, 'room', 'reordered', 6551), false);
+assert.equal(connection.accept(delayed, 'room', 'too-slow', 8001), false);
+const recent = connection.probe(8001);
+assert.equal(connection.accept(recent, 'room', 'fresh', 8050), true);
+assert.equal(connection.accept(delayed, 'room', 'reordered', 8051), false);
 connection.clear();
-assert.equal(connection.token(6552), null);
+assert.equal(connection.token(8052), null);
 for (const type of ['transform', 'weaponFire', 'weaponHitscanCandidate', 'snowballImpact', 'snowTrail',
   'grenadeThrow', 'grenadeExplode', 'itemPickup', 'activeSkillRequest', 'playerDeathRequest', 'playerRespawnRequest']) {
   assert.equal(isPlayerActivity(type), true);
@@ -38,6 +39,10 @@ connection.begin('room', 7000);
 const beforeHide = connection.probe(7000);
 assert.equal(connection.accept(beforeHide, 'room', 'visible-lease', 7010), true);
 assert.equal(connection.token(7020), 'visible-lease');
+const slowProbe = connection.probe(7300);
+assert.equal(connection.accept(slowProbe, 'room', 'busy-renderer-lease', 8250), true,
+  'a delayed response from a busy second browser renews activity');
+assert.equal(connection.token(9700), 'busy-renderer-lease');
 assert.equal(connection.expired(120000), true);
 assert.ok(connection.probe(120000));
 assert.equal(connection.accept(beforeHide, 'room', 'delayed-hidden-reply', 120000), false);
@@ -45,7 +50,7 @@ const afterReturn = connection.probe(240000);
 assert.equal(connection.accept(beforeHide, 'room', 'old-lease', 240010), false);
 assert.equal(connection.accept(afterReturn, 'room', 'resumed-lease', 240010), true);
 assert.equal(connection.token(240020), 'resumed-lease');
-assert.equal(connection.expired(241000), true, 'visible outages still expire');
+assert.equal(connection.expired(240000 + ACTIVITY_LEASE_MS), true, 'visible outages still expire');
 
 // Recovery must remove movement/impact accumulated while no activity could reach the server.
 const bodyCalls = {};
