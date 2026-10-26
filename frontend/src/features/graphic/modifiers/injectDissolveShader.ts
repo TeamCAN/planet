@@ -8,11 +8,17 @@ import {
 
 export { createDissolveUniforms, type DissolveUniforms };
 
+const shaders = new WeakMap<DissolveUniforms, ReturnType<typeof createDissolveShader>>();
+
 export const injectDissolveShader = (
   material: NodeMaterial,
   uniforms: DissolveUniforms,
 ): void => {
-  const shader = createDissolveShader(uniforms);
+  let shader = shaders.get(uniforms);
+  if (!shader) {
+    shader = createDissolveShader(uniforms);
+    shaders.set(uniforms, shader);
+  }
   material.maskNode = material.maskNode
     ? material.maskNode.and(shader.visibleNode)
     : shader.visibleNode;

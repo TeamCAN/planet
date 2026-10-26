@@ -1,0 +1,40 @@
+{
+  "capturedAt": "2026-10-25T16:23:19.653Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "backend": "webgl2",
+      "passed": [
+        "rear targets",
+        "no mirror flip",
+        "local model exclusion",
+        "main preservation",
+        "GPU composite",
+        "20Hz cache",
+        "state restoration",
+        "aim scale and opacity",
+        "rear hit flash and expiry",
+        "aim restoration",
+        "configured layouts and sizes",
+        "disabled rendering"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "passed": [
+        "rear targets",
+        "no mirror flip",
+        "local model exclusion",
+        "main preservation",
+        "GPU composite",
+        "20Hz cache",
+        "state restoration",
+        "aim scale and opacity",
+        "rear hit flash and expiry",
+        "aim restoration",
+        "configured layouts and sizes",
+        "disabled rendering"
+      ]
+    }
+  ]
+}

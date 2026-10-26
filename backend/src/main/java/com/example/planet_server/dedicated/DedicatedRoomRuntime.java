@@ -275,7 +275,7 @@ public class DedicatedRoomRuntime {
     public record ProgressionResult(PlayerProgression.Snapshot state, String result) {}
     public record SkillEvent(String id, String playerId, String skillId, Position origin, List<Position> targets, double radius) {}
 
-	private record PlayerPosition(String playerId, Vec3 position) {}
+	record PlayerPosition(String playerId, Vec3 position) {}
 
 	private static final class SnowTrailBudget {
 		double tokens = SNOW_TRAIL_BURST;
@@ -807,6 +807,7 @@ public class DedicatedRoomRuntime {
 			Map<String, Vec3> slotPlayers = new HashMap<>(), slotEnemies = new HashMap<>();
 			players.forEach(player -> slotPlayers.put(player.playerId(), player.position()));
 			enemyPositions.forEach(enemy -> slotEnemies.put(enemy.playerId(), enemy.position()));
+			EnemySeparationIndex separationIndex = new EnemySeparationIndex(enemyPositions, ENEMY_MOVE_SEPARATION_RADIUS);
 			room.meleeSlots.begin(slotPlayers, slotEnemies, tuning.melee(), now, this::isSlotStandable);
 
 			for (var entry : room.enemies.entrySet()) {
@@ -876,7 +877,8 @@ public class DedicatedRoomRuntime {
 				boolean holding = spot != null || overflow;
 
 				Vec3 separation = new Vec3(0, 0, 0);
-				for (PlayerPosition other : enemyPositions) {
+				for (EnemySeparationIndex.Neighbor neighbor : separationIndex.nearby(position)) {
+					PlayerPosition other = neighbor.enemy();
 					if (other.playerId().equals(enemyId)) continue;
 					double distance = position.distanceTo(other.position());
 					if (distance <= 1e-6 || distance >= ENEMY_MOVE_SEPARATION_RADIUS) continue;
@@ -1388,7 +1390,8 @@ public class DedicatedRoomRuntime {
 					|| room.playerHealth.getOrDefault(playerId, 100.0) <= 0) return Optional.of(rejected);
 			if ("player".equals(data.path("targetKind").asText())) {
 				Vec3 targetPosition = requesterPosition(room, target);
-				if (target.equals(playerId) || targetPosition == null || room.playerHealth.getOrDefault(target, 0.0) <= 0
+				if (!inEnemyScene(room, playerId) || !inEnemyScene(room, target)
+						|| target.equals(playerId) || targetPosition == null || room.playerHealth.getOrDefault(target, 0.0) <= 0
 						|| !isValidHitscanCandidate(room, playerId, new EnemySnapshot(target, targetPosition.toPosition(),
 							Rotation.IDENTITY, 100, 100, false, 0), weapon, data)) return Optional.of(rejected);
 				double applied = damagePlayerByPlayer(room, target, "PISTOL".equals(weapon)

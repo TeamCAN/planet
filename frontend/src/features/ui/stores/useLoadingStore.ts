@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export type ShaderStatus = 'idle' | 'compiling' | 'complete';
 export type GeometryStage = 'checking-cache' | 'loading-cache' | 'generating';
-export type PlayerSpawnStatus = 'idle' | 'resolving' | 'ready';
+export type PlayerSpawnStatus = 'idle' | 'resolving' | 'ready' | 'failed';
 
 interface LoadingState {
   isTransitionComplete: boolean; // 로딩창의 완전한 종료 여부
@@ -16,6 +16,7 @@ interface LoadingState {
   gpuPreparationLabel: string;
   hasSceneWork: boolean;
   playerSpawnStatus: PlayerSpawnStatus;
+  playerSpawnError: string | null;
   isPlayerPhysicsFrozen: boolean;
   setTransitionComplete: (complete: boolean) => void;
   setWorldRevealActive: (active: boolean) => void;
@@ -31,6 +32,7 @@ interface LoadingState {
   setPlayerPhysicsFrozen: (frozen: boolean) => void;
   beginPlayerSpawn: () => void;
   completePlayerSpawn: () => void;
+  failPlayerSpawn: (message: string) => void;
 }
 
 export const useLoadingStore = create<LoadingState>((set) => ({
@@ -45,6 +47,7 @@ export const useLoadingStore = create<LoadingState>((set) => ({
   gpuPreparationLabel: '',
   hasSceneWork: false,
   playerSpawnStatus: 'idle',
+  playerSpawnError: null,
   isPlayerPhysicsFrozen: true,
   setTransitionComplete: (complete) => set({
     isTransitionComplete: complete,
@@ -78,6 +81,7 @@ export const useLoadingStore = create<LoadingState>((set) => ({
     gpuPreparationLabel: '',
     hasSceneWork: false,
     playerSpawnStatus: state.playerSpawnStatus === 'resolving' ? 'resolving' : 'idle',
+    playerSpawnError: null,
     isPlayerPhysicsFrozen: true,
   })),
   beginGpuPreparation: (total) => set({
@@ -95,7 +99,9 @@ export const useLoadingStore = create<LoadingState>((set) => ({
   setPlayerPhysicsFrozen: (frozen) => set({ isPlayerPhysicsFrozen: frozen }),
   beginPlayerSpawn: () => set({
     playerSpawnStatus: 'resolving',
+    playerSpawnError: null,
     isPlayerPhysicsFrozen: true,
   }),
-  completePlayerSpawn: () => set({ playerSpawnStatus: 'ready' }),
+  completePlayerSpawn: () => set(state => state.playerSpawnStatus === 'failed' ? state : { playerSpawnStatus: 'ready', playerSpawnError: null }),
+  failPlayerSpawn: (message) => set({ playerSpawnStatus: 'failed', playerSpawnError: message, isPlayerPhysicsFrozen: true }),
 }));

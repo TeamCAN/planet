@@ -6,8 +6,10 @@ import { WeaponRef } from "@/core/traits/WeaponRef";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
 import { playerSettings } from "@/features/player/constants";
-import { applyMovementBurst, startMovementBurst } from "@/features/player/movementBurst";
+import { applyMovementBurst, clearMovementBurst, startMovementBurst } from "@/features/player/movementBurst";
 import { useProgressionStore } from "@/features/progression/useProgressionStore";
+import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 const _cameraForward = new THREE.Vector3();
 const _cameraRight = new THREE.Vector3();
@@ -23,6 +25,20 @@ const BLINK_DOUBLE_TAP_MS = 280;
 const BLINK_TRAVEL_MS = 90;
 let _boostWasHeld = false;
 let _lastBoostPressAt = -Infinity;
+
+export function resetTpsPlayerMovementState() {
+  clearMovementBurst();
+  _faceCameraUntil = 0;
+  _boostWasHeld = false;
+  _lastBoostPressAt = -Infinity;
+}
+
+usePlayerDeathStore.subscribe((state, previous) => {
+  if (state.status === 'dead' && previous.status !== 'dead') resetTpsPlayerMovementState();
+});
+useSceneStore.subscribe((state, previous) => {
+  if (state.currentScene !== previous.currentScene) resetTpsPlayerMovementState();
+});
 
 export const updateTpsPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();

@@ -4,6 +4,10 @@ import { updateRearViewCamera } from '../features/camera/rearView/rearViewCamera
 import { getRendererBackendName } from '../features/graphic/renderer/rendererCapabilities';
 import { createDefaultRearViewSettings } from '../features/accounts/settings/constants';
 import type { RearViewSettings } from '../features/accounts/settings/types';
+import { createWorld } from 'koota';
+import { Cullable } from '../core/traits/Cullable';
+import { createGeometryCullingTarget, updateCullingSystem } from '../core/systems/updateCullingSystem';
+import { withRearViewCulling } from '../features/camera/rearView/withRearViewCulling';
 import { getRearViewRect } from '../features/camera/rearView/rearViewLayout';
 
 /** Isolated GPU fixture: exercise the actual pass without loading the combat planet. */
@@ -32,11 +36,21 @@ export async function testRearViewBrowser(forceWebGL = false) {
   camera.position.set(0, 1, 0); camera.updateMatrixWorld();
   const pass = new RearViewPass();
   const output = new THREE.RenderTarget(640, 480);
+  const world = createWorld();
+  for (const mesh of [red, green]) world.spawn(Cullable(createGeometryCullingTarget(mesh, scene, geometry,
+    { occluderRadius: 0, insideBehavior: 'show', frustumCulling: true })));
+  updateCullingSystem(world, camera, scene);
+  assert(!red.visible && !green.visible, 'main camera must cull the rear-only objects in this fixture');
+  const renderRear = (now: number, presentation?: Parameters<RearViewPass['render']>[3]) => {
+    const render = () => pass.render(renderer, scene, now, presentation);
+    if (pass.needsUpdate(now)) withRearViewCulling(world, pass.camera, render); else render();
+    assert(!red.visible && !green.visible, 'rear rendering must restore main camera visibility');
+  };
   try {
     renderer.setRenderTarget(output);
     renderer.render(scene, camera);
     updateRearViewCamera(pass.camera, camera, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
-    pass.render(renderer, scene, 0);
+    renderRear(0);
     assert(renderer.getRenderTarget() === output && renderer.autoClear, 'render target and autoClear restoration');
     assert(local.visible && weapon.visible, 'local model and weapon visibility restoration');
     const projectedRed = red.position.clone().project(pass.camera);
@@ -63,9 +77,9 @@ export async function testRearViewBrowser(forceWebGL = false) {
     const originalRender = renderer.render.bind(renderer);
     let rearRenders = 0;
     renderer.render = (value, view) => { if (value === scene) rearRenders++; originalRender(value, view); };
-    pass.render(renderer, scene, 25);
+    renderRear(25);
     assert(rearRenders === 0, 'cached rear image must be reused between 20Hz updates');
-    pass.render(renderer, scene, 50);
+    renderRear(50);
     assert(rearRenders === 1, 'rear image must refresh after 50ms');
     renderer.render = originalRender;
     const readScreen = (x: number, topY: number) => read(output, x,
@@ -73,7 +87,7 @@ export async function testRearViewBrowser(forceWebGL = false) {
     const drawPresentation = (now: number, aimBlend: number, rearHitUntil: number, settings?: RearViewSettings) => {
       renderer.setRenderTarget(output);
       renderer.render(scene, camera);
-      pass.render(renderer, scene, now, { aimBlend, rearHitUntil, settings });
+      renderRear(now, { aimBlend, rearHitUntil, settings });
     };
     const originalCameraRotation = camera.quaternion.clone();
     drawPresentation(100, 1, 0);
@@ -106,7 +120,7 @@ export async function testRearViewBrowser(forceWebGL = false) {
     }
     let disabledRenders = 0;
     renderer.render = (value, view) => { disabledRenders++; originalRender(value, view); };
-    pass.render(renderer, scene, 800, { aimBlend: 0, rearHitUntil: 0, settings: { ...createDefaultRearViewSettings(), enabled: false } });
+    renderRear(800, { aimBlend: 0, rearHitUntil: 0, settings: { ...createDefaultRearViewSettings(), enabled: false } });
     assert(disabledRenders === 0, 'disabled preference must suppress all GPU work');
     renderer.render = originalRender;
     drawPresentation(850, 0, 0, createDefaultRearViewSettings());
@@ -125,6 +139,7 @@ export async function testRearViewBrowser(forceWebGL = false) {
     return { backend: getRendererBackendName(renderer), passed: ['rear targets', 'no mirror flip', 'local model exclusion', 'main preservation', 'GPU composite', '20Hz cache', 'state restoration', 'aim scale and opacity', 'rear hit flash and expiry', 'aim restoration', 'configured layouts and sizes', 'disabled rendering'] };
   } finally {
     renderer.setRenderTarget(null);
+    world.destroy();
     pass.dispose(); output.dispose(); geometry.dispose(); materials.forEach(material => material.dispose());
     renderer.dispose();
   }

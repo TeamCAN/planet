@@ -7,6 +7,7 @@ import { setEntryPlanetMotionTarget } from '@/scenes/entry/entryPlanetTransition
 import { useSpawnStore } from '@/features/spawn/stores/useSpawnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { useEntryUiStore } from '@/scenes/stores/useEntryUiStore';
+import { PlayerSpawnFailureOverlay } from '@/features/spawn/PlayerSpawnFailureOverlay';
 
 import { coverPlanetReturn, usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 
@@ -53,6 +54,7 @@ export function PlayerDeathOverlayHost({ currentScene, lobbyScene = 'PLANET_SELE
     <>
       <PlayerDeathNetworkBridge />
       <PlayerDeathOverlay onMoveToLobby={handleMoveToLobby} />
+      <PlayerSpawnFailureOverlay onExit={handleMoveToLobby} />
     </>
   );
 }

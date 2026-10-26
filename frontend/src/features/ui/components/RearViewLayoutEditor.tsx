@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { activateModalFocus } from '@/features/ui/modalFocus';
 import { createPortal } from 'react-dom';
 import { createDefaultRearViewSettings } from '@/features/accounts/settings/constants';
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
@@ -13,21 +14,8 @@ export default function RearViewLayoutEditor({ onClose }: { onClose: () => void 
   const rect = getRearViewRect(width, height, 1, draft, insets);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    dialog.current?.querySelector<HTMLButtonElement>('.rear-view-layout-editor__mirror')?.focus();
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Tab') {
-        const controls = [...dialog.current!.querySelectorAll<HTMLElement>('button,select')];
-        const next = event.shiftKey ? controls.at(-1)! : controls[0];
-        if (document.activeElement === (event.shiftKey ? controls[0] : controls.at(-1))) { event.preventDefault(); next.focus(); }
-      }
-      if (event.code !== 'Escape') return;
-      event.preventDefault(); event.stopImmediatePropagation(); onClose();
-    };
-    window.addEventListener('keydown', escape, true);
-    return () => { window.removeEventListener('keydown', escape, true); if (previousFocus?.isConnected) previousFocus.focus(); };
-  }, [onClose]);
+  const closeEditor = useEffectEvent(onClose);
+  useLayoutEffect(() => activateModalFocus(dialog.current!, { onEscape: () => closeEditor() }), []);
   const move = (x: number, y: number) => setDraft(current => ({ ...current,
     customPosition: { x: Math.max(0, Math.min(1, x / width)), y: Math.max(0, Math.min(1, y / height)) },
   }));
@@ -36,7 +24,7 @@ export default function RearViewLayoutEditor({ onClose }: { onClose: () => void 
     useSettingsStore.getState().updateSettings({ hud: { rearView: { ...draft, customPosition } } });
     onClose();
   };
-  return createPortal(<div ref={dialog} className="rear-view-layout-editor" role="dialog" aria-modal="true" aria-label="백미러 배치 편집"
+  return createPortal(<div ref={dialog} tabIndex={-1} className="rear-view-layout-editor" role="dialog" aria-modal="true" aria-label="백미러 배치 편집"
     onPointerMove={event => {
       if (drag.current?.id === event.pointerId) move(event.clientX - drag.current.x, event.clientY - drag.current.y);
     }}

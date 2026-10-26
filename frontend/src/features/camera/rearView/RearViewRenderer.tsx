@@ -13,6 +13,7 @@ import { getRearViewEyeHeight, updateRearViewCamera } from './rearViewCamera';
 import { isRearViewActive, subscribeRearViewInvalidation } from './rearViewLifecycle';
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
 import { useRearViewViewport } from './useRearViewViewport';
+import { withRearViewCulling } from './withRearViewCulling';
 
 export default function RearViewRenderer({ enabled = true }: { enabled?: boolean }) {
   const world = useWorld();
@@ -41,10 +42,14 @@ export default function RearViewRenderer({ enabled = true }: { enabled?: boolean
       const eyeHeight = getRearViewEyeHeight(player.world, player.position, player.up, player.isProne ? 0.45 : 1, player.rigidBody);
       updateRearViewCamera(pass.camera, camera, player.position, player.up, eyeHeight);
     }
-    runtime.run(() => pass.render(gl as unknown as WebGPURenderer, scene, now, {
+    const render = () => pass.render(gl as unknown as WebGPURenderer, scene, now, {
       aimBlend: getAimBlend(), rearHitUntil: useDamageFeedbackStore.getState().rearHitUntil,
       settings: useSettingsStore.getState().settings.hud.rearView, insets,
-    }), 'rear view');
+    });
+    runtime.run(() => {
+      if (pass.needsUpdate(now)) withRearViewCulling(world, pass.camera, render);
+      else render();
+    }, 'rear view');
   }, FRAME_PRIORITY.rearView);
   return null;
 }
