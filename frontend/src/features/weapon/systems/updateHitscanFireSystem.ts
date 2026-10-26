@@ -24,6 +24,8 @@ import { getSecondaryWeaponDef, getSecondaryWeaponId, getWeaponDef, getWeaponRec
 import { canReloadAmmo } from "@/features/weapon/weaponAmmo";
 import { addCameraRecoil } from "@/features/camera/cameraInputBuffer";
 import { sound } from "@/features/audio/sound";
+import { PATH_TUNING, pathRank } from "@/features/progression/catalog";
+import { findLaserFocusTarget } from "@/features/weapon/laserFocus";
 
 const EMPTY_CLICK_MS = 260;
 const KATANA_DASH_MS = 160;
@@ -41,6 +43,10 @@ const _intendedHitPosition = new THREE.Vector3();
 const _spreadAxisA = new THREE.Vector3();
 const _spreadAxisB = new THREE.Vector3();
 const _spreadReference = new THREE.Vector3(0, 1, 0);
+const _focusTarget = new THREE.Vector3();
+// 과열 갈래: 광선이 끊기지 않고 이어진 시작 시각과 마지막으로 그린 시각
+let laserStreakFrom = 0;
+let laserDrawnAt = -Infinity;
 
 function isSurfaceCollider(collider: { collisionGroups: () => number }) {
   const membership = (collider.collisionGroups() >>> 16) & 0xffff;
@@ -104,7 +110,16 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       _modelRay.setFromCamera(_screenCenter, camera);
       const beamAim = resolveAimRay(world, rapierWorld, _modelRay.ray.origin, _modelRay.ray.direction, secondary.range, character.rigidBody);
       getHeldWeaponMuzzleWorldPosition(character, weapon.isAiming, _muzzleOrigin);
-      showLiveLaserBeam(_muzzleOrigin, beamAim.point, now);
+      const snapshot = useProgressionStore.getState().snapshot;
+      if (now - laserDrawnAt > PATH_TUNING.laserStreakGapMs) laserStreakFrom = now;
+      laserDrawnAt = now;
+      const overload = pathRank(snapshot, "MASTER_LASER_OVERLOAD");
+      const ramp = Math.min(1, (now - laserStreakFrom) / PATH_TUNING.laserOverloadRampMs);
+      // 집중 갈래는 조준점 근처의 적에게 광선이 휘어 붙는다.
+      const focused = findLaserFocusTarget(world, _modelRay.ray.origin, _modelRay.ray.direction,
+        PATH_TUNING.laserFocusConeDeg(pathRank(snapshot, "MASTER_LASER_FOCUS")), secondary.range, _focusTarget);
+      showLiveLaserBeam(_muzzleOrigin, focused ? _focusTarget : beamAim.point, now,
+        1 + overload * PATH_TUNING.laserOverloadWidthPerRank * ramp);
     }
     const shouldFire = def.fireMode === "auto" ? weapon.triggerHeld : weapon.triggerPressedThisFrame;
 
@@ -132,7 +147,13 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       weapon.secondaryFiredAt = now;
       if (secondary.gauge === "heat") {
         weapon.secondaryHeat = Math.min(1, weapon.secondaryHeat + SECONDARY_GAUGE.heatPerShot);
-        weapon.secondaryOverheated = weapon.secondaryHeat >= 1;
+        const overheated = weapon.secondaryHeat >= 1;
+        // 광폭 갈래: 과열되는 순간부터 잠시 빨라진다. 주변 피해는 서버가 같은 과열 시점에 낸다.
+        const frenzy = pathRank(useProgressionStore.getState().snapshot, "MASTER_GATLING_FRENZY");
+        if (overheated && !weapon.secondaryOverheated && frenzy > 0) {
+          useProgressionStore.setState({ frenzyUntil: now + PATH_TUNING.frenzyDurationMs(frenzy) });
+        }
+        weapon.secondaryOverheated = overheated;
       }
     }
     if (!secondary?.beam) void sound.play('weaponFire', { volume: 0.45 });
@@ -191,11 +212,18 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     // The crosshair camera ray is the single gameplay ray, as with remote fire.
     // The muzzle is presentation-only: a second ray here can point backwards at
     // close range and replace a visible enemy hit with a surface beside the player.
+    // 집중 갈래는 서버가 직접 대상을 고르므로 명중 후보를 보내지 않는다.
+    const focusCone = weaponId === "PISTOL"
+      ? PATH_TUNING.laserFocusConeDeg(pathRank(useProgressionStore.getState().snapshot, "MASTER_LASER_FOCUS")) : 0;
+    if (focusCone > 0 && findLaserFocusTarget(world, _origin, _direction, focusCone, def.range, _focusTarget)) {
+      _intendedHitPosition.copy(_focusTarget);
+    }
     const visualPayload = { ...payload, tracerTarget: {
       x: _intendedHitPosition.x, y: _intendedHitPosition.y, z: _intendedHitPosition.z,
     } };
     useWeaponFxStore.getState().addFire(visualPayload, false);
     useNetworkStore.getState().syncWeaponFire?.(visualPayload);
+    if (focusCone > 0) return;
     if (!cameraHit && !visibleEnemyId) return;
 
     _hitPosition.copy(_intendedHitPosition);

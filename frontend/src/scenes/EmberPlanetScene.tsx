@@ -11,6 +11,7 @@ import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import WeaponGameplayTick from "@/features/weapon/lifecycles/WeaponGameplayTick";
 import { SkillEffects } from '@/features/progression/SkillEffects';
+import { ShieldBubbles } from '@/features/progression/ShieldBubbles';
 import { AutoAttackDrones } from '@/features/progression/AutoAttackDrones';
 import WeaponFireFxRenderer from "@/features/weapon/WeaponFireFxRenderer";
 import { GrenadeExplosionFxRenderer } from "@/features/weapon/GrenadeExplosionFxRenderer";
@@ -57,6 +58,7 @@ export default function EmberPlanetScene() {
       <PhysicsTick />
       <WeaponGameplayTick />
       <SkillEffects />
+      <ShieldBubbles />
       <AutoAttackDrones />
       <EnemyGameplayTick />
       <NetworkTick active={gameplayRevealed} />

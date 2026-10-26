@@ -7,6 +7,10 @@ import { addCameraShake, addFovPunch } from "@/features/camera/cameraInputBuffer
 import { sound } from "@/features/audio/sound";
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
 import { getSecondaryWeaponDef } from "@/features/weapon/weaponDefs";
+import { WeaponRef } from "@/core/traits/WeaponRef";
+import { IsPlayer } from "@/core/traits/IsPlayer";
+import { pathRank } from "@/features/progression/catalog";
+import { useProgressionStore } from "@/features/progression/useProgressionStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 
 const TARGET_FLASH_MS = 140;
@@ -55,6 +59,15 @@ function applyTargetDummyHitReaction(world: World, hit: HitscanTargetCandidate, 
   });
 }
 
+function refillSecondary(world: World) {
+  const magazineSize = getSecondaryWeaponDef().magazineSize;
+  world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
+    weapon.ammoByWeaponId.PISTOL.magazineAmmo = magazineSize;
+    if (weapon.currentWeaponId === "PISTOL") weapon.isReloading = false;
+  });
+  void sound.play("weaponHitConfirm", { volume: 0.4 });
+}
+
 export function processHitscanFeedback(world: World) {
   const now = performance.now();
   pendingHits.prune(now);
@@ -63,6 +76,9 @@ export function processHitscanFeedback(world: World) {
     if (!hit) continue;
     const settings = getHitFeelSettings(hit.weaponId);
     playHitscanImpactFeedback(hit, settings, false, true, result.killed);
+    // 신속 장전 갈래: 약점으로 처치하면 탄창을 바로 채운다.
+    if (result.killed && result.weakPoint && hit.weaponId === "PISTOL"
+      && pathRank(useProgressionStore.getState().snapshot, "MASTER_SNIPER_RELOAD") > 0) refillSecondary(world);
   }
 
   world.query(HitscanHit).updateEach(([hit], hitEntity) => {
