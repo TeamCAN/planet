@@ -5,7 +5,7 @@ import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import "@/features/ui/styles/planet-select-screen.css";
 import { setEntryPlanetMotionTarget, waitForEntryPlanetMotion } from "@/scenes/entry/entryPlanetTransitionState";
-import { planPlayerSpawn } from "@/features/spawn/playerSpawn";
+import { planEmberSpawn, planPlayerSpawn } from "@/features/spawn/playerSpawn";
 import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers';
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
@@ -118,14 +118,15 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     const network = useNetworkStore.getState();
     if (!useSpawnStore.getState().landingPosition || plannedRoomIdRef.current !== network.roomId
       || plannedSpawnRequestIdRef.current !== network.spawnRequestId) {
-      const planned = planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
+      const planner = selectedPlanet.scene === 'EMBER_PLANET' ? planEmberSpawn : planPlayerSpawn;
+      const planned = planner(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
       useEntryUiStore.getState().setResourcesReady(false);
       useSpawnStore.getState().setLandingPlan(planned);
       markLoading('landing-planned');
       plannedRoomIdRef.current = network.roomId;
       plannedSpawnRequestIdRef.current = network.spawnRequestId;
     }
-  }, []);
+  }, [selectedPlanet.scene]);
   // 미준비 행성은 기존 모델을 유지하고 준비 완료 후 전환
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
@@ -149,14 +150,6 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       markLoading('select-yielded');
       await waitForPlanetAccess(controller.signal);
       markLoading('planet-access-ready', { online: useNetworkStore.getState().connectionState !== 'disconnected' });
-      if (selectedPlanet.scene === 'EMBER_PLANET') {
-        void sound.play('planetEntry', { volume: 0.8 });
-        useSpawnStore.getState().clearLandingPlan();
-        markLoading('gameplay-scene-set');
-        if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
-        launchAbortRef.current = null;
-        return;
-      }
       while (!controller.signal.aborted) {
         await waitForPlanetAccess(controller.signal);
         const network = useNetworkStore.getState();

@@ -10,7 +10,6 @@ import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import SnowballDummy from '@/features/snowball/debug/SnowballDummy';
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import { snowGlobePalette } from "@/features/graphic/visualPalette";
-import { CameraSound } from "@/features/audio/CameraSound";
 import { useLocalPlayerSpawn, type LocalPlayerSpawnPlanners } from "@/features/spawn/hooks/useLocalPlayerSpawn";
 import { planSnowRespawn } from "@/features/spawn/playerSpawn";
 import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
@@ -61,7 +60,6 @@ export function SnowPlanetGameplaySystems({
 
   return <>
     {renderBackground && <color attach="background" args={[snowGlobePalette.space]} />}
-    {active && <CameraSound soundName="frozen" volume={1} />}
     <SphericalGravitySystem gravityStrength={9.81} active={coreActive} />
     {coreActive && <GlobalWindSystem />}
     <WorldTick active={coreActive} />
