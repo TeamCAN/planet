@@ -1,0 +1,49 @@
+﻿{
+  "capturedAt": "2026-10-26T01:14:57.492Z",
+  "actualGameplay": false,
+  "description": "Native Chrome UI and actual R3F/Rapier spawn hook recovery regression",
+  "results": [
+    {
+      "passed": [
+        "menu initial focus",
+        "native Tab/Shift+Tab wrap",
+        "background focus redirect",
+        "empty/hidden/disabled controls",
+        "rear/mobile editor focus ownership",
+        "native child ESC and opener restoration",
+        "game Canvas focus restoration",
+        "cleanup"
+      ]
+    },
+    {
+      "passed": [
+        "terminal failed state",
+        "late ready ignored",
+        "focus and error message",
+        "fresh spawn retry",
+        "exit failure and retry"
+      ]
+    },
+    {
+      "passed": [
+        "native cover animation",
+        "unprepared preview remains covered",
+        "preview readiness reveals without landing resources",
+        "native reveal releases input",
+        "cancelled return rejects"
+      ]
+    },
+    {
+      "passed": [
+        {
+          "scenario": "actual hook catches planner exception",
+          "elapsedMs": 132.5
+        },
+        {
+          "scenario": "actual hook exits empty-world resolution after 24 seconds",
+          "elapsedMs": 24024
+        }
+      ]
+    }
+  ]
+}
