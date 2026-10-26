@@ -1,0 +1,7 @@
+"1"개의 인수가 있는 "ReadAllBytes"을(를) 호출하는 동안 예외가 발생했습니다. "'C:\path\to\testplanet-8a99b-firebase-adminsdk.json' 경로의 일부를 찾을 수 없습니다."
+위치 줄:1 문자:1
++ [Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\path\to\testpla ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], MethodInvocationException
+    + FullyQualifiedErrorId : DirectoryNotFoundException
+ 

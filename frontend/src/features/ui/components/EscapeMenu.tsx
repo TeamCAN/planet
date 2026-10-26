@@ -34,9 +34,7 @@ export default function EscapeMenu() {
   const { logout } = useAuth();
   const [tab, setTab] = useState<'general' | 'graphics' | 'audio' | 'controls' | 'user'>('general');
   const [entryTransition, setEntryTransition] = useState<'login' | 'logout' | null>(null);
-  const [resumePrompt, setResumePrompt] = useState(false);
   const [resumeError, setResumeError] = useState('');
-  const [resumePending, setResumePending] = useState(false);
   const resumeRequestRef = useRef(0);
   const resumePendingRef = useRef(false);
   const entryTransitionRef = useRef(false);
@@ -45,7 +43,7 @@ export default function EscapeMenu() {
   const isDead = usePlayerDeathStore((state) => state.status === 'dead');
   const hidden = isDead || playerSpawnStatus === 'resolving' || playerSpawnStatus === 'failed' || HIDDEN_SCENES.has(currentScene) || !isTransitionComplete;
   const open = openedScene === currentScene;
-  const focusMode = hidden || progressionOpen || entryTransition ? null : open ? 'menu' : resumePrompt ? 'resume' : null;
+  const focusMode = hidden || progressionOpen || entryTransition ? null : open ? 'menu' : null;
 
   useLayoutEffect(() => {
     if (!focusMode || !dialogRef.current) return;
@@ -61,8 +59,8 @@ export default function EscapeMenu() {
   }, [focusMode, currentScene]);
 
   useLayoutEffect(() => {
-    useCameraUiStore.setState({ menuOpen: open || resumePrompt, transitioning: entryTransition !== null });
-  }, [open, resumePrompt, entryTransition]);
+    useCameraUiStore.setState({ menuOpen: open, transitioning: entryTransition !== null });
+  }, [open, entryTransition]);
   useEffect(() => () => {
     useCameraUiStore.setState({ menuOpen: false, transitioning: false });
   }, []);
@@ -71,7 +69,6 @@ export default function EscapeMenu() {
     if (resumePendingRef.current || hidden || progressionBlocksInput() || entryTransitionRef.current) return;
     if (isMobileBrowser()) {
       setOpenedScene(null);
-      setResumePrompt(false);
       return;
     }
     const canvas = getActiveCameraCanvas();
@@ -81,15 +78,12 @@ export default function EscapeMenu() {
     }
     const request = ++resumeRequestRef.current;
     resumePendingRef.current = true;
-    setResumePending(true);
     setResumeError('');
     const result = await requestCameraPointerLock(canvas, 'resume');
     if (request !== resumeRequestRef.current) return;
     resumePendingRef.current = false;
-    setResumePending(false);
     if (result === 'locked' && getActiveCameraCanvas() === canvas) {
       setOpenedScene(null);
-      setResumePrompt(false);
     } else {
       setResumeError('마우스를 잠그지 못했습니다. 게임으로 돌아가기를 다시 눌러 주세요.');
     }
@@ -195,29 +189,17 @@ export default function EscapeMenu() {
 
   useEffect(() => {
     const resumeRequest = resumeRequestRef;
-    let awaitingRespawn = usePlayerDeathStore.getState().status === 'dead';
     const resetResume = () => {
       resumeRequest.current++;
       resumePendingRef.current = false;
-      setResumePending(false);
-      setResumePrompt(false);
       setResumeError('');
-    };
-    const showRespawnResume = () => {
-      if (awaitingRespawn && usePlayerDeathStore.getState().status === 'alive'
-        && useLoadingStore.getState().playerSpawnStatus === 'ready') {
-        awaitingRespawn = false;
-        if (!isMobileBrowser()) setResumePrompt(true);
-      }
     };
     const unsubscribeDeath = usePlayerDeathStore.subscribe((state, previous) => {
       if (state.status === 'dead' && previous.status !== 'dead') {
-        awaitingRespawn = true;
         resetResume();
         menuInputRef.current?.invalidateLockSession();
         setOpenedScene(null);
       }
-      showRespawnResume();
     });
     const unsubscribeLoading = useLoadingStore.subscribe((state, previous) => {
       if (
@@ -228,11 +210,9 @@ export default function EscapeMenu() {
         menuInputRef.current?.invalidateLockSession();
         setOpenedScene(null);
       }
-      showRespawnResume();
     });
     const unsubscribeScene = useSceneStore.subscribe((state, previous) => {
       if (state.currentScene !== previous.currentScene) {
-        awaitingRespawn = false;
         resetResume();
         menuInputRef.current?.invalidateLockSession();
         setOpenedScene(null);
@@ -251,19 +231,7 @@ export default function EscapeMenu() {
   }
 
   if (hidden || progressionOpen) return null;
-  if (!open) return resumePrompt ? (
-    <div ref={dialogRef} tabIndex={-1} className="escape-menu escape-menu--resume" role="dialog" aria-modal="true" aria-label="게임 복귀"
-      onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}
-      onMouseUp={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-      <div className="settings-page">
-        <p>리스폰이 완료되었습니다. 클릭하면 게임을 계속합니다.</p>
-        {resumeError && <p role="alert">{resumeError}</p>}
-        <button className="settings-resume" type="button" disabled={resumePending} onClick={() => void resume()}>
-          {resumePending ? '마우스 잠금 중…' : '게임으로 돌아가기'}
-        </button>
-      </div>
-    </div>
-  ) : null;
+  if (!open) return null;
   const titles = {
     general: ['게임', '게임으로 돌아가거나 기본 조작을 확인합니다.'],
     graphics: ['화면', '행성의 품질과 렌더링 효과를 설정합니다.'],
