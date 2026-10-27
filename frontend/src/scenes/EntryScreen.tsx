@@ -1,3 +1,4 @@
+import CharacterPreviewPanel from "@/features/player/components/CharacterPreviewPanel";
 import CharacterCustomizer from "@/features/player/components/CharacterCustomizer";
 import { useEffect, useRef, useState } from "react";
 import LoginForm from "@/features/accounts/auth/components/loginForm";
@@ -391,6 +392,7 @@ export default function EntryScreen() {
   const isLoading = useAuthStore((state) => state.isLoading);
   const launch = useLaunchToPlanetSelect();
   const timePhase = useTimeStore((state) => state.phase);
+  const customizing = guestNicknameOpen || (!isLoading && (isGuest || isAuthenticated));
   const entering = useEntryUiStore((state) => state.transition === 'enterToSelect');
 
   useEffect(() => {
@@ -421,12 +423,12 @@ export default function EntryScreen() {
       onPointerDownCapture={() => startLobbyPreparation('interaction')}
       onKeyDownCapture={() => startLobbyPreparation('interaction')}
     >
-        <EntryPlanetHero />
+        {!customizing && <EntryPlanetHero />}
         {/* ── Gradient overlay (readability) ── */}
         <div className="es__vignette" />
 
         {/* ── UI overlay ── */}
-        <div className="es__overlay">
+        <div className={`es__overlay${customizing ? " es__overlay--customizing" : ""}`}>
           {/* Logo */}
           <div className="es__brand">
             <img className="es__logo-img" src="/assets/brand/planet-logo.svg" alt="" aria-hidden="true" />
@@ -448,6 +450,8 @@ export default function EntryScreen() {
               <AuthCard />
             )}
           </div>
+
+          {customizing && <CharacterPreviewPanel />}
 
           {/* Guest */}
           {!isGuest && !isAuthenticated && !guestNicknameOpen && <div className="es__guest">

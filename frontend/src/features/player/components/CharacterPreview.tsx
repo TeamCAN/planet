@@ -43,7 +43,10 @@ export default function CharacterPreview({ appearance, motion }: { appearance: C
     gl={createWebGPURenderer}
     dpr={[1, 1.5]}
     camera={{ position: [3.6, 2.8, 6.5], fov: 43, near: 0.1, far: 40 }}
-    onCreated={({ camera }) => camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER)}
+    onCreated={({ camera, gl }) => {
+      camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
+      gl.setClearColor(0x000000, 0);
+    }}
   >
     <ambientLight intensity={1.8} />
     <directionalLight position={[4, 6, 5]} intensity={3} />
