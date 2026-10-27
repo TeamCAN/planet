@@ -1,3 +1,4 @@
+import { CharacterEyes, CharacterHat } from './CharacterPresets';
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
@@ -75,7 +76,6 @@ export function ProceduralPlayerModel({
   sharedShaders = false,
 }: ProceduralPlayerModelProps) {
   const look = normalizeAppearance(appearance);
-  const eyeScale: [number, number, number] = look.eyes === 'round' ? [1.25, 0.85, 1] : look.eyes === 'sleepy' ? [1.3, 0.35, 1] : [1, 1, 1];
   const slimeRef = useRef<THREE.Group>(null);
   const faceRef = useRef<THREE.Group>(null);
   const bodyBlinkShader = useBlinkShader(bodyColor);
@@ -135,53 +135,12 @@ export function ProceduralPlayerModel({
         <group ref={weaponAnchorRef} position={WEAPON_ANCHOR_POSITION} />
 
         <group ref={faceRef} position={[0, 0, BODY_HALF_HEIGHT + 0.006]}>
-          <mesh position={[-0.28, 0.14, 0]} scale={eyeScale}>
-            {look.eyes === 'round' ? <sphereGeometry args={[0.13, 16, 12]} /> : <boxGeometry args={[0.18, 0.27, 0.026]} />}
-            <StandardNodeMaterial
-              userData={{ blink: blinkState }}
-              colorNode={eyeBlinkShader.colorNode}
-              roughness={0.72}
-            />
-          </mesh>
-          <mesh position={[0.28, 0.14, 0]} scale={eyeScale}>
-            {look.eyes === 'round' ? <sphereGeometry args={[0.13, 16, 12]} /> : <boxGeometry args={[0.18, 0.27, 0.026]} />}
-            <StandardNodeMaterial
-              userData={{ blink: blinkState }}
-              colorNode={eyeBlinkShader.colorNode}
-              roughness={0.72}
-            />
-          </mesh>
-
-          <group visible={look.eyes !== 'sleepy'}>
-          <mesh position={[-0.24, 0.21, 0.017]}>
-            <boxGeometry args={[0.055, 0.065, 0.012]} />
-            <StandardNodeMaterial
-              userData={{ blink: blinkState }}
-              colorNode={highlightBlinkShader.colorNode}
-              emissive={EYE_HIGHLIGHT_COLOR}
-              emissiveIntensity={0.08}
-            />
-          </mesh>
-          <mesh position={[0.32, 0.21, 0.017]}>
-            <boxGeometry args={[0.055, 0.065, 0.012]} />
-            <StandardNodeMaterial
-              userData={{ blink: blinkState }}
-              colorNode={highlightBlinkShader.colorNode}
-              emissive={EYE_HIGHLIGHT_COLOR}
-              emissiveIntensity={0.08}
-            />
-          </mesh>
-          </group>
+          <CharacterEyes preset={look.eyes}
+            material={<StandardNodeMaterial userData={{ blink: blinkState }} colorNode={eyeBlinkShader.colorNode} roughness={0.72} />}
+            highlight={<StandardNodeMaterial userData={{ blink: blinkState }} colorNode={highlightBlinkShader.colorNode} emissive={EYE_HIGHLIGHT_COLOR} emissiveIntensity={0.08} roughness={0.72} />}
+          />
         </group>
-        {look.hat !== 'none' && <group position={[0, BODY_HALF_HEIGHT, 0]}>
-          {look.hat === 'cap' ? <>
-            <mesh position={[0, 0.18, 0]}><boxGeometry args={[1.18, 0.36, 1.1]} /><StandardNodeMaterial color="#385d87" roughness={0.8} /></mesh>
-            <mesh position={[0, 0.04, 0.57]}><boxGeometry args={[1.3, 0.09, 0.5]} /><StandardNodeMaterial color="#29486d" roughness={0.8} /></mesh>
-          </> : <>
-            <mesh position={[0, 0.12, 0]}><boxGeometry args={[1.12, 0.24, 1.05]} /><StandardNodeMaterial color="#e8ba58" metalness={0.35} roughness={0.4} /></mesh>
-            {[-0.43, 0, 0.43].map((x) => <mesh key={x} position={[x, 0.36, 0]}><coneGeometry args={[0.18, 0.35, 4]} /><StandardNodeMaterial color="#f4ce70" metalness={0.35} roughness={0.4} /></mesh>)}
-          </>}
-        </group>}
+        <group position={[0, BODY_HALF_HEIGHT, 0]}><CharacterHat preset={look.hat} /></group>
         </group>
       </group>
     </group>
