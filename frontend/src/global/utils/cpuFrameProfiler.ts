@@ -177,9 +177,9 @@ export function endCpuSection(scope: CpuScope | null): void {
 }
 
 // await 대기 시간과 프레임 합계를 분리한 외부 작업 기록
-export function recordCpuTask(name: string, startedAt: number, elapsedMs: number): void {
+export function recordCpuTask(name: string, startedAt: number, elapsedMs: number, data?: Record<string, number | string>): void {
   if (!active || !Number.isFinite(startedAt) || !Number.isFinite(elapsedMs) || elapsedMs < 0) return;
-  events.push({ name, startedAt, elapsedMs, selfMs: elapsedMs, frameId: null, parent: null, kind: 'task' });
+  events.push({ name, startedAt, elapsedMs, selfMs: elapsedMs, frameId: null, parent: null, kind: 'task', ...(data ? { data } : {}) });
 }
 
 export function recordCpuCounter(name: string, value: number): void {

@@ -14,6 +14,7 @@ import { isRearViewActive, subscribeRearViewInvalidation } from './rearViewLifec
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
 import { useRearViewViewport } from './useRearViewViewport';
 import { withRearViewCulling } from './withRearViewCulling';
+import { beginCpuSection, endCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 export default function RearViewRenderer({ enabled = true }: { enabled?: boolean }) {
   const world = useWorld();
@@ -46,10 +47,13 @@ export default function RearViewRenderer({ enabled = true }: { enabled?: boolean
       aimBlend: getAimBlend(), rearHitUntil: useDamageFeedbackStore.getState().rearHitUntil,
       settings: useSettingsStore.getState().settings.hud.rearView, insets,
     });
-    runtime.run(() => {
-      if (pass.needsUpdate(now)) withRearViewCulling(world, pass.camera, render);
-      else render();
-    }, 'rear view');
+    const scope = beginCpuSection('Rear view total');
+    try {
+      runtime.run(() => {
+        if (pass.needsUpdate(now)) withRearViewCulling(world, pass.camera, render);
+        else render();
+      }, 'rear view');
+    } finally { endCpuSection(scope); }
   }, FRAME_PRIORITY.rearView);
   return null;
 }
