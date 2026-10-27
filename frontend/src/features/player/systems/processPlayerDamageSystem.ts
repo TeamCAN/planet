@@ -1,3 +1,4 @@
+import { sound } from '@/features/audio/sound';
 import { pendingPlayerDamages } from "@/features/network/networkEventQueue";
 import { usePlayerDeathStore } from "@/features/player/death/stores/usePlayerDeathStore";
 import { MAX_PLAYER_HEALTH, usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
@@ -65,6 +66,9 @@ export function processPlayerDamageSystem(world?: World) {
     } else if (world && useSceneStore.getState().currentScene === 'EMBER_PLANET'
       && usePlayerDeathStore.getState().status === 'alive' && Number.isFinite(damage) && damage > 0
       && !(healthRevision !== undefined && healthRevision >= 0 && healthRevision === previousRevision)) {
+      if (damageKind !== 'BLEED' && damageKind !== 'ENVIRONMENT') {
+        void sound.play('playerHit', { volume: 0.8 });
+      }
       world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
         const direction = damageKind === 'BLEED' || damageKind === 'ENVIRONMENT'
           ? null : getDamageDirection(sourcePosition, character.position, character.up);
