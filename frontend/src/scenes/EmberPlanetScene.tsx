@@ -1,3 +1,4 @@
+import { PlayerHitParticles } from '@/features/player/damage/PlayerHitParticles';
 import { ObjectColliderStreaming } from '@/features/planet/objects/rendering/ObjectColliderStreaming';
 import { SlimeFragmentRenderer } from "@/features/enemy/SlimeFragmentRenderer";
 import { useLayoutEffect } from 'react';
@@ -69,6 +70,7 @@ export function EmberPlanetGameplaySystems({ active = true, renderPlanet = true,
       <EnemyWeakPointMarkers />
       {active && <EnemyDropItemBridge />}
       <SlimeFragmentRenderer />
+      <PlayerHitParticles />
       <PlayerHeldWeaponRenderer />
       <WeaponFireFxRenderer />
       <GrenadeTrajectoryPreview />
