@@ -1,0 +1,63 @@
+{
+  "capturedAt": "2026-10-27T09:56:12.054Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "frames": 60,
+      "cpuAvg": 6.808333331346512,
+      "sections": {
+        "Collider stream": 0.05666666229565938,
+        "Player movement": 0.1199999988079072,
+        "Water depth render inclusive": 0.22833333015441912,
+        "Water depth render": 0.22499999602635717,
+        "Snow shell LOD": 0.33833333253860465,
+        "Planet culling": 0.498333334922791,
+        "Planet culling tick": 0.5150000015894577,
+        "Before priority 0": 1.4549999932448068,
+        "Physics step": 0.0383333404858907,
+        "Physics step window": 0.04500000675519307,
+        "Physics bridge": 0.13166666626930248,
+        "Physics events": 0.003333332141240438,
+        "Physics total": 0.1916666726271312,
+        "Compute submit CPU": 0.04333333174387613,
+        "VFX compute submit": 0.038333330551783236,
+        "Priority 0 callbacks": 0.47833332816759794,
+        "After priority 0": 0.03333333333333333,
+        "Shadow/aux render inclusive": 2.120000006755194,
+        "Shadow/aux render": 2.1183333396911626,
+        "planet-csm-shadow-0": 1.1200000067551938,
+        "planet-csm-shadow-1": 0.49166666467984554,
+        "planet-csm-shadow-2": 0.5066666682561242,
+        "Main view render inclusive": 4.171666659911475,
+        "Main view render": 2.053333320220311,
+        "Celestial render inclusive": 0.03166666626930236,
+        "Celestial render": 0.03166666626930236,
+        "Other render call inclusive": 4.346666669845581,
+        "Other render call": 0.13833334247271223,
+        "Output quad render inclusive": 4.3283333321412405,
+        "Output quad render": 0.07833333412806195,
+        "Render setup": 0.008333335320154825,
+        "Render + post": 4.341666668653488,
+        "Network apply": 0.0033333341280619303,
+        "Rear view render inclusive": 0.25666666626930235,
+        "Rear view render": 0.25666666626930235,
+        "Rear view total": 0.4516666670640308,
+        "Biome terrain raycast": 0.0016666670640309651
+      },
+      "loading": {
+        "progress": 100,
+        "shaders": "complete",
+        "playerSpawn": "ready",
+        "frozen": false
+      },
+      "gauges": {
+        "colliderRegistered": 999,
+        "colliderCandidates": 48,
+        "colliderActive": 22,
+        "colliderSearches": 1,
+        "snowBatchedFaces": 0,
+        "snowSplitBoundaryFaces": 14
+      }
+    }
+  ]
+}
