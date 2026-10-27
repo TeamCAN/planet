@@ -1,6 +1,6 @@
 import { Suspense, useLayoutEffect, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
 import * as THREE from 'three';
 import { createWebGPURenderer } from '@/features/graphic/renderer/createWebGPURenderer';
@@ -10,6 +10,15 @@ import { playerSettings } from '../constants';
 import type { CharacterAppearance } from '../customization';
 
 export type PreviewMotion = 'idle' | 'crouch' | 'move' | 'jump';
+
+function PreviewCamera({ motion }: { motion: PreviewMotion }) {
+  const compact = useThree((state) => state.size.height <= 220);
+  const zoom = compact ? motion === 'jump' ? 0.85 : 1.5 : 1;
+  return <>
+    <PerspectiveCamera makeDefault position={[3.6, 2.8, 6.5]} fov={43} near={0.1} far={40} zoom={zoom} onUpdate={(camera) => camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER)} />
+    <OrbitControls target={[0, compact && motion !== 'jump' ? 1 : 1.6, 0]} enablePan={false} enableZoom={false} minPolarAngle={0.6} maxPolarAngle={1.8} />
+  </>;
+}
 
 function PreviewModel({ appearance, motion }: { appearance: CharacterAppearance; motion: PreviewMotion }) {
   const root = useRef<THREE.Group>(null);
@@ -55,6 +64,6 @@ export default function CharacterPreview({ appearance, motion }: { appearance: C
         <PreviewModel appearance={appearance} motion={motion} />
       </Physics>
     </Suspense>
-    <OrbitControls target={[0, 1.6, 0]} enablePan={false} enableZoom={false} minPolarAngle={0.6} maxPolarAngle={1.8} />
+    <PreviewCamera motion={motion} />
   </Canvas>;
 }
