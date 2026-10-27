@@ -19,8 +19,8 @@ const providerIcons: Record<string, ReactElement> = {
 };
 
 const providerLabels: Record<string, string> = {
-  google: "Continue with Google",
-  github: "Continue with GitHub",
+  google: "Google로 계속하기",
+  github: "GitHub로 계속하기",
 };
 
 // Renders a login button for each supported OAuth provider (currently empty until providers are enabled).
