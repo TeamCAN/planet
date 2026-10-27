@@ -5,7 +5,7 @@ import { applyVisibleInstances, createInstancedCullingTarget } from '../core/sys
 const geometry = new BoxGeometry();
 const mesh = new InstancedMesh(geometry, undefined, 2048);
 const matrices = Array.from({ length: 2048 }, (_, i) => new Matrix4().makeTranslation(i, 0, 0));
-const target = createInstancedCullingTarget([mesh], new Group(), matrices, { occluderRadius: 0, viewRole: 'main' });
+const target = createInstancedCullingTarget([mesh], new Group(), matrices, { occluderRadius: 0, insideBehavior: 'show', viewRole: 'main' });
 const front = Array.from({ length: 256 }, (_, i) => i);
 const rear = front.map(i => i + 1024);
 const start = performance.now();
