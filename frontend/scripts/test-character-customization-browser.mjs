@@ -76,6 +76,7 @@ try {
   await waitUntil("!!document.querySelector('canvas')");
   await new Promise(resolve => setTimeout(resolve, 4000));
   const click = label => evaluate(`Array.from(document.querySelectorAll('button')).find(b => b.textContent === ${JSON.stringify(label)}).click()`);
+  const step = label => evaluate(`document.querySelector('button[aria-label="' + ${JSON.stringify(label)} + '"]').click()`);
   const pose = () => evaluate("import('/src/scripts/_test-character-customization-browser.tsx').then(m => m.readPreviewPose())");
   const backend = (await pose()).backend;
   const expectedBackend = process.env.PREVIEW_RENDERER === 'webgl' ? 'webgl2' : 'webgpu';
@@ -91,7 +92,44 @@ try {
   const movement = [];
   for (let i = 0; i < 8; i++) { await new Promise(resolve => setTimeout(resolve, 100)); movement.push((await pose()).bodyScaleY); }
   if (Math.max(...movement) - Math.min(...movement) < 0.05) throw new Error('Movement animation did not advance');
-  for (const label of ['캡 모자', '왕관', '동그란 눈', '졸린 눈', '웅크리기', '이동', '점프', '정지']) {
+  const output = resolve(root, '../docs/validation/character-customization');
+  await mkdir(output, { recursive: true });
+  await click('정지');
+  const gallery = [];
+  for (const [field, label, presets] of [
+    ['hat', '모자', ['cap', 'crown', 'beanie', 'topHat', 'beret', 'wizard', 'party', 'headphones', 'halo', 'viking', 'none']],
+    ['eyes', '눈 모양', ['round', 'sleepy', 'happy', 'angry', 'diamond', 'star', 'wink', 'heart', 'robot', 'classic']],
+  ]) {
+    for (const preset of presets) {
+      await step(`다음 ${label}`);
+      await new Promise(resolve => setTimeout(resolve, 250));
+      if (!await evaluate(`JSON.parse(localStorage.getItem('planet.character-appearance')).state.appearance[${JSON.stringify(field)}] === ${JSON.stringify(preset)}`)) throw new Error('Preset cycle failed: ' + preset);
+      if (preset !== 'none') {
+        const clip = await evaluate("(() => { const r = document.querySelector('[role=img]').getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, scale:1 }; })()");
+        const frame = await send('Page.captureScreenshot', { format: 'png', clip });
+        gallery.push({ label: `${label}: ${preset}`, image: frame.data });
+      }
+    }
+    await step(`이전 ${label}`);
+    const last = presets[presets.length - 2];
+    if (!await evaluate(`JSON.parse(localStorage.getItem('planet.character-appearance')).state.appearance[${JSON.stringify(field)}] === ${JSON.stringify(last)}`)) throw new Error('Reverse cycle failed');
+    await step(`다음 ${label}`);
+  }
+  await evaluate(`(() => {
+    const gallery = document.createElement('div'); gallery.id = 'preset-gallery';
+    gallery.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#edf2f2;padding:16px;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;font:12px sans-serif';
+    for (const item of ${JSON.stringify(gallery)}) {
+      const card = document.createElement('div'); card.style.textAlign = 'center';
+      const img = document.createElement('img'); img.src = 'data:image/png;base64,' + item.image; img.style.cssText = 'width:100%;height:160px;object-fit:contain';
+      card.append(img, document.createElement('br'), item.label); gallery.append(card);
+    }
+    document.body.append(gallery);
+  })()`);
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const galleryShot = await send('Page.captureScreenshot', { format: 'png' });
+  await writeFile(join(output, 'preset-gallery.png'), Buffer.from(galleryShot.data, 'base64'));
+  await evaluate("document.getElementById('preset-gallery').remove()");
+  for (const label of ['웅크리기', '이동', '점프', '정지']) {
     await click(label);
     await new Promise(resolve => setTimeout(resolve, 350));
     if (!await evaluate(`Array.from(document.querySelectorAll('button')).some(b => b.textContent === ${JSON.stringify(label)} && b.getAttribute('aria-pressed') === 'true')`)) throw new Error('Preset did not apply: ' + label);
@@ -105,9 +143,7 @@ try {
   await waitUntil("JSON.parse(localStorage.getItem('planet.character-appearance')).state.appearance.height === 1.2");
   await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 1, mobile: true });
   if (await evaluate('document.documentElement.scrollWidth > innerWidth')) throw new Error('Mobile horizontal overflow');
-  const output = resolve(root, '../docs/validation/character-customization');
-  await mkdir(output, { recursive: true });
-  await click('왕관'); await click('동그란 눈');
+  await step('다음 모자'); await step('다음 모자'); await step('다음 눈 모양');
   await new Promise(resolve => setTimeout(resolve, 1000));
   const screenshot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   await writeFile(join(output, 'mobile-preview.png'), Buffer.from(screenshot.data, 'base64'));
@@ -124,7 +160,7 @@ try {
   await waitUntil("Array.from(document.querySelectorAll('button')).some(b => b.textContent.trim() === 'Enter as Guest')");
   await click('Enter as Guest');
   await waitUntil("!!document.querySelector('#entry-nickname') && !!document.querySelector('canvas')");
-  await click('캡 모자');
+  await step('다음 모자');
   if (!await evaluate("!!document.querySelector('#entry-nickname') && !document.querySelector('.es--entering')")) throw new Error('Preset submitted entry form');
   for (const [width, height] of [[375, 667], [667, 375], [1280, 900]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 800 });
