@@ -187,6 +187,44 @@ try {
     await writeFile(join(output, `entry-${width}x${height}.png`), Buffer.from(shot.data, 'base64'));
   }
   console.log('Actual guest nickname screen, non-submitting presets, portrait/landscape/desktop reachability passed.');
+  await evaluate("import('/src/scripts/_test-character-customization-browser.tsx').then(m => m.mountEntry(true))");
+  await waitUntil("!!document.querySelector('#entry-nickname') && !!document.querySelector('.es__avatar-wrap') && !!document.querySelector('canvas')");
+  await evaluate("Promise.all(document.querySelector('.es').getAnimations({ subtree: true }).filter(animation => animation.effect.getComputedTiming().endTime !== Infinity).map(animation => animation.finished.catch(() => {})))");
+  for (const [width, height] of [[320, 568], [375, 667], [412, 760], [667, 320], [844, 390], [1067, 412]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await evaluate("document.querySelector('.es__overlay').scrollTop = 0; document.activeElement?.blur()");
+    await new Promise(resolve => setTimeout(resolve, 700));
+    const layout = await evaluate(`(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const card = rect('.es__card'), preview = rect('.character-preview-panel'), avatar = rect('.es__avatar-wrap');
+      const controls = Array.from(document.querySelectorAll('.character-customizer__stepper button, .character-preview-panel button')).map(button => button.getBoundingClientRect());
+      return {
+        overflow: document.documentElement.scrollWidth > innerWidth,
+        compactProfile: avatar.height <= 36,
+        previewVisible: preview.top >= 0 && preview.bottom <= innerHeight,
+        placement: innerWidth >= 600 ? preview.left >= card.right : preview.bottom <= card.top,
+        touchTargets: controls.every(box => box.width >= 43 && box.height >= 44),
+        touchBoxes: controls.map(box => [box.width, box.height]),
+      };
+    })()`);
+    if (layout.overflow || !layout.compactProfile || !layout.previewVisible || !layout.placement || !layout.touchTargets) throw new Error(`Mobile returning guest layout ${width}x${height}: ${JSON.stringify(layout)}`);
+    if (width === 375) {
+      if ((await pose()).cameraZoom !== 1.5) throw new Error('Compact preview must enlarge the character');
+      await click('점프'); await new Promise(resolve => setTimeout(resolve, 100));
+      if ((await pose()).cameraZoom !== 0.85) throw new Error('Compact jump must use wider framing');
+      await click('정지');
+    }
+    await step('다음 모자');
+    if (!await evaluate("document.querySelector('[role=img]').getAttribute('aria-label').includes(document.querySelector('.character-customizer__selection strong').textContent)")) throw new Error('Mobile appearance preview did not update');
+    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(output, `mobile-returning-${width}x${height}.png`), Buffer.from(shot.data, 'base64'));
+    const reachable = await evaluate(`(() => {
+      const button = document.querySelector('.es__nickname-form button[type=submit]'); button.scrollIntoView({ block: 'center' });
+      const box = button.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight;
+    })()`);
+    if (!reachable) throw new Error(`Returning guest submit unreachable at ${width}x${height}`);
+  }
+  console.log('Returning guest mobile preview visibility, compact profile, portrait/landscape placement and 44px touch controls passed.');
   if (browserErrors.length) throw new Error(browserErrors.join('\n'));
   await send('Browser.close').catch(() => undefined);
 } finally { socket?.close(); chrome.kill(); vite.kill(); }
