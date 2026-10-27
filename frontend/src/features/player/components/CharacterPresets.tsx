@@ -23,7 +23,7 @@ export function CharacterEyes({ preset, material, highlight }: {
     const slit = preset === 'sleepy' || (preset === 'wink' && side === 1);
     return <group key={side} position={[side * 0.28, 0.14, 0]}>
       {preset === 'happy' ? <>
-        {[-1, 1].map((segment) => <mesh key={segment} position={[segment * 0.055, 0, 0]} rotation={[0, 0, segment * -0.65]}><boxGeometry args={[0.055, 0.18, 0.026]} />{material}</mesh>)}
+        {[-1, 1].map((segment) => <mesh key={segment} position={[segment * 0.055, 0, 0]} rotation={[0, 0, segment * 0.65]}><boxGeometry args={[0.055, 0.18, 0.026]} />{material}</mesh>)}
       </> : preset === 'star' || preset === 'heart' ? <mesh>
         <shapeGeometry args={[preset === 'star' ? star : heart]} />{material}
       </mesh> : preset === 'robot' ? <>
