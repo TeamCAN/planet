@@ -1,3 +1,4 @@
+import type { CharacterAppearance } from '@/features/player/customization';
 import type { ChatMessage } from "@/features/social/chat/types";
 import type { NameTagSyncPayload } from "@/features/nameTag/types";
 import type { SnowImpactHillData } from "@/features/planet/snow";
@@ -8,6 +9,7 @@ import type { ProgressionDebugGrant, ProgressionSelectRequest, ProgressionSnapsh
 
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
+    appearance?: CharacterAppearance;
     scene?: string;
     knockbackAckId?: string;
     position: { x: number; y: number; z: number };

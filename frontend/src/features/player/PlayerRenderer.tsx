@@ -1,3 +1,4 @@
+import { useCharacterAppearanceStore } from './stores/useCharacterAppearanceStore';
 import { isColliderWorldReady } from '@/global/utils/colliderReadiness';
 import { CuboidCollider, CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -437,6 +438,7 @@ const Player = ({
                 : COLLISION_GROUPS.PLAYER}
             />
             <ProceduralPlayerModel
+              appearance={useCharacterAppearanceStore.getState().appearance}
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}
               weaponAnchorRef={weaponAnchorRef}
