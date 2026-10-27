@@ -274,7 +274,7 @@ function RemoteSnowballRenderer({
                     geometry={noisyGeometry}
                     dispose={null}
                 >
-                    <SnowballMaterial color="#b0e0ff" isInvulnerable={isInvulnerable} isImmuneToViewer={isImmuneToViewer} />
+                    <SnowballMaterial color="#b0e0ff" isInvulnerable={isInvulnerable} isImmuneToViewer={isImmuneToViewer} crackOwnerId={ownerPeerId} />
                 </mesh>
             </group>
         </>
