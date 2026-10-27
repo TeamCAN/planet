@@ -1,0 +1,58 @@
+{
+  "capturedAt": "2026-10-26T02:47:39.835Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "backend": "webgl2",
+      "actualGameplay": false,
+      "fixture": "shared production shader and dissolve GPU pixels",
+      "passed": [
+        "per-player flash isolation",
+        "state swap after shader compile",
+        "base color restoration",
+        "spawn blink and hit composition",
+        "dissolve hides hit flash",
+        "missing state fallback"
+      ]
+    },
+    {
+      "backend": "webgl2",
+      "actualGameplay": false,
+      "fixture": "production R3F models inside Rapier",
+      "passed": [
+        "model and material integration",
+        "weapon anchor isolation",
+        "per-model state isolation",
+        "unknown direction flash only",
+        "expired state restoration",
+        "death priority"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "actualGameplay": false,
+      "fixture": "shared production shader and dissolve GPU pixels",
+      "passed": [
+        "per-player flash isolation",
+        "state swap after shader compile",
+        "base color restoration",
+        "spawn blink and hit composition",
+        "dissolve hides hit flash",
+        "missing state fallback"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "actualGameplay": false,
+      "fixture": "production R3F models inside Rapier",
+      "passed": [
+        "model and material integration",
+        "weapon anchor isolation",
+        "per-model state isolation",
+        "unknown direction flash only",
+        "expired state restoration",
+        "death priority"
+      ]
+    }
+  ]
+}
