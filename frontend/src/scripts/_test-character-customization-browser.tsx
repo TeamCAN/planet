@@ -1,3 +1,4 @@
+import CharacterPreviewPanel from '../features/player/components/CharacterPreviewPanel';
 import { createRoot } from 'react-dom/client';
 import { _roots } from '@react-three/fiber';
 import CharacterCustomizer from '../features/player/components/CharacterCustomizer';
@@ -16,7 +17,7 @@ export function mountCustomizer() {
   const form = document.getElementById('customizer-test')!;
   form.addEventListener('submit', (event) => { event.preventDefault(); throw new Error('Customizer must not submit nickname form'); });
   root = createRoot(form);
-  root.render(<CharacterCustomizer />);
+  root.render(<><CharacterCustomizer /><CharacterPreviewPanel /></>);
 }
 
 export async function mountEntry() {
@@ -35,5 +36,5 @@ export function readPreviewPose() {
   const scene = state.scene;
   const pose = scene.getObjectByName('character-preview-pose')!;
   const backend = (state.gl as unknown as { backend: object }).backend;
-  return { backend: 'isWebGPUBackend' in backend ? 'webgpu' : 'webgl2', y: pose.position.y, scaleY: pose.scale.y, bodyScaleY: pose.children[0].children[0].scale.y };
+  return { backend: 'isWebGPUBackend' in backend ? 'webgpu' : 'webgl2', clearAlpha: state.gl.getClearAlpha(), y: pose.position.y, scaleY: pose.scale.y, bodyScaleY: pose.children[0].children[0].scale.y };
 }

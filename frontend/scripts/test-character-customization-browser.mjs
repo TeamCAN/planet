@@ -160,6 +160,11 @@ try {
   await waitUntil("Array.from(document.querySelectorAll('button')).some(b => b.textContent.trim() === 'Enter as Guest')");
   await click('Enter as Guest');
   await waitUntil("!!document.querySelector('#entry-nickname') && !!document.querySelector('canvas')");
+  await waitUntil("!document.querySelector('.es__hero') && !!document.querySelector('.character-preview-panel canvas')");
+  if (await evaluate("!!document.querySelector('.es__card canvas') || !!document.querySelector('.es__card [aria-label=\"모션 미리보기\"]')")) throw new Error('Preview must be separate from settings card');
+  if (await evaluate("document.querySelector('.character-customizer').textContent.includes('너비')")) throw new Error('Body helper copy must be removed');
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  if ((await pose()).clearAlpha !== 0) throw new Error('Character canvas must be transparent');
   await step('다음 모자');
   if (!await evaluate("!!document.querySelector('#entry-nickname') && !document.querySelector('.es--entering')")) throw new Error('Preset submitted entry form');
   for (const [width, height] of [[375, 667], [667, 375], [1280, 900]]) {
@@ -173,6 +178,11 @@ try {
       return box.top >= 0 && box.bottom <= innerHeight;
     })()`);
     if (!reachable) throw new Error(`Nickname submit unreachable at ${width}x${height}`);
+    if (width > 980 && !await evaluate(`(() => {
+      const card = document.querySelector('.es__card').getBoundingClientRect();
+      const preview = document.querySelector('.character-preview-panel').getBoundingClientRect();
+      return preview.left > card.right && preview.right <= innerWidth && preview.bottom <= innerHeight;
+    })()`)) throw new Error('Desktop preview must sit to the right of the card');
     const shot = await send('Page.captureScreenshot', { format: 'png' });
     await writeFile(join(output, `entry-${width}x${height}.png`), Buffer.from(shot.data, 'base64'));
   }
