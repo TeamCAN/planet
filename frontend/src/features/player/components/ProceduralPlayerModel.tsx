@@ -1,3 +1,4 @@
+import { queuePlayerHitParticles } from '../damage/playerHitParticleEvents';
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
@@ -75,6 +76,8 @@ export function ProceduralPlayerModel({
   sharedShaders = false,
 }: ProceduralPlayerModelProps) {
   const hitRef = useRef<THREE.Group>(null);
+  const emittedHit = useRef<unknown>(null);
+  const hitPosition = useMemo(() => new THREE.Vector3(), []);
   const hitDirection = useMemo(() => new THREE.Vector3(), []);
   const inverseRotation = useMemo(() => new THREE.Quaternion(), []);
   const slimeRef = useRef<THREE.Group>(null);
@@ -90,6 +93,11 @@ export function ProceduralPlayerModel({
     const hit = hitPlayerId ? usePlayerHitStore.getState().hits[hitPlayerId] : undefined;
     const age = hit ? Math.max(0, performance.now() - hit.createdAt) : PLAYER_HIT_DURATION_MS;
     const active = !isDead && age < PLAYER_HIT_DURATION_MS;
+    if (active && hit && emittedHit.current !== hit && rootRef.current) {
+      emittedHit.current = hit;
+      rootRef.current.getWorldPosition(hitPosition);
+      queuePlayerHitParticles(hitPosition, hit.direction, bodyColor, hit.strength);
+    }
     blinkState.setHitFlash(active && hit ? Math.max(0, 1 - age / PLAYER_HIT_FLASH_MS) * hit.strength : 0);
     const group = hitRef.current;
     if (!group) return;
