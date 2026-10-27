@@ -50,6 +50,8 @@ export interface SnowballImpactPayload {
     direction: { x: number; y: number; z: number };
     // 가격자 점수. 피격자가 질량비 피해를 계산하는 데 쓴다. 서버가 동기화된 점수로 덮어쓴다.
     attackerScore?: number;
+    // 서버가 확정한 피격자의 균열 스택(이번 피격 포함). 서버만 채운다.
+    crackStacks?: number;
 }
 
 // 큰 눈덩이에 부서진 소형 장애물(나무/돌)의 배치 id 목록

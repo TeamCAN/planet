@@ -20,6 +20,7 @@ import {
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useHitCooldownStore } from "@/features/snowball/stores/useHitCooldownStore";
+import { useCrackStackStore } from "@/features/snowball/stores/useCrackStackStore";
 import { useKillFeedStore } from "@/features/killFeed/stores/useKillFeedStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
@@ -49,6 +50,7 @@ export const clearRemoteNetworkState = () => {
     clearSkillEffects();
     usePlayerDeathStore.setState({ respawnPending: false });
     useHitCooldownStore.getState().reset();
+    useCrackStackStore.getState().reset();
     useKillFeedStore.getState().reset();
     useSpawnProtectionStore.getState().clear();
     clearEnemyProjectiles();

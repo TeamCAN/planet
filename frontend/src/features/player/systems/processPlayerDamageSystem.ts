@@ -7,6 +7,7 @@ import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnow
 import { remoteNetworkSnowballs } from "@/features/player/remotePlayerRegistry";
 import { pendingRemoteSnowballs } from "@/features/network/networkEventQueue";
 import { useKillFeedStore } from "@/features/killFeed/stores/useKillFeedStore";
+import { useCrackStackStore } from "@/features/snowball/stores/useCrackStackStore";
 import type { World } from 'koota';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
@@ -35,6 +36,7 @@ export function processPlayerDamageSystem(world?: World) {
       useRemotePlayerStore.getState().updateRemoteHealth(playerId, hp, healthRevision ?? 0);
       reportKill();
       if (hp === 0) {
+        useCrackStackStore.getState().clear(playerId);
         useRemoteSnowballStore.getState().removeSnowball(playerId);
         remoteNetworkSnowballs.delete(playerId);
         pendingRemoteSnowballs.delete(playerId);
@@ -63,7 +65,10 @@ export function processPlayerDamageSystem(world?: World) {
         useDamageFeedbackStore.getState().push({ direction, damage, kind: damageKind ?? null, createdAt: performance.now() }, rearHit);
       });
     }
-    if (hp === 0) usePlayerDeathStore.getState().triggerDeath("combat");
+    if (hp === 0) {
+      if (playerId) useCrackStackStore.getState().clear(playerId);
+      usePlayerDeathStore.getState().triggerDeath("combat");
+    }
     else if (damage === 0 && hp === maxHealth) {
       // A new membership can have fresh server health even when the old client died before disconnecting.
       if (initialSync && usePlayerDeathStore.getState().status === "dead") {
