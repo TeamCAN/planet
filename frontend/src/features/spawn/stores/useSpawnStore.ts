@@ -2,6 +2,8 @@ import { create } from 'zustand';
 
 interface SpawnState {
   respawnRequestId: number;
+  colliderAnchor: [number, number, number] | null;
+  setColliderAnchor: (anchor: [number, number, number] | null) => void;
   physicsAnchor: [number, number, number];
   landingDirection: [number, number, number] | null;
   landingPosition: [number, number, number] | null;
@@ -24,6 +26,8 @@ interface SpawnState {
 
 export const useSpawnStore = create<SpawnState>((set, get) => ({
   respawnRequestId: 0,
+  colliderAnchor: null,
+  setColliderAnchor: (colliderAnchor) => set({ colliderAnchor }),
   physicsAnchor: [0, 1, 0],
   landingDirection: null,
   landingPosition: null,

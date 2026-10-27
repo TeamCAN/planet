@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { updateImpactHillHeight } from './impactHillHeight';
 import { useTexture } from '@react-three/drei';
 import {
   IMPACT_HILL_ANGULAR_SEGMENTS,
@@ -17,7 +18,7 @@ import { snowShellSettings } from '../config/constants';
 
 const RADIAL_SEGMENTS = IMPACT_HILL_RADIAL_CELLS + 1;
 
-function geometry(hill: SnowImpactHill) {
+function geometry(hill: Pick<SnowImpactHill, 'id' | 'radius' | 'height' | 'thickness' | 'position'>) {
   const { position } = hill;
   const up = position.clone().normalize();
   const ref = Math.abs(up.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
@@ -41,8 +42,8 @@ function geometry(hill: SnowImpactHill) {
         const ellipseY = Math.cos(a) * cluster.radiusY * t * noise;
         const localX = cluster.centerX + ellipseX * cosRotation - ellipseY * sinRotation;
         const localY = cluster.centerY + ellipseX * sinRotation + ellipseY * cosRotation;
-        const offset = tangent.clone().multiplyScalar(localX).add(side.clone().multiplyScalar(localY));
-        const d = up.clone().multiplyScalar(centerRadius).add(offset).normalize();
+        const d = new THREE.Vector3().copy(up).multiplyScalar(centerRadius)
+          .addScaledVector(tangent, localX).addScaledVector(side, localY).normalize();
         const profile = ring === RADIAL_SEGMENTS - 1 ? 0 : Math.cos(t * Math.PI * 0.5) ** 1.35;
         const heightNoise = 1 + 0.14 * t * Math.sin(a * 5 + cluster.noisePhase);
         const vertexImpactHeight = cluster.height * profile * heightNoise;
@@ -76,9 +77,14 @@ function geometry(hill: SnowImpactHill) {
 }
 
 function Hill({ hill, material }: { hill: SnowImpactHill; material: SnowSurfaceMaterial }) {
-  const g = useMemo(() => geometry(hill), [hill]);
+  const { id, radius, height, thickness, position: { x, y, z } } = hill;
+  const shape = useMemo(() => ({ id, radius, height: 1, thickness, position: new THREE.Vector3(x, y, z) }), [id, radius, thickness, x, y, z]);
+  const g = useMemo(() => geometry(shape), [shape]);
+  useLayoutEffect(() => updateImpactHillHeight(g, height), [g, height]);
+  useEffect(() => () => g.dispose(), [g]);
   return (
     <mesh
+      matrixAutoUpdate={false}
       ref={(mesh) => mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER)}
       geometry={g}
       material={material}

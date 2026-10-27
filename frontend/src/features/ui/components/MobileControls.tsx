@@ -11,6 +11,7 @@ import { useProgressionStore } from '@/features/progression/useProgressionStore'
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
+import { useCameraUiStore } from '@/features/camera/cameraPointerLockPolicy';
 import { GRENADE_ICON, MOBILE_CONTROL_ICONS } from '@/features/ui/components/mobileControlIcons';
 import { MobileControlIcon as Icon } from '@/features/ui/components/MobileControlIcon';
 import { MOBILE_CONTROL_SIZE, mobileControlStyle, mobileProfileForScene, type MobileControlId } from '@/features/ui/mobileLayout';
@@ -54,6 +55,8 @@ export function MobileControls() {
   const firePointers = useRef(new Map<number, { x: number; y: number }>());
   const scene = useSceneStore(state => state.currentScene);
   const ready = useLoadingStore(state => state.isTransitionComplete);
+  const spawnReady = useLoadingStore(state => state.playerSpawnStatus === 'ready');
+  const menuBlocksInput = useCameraUiStore(state => state.menuOpen || state.transitioning);
   const dead = usePlayerDeathStore(state => state.status === 'dead');
   const progressionOpen = useProgressionStore(state => state.open);
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
@@ -61,7 +64,7 @@ export function MobileControls() {
   const aiming = useWeaponInputStore(state => state.aimHeld);
   const layouts = useSettingsStore(state => state.settings.controls.mobileLayout);
   const profile = mobileProfileForScene(scene);
-  const visible = mobileBrowser && ready && !dead && !progressionOpen && !returning && profile !== null;
+  const visible = mobileBrowser && ready && spawnReady && !menuBlocksInput && !dead && !progressionOpen && !returning && profile !== null;
   const session = `${visible}:${profile}`;
   const sprintLocked = sprint.session === session && sprint.locked;
   const setSprintLocked = (locked: boolean) => setSprint({ session, locked });

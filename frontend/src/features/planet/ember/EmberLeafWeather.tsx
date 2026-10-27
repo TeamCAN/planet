@@ -32,10 +32,11 @@ const acceleration = new THREE.Vector3();
 
 export default function EmberLeafWeather() {
   const world = useWorld();
-  const geometry = useMemo(createWatercolorLeafGeometry, []);
+  const geometry = useMemo(() => createWatercolorLeafGeometry(), []);
   const density = useGraphicsRuntime().effective.values.particles.density;
   const emissionBudget = useRef(0);
   const hadVelocity = useRef(false);
+  const biomeCache = useRef({ position: new THREE.Vector3(Infinity, Infinity, Infinity), checkedAt: -Infinity, rate: 0 });
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   useFrame(({ camera }, delta) => {
@@ -45,10 +46,16 @@ export default function EmberLeafWeather() {
     });
     if (observer.lengthSq() < 1) return;
     up.copy(observer).normalize();
-    const elevation = sampleEmberElevation(up.x, up.y, up.z);
-    const biome = classifyEmberBiome(elevation, 0, up.x, up.y, up.z);
-    const biomeRate = biome === BiomeId.AutumnForest ? 17
-      : biome === BiomeId.GoldenMeadow ? 5 : 0;
+    const cache = biomeCache.current;
+    const now = performance.now();
+    if (now - cache.checkedAt >= 100 || cache.position.distanceToSquared(observer) >= 1) {
+      const elevation = sampleEmberElevation(up.x, up.y, up.z);
+      const biome = classifyEmberBiome(elevation, 0, up.x, up.y, up.z);
+      cache.rate = biome === BiomeId.AutumnForest ? 17 : biome === BiomeId.GoldenMeadow ? 5 : 0;
+      cache.checkedAt = now;
+      cache.position.copy(observer);
+    }
+    const biomeRate = cache.rate;
     const windStrength = windUniforms.strength.value;
     tangentWind.copy(windUniforms.direction.value)
       .addScaledVector(up, -windUniforms.direction.value.dot(up));

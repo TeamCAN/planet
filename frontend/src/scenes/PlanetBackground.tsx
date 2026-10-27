@@ -12,7 +12,7 @@ import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import SnowyPlanetWorldRenderer from "@/features/planet/snow/rendering/SnowyPlanetWorldRenderer";
-import { getEmberTerrainChunks } from "@/features/planet/ember/emberTerrain";
+import { getEmberTerrainChunks, sampleEmberElevation } from "@/features/planet/ember/emberTerrain";
 import { EmberTerrainPreviewRenderer } from "@/features/planet/ember/EmberPlanetWorldRenderer";
 import EmberVegetation from "@/features/planet/ember/EmberVegetation";
 import EmberGrass from "@/features/planet/ember/EmberGrass";
@@ -31,6 +31,8 @@ import BasicCameraRenderer from "@/features/camera/BasicCameraRenderer";
 import DebugCameraRenderer from "@/features/camera/DebugCameraRenderer";
 import { beginBasicCameraHandoff, clampCameraOutsideWater } from "@/core/systems/updateBasicCameraPosition";
 import { remapLandingView } from "@/features/camera/landingView";
+import { EmberPlanetGameplaySystems } from "@/scenes/EmberPlanetScene";
+import EmberPlanetWorldRenderer from "@/features/planet/ember/EmberPlanetWorldRenderer";
 import { SnowPlanetGameplaySystems } from "@/scenes/SnowPlanetScene";
 import { SnowyPlanetIcePhysics, SnowyPlanetTerrainPhysics } from "@/features/planet/snow/rendering/SnowyPlanetRenderer";
 import { SnowSurfaceProvider } from "@/features/planet/snow/rendering/SnowSurfaceProvider";
@@ -76,6 +78,7 @@ import { markLoading } from '@/global/utils/loadingMetrics';
 import { LOBBY_SKYBOX_FILES } from '@/scenes/lobbyAssets';
 import { isGameplayBackgroundObject, withGameplayBackground } from '@/features/graphic/gpuPreparation/gameplayBackgroundPreparation';
 import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { enqueueGpuPreparation } from '@/features/graphic/gpuPreparation/preparationQueue';
 
 const PLANET_SCALE = 0.68;
 const PLANET_SELECT_SCALE = 0.84;
@@ -97,6 +100,9 @@ const ENTRY_ROTATION_END = 0.82;
 const ENTRY_TIME_SCALE = 2;
 
 function prepareLandingCamera(world: World) {
+  const currentScene = useSceneStore.getState().currentScene;
+  const ember = currentScene === 'EMBER_PLANET'
+    || (currentScene !== 'PLANET' && useEntryUiStore.getState().selectedPlanetIndex === 1);
   const spawn = useSpawnStore.getState();
   if (!spawn.landingPosition || !spawn.landingDirection) return null;
   const direction = new THREE.Vector3(...spawn.landingDirection).normalize();
@@ -111,14 +117,17 @@ function prepareLandingCamera(world: World) {
   const lookAt = position.clone().addScaledVector(direction, cameraSettings.yOffset);
   const cameraPosition = lookAt.clone().add(new THREE.Vector3(
     0, 0, cameraSettings.initialDistance
-      + snowballSettings.initialRadius * cameraSettings.radiusDistanceMultiplier,
+      + (ember ? 0 : snowballSettings.initialRadius * cameraSettings.radiusDistanceMultiplier),
   ).applyQuaternion(cameraRotation));
-  const cameraGround = resolveSpawnPositionFromTerrain(cameraPosition.clone().normalize());
+  const cameraDirection = cameraPosition.clone().normalize();
+  const cameraGround = ember
+    ? cameraDirection.clone().multiplyScalar(planetSettings.radius + sampleEmberElevation(cameraDirection.x, cameraDirection.y, cameraDirection.z)).toArray()
+    : resolveSpawnPositionFromTerrain(cameraDirection);
   if (cameraGround) {
     const minimumRadius = Math.hypot(...cameraGround) + 2.5;
     if (cameraPosition.length() < minimumRadius) cameraPosition.setLength(minimumRadius);
   }
-  cameraPosition.copy(PhysicsService.clampDistanceByObstacles(
+  if (!ember) cameraPosition.copy(PhysicsService.clampDistanceByObstacles(
     world, lookAt, cameraPosition, undefined, COLLISION_GROUPS.GROUND_RAY_FILTER,
   ));
   clampCameraOutsideWater(cameraPosition, direction);
@@ -410,7 +419,7 @@ function PlanetRevealVeil() {
     </mesh>
   );
 }
-function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) {
+function GamePlanetMiniature({ physicsPrepared, emberPrepared }: { physicsPrepared: boolean; emberPrepared: boolean }) {
   const screenWidth = useThree((state) => state.size.width);
   const camera = useThree((state) => state.camera);
   const { world: rapierWorld } = useRapier();
@@ -418,10 +427,11 @@ function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) 
   const spinGroupRef = useRef<THREE.Group>(null);
   const planetContentRef = useRef<THREE.Group>(null);
   const sweepLightRef = useRef<THREE.PointLight>(null);
-  const selectedPlanetIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
+  const lobbyPlanetIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const currentScene = useSceneStore((state) => state.currentScene);
-  const isGameplay = currentScene === "PLANET";
+  const selectedPlanetIndex = currentScene === 'EMBER_PLANET' ? 1 : currentScene === 'PLANET' ? 0 : lobbyPlanetIndex;
+  const isGameplay = currentScene === "PLANET" || currentScene === "EMBER_PLANET";
   const planetCullingActive = isGameplay || lobbyPhase === 'launching';
   const spinRef = useRef(getEntryPlanetSpin());
   const sideRef = useRef(420);
@@ -845,8 +855,8 @@ function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) 
           ref={planetContentRef}
           name="landing-planet-content"
           quaternion={isGameplay ? IDENTITY_QUATERNION : ENTRY_PLANET_CONTENT_ORIENTATION}
-          visible={selectedPlanetIndex === 0}
         >
+          <group visible={selectedPlanetIndex === 0}>
           <SnowyPlanetWorldRenderer
             physics={false}
             snowShell
@@ -856,8 +866,11 @@ function GamePlanetMiniature({ physicsPrepared }: { physicsPrepared: boolean }) 
             objectColliders={physicsPrepared}
           />
           {!isGameplay && <PlanetRevealVeil />}
+          </group>
+          <group visible={selectedPlanetIndex === 1}>
+            {emberPrepared ? <EmberPlanetWorldRenderer culling={planetCullingActive} /> : <EmberLobbyPlanet visible />}
+          </group>
         </group>
-        <EmberLobbyPlanet visible={selectedPlanetIndex === 1} />
         <LockedLobbyPlanet
           theme="violet"
           visible={selectedPlanetIndex === 2}
@@ -872,7 +885,7 @@ const EMBER_LOBBY_WATER_PALETTE = { water: '#508b86', deepWater: '#254f61', foam
 function EmberLobbyPlanet({ visible }: { visible: boolean }) {
   const chunks = useMemo(() => getEmberTerrainChunks(), []);
   return (
-    <group name="planet-select-ember" visible={visible} rotation={[0.08, 0, -0.04]}>
+    <group name="planet-select-ember" visible={visible}>
       <EmberTerrainPreviewRenderer />
       <WaterRenderer physics={false} depthEffects animated={false} opacity={0.62} terrainChunks={chunks}
         palette={EMBER_LOBBY_WATER_PALETTE} />
@@ -974,7 +987,7 @@ function PreviewReadySignal() {
       markLoading('preview-gpu-ready');
       entryUi().setPreviewReady(true);
     };
-    void prepare().catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error))
+    void enqueueGpuPreparation(gl, prepare, () => cancelled).catch((error: unknown) => console.error('행성 선택 화면 준비 실패', error))
       .finally(() => preparationTarget.dispose());
     return () => { cancelled = true; };
   }, [active, camera, gl, scene, shaderStatus, target, total]);
@@ -984,9 +997,11 @@ function PreviewReadySignal() {
 function LobbyReadySignal({
   gameplayPrepared,
   gameplayActive,
+  ember,
 }: {
   gameplayPrepared: boolean;
   gameplayActive: boolean;
+  ember: boolean;
 }) {
   const { world: rapierWorld } = useRapier();
   const setResourcesReady = useEntryUiStore((state) => state.setResourcesReady);
@@ -999,21 +1014,24 @@ function LobbyReadySignal({
   useEffect(() => {
     // The initial pass plans the spawn. The final pass must wait for the
     // preparation tracker to reveal procedural batches before compiling them.
-    if (gameplayPrepared && (!objectCollidersReady || shaderStatus !== "complete" || sceneProgress < 100 || playerSpawnStatus !== 'ready')) return;
+    if (gameplayPrepared && (!objectCollidersReady || shaderStatus !== "complete" || sceneProgress < 100 || playerSpawnStatus !== 'ready')) {
+      setResourcesReady(false);
+      return;
+    }
 
     let cancelled = false;
     const prepare = async () => {
       if (cancelled || !gameplayPrepared) return;
       while (!cancelled && (
         !isLandingPlayerPrepared(scene)
-        || scene.getObjectByName('snow-shell-meshes')?.userData.closeLodsPrepared !== true
-        || scene.getObjectByName('ice-plate-colliders')?.userData.prepared !== true
+        || (!ember && scene.getObjectByName('snow-shell-meshes')?.userData.closeLodsPrepared !== true)
+        || (!ember && scene.getObjectByName('ice-plate-colliders')?.userData.prepared !== true)
       )) {
         await yieldToLoadingTask();
       }
       if (cancelled) return;
       markLoading('landing-cpu-ready');
-      await SnowDepthField.waitUntilPrepared();
+      if (!ember) await SnowDepthField.waitUntilPrepared();
       if (cancelled) return;
       markLoading('snow-depth-ready');
       if (gameplayActive) {
@@ -1052,7 +1070,7 @@ function LobbyReadySignal({
       if (cancelled) return;
       await targetView(() => prepareLandingScene(scene, gameplayCamera, gl, prepareSceneView));
     };
-    void prepare().then(async () => {
+    void enqueueGpuPreparation(gl, prepare, () => cancelled).then(async () => {
       if (cancelled) return;
       await yieldToLoadingTask();
       await yieldToLoadingTask();
@@ -1064,7 +1082,7 @@ function LobbyReadySignal({
     return () => {
       cancelled = true;
     };
-  }, [camera, gameplayActive, gameplayPrepared, gl, landingPlanId, objectCollidersReady, playerSpawnStatus, rapierWorld, scene, sceneProgress, setResourcesReady, shaderStatus]);
+  }, [camera, ember, gameplayActive, gameplayPrepared, gl, landingPlanId, objectCollidersReady, playerSpawnStatus, rapierWorld, scene, sceneProgress, setResourcesReady, shaderStatus]);
   return null;
 }
 
@@ -1119,9 +1137,8 @@ function GameplayBackgroundPreparation() {
 
 function Scene() {
   const currentScene = useSceneStore((state) => state.currentScene);
-  const isGameplay = currentScene === "PLANET";
+  const isGameplay = currentScene === "PLANET" || currentScene === "EMBER_PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
-  const previewReady = useEntryUiStore((state) => state.previewReady);
   const allPreviewsPrepared = useEntryUiStore((state) => state.preparedPreviews.length === PLANET_SELECT_PREVIEW_VARIANTS.length);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
   const hasPreparedResources = useEntryUiStore((state) => state.hasPreparedResources);
@@ -1131,7 +1148,10 @@ function Scene() {
   const landingCamera = useSpawnStore((state) => state.landingCamera);
   const landingPosition = useSpawnStore((state) => state.landingPosition);
   const landingPlanId = useSpawnStore((state) => state.landingPlanId);
+  const selectedPlanetIndex = useEntryUiStore(state => state.selectedPlanetIndex);
+  const isEmber = currentScene === 'EMBER_PLANET' || (!isGameplay && selectedPlanetIndex === 1);
   const gameplayPrepared = isGameplay || landingPosition !== null;
+  const emberPrepared = isEmber && gameplayPrepared;
   // Entry 복귀 시 게임 트리 제거·재생성에 따른 동기 처리 지연 방지
   const keepGameplayMounted = gameplayPrepared || hasPreparedResources;
 
@@ -1186,14 +1206,14 @@ function Scene() {
         </group>
         <GameplayBackgroundPreparation />
       </>}
-      {/* 눈 깊이 compute 준비는 스폰 위치와 무관하므로 선택 화면이 공개되면 미리 시작해 클릭 후 대기를 줄인다 */}
-      {(previewReady || gameplayPrepared) && <SnowSurfaceProvider />}
-      {gameplayPrepared && <SnowyPlanetTerrainPhysics
+      {/* 눈 깊이는 입장 요청 이후 준비하고 재입장용 기존 자원은 유지 */}
+      {!isEmber && keepGameplayMounted && <SnowSurfaceProvider />}
+      {!isEmber && gameplayPrepared && <SnowyPlanetTerrainPhysics
         physicsAnchor={useSpawnStore.getState().physicsAnchor}
       />}
-      {gameplayPrepared && <SnowyPlanetIcePhysics />}
-      <GamePlanetMiniature physicsPrepared={gameplayPrepared} />
-      <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />
+      {!isEmber && gameplayPrepared && <SnowyPlanetIcePhysics />}
+      <GamePlanetMiniature physicsPrepared={!isEmber && gameplayPrepared} emberPrepared={emberPrepared} />
+      {!isEmber && <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />}
       {!isGameplay && <CameraSound soundName="frozen" volume={0.12} loop />}
       {/* 착륙 준비·게임 중에는 GPU를 양보하도록 미리보기 준비를 멈춘다 */}
       {!allPreviewsPrepared && !isGameplay && landingPosition === null && <PreviewReadySignal />}
@@ -1201,6 +1221,7 @@ function Scene() {
         <LobbyReadySignal
           gameplayPrepared={gameplayPrepared}
           gameplayActive={isGameplay}
+          ember={isEmber}
         />
       )}
       {keepGameplayMounted && (
@@ -1217,13 +1238,13 @@ function Scene() {
             <DebugCameraRenderer active far={20000} />
           )}
           {isGameplay && useDebugCamera && <SunPositionGizmo />}
-          <SnowPlanetGameplaySystems
+          {isEmber ? <EmberPlanetGameplaySystems key={`ember-${landingPlanId}`} active={isGameplay} renderPlanet={false} renderBackground={false} /> : <SnowPlanetGameplaySystems
             key={landingPlanId}
             active={isGameplay}
             renderPlanet={false}
             renderBackground={false}
             renderWeather={false}
-          />
+          />}
         </>
       )}
     </>
@@ -1262,6 +1283,7 @@ function LoadingPlanetPlaceholder() {
 
 function PlanetBackground() {
   const currentScene = useSceneStore((state) => state.currentScene);
+  const selectedPlanetIndex = useEntryUiStore(state => state.selectedPlanetIndex);
   useLayoutEffect(() => {
     syncEntryPlanetMotionForScene(currentScene);
   }, [currentScene]);
@@ -1273,10 +1295,10 @@ function PlanetBackground() {
       useSpawnStore.getState().clearLandingPlan();
     };
   }, []);
-  const isGameplay = currentScene === "PLANET";
+  const isGameplay = currentScene === "PLANET" || currentScene === "EMBER_PLANET";
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const lobbyPhase = useEntryUiStore((state) => state.phase);
-  const physicsActive = isGameplay || resourcesReady;
+  const physicsActive = isGameplay || (resourcesReady && lobbyPhase === 'launching');
   const landingPosition = useSpawnStore((state) => state.landingPosition);
   const depthOfFieldActive = isGameplay && lobbyPhase === "idle";
   return (
@@ -1324,9 +1346,9 @@ function PlanetBackground() {
         <PlanetGeometryBoundary>
           <GpuPreparationProvider>
             <GraphicsRuntimeBridge>
-              <PostProcessingManager prepareGameplayEffects={isGameplay || landingPosition !== null} depthOfFieldActive={depthOfFieldActive} gameplayEffectsActive={depthOfFieldActive} antialias />
+              <PostProcessingManager celestialEffectsActive={isGameplay || landingPosition !== null} prepareGameplayEffects={isGameplay || landingPosition !== null} depthOfFieldActive={depthOfFieldActive} gameplayEffectsActive={depthOfFieldActive} antialias />
               <PhysicsWrapper inactive={!physicsActive}>
-                <ObjectColliderStreaming>
+                <ObjectColliderStreaming gameplayScene={currentScene === "EMBER_PLANET" || (!isGameplay && selectedPlanetIndex === 1) ? "EMBER_PLANET" : "PLANET"}>
                   <Scene />
                 </ObjectColliderStreaming>
                 <ScenePreparationTracker />

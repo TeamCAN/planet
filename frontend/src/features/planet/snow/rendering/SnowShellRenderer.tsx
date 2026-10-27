@@ -1,4 +1,5 @@
-﻿import * as THREE from 'three';
+import { projectedLodScale, selectSnowLod } from './screenSpaceLod';
+import * as THREE from 'three';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { useFrame } from '@react-three/fiber';
@@ -336,6 +337,8 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
     const viewProjectionRef = useRef(new THREE.Matrix4());
     const viewSphereRef = useRef(new THREE.Sphere());
     const lodDistancesRef = useRef<number[]>([]);
+    const lodIndicesRef = useRef<number[]>([]);
+    const lastViewportHeight = useRef(0);
     const activeNearIdsRef = useRef(new Set<string>());
     const nearReadyKeysRef = useRef(new Set<string>());
     const nearPendingKeysRef = useRef(new Set<string>());
@@ -398,7 +401,7 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
     }, [prepareCloseLods]);
 
     const debugLoggedRef = useRef(0);
-    useFrame(({ camera }) => {
+    useFrame(({ camera, size }) => {
         const { debugCamera, showCulling } = useLevaRuntimeStore.getState();
         const basicCamera = useCameraStore.getState().basicCameraRef;
         const viewCamera = debugCamera && showCulling && basicCamera ? basicCamera : camera;
@@ -421,6 +424,7 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
             && lastLodUsedPlayerRef.current === usePlayerPosition
             && lastViewWorldMatrixRef.current.equals(viewCamera.matrixWorld)
             && lastViewProjectionRef.current.equals(viewCamera.projectionMatrix)
+            && lastViewportHeight.current === size.height
             && now - lastLodUpdateRef.current < PLANET_VISIBILITY_MAX_STALE_MS
             && lastLodPositionRef.current.distanceToSquared(lodPosition) < PLANET_VISIBILITY_MOVE_DISTANCE_SQ) return;
         const profiling = isCpuFrameProfilerActive();
@@ -428,6 +432,7 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         lastLodPositionRef.current.copy(lodPosition);
         lastViewWorldMatrixRef.current.copy(viewCamera.matrixWorld);
         lastViewProjectionRef.current.copy(viewCamera.projectionMatrix);
+        lastViewportHeight.current = size.height;
         lastLodUsedPlayerRef.current = usePlayerPosition;
         lastLodUpdateRef.current = now;
         lodDirtyRef.current = false;
@@ -528,6 +533,9 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
         const nearPromotedCount = promotedNearIds.size;
         const nearRetainedCount = releasedNearIds.size;
 
+        const perspective = viewCamera as THREE.PerspectiveCamera;
+        const lodScale = perspective.isPerspectiveCamera ? projectedLodScale(size.height, perspective.fov, perspective.zoom) : 1;
+        const thresholds = lodSets.map(lod => lod.maxCameraDistance);
         const lodCounts = new Array(lodSets.length).fill(0);
         const faceNearDetail = new Array<boolean>(ICOSAHEDRON_FACE_COUNT).fill(false);
         const faceLodIndices = new Array<number>(ICOSAHEDRON_FACE_COUNT).fill(Infinity);
@@ -537,9 +545,10 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
             const descriptor = mainDescriptors[descriptorIndex];
             const mesh = mainRefs.current[descriptorIndex];
             const lodDistance = lodDistances[descriptorIndex];
-            const matchedLod = lodSets.findIndex((lod) => lodDistance <= lod.maxCameraDistance);
+            const matchedLod = selectSnowLod(lodDistance, lodScale, thresholds, lodIndicesRef.current[descriptorIndex] ?? -1);
             const lodIndex = matchedLod < 0 && !isGameplay
                 ? lodSets.length - 1 : matchedLod;
+            lodIndicesRef.current[descriptorIndex] = lodIndex;
             const wantsNearDetail = activeNearIds.has(descriptor.id);
             const hasNearDetail = wantsNearDetail && isNearDetailReady(descriptor, nearReadyKeysRef.current);
             if (hasNearDetail) faceNearDetail[descriptor.chunkId] = true;

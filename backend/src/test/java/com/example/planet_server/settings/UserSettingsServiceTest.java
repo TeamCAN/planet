@@ -38,6 +38,56 @@ class UserSettingsServiceTest {
             @SuppressWarnings("unchecked") var changes = (Map<String, Object>) invalid;
             assertThrows(SettingsApiException.class, () -> patch(0, changes));
         }
+        for (Object valid : (List<?>) fixture.get("validPatches")) {
+            @SuppressWarnings("unchecked") var changes = (Map<String, Object>) ((Map<?, ?>) valid).get("changes");
+            assertDoesNotThrow(() -> patch(0, changes));
+        }
+    }
+    @Test void savesPartialRearViewSettingsAndPreservesOtherFields() {
+        var repo = new MemoryRepository(); var service = new UserSettingsService(repo);
+        var saved = service.patch("mirror", patch(0, Map.of("hud", Map.of("rearView", Map.of("enabled", false, "position", "top-right")))));
+        var expected = new LinkedHashMap<>(UserSettingsDefaults.rearView()); expected.put("enabled", false); expected.put("position", "top-right");
+        assertEquals(Map.of("rearView", expected), saved.get("hud"));
+        assertEquals(UserSettingsDefaults.create().get("audio"), saved.get("audio"));
+        assertEquals(UserSettingsDefaults.create().get("controls"), saved.get("controls"));
+        assertEquals(1L, service.patch("mirror", patch(1, Map.of("hud", Map.of("rearView", Map.of("enabled", false))))).get("revision"));
+        saved = service.patch("mirror", patch(1, Map.of("hud", Map.of("rearView", Map.of("size", "large", "horizontalOffset", -.2, "topMargin", .25)))));
+        expected.put("size", "large"); expected.put("horizontalOffset", -.2); expected.put("topMargin", .25);
+        assertEquals(Map.of("rearView", expected), saved.get("hud")); assertEquals(2L, saved.get("revision"));
+    }
+    @Test void savesAndClearsCustomRearViewPosition() {
+        var service = new UserSettingsService(new MemoryRepository());
+        var position = Map.of("x", .7, "y", .6);
+        var saved = service.patch("layout", patch(0, Map.of("hud", Map.of("rearView", Map.of("customPosition", position)))));
+        assertEquals(position, ((Map<?, ?>) ((Map<?, ?>) saved.get("hud")).get("rearView")).get("customPosition"));
+        assertEquals(position, ((Map<?, ?>) ((Map<?, ?>) service.get("layout").get("hud")).get("rearView")).get("customPosition"));
+        var reset = new LinkedHashMap<String, Object>(); reset.put("customPosition", null);
+        saved = service.patch("layout", patch(1, Map.of("hud", Map.of("rearView", reset))));
+        assertNull(((Map<?, ?>) ((Map<?, ?>) saved.get("hud")).get("rearView")).get("customPosition"));
+    }
+    @Test void upgradesMissingRearViewWithoutResettingExistingV2Preferences() {
+        var repo = new MemoryRepository(); var service = new UserSettingsService(repo);
+        var old = new LinkedHashMap<>(UserSettingsDefaults.create()); old.remove("hud"); old.put("revision", 7L); old.put("updatedAt", 123L);
+        old.put("audio", Map.of("masterVolume", .7, "sfxVolume", .4, "musicVolume", .2)); repo.documents.put("a", old);
+        var normalized = service.get("a");
+        assertEquals(Map.of("rearView", UserSettingsDefaults.rearView()), normalized.get("hud"));
+        assertEquals(old.get("audio"), normalized.get("audio")); assertEquals(old.get("controls"), normalized.get("controls"));
+        assertEquals(7L, normalized.get("revision")); assertEquals(123L, normalized.get("updatedAt"));
+        assertFalse(old.containsKey("hud")); assertEquals(normalized, service.get("a"));
+        var emptyHud = new LinkedHashMap<>(old); emptyHud.put("hud", Map.of());
+        assertEquals(UserSettingsDefaults.create().get("hud"), UserSettingsMigration.normalize(emptyHud, 100).get("hud"));
+        var saved = service.patch("a", patch(7, Map.of("hud", Map.of("rearView", Map.of("enabled", false)))));
+        assertEquals(8L, saved.get("revision"));
+    }
+    @Test void rejectsMalformedRearViewAndEmptyNestedPatches() {
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("hud", Map.of("rearView", Map.of()))));
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("hud", Map.of())));
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("hud", Map.of("rearView", Map.of("horizontalOffset", Double.NaN)))));
+        assertThrows(SettingsApiException.class, () -> patch(0, Map.of("hud", Map.of("rearView", Map.of("topMargin", Double.POSITIVE_INFINITY)))));
+        var bad = new LinkedHashMap<>(UserSettingsDefaults.create()); bad.put("hud", Map.of("rearView", Map.of("enabled", true)));
+        assertEquals("SETTINGS_DATA_INVALID", assertThrows(SettingsApiException.class, () -> UserSettingsMigration.normalize(bad, 100)).code);
+        bad.put("hud", null);
+        assertEquals("SETTINGS_DATA_INVALID", assertThrows(SettingsApiException.class, () -> UserSettingsMigration.normalize(bad, 100)).code);
     }
     @Test void rejectsMalformedAndNestedValues() {
         for (Object value : Arrays.asList(null, "0.5", -1, 1.1, Double.NaN, Double.POSITIVE_INFINITY)) {

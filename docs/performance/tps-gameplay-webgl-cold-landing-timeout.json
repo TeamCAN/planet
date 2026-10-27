@@ -1,0 +1,660 @@
+{
+  "capturedAt": "2026-10-26T01:27:15.651Z",
+  "actualGameplay": true,
+  "server": "local isolated RTDB namespace",
+  "backend": "webgl",
+  "viewport": [
+    960,
+    640
+  ],
+  "passed": [
+    "real guest authentication, automatic room join and TPS entry",
+    "trusted ESC opens real settings, settings respawn clears menu, trusted resume grants pointer lock and keyboard movement works",
+    "20 real server-approved respawns; persistent model/materials; one live character controller",
+    "death screen -> selection -> TPS reentry twice, with interactive selector",
+    "actual controller setup retry exhaustion, failure dialog and successful retry",
+    "two authenticated browsers enter the same live room and receive remote player snapshots"
+  ],
+  "respawns": [
+    {
+      "iteration": 1,
+      "readyMs": 1221.2000000029802,
+      "controllers": 1,
+      "bodies": 74,
+      "colliders": 95,
+      "heapBytes": 515295594
+    },
+    {
+      "iteration": 2,
+      "readyMs": 1163.8999999985099,
+      "controllers": 1,
+      "bodies": 74,
+      "colliders": 102,
+      "heapBytes": 644425034
+    },
+    {
+      "iteration": 3,
+      "readyMs": 1162.3000000044703,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 106,
+      "heapBytes": 776645779
+    },
+    {
+      "iteration": 4,
+      "readyMs": 1202.1000000014901,
+      "controllers": 1,
+      "bodies": 73,
+      "colliders": 97,
+      "heapBytes": 894896120
+    },
+    {
+      "iteration": 5,
+      "readyMs": 1258.6000000014901,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 101,
+      "heapBytes": 470721448
+    },
+    {
+      "iteration": 6,
+      "readyMs": 1169.6000000014901,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 94,
+      "heapBytes": 593280467
+    },
+    {
+      "iteration": 7,
+      "readyMs": 1234.6000000014901,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 109,
+      "heapBytes": 734242809
+    },
+    {
+      "iteration": 8,
+      "readyMs": 1285.7000000029802,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 87,
+      "heapBytes": 858167068
+    },
+    {
+      "iteration": 9,
+      "readyMs": 1290.5,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 101,
+      "heapBytes": 977022795
+    },
+    {
+      "iteration": 10,
+      "readyMs": 1270.1000000014901,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 96,
+      "heapBytes": 533273141
+    },
+    {
+      "iteration": 11,
+      "readyMs": 1270.3999999985099,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 92,
+      "heapBytes": 657170537
+    },
+    {
+      "iteration": 12,
+      "readyMs": 1229,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 85,
+      "heapBytes": 793329050
+    },
+    {
+      "iteration": 13,
+      "readyMs": 1821.6000000014901,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 86,
+      "heapBytes": 937352702
+    },
+    {
+      "iteration": 14,
+      "readyMs": 1234.1000000014901,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 81,
+      "heapBytes": 549157578
+    },
+    {
+      "iteration": 15,
+      "readyMs": 1176.2000000029802,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 88,
+      "heapBytes": 654581360
+    },
+    {
+      "iteration": 16,
+      "readyMs": 1226.3999999985099,
+      "controllers": 1,
+      "bodies": 71,
+      "colliders": 95,
+      "heapBytes": 797727238
+    },
+    {
+      "iteration": 17,
+      "readyMs": 1203,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 91,
+      "heapBytes": 916725852
+    },
+    {
+      "iteration": 18,
+      "readyMs": 1216.5999999940395,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 87,
+      "heapBytes": 494175704
+    },
+    {
+      "iteration": 19,
+      "readyMs": 1168.7999999970198,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 94,
+      "heapBytes": 615509211
+    },
+    {
+      "iteration": 20,
+      "readyMs": 1155.7999999970198,
+      "controllers": 1,
+      "bodies": 72,
+      "colliders": 100,
+      "heapBytes": 758713770
+    }
+  ],
+  "cycles": [
+    {
+      "cycle": 1,
+      "selectionInteractive": true,
+      "reentryMs": 16633.790999999997,
+      "controllers": 1
+    },
+    {
+      "cycle": 2,
+      "selectionInteractive": true,
+      "reentryMs": 20060.077699999994,
+      "controllers": 1
+    }
+  ],
+  "errors": [
+    {
+      "page": 0,
+      "snapshot": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "dead",
+        "pendingRespawn": false,
+        "model": "592e76bb-a60b-41e4-816f-058218e2f9d1",
+        "materials": [
+          "a3cb41d1-df27-4dae-8efd-f8c63b388b28",
+          "66e4ec9b-c5fd-4c23-8de4-66bcd1808935",
+          "cc831e96-e8e2-4146-ad33-4fd767b21104",
+          "9d44aaf8-9d17-41a1-ae1b-8ef5f557d080",
+          "15b38ff1-9fc5-4f93-a0bf-20add05f8525"
+        ],
+        "position": {
+          "x": 144.90145874023438,
+          "y": 13.26170539855957,
+          "z": -477.9337158203125
+        },
+        "bodyColliderEnabled": false,
+        "controllers": 1,
+        "bodies": 75,
+        "colliders": 105,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 544353440
+      },
+      "console": [
+        {
+          "expected": true,
+          "text": "[PlayerRenderer] Player collider was not ready; camera/player ECS setup was skipped."
+        }
+      ],
+      "exceptions": []
+    },
+    {
+      "page": 1,
+      "snapshot": {
+        "scene": "PLANET_SELECT",
+        "spawn": "ready",
+        "error": null,
+        "revealed": false,
+        "frozen": true,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 0,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          1,
+          0
+        ],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "2e6a3d65-47a9-49f6-8621-2299cd57984e",
+        "materials": [
+          "92c7e39e-4033-4a63-959d-f57d80cdf17d",
+          "7d900107-78d2-4735-a5d9-386c5375adfa",
+          "194c6281-b52e-4da4-a0ca-87307587574e",
+          "8ebb0492-5b27-4235-8ee7-3dec15846268",
+          "22f42a59-abcc-4ad5-9018-7586f551e164"
+        ],
+        "position": {
+          "x": 174.3677215576172,
+          "y": 21.532978057861328,
+          "z": -469.3756103515625
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 64,
+        "colliders": 84,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 515453631
+      },
+      "console": [
+        {
+          "expected": false,
+          "text": "행성 입장 준비 실패 Error: Landing preparation timed out\n    at http://127.0.0.1:3011/src/scenes/entry/landingReadiness.ts:10:14"
+        }
+      ],
+      "exceptions": []
+    }
+  ],
+  "screenshots": [
+    "tps-gameplay-webgl-cold-landing-timeout-0.png",
+    "tps-gameplay-webgl-cold-landing-timeout-1.png"
+  ],
+  "limitations": [
+    "Development build and headless browser; timings are not a production/device performance baseline."
+  ],
+  "browser": "Chrome/155.0.8059.86",
+  "initialEntryMs": 22928.125100000005,
+  "pointerLock": {
+    "granted": true,
+    "movementDistance": 1.8628320705489567
+  },
+  "wasmMemory": [
+    {
+      "label": "initial entry",
+      "bytes": [
+        9895936
+      ],
+      "totalBytes": 9895936
+    },
+    {
+      "label": "after 20 respawns",
+      "bytes": [
+        9895936
+      ],
+      "totalBytes": 9895936
+    },
+    {
+      "label": "after return/reentry and setup recovery, collected garbage",
+      "bytes": [
+        9895936
+      ],
+      "totalBytes": 9895936
+    }
+  ],
+  "respawnClock": "Browser performance.now(); death button DOM click; real server approval",
+  "frameSamples": [
+    {
+      "label": "post-reentry idle",
+      "frames": 294,
+      "medianMs": 16.699999999982538,
+      "p95Ms": 16.79999999998836,
+      "p99Ms": 16.800000000017462,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "592e76bb-a60b-41e4-816f-058218e2f9d1",
+        "materials": [
+          "a3cb41d1-df27-4dae-8efd-f8c63b388b28",
+          "66e4ec9b-c5fd-4c23-8de4-66bcd1808935",
+          "cc831e96-e8e2-4146-ad33-4fd767b21104",
+          "9d44aaf8-9d17-41a1-ae1b-8ef5f557d080",
+          "15b38ff1-9fc5-4f93-a0bf-20add05f8525"
+        ],
+        "position": {
+          "x": 144.89425659179688,
+          "y": 13.227029800415039,
+          "z": -477.94317626953125
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 72,
+        "colliders": 102,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 546256464
+      }
+    },
+    {
+      "label": "rear-view-off",
+      "frames": 301,
+      "medianMs": 16.699999999982538,
+      "p95Ms": 16.79999999998836,
+      "p99Ms": 16.800000000017462,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "592e76bb-a60b-41e4-816f-058218e2f9d1",
+        "materials": [
+          "a3cb41d1-df27-4dae-8efd-f8c63b388b28",
+          "66e4ec9b-c5fd-4c23-8de4-66bcd1808935",
+          "cc831e96-e8e2-4146-ad33-4fd767b21104",
+          "9d44aaf8-9d17-41a1-ae1b-8ef5f557d080",
+          "15b38ff1-9fc5-4f93-a0bf-20add05f8525"
+        ],
+        "position": {
+          "x": 144.8995361328125,
+          "y": 13.252208709716797,
+          "z": -477.9365539550781
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 75,
+        "colliders": 105,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 549733539
+      }
+    },
+    {
+      "label": "rear-view-on",
+      "frames": 160,
+      "medianMs": 16.699999999982538,
+      "p95Ms": 16.79999999998836,
+      "p99Ms": 16.800000000017462,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "dead",
+        "pendingRespawn": false,
+        "model": "592e76bb-a60b-41e4-816f-058218e2f9d1",
+        "materials": [
+          "a3cb41d1-df27-4dae-8efd-f8c63b388b28",
+          "66e4ec9b-c5fd-4c23-8de4-66bcd1808935",
+          "cc831e96-e8e2-4146-ad33-4fd767b21104",
+          "9d44aaf8-9d17-41a1-ae1b-8ef5f557d080",
+          "15b38ff1-9fc5-4f93-a0bf-20add05f8525"
+        ],
+        "position": {
+          "x": 144.90145874023438,
+          "y": 13.26170539855957,
+          "z": -477.9337158203125
+        },
+        "bodyColliderEnabled": false,
+        "controllers": 1,
+        "bodies": 75,
+        "colliders": 105,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 552017109
+      }
+    },
+    {
+      "label": "second client present",
+      "frames": 272,
+      "medianMs": 16.70000000001164,
+      "p95Ms": 33.29999999998836,
+      "p99Ms": 33.40000000002328,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+        "initialSync": true,
+        "death": "dead",
+        "pendingRespawn": false,
+        "model": "592e76bb-a60b-41e4-816f-058218e2f9d1",
+        "materials": [
+          "a3cb41d1-df27-4dae-8efd-f8c63b388b28",
+          "66e4ec9b-c5fd-4c23-8de4-66bcd1808935",
+          "cc831e96-e8e2-4146-ad33-4fd767b21104",
+          "9d44aaf8-9d17-41a1-ae1b-8ef5f557d080",
+          "15b38ff1-9fc5-4f93-a0bf-20add05f8525"
+        ],
+        "position": {
+          "x": 144.90145874023438,
+          "y": 13.26170539855957,
+          "z": -477.9337158203125
+        },
+        "bodyColliderEnabled": false,
+        "controllers": 1,
+        "bodies": 76,
+        "colliders": 106,
+        "remoteBodies": 1,
+        "remoteCount": 1,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 584405349
+      }
+    }
+  ],
+  "multiplayer": {
+    "secondEntryMs": 31752.572199999995,
+    "primary": {
+      "scene": "EMBER_PLANET",
+      "spawn": "ready",
+      "error": null,
+      "revealed": true,
+      "frozen": false,
+      "shaders": "complete",
+      "preview": false,
+      "selected": 1,
+      "pendingPreview": null,
+      "preparedPreviews": [],
+      "returnPhase": "idle",
+      "network": "connected",
+      "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+      "initialSync": true,
+      "death": "dead",
+      "pendingRespawn": false,
+      "model": "592e76bb-a60b-41e4-816f-058218e2f9d1",
+      "materials": [
+        "a3cb41d1-df27-4dae-8efd-f8c63b388b28",
+        "66e4ec9b-c5fd-4c23-8de4-66bcd1808935",
+        "cc831e96-e8e2-4146-ad33-4fd767b21104",
+        "9d44aaf8-9d17-41a1-ae1b-8ef5f557d080",
+        "15b38ff1-9fc5-4f93-a0bf-20add05f8525"
+      ],
+      "position": {
+        "x": 144.90145874023438,
+        "y": 13.26170539855957,
+        "z": -477.9337158203125
+      },
+      "bodyColliderEnabled": false,
+      "controllers": 1,
+      "bodies": 76,
+      "colliders": 106,
+      "remoteBodies": 1,
+      "remoteCount": 1,
+      "renderer": "webgl2",
+      "visible": true,
+      "focused": true,
+      "captureMovement": false,
+      "forwardInput": false,
+      "menuOpen": false,
+      "activityAllowed": true,
+      "colliderReady": true,
+      "heapBytes": 569225261
+    },
+    "secondary": {
+      "scene": "EMBER_PLANET",
+      "spawn": "ready",
+      "error": null,
+      "revealed": true,
+      "frozen": false,
+      "shaders": "complete",
+      "preview": false,
+      "selected": 1,
+      "pendingPreview": null,
+      "preparedPreviews": [],
+      "returnPhase": "idle",
+      "network": "connected",
+      "room": "c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c",
+      "initialSync": true,
+      "death": "alive",
+      "pendingRespawn": false,
+      "model": "ac544abd-c298-42df-9b0d-c29104fdec4f",
+      "materials": [
+        "4e8f0d3e-95c8-49c4-b58d-9c2f4776b0a1",
+        "5b12064d-c51a-4fe2-b576-e1c3acf2a704",
+        "263a536f-c2cd-4860-a992-2a1dd1244521",
+        "ceaf7906-d6be-4766-b572-00797e586e85",
+        "445d2c18-6286-4af2-ab56-1830dde8836b"
+      ],
+      "position": {
+        "x": 143.9669189453125,
+        "y": -9.982264518737793,
+        "z": -481.2841491699219
+      },
+      "bodyColliderEnabled": true,
+      "controllers": 1,
+      "bodies": 76,
+      "colliders": 107,
+      "remoteBodies": 1,
+      "remoteCount": 1,
+      "renderer": "webgl2",
+      "visible": true,
+      "focused": true,
+      "captureMovement": false,
+      "forwardInput": false,
+      "menuOpen": false,
+      "activityAllowed": true,
+      "colliderReady": true,
+      "heapBytes": 655977268
+    }
+  },
+  "success": false,
+  "failure": "Error: Timed out waiting for live planet ready: {\"scene\":\"PLANET_SELECT\",\"spawn\":\"ready\",\"error\":null,\"revealed\":false,\"frozen\":true,\"shaders\":\"complete\",\"preview\":true,\"selected\":0,\"pendingPreview\":null,\"preparedPreviews\":[1,0],\"returnPhase\":\"idle\",\"network\":\"connected\",\"room\":\"c16a544b-885b-4a7b-bc8a-ec3bc7ffcb8c\",\"initialSync\":true,\"death\":\"alive\",\"pendingRespawn\":false,\"model\":\"2e6a3d65-47a9-49f6-8621-2299cd57984e\",\"materials\":[\"92c7e39e-4033-4a63-959d-f57d80cdf17d\",\"7d900107-78d2-4735-a5d9-386c5375adfa\",\"194c6281-b52e-4da4-a0ca-87307587574e\",\"8ebb0492-5b27-4235-8ee7-3dec15846268\",\"22f42a59-abcc-4ad5-9018-7586f551e164\"],\"position\":{\"x\":174.3677215576172,\"y\":21.532978057861328,\"z\":-469.3756103515625},\"bodyColliderEnabled\":true,\"controllers\":1,\"bodies\":64,\"colliders\":84,\"remoteBodies\":0,\"remoteCount\":0,\"renderer\":\"webgl2\",\"visible\":true,\"focused\":true,\"captureMovement\":false,\"forwardInput\":false,\"menuOpen\":false,\"activityAllowed\":true,\"colliderReady\":true,\"heapBytes\":533576769}\n    at wait (file:///C:/Users/KIMDH/Documents/Higashiaka/planet/frontend/scripts/test-tps-gameplay-browser.mjs:37:8)\n    at async enter (file:///C:/Users/KIMDH/Documents/Higashiaka/planet/frontend/scripts/test-tps-gameplay-browser.mjs:77:2)\n    at async file:///C:/Users/KIMDH/Documents/Higashiaka/planet/frontend/scripts/test-tps-gameplay-browser.mjs:204:77",
+  "description": "Initial cold Snow landing timed out; this failed run is retained separately from the final result."
+}

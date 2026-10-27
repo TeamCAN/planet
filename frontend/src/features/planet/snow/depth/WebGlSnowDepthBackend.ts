@@ -1,3 +1,4 @@
+import { DirtyRowRefresh } from './DirtyRowRefresh';
 import * as THREE from 'three';
 import {
   NodeMaterial,
@@ -69,6 +70,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   private rendererState = {} as RendererState;
   private readonly refillData: Uint8Array;
   private readonly refillTexture: THREE.DataTexture;
+  private pendingRefresh: { projection: SnowDepthProjection; rows: DirtyRowRefresh } | null = null;
   private activeProjection: SnowDepthProjection | null = null;
   private pendingRecenter: { active: SnowDepthProjection; next: SnowDepthProjection; row: number } | null = null;
   private readonly renderer: WebGPURenderer;
@@ -158,10 +160,12 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
     );
     this.activeTargetIndex = nextTargetIndex;
     this.activeProjection = next;
+    if (this.pendingRefresh) this.refresh(next);
     return true;
   }
 
   stampTrail(event: SnowTrailEvent): void {
+    this.invalidateRefresh(event);
     if (this.trailQueue.length >= MAX_SNOW_TRAIL_EVENTS) this.flush();
     this.trailQueue.push({
       fromWorld: event.fromWorld.clone(),
@@ -173,6 +177,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   }
 
   restoreSnow(event: SnowTrailEvent): void {
+    this.invalidateRefresh(event);
     if (this.trailQueue.length >= MAX_SNOW_TRAIL_EVENTS) this.flush();
     this.trailQueue.push({
       fromWorld: event.fromWorld.clone(),
@@ -184,13 +189,25 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   }
 
   refresh(projection: SnowDepthProjection): void {
-    if (this.pendingRecenter) {
-      this.pendingRecenter.row = 0;
-      this.refillData.fill(255);
-    }
     this.flush();
-    this.prepareFullRefillData(projection);
+    this.pendingRefresh = { projection: cloneSnowDepthProjection(projection), rows: new DirtyRowRefresh(this.config.rtSize) };
+  }
+
+  update(): void {
+    const pending = this.pendingRefresh;
+    if (!pending || this.pendingRecenter) return;
+    if (!pending.rows.advance(Math.max(1, this.config.recenterRowsPerFrame), row => this.prepareFullRefillData(pending.projection, row, row + 1))) return;
+    this.pendingRefresh = null;
+    this.refillTexture.needsUpdate = true;
+    graphicsPerformanceCounters.recordTextureUpload(this.refillData.byteLength);
     this.renderPass(this.targets[this.activeTargetIndex], this.refreshMaterial);
+  }
+
+  private invalidateRefresh(event: SnowTrailEvent): void {
+    const pending = this.pendingRefresh;
+    if (!pending) return;
+    const bounds = projectSnowTrail(event, pending.projection, this.config.rtSize, this.config.orthoHalfSize);
+    if (bounds) pending.rows.invalidate(bounds.yMin - 2, bounds.yMax + 3);
   }
 
   flush(): void {
@@ -238,6 +255,7 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
   }
 
   dispose(): void {
+    this.pendingRefresh = null;
     this.pendingRecenter = null;
     this.trailQueue.length = 0;
     this.fillMaterial.dispose();
@@ -439,12 +457,12 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
 
   }
 
-  private prepareFullRefillData(projection: SnowDepthProjection): void {
+  private prepareFullRefillData(projection: SnowDepthProjection, startRow: number, endRow: number): void {
     const size = this.config.rtSize;
     const fullExtent = this.config.orthoHalfSize * 2;
     const inverseSize = 1 / size;
 
-    for (let y = 0; y < size; y += 1) {
+    for (let y = startRow; y < endRow; y += 1) {
       const localY = ((y + 0.5) * inverseSize - 0.5) * fullExtent;
       for (let x = 0; x < size; x += 1) {
         const localX = ((x + 0.5) * inverseSize - 0.5) * fullExtent;
@@ -460,8 +478,6 @@ export class WebGlSnowDepthBackend implements SnowDepthBackend {
       }
     }
 
-    this.refillTexture.needsUpdate = true;
-    graphicsPerformanceCounters.recordTextureUpload(this.refillData.byteLength);
   }
 }
 

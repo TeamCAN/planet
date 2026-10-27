@@ -1,3 +1,5 @@
+import { isCpuFrameProfilerActive } from '@/global/utils/cpuFrameProfiler';
+import { markPoseStage } from '@/global/utils/poseTelemetry';
 import { FRAME_PRIORITY } from "@/global/framePriorities";
 import { useFrame } from "@react-three/fiber";
 import { useWorld } from "koota/react";
@@ -42,6 +44,7 @@ export default function PlayerHeldWeaponRenderer() {
       group.position.copy(_bodyPosition);
       _rotationMatrix.lookAt(_forward, _zero, _up);
       group.quaternion.setFromRotationMatrix(_rotationMatrix);
+      if (isCpuFrameProfilerActive()) markPoseStage('muzzle', 'weapon', [..._muzzlePosition.toArray(), ..._forward.toArray()]);
       visible = true;
     });
 
@@ -49,7 +52,7 @@ export default function PlayerHeldWeaponRenderer() {
   }, FRAME_PRIORITY.heldWeapon);
 
   return (
-    <group ref={groupRef}>
+    <group ref={groupRef} userData={{ excludeFromRearView: true }}>
       <HeldWeaponModel weaponId={weaponId} secondaryWeaponId={secondaryWeaponId} />
     </group>
   );

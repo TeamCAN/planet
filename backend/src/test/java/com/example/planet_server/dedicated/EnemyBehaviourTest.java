@@ -74,11 +74,30 @@ class EnemyBehaviourTest {
         assertThat((List<?>) state.get("projectiles")).hasSize(1);
         ticks(40, () -> playerAt("p", 0, 500, 0));
         assertThat(health.get("p")).isEqualTo(100); // fresh Ember spawn, still protected
+        assertThat(runtime.drainContactDamage("a")).isEmpty();
 
         now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS);
         ticks(60, () -> playerAt("p", 0, 500, 0));
         assertThat(health.get("p")).isLessThanOrEqualTo(100 - EnemyBalance.DEFAULT.projectile().damage());
         assertThat((List<?>) runtime.drainProjectileState("a").get("impacts")).isNotEmpty();
+        assertThat(runtime.drainContactDamage("a")).isNotEmpty().allSatisfy(event -> {
+            assertThat(event.damageKind()).isEqualTo(DedicatedRoomRuntime.DamageKind.PROJECTILE);
+            assertThat(event.sourcePosition()).isNotNull();
+            assertThat(event.sourcePosition().x()).isGreaterThan(10);
+        });
+    }
+
+    @Test void contactDamageCapturesTheEnemyPosition() {
+        playerAt("p", 0, 500, 0);
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS);
+        playerAt("p", 0, 500, 0);
+        enemyAt("touching", EnemyType.MELEE, .5);
+        Position source = enemies.get("touching").get().position();
+        runtime.tickEnemyMovement("a");
+        assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
+            assertThat(event.sourcePosition()).isEqualTo(source);
+            assertThat(event.damageKind()).isEqualTo(DedicatedRoomRuntime.DamageKind.MELEE);
+        });
     }
 
     @Test void turnRateDecidesWhetherAStrafingTargetCanDodge() {

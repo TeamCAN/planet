@@ -8,8 +8,9 @@ import java.util.function.LongSupplier;
 
 /** Short-lived proof that an action was created after receiving a recent server reply. */
 final class ActivityLeases {
-    static final int PROTOCOL_VERSION = 1;
-    static final long LIFETIME_MS = 1000;
+    static final int PROTOCOL_VERSION = 2;
+    static final long LIFETIME_MS = 3000;
+    private static final int MAX_LEASES_PER_SOCKET = 16;
     private final LongSupplier clock;
     private final Map<UUID, LinkedHashMap<String, Long>> leases = new HashMap<>();
 
@@ -20,7 +21,7 @@ final class ActivityLeases {
         long now = clock.getAsLong();
         var current = leases.computeIfAbsent(socketId, ignored -> new LinkedHashMap<>());
         current.values().removeIf(expiresAt -> expiresAt <= now);
-        while (current.size() >= 8) current.remove(current.keySet().iterator().next());
+        while (current.size() >= MAX_LEASES_PER_SOCKET) current.remove(current.keySet().iterator().next());
         String token = UUID.randomUUID().toString();
         current.put(token, now + LIFETIME_MS);
         return token;

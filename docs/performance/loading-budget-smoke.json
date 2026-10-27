@@ -1,0 +1,317 @@
+{
+  "description": "Production smoke test; one sample, no comparable baseline",
+  "logs": [
+    {
+      "level": "info",
+      "message": "[Loading step] 08:42:57.017 restore +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-24T23:42:57.232Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:42:58.393 restore +1375.4ms (Δ1375.4ms) geometry-start",
+      "timestamp": "2026-10-24T23:42:58.394Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:42:58.402 restore +1384.6ms (Δ9.2ms) canvas-created",
+      "timestamp": "2026-10-24T23:42:58.404Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:42:58.695 restore +1677.5ms (Δ292.9ms) geometry-worker-done",
+      "timestamp": "2026-10-24T23:42:58.696Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:42:59.849 restore +2831.5ms (Δ1154.0ms) geometry-hydrated",
+      "timestamp": "2026-10-24T23:42:59.856Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:02.754 restore +5737.1ms (Δ2905.6ms) shaders-compile-start",
+      "timestamp": "2026-10-24T23:43:02.755Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:04.542 restore +7525.0ms (Δ1787.9ms) close-lods-ready",
+      "timestamp": "2026-10-24T23:43:04.667Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:12.296 restore +15279.0ms (Δ7754.0ms) terrain-colliders-ready",
+      "timestamp": "2026-10-24T23:43:12.324Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:12.485 restore +15467.2ms (Δ188.2ms) player-spawn-ready",
+      "timestamp": "2026-10-24T23:43:12.485Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:12.825 restore +15807.3ms (Δ340.1ms) shaders-complete",
+      "timestamp": "2026-10-24T23:43:12.844Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:14.405 restore +17387.9ms (Δ1580.6ms) landing-cpu-ready",
+      "timestamp": "2026-10-24T23:43:14.407Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:14.708 restore +17690.8ms (Δ302.9ms) snow-depth-ready",
+      "timestamp": "2026-10-24T23:43:14.710Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:14.783 restore +17765.9ms (Δ75.1ms) landing-gpu-ready",
+      "timestamp": "2026-10-24T23:43:14.785Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:15.106 restore +18088.8ms (Δ322.9ms) loader-exit-start",
+      "timestamp": "2026-10-24T23:43:15.125Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:16.224 restore +19206.2ms (Δ1117.4ms) loader-exit-complete",
+      "timestamp": "2026-10-24T23:43:16.224Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:16.227 restore +19209.8ms (Δ3.6ms) END",
+      "timestamp": "2026-10-24T23:43:16.228Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:37.867 prewarm +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-24T23:43:37.875Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:37.867 prewarm +0.6ms (Δ0.6ms) lobby-textures-downloaded",
+      "timestamp": "2026-10-24T23:43:37.875Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:37.885 prewarm +18.5ms (Δ17.9ms) lobby-code-downloaded",
+      "timestamp": "2026-10-24T23:43:37.886Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:37.885 prewarm +18.6ms (Δ0.1ms) END",
+      "timestamp": "2026-10-24T23:43:37.886Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:43.068 select +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-24T23:43:43.073Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:43.069 select +0.8ms (Δ0.8ms) entry-launch",
+      "timestamp": "2026-10-24T23:43:43.074Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:43.184 select +116.4ms (Δ115.6ms) lobby-modules-loaded",
+      "timestamp": "2026-10-24T23:43:43.185Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:44.172 select +1103.8ms (Δ987.4ms) select-scene-set",
+      "timestamp": "2026-10-24T23:43:44.172Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:45.036 select +1968.1ms (Δ864.3ms) canvas-created",
+      "timestamp": "2026-10-24T23:43:45.037Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:45.129 select +2061.4ms (Δ93.3ms) shaders-compile-start",
+      "timestamp": "2026-10-24T23:43:45.213Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:45.133 select +2065.4ms (Δ4.0ms) session-work-start",
+      "timestamp": "2026-10-24T23:43:45.213Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:48.089 select +5020.8ms (Δ2955.4ms) socket-unavailable",
+      "timestamp": "2026-10-24T23:43:48.090Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:51.068 select +7999.9ms (Δ2979.1ms) shaders-complete",
+      "timestamp": "2026-10-24T23:43:51.069Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:51.073 select +8004.8ms (Δ4.9ms) preview-meshes-mounted",
+      "timestamp": "2026-10-24T23:43:51.073Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:51.172 select +8104.6ms (Δ99.8ms) preview-gpu:landing-planet-content",
+      "timestamp": "2026-10-24T23:43:51.207Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:51.200 select +8132.1ms (Δ27.5ms) preview-gpu-ready",
+      "timestamp": "2026-10-24T23:43:51.207Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:51.452 select +8384.0ms (Δ251.9ms) loader-exit-start",
+      "timestamp": "2026-10-24T23:43:51.453Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:51.452 select +8384.3ms (Δ0.3ms) END",
+      "timestamp": "2026-10-24T23:43:51.453Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:56.373 landing +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-24T23:43:56.374Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:56.404 landing +30.8ms (Δ30.8ms) select-yielded",
+      "timestamp": "2026-10-24T23:43:56.413Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:56.404 landing +31.1ms (Δ0.3ms) planet-access-ready",
+      "timestamp": "2026-10-24T23:43:56.414Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:56.405 landing +31.5ms (Δ0.4ms) landing-planned",
+      "timestamp": "2026-10-24T23:43:56.414Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:56.573 landing +199.7ms (Δ168.2ms) close-lods-ready",
+      "timestamp": "2026-10-24T23:43:56.577Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:56.880 landing +506.6ms (Δ306.9ms) player-spawn-ready",
+      "timestamp": "2026-10-24T23:43:56.880Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:43:56.889 landing +515.7ms (Δ9.1ms) shaders-compile-start",
+      "timestamp": "2026-10-24T23:43:56.897Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:01.138 landing +4764.4ms (Δ4248.7ms) socket-unavailable",
+      "timestamp": "2026-10-24T23:44:01.138Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:06.142 landing +9768.7ms (Δ5004.3ms) terrain-colliders-ready",
+      "timestamp": "2026-10-24T23:44:06.143Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:06.153 landing +9779.8ms (Δ11.1ms) shaders-complete",
+      "timestamp": "2026-10-24T23:44:06.154Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:06.153 landing +9780.2ms (Δ0.4ms) landing-cpu-ready",
+      "timestamp": "2026-10-24T23:44:06.155Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:06.154 landing +9780.6ms (Δ0.4ms) snow-depth-ready",
+      "timestamp": "2026-10-24T23:44:06.155Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:11.163 landing +14789.7ms (Δ5009.1ms) landing-shaders-compiled",
+      "timestamp": "2026-10-24T23:44:11.190Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:14.125 landing +17751.5ms (Δ2961.8ms) landing-gpu-ready",
+      "timestamp": "2026-10-24T23:44:14.126Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:14.290 landing +17916.7ms (Δ165.2ms) flight-start",
+      "timestamp": "2026-10-24T23:44:14.291Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:17.986 landing +21613.2ms (Δ3696.5ms) flight-end",
+      "timestamp": "2026-10-24T23:44:18.005Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:17.986 landing +21613.2ms (Δ0.0ms) gameplay-scene-set",
+      "timestamp": "2026-10-24T23:44:18.005Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 08:44:18.315 landing +21942.0ms (Δ328.8ms) END",
+      "timestamp": "2026-10-24T23:44:18.317Z",
+      "url": "http://127.0.0.1:3000/assets/index-fuVs_w-Q.js"
+    }
+  ]
+}

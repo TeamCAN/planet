@@ -80,7 +80,7 @@ function App() {
     scene = null;
   } else if (currentScene === "SESSION_SELECT") {
     scene = null;
-  } else if (currentScene === "PLANET") {
+  } else if (currentScene === "PLANET" || currentScene === "EMBER_PLANET") {
     // 상주 로비 Canvas에서 행성 게임 실행
     scene = null;
   } else {
@@ -92,7 +92,7 @@ function App() {
     currentScene === "PLANET_SELECT" || currentScene === "SESSION_SELECT";
   // Entry는 이미지 UI만 사용하고 행성 선택·게임 사이에서 Canvas 공유
   const showPlanetBackground = showLobbyScene;
-  const showSharedPlanet = currentScene === "PLANET";
+  const showSharedPlanet = currentScene === "PLANET" || currentScene === "EMBER_PLANET";
 
   // 지연 로드 경계를 분리해 Canvas를 유지하고 전환 중 빈 화면 방지
   return (

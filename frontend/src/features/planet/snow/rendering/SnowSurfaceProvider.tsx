@@ -7,7 +7,7 @@ interface SnowSurfaceProviderProps {
     config?: Partial<SnowDepthFieldConfig>;
 }
 
-// 행성 선택 화면의 사전 준비와 착륙 물리가 함께 쓰므로 마지막 사용처가 사라질 때만 해제
+// 상주 월드와 착륙 물리가 공유하므로 마지막 사용처가 사라질 때만 해제
 let providerCount = 0;
 
 // SnowDepthField 초기화

@@ -1,3 +1,4 @@
+import { DirtyRowRefresh } from './DirtyRowRefresh';
 import * as THREE from 'three';
 import {
   StorageBufferAttribute,
@@ -78,6 +79,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   private readonly recenterNodes: [ComputeNode, ComputeNode];
   private readonly fillNodes: [ComputeNode, ComputeNode];
   private readonly refreshNodes: [ComputeNode, ComputeNode];
+  private pendingRefresh: { projection: SnowDepthProjection; rows: DirtyRowRefresh } | null = null;
   private activeProjection: SnowDepthProjection | null = null;
   private pendingRecenter: { active: SnowDepthProjection; next: SnowDepthProjection; row: number } | null = null;
   private readonly renderer: WebGPURenderer;
@@ -160,10 +162,12 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
     this.dispatchFullTexture(this.recenterNodes[this.activeTextureIndex]);
     this.activeTextureIndex = this.activeTextureIndex === 0 ? 1 : 0;
     this.activeProjection = next;
+    if (this.pendingRefresh) this.refresh(next);
     return true;
   }
 
   stampTrail(event: SnowTrailEvent): void {
+    this.invalidateRefresh(event);
     if (this.trailQueue.length >= MAX_SNOW_TRAIL_EVENTS) this.flush();
     this.trailQueue.push({
       fromWorld: event.fromWorld.clone(),
@@ -175,6 +179,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   }
 
   restoreSnow(event: SnowTrailEvent): void {
+    this.invalidateRefresh(event);
     if (this.trailQueue.length >= MAX_SNOW_TRAIL_EVENTS) this.flush();
     this.trailQueue.push({
       fromWorld: event.fromWorld.clone(),
@@ -186,10 +191,27 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   }
 
   refresh(projection: SnowDepthProjection): void {
-    if (this.pendingRecenter) this.pendingRecenter.row = 0;
     this.flush();
-    this.prepareFullRefillData(projection);
+    this.pendingRefresh = { projection: cloneSnowDepthProjection(projection), rows: new DirtyRowRefresh(this.config.rtSize) };
+  }
+
+  update(): void {
+    const pending = this.pendingRefresh;
+    if (!pending || this.pendingRecenter) return;
+    if (!pending.rows.advance(Math.max(1, this.config.recenterRowsPerFrame), row => this.prepareFullRefillData(pending.projection, row, row + 1))) return;
+    this.pendingRefresh = null;
+    this.refillAttribute.clearUpdateRanges();
+    this.refillAttribute.addUpdateRange(0, this.refillData.length);
+    this.refillAttribute.needsUpdate = true;
+    graphicsPerformanceCounters.recordBufferUpload(this.refillData.byteLength);
     this.dispatchFullTexture(this.refreshNodes[this.activeTextureIndex]);
+  }
+
+  private invalidateRefresh(event: SnowTrailEvent): void {
+    const pending = this.pendingRefresh;
+    if (!pending) return;
+    const bounds = projectSnowTrail(event, pending.projection, this.config.rtSize, this.config.orthoHalfSize);
+    if (bounds) pending.rows.invalidate(bounds.yMin - 2, bounds.yMax + 3);
   }
 
   flush(): void {
@@ -250,6 +272,7 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
   }
 
   dispose(): void {
+    this.pendingRefresh = null;
     this.pendingRecenter = null;
     this.disposed = true;
     this.trailQueue.length = 0;
@@ -451,13 +474,12 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
 
   }
 
-  private prepareFullRefillData(projection: SnowDepthProjection): void {
-    this.refillData.fill(0xffffffff);
+  private prepareFullRefillData(projection: SnowDepthProjection, startRow: number, endRow: number): void {
     const size = this.config.rtSize;
     const fullExtent = this.config.orthoHalfSize * 2;
     const inverseSize = 1 / size;
 
-    for (let y = 0; y < size; y += 1) {
+    for (let y = startRow; y < endRow; y += 1) {
       const localY = ((y + 0.5) * inverseSize - 0.5) * fullExtent;
       for (let x = 0; x < size; x += 1) {
         const localX = ((x + 0.5) * inverseSize - 0.5) * fullExtent;
@@ -472,10 +494,6 @@ export class WebGpuSnowDepthBackend implements SnowDepthBackend {
       }
     }
 
-    this.refillAttribute.clearUpdateRanges();
-    this.refillAttribute.addUpdateRange(0, this.refillData.length);
-    this.refillAttribute.needsUpdate = true;
-    graphicsPerformanceCounters.recordBufferUpload(this.refillData.byteLength);
   }
 }
 

@@ -1,3 +1,10 @@
+import { useWorld } from 'koota/react';
+import { GrenadeRef } from '@/core/traits/GrenadeRef';
+import { IsPlayer } from '@/core/traits/IsPlayer';
+import { CharacterRef } from '@/core/traits/CharacterRef';
+import { registerStaticObjectQueries } from './staticObjectQueries';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { setColliderReadiness } from '@/global/utils/colliderReadiness';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
@@ -25,8 +32,9 @@ const RESPAWN_RETRY_MS = 2000;
 const RESPAWN_CHECK_INTERVAL_MS = 500;
 
 /** Owns fixed colliders in final world coordinates, independent of lobby visuals. */
-export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
+export function ObjectColliderStreaming({ children, gameplayScene = 'PLANET' }: { children: ReactNode; gameplayScene?: 'PLANET' | 'EMBER_PLANET' }) {
   const { world } = useRapier();
+  const ecsWorld = useWorld();
   const [ready, setReady] = useState(false);
   const stream = useMemo(() => new ObjectColliderStream<Collider>(
     (collider) => {
@@ -34,7 +42,11 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
       if (collider.isValid()) world.removeCollider(collider, true);
     },
   ), [world]);
-  const register = useCallback<RegisterObjectColliders>((definitions) => stream.register(
+  useEffect(() => () => setColliderReadiness(world, stream, true), [world, stream]);
+  const register = useCallback<RegisterObjectColliders>((definitions) => {
+    setColliderReadiness(world, stream, false);
+    const unregisterQueries = gameplayScene === 'EMBER_PLANET' ? registerStaticObjectQueries(world, definitions) : () => {};
+    const unregisterStream = stream.register(
     definitions.map((definition) => ({
       id: definition.id,
       position: definition.position,
@@ -47,7 +59,9 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
         return collider;
       },
     })),
-  ), [stream, world]);
+    );
+    return () => { unregisterStream(); unregisterQueries(); };
+  }, [stream, world, gameplayScene]);
 
   // 부서진 장애물 id를 스트림에 반영: 부서지면 콜라이더 제거, 복구되면 다시 로드 대상
   useEffect(() => {
@@ -67,6 +81,7 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
 
   const getObstacleBounds = useCallback((id: string) => stream.getBounds(id), [stream]);
 
+  const settledAnchorRef = useRef<readonly [number, number, number] | null>(null);
   const lastRespawnCheckRef = useRef(0);
   const updateRespawns = useCallback(() => {
     const now = Date.now();
@@ -93,24 +108,47 @@ export function ObjectColliderStreaming({ children }: { children: ReactNode }) {
   const updateStream = useCallback(() => {
     const profiling = isCpuFrameProfilerActive();
     const startedAt = profiling ? performance.now() : 0;
-    if (profiling) setCpuGauge('colliderCandidates', stream.size);
+    if (profiling) setCpuGauge('colliderRegistered', stream.size);
     try {
       const spawn = useSpawnStore.getState();
-      const isGameplay = useSceneStore.getState().currentScene === 'PLANET';
-      const anchor = isGameplay
+      const isGameplay = useSceneStore.getState().currentScene === gameplayScene;
+      const preparingTpsSpawn = gameplayScene === 'EMBER_PLANET' && useLoadingStore.getState().playerSpawnStatus !== 'ready';
+      let anchor = preparingTpsSpawn ? (spawn.colliderAnchor ?? spawn.landingPosition) : isGameplay
         ? usePlayerStatsStore.getState().position
         : spawn.landingPosition;
+      if (gameplayScene === 'EMBER_PLANET' && !preparingTpsSpawn) {
+        ecsWorld.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
+          const position = character.rigidBody.translation();
+          anchor = [position.x, position.y, position.z];
+        });
+      }
       if (!anchor || Math.hypot(...anchor) < 1) {
+        setColliderReadiness(world, stream, false);
         setReady(false);
         return false;
       }
-      const nextReady = stream.update(anchor);
+      const additionalAnchors: [number, number, number][] = [];
+      if (gameplayScene === 'EMBER_PLANET') ecsWorld.query(GrenadeRef).updateEach(([grenade]) => {
+        const position = grenade.rigidBody.translation();
+        additionalAnchors.push([position.x, position.y, position.z]);
+      });
+      const nextReady = stream.update(anchor, undefined, additionalAnchors);
+      if (profiling) {
+        setCpuGauge('colliderCandidates', stream.stats.candidates);
+        setCpuGauge('colliderActive', stream.stats.active);
+        setCpuGauge('colliderSearches', stream.stats.searches);
+      }
+      if (nextReady) settledAnchorRef.current = [...anchor];
+      const settledAnchor = settledAnchorRef.current;
+      const insidePreparedArea = gameplayScene === 'EMBER_PLANET' && !preparingTpsSpawn && settledAnchor != null
+        && Math.hypot(...anchor.map((value, i) => value - settledAnchor[i])) <= 80;
+      setColliderReadiness(world, stream, nextReady || insidePreparedArea);
       setReady(nextReady);
       return nextReady;
     } finally {
       if (profiling) recordCpuSection('Collider stream', performance.now() - startedAt);
     }
-  }, [stream]);
+  }, [stream, world, gameplayScene, ecsWorld]);
 
   // Physics streaming must also make progress while the R3F frame loop is
   // throttled or paused in a background tab.

@@ -39,7 +39,7 @@ const rows = files.map(file => {
 });
 const lines = [
   '# 런타임 CPU 조사 — 소스 탐색 목록', '',
-  '조사 기준: 2026-10-02~03. `node docs/performance/audit-runtime.mjs`로 재생성.', '',
+  `목록 생성일: ${new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())}. \`node docs/performance/audit-runtime.mjs --inventory-only\`로 목록만 재생성; 옵션 없이 실행하면 합성 벤치마크도 갱신.`, '',
   '이 목록은 모든 대상 소스의 **기계적 탐색 결과**이며, 모든 파일의 수작업 검토나 실제 실행을 뜻하지 않는다. 주석·문자열도 패턴에 잡힐 수 있다. 실행 경로를 따라 읽고 확인한 판단과 우선순위는 [최적화 계획](runtime-cpu-optimization-plan.md)에 기록했다.', '',
   `대상: frontend/src, backend/src의 TS/TSX/JS/MJS/CJS/Java/CSS ${rows.length}개 파일, ${rows.reduce((sum, row) => sum + row.lines, 0).toLocaleString('en-US')}개 행. 에셋·생성물·의존성·비밀 설정 제외. 테스트와 준비 코드도 목록에 포함하되 정상 플레이의 비용으로 단정하지 않는다.`, '',
   '## 반복 실행 진입점', '',
@@ -56,6 +56,11 @@ for (const row of rows) {
   lines.push(`| [${row.file}](../${row.file}) | ${row.lines} | ${[...counts].map(([name, count]) => `${name} ${count}`).join(', ') || '직접 신호 없음'} |`);
 }
 fs.writeFileSync(path.join(root, 'docs/runtime-cpu-audit-inventory.md'), lines.join('\n') + '\n');
+
+if (process.argv.includes('--inventory-only')) {
+  console.log(JSON.stringify({ sourceFiles: rows.length, inventoryOnly: true }));
+  process.exit(0);
+}
 
 // 실제 스트리밍 구현을 사용하되 Rapier 생성 비용을 제외한 순회 비용 측정
 const streamPath = path.join(root, 'frontend/src/features/planet/objects/rendering/objectColliderStream.ts');

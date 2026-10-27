@@ -578,6 +578,41 @@
 
 .planet-loader__phase { margin-top: 12px; }
 
+.planet-loader__letters {
+  display: inline-flex;
+  gap: 0.28em;
+  letter-spacing: 0;
+}
+
+.planet-loader__letter {
+  position: relative;
+  display: inline-block;
+  width: 1em;
+  text-align: center;
+  color: rgba(239, 249, 251, 0.25);
+  animation: planet-loader-letter-wave 3s ease-in-out infinite;
+  animation-delay: var(--letter-delay);
+}
+
+.planet-loader__letter::after {
+  content: attr(data-letter);
+  position: absolute;
+  inset: 0;
+  color: #eefbff;
+  clip-path: inset(0 calc(100% - var(--letter-fill)) 0 0);
+  transition: clip-path 200ms ease-out;
+}
+
+@keyframes planet-loader-letter-wave {
+  0%, 40%, 100% { transform: translateY(0); }
+  20% { transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planet-loader__letter { animation: none; }
+  .planet-loader__letter::after { transition: none; }
+}
+
 /* 아래에서 올라오는 사선 경계로 기존 로딩창 공개 */
 .planet-loader--enter {
   animation: planet-loader-wipe-in var(--loader-entrance-duration) linear both;

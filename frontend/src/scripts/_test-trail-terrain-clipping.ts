@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { TerrainSurfaceIndex } from '../features/planet/terrainSurfaceIndex';
-import { clipTrailToTerrain, type TrailVertex } from '../features/snowball/clipTrailToTerrain';
+import { clipTrailToTerrain, createTrailClipScratch, type TrailVertex } from '../features/snowball/clipTrailToTerrain';
 
 // Two actual render triangles meet at a ridge, with different face normals.
 const geometry = new THREE.BufferGeometry();
@@ -50,3 +50,13 @@ const originalArea = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a
 assert(Math.abs(area - originalArea) < 0.02,
     `clipped pieces must cover the original ribbon (${area} vs ${originalArea})`);
 console.log('Trail clips to both terrain faces without gaps or a bridging triangle.');
+
+const borrowed = createTrailClipScratch(true);
+const serialize = (v: TrailVertex) => ({ ...v, position: v.position.toArray(), normal: v.normal.toArray() });
+const copied: ReturnType<typeof serialize>[][] = [];
+clipTrailToTerrain(terrain, input, (a, b, c) => copied.push([a, b, c].map(serialize)), borrowed);
+assert.deepEqual(copied, emitted.map(triangle => triangle.map(serialize)));
+const capacity = borrowed.points.length;
+for (let i = 0; i < 100; i++) clipTrailToTerrain(terrain, input, () => undefined, borrowed);
+assert.equal(borrowed.points.length, capacity);
+console.log('Borrowed clipping matches owned vertices and reuses bounded scratch storage.');

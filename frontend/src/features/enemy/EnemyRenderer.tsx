@@ -1,8 +1,10 @@
+import { VisualUpdateBudget, visualAnimationInterval } from '@/features/player/visualAnimationLod';
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
 import { latestEnemySnapshots, latestEnemyHits } from "@/features/network/networkEventQueue";
 import { CuboidCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import type { Entity } from "koota";
 import { useWorld } from "koota/react";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
@@ -24,7 +26,8 @@ import {
 import type { EnemySpawnConfig } from "@/features/enemy/types";
 import { EnemyHealthBar } from "@/features/enemy/components/EnemyHealthBar";
 
-export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }: EnemySpawnConfig) {
+// Memoized: the spawner re-renders on every spawn or death, and each enemy is a full model.
+export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }: EnemySpawnConfig) {
   const world = useWorld();
   const rbRef = useRef<RapierRigidBody>(null);
   const colliderRef = useRef<RapierCollider | null>(null);
@@ -32,12 +35,14 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
   const hitReactionRef = useRef<THREE.Group>(null);
   const materialRef = useRef<MeshStandardNodeMaterial>(null);
   const motionSpeedRef = useRef(0);
+  const visualBudget = useRef(new VisualUpdateBudget());
   const seenHit = useRef(latestEnemyHits.get(id)?.hitSequence ?? 0);
   const smoothedPosition = useRef(new THREE.Vector3());
   const smoothedRotation = useRef(new THREE.Quaternion());
   const serverRotation = useRef(new THREE.Quaternion());
   const localHit = useRef(new THREE.Vector3());
   const inverseRotation = useRef(new THREE.Quaternion());
+  const entityRef = useRef<Entity | null>(null);
   const scale = isElite ? ENEMY_ELITE_SCALE : ENEMY_NORMAL_SCALE;
 
   const isRanged = type === "RANGED";
@@ -82,11 +87,16 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
       }),
       ThreeRef(meshRef.current ?? undefined),
     );
+    entityRef.current = entity;
 
-    return () => entity.destroy();
+    return () => {
+      entityRef.current = null;
+      entity.destroy();
+    };
   }, [id, isElite, world]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
+    let newHit = false;
     let flashUntil = 0;
     let hitStopUntil = 0;
     let hitReactUntil = 0;
@@ -94,14 +104,17 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
     let hitDirection = { x: 0, y: 0, z: 1 };
     let hitWeaponId = "RIFLE";
 
-    world.query(EnemyRef).updateEach(([enemy]) => {
-      if (enemy.id !== id) return;
+    // Read this enemy's own entity directly: querying every enemy from every renderer made
+    // each frame O(enemies^2). AoS traits hand back the stored object, so writes persist.
+    const enemy = entityRef.current?.isAlive() ? entityRef.current.get(EnemyRef) : undefined;
+    if (enemy) {
       const snapshot = latestEnemySnapshots.get(id);
       if (snapshot) {
         const hit = latestEnemyHits.get(id);
         const sequence = hit?.hitSequence ?? 0;
         if (sequence > seenHit.current) {
           seenHit.current = sequence;
+          newHit = true;
           const weapon = hit?.weapon ?? "RIFLE";
           const settings = getHitFeelSettings(weapon);
           const hitAt = performance.now();
@@ -139,8 +152,14 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
       lastHitAt = enemy.lastHitAt;
       hitDirection = enemy.lastHitDirection;
       hitWeaponId = enemy.lastHitWeaponId;
-    });
+    }
 
+    const modelPosition = meshRef.current?.matrixWorld.elements;
+    const cameraPosition = state.camera.matrixWorld.elements;
+    const distanceSq = modelPosition ? (modelPosition[12] - cameraPosition[12]) ** 2
+      + (modelPosition[13] - cameraPosition[13]) ** 2 + (modelPosition[14] - cameraPosition[14]) ** 2 : 0;
+    // Pose interpolation and collider targets above still run every frame.
+    if (!visualBudget.current.consume(delta, visualAnimationInterval(distanceSq), newHit)) return;
     const now = performance.now();
     const reactionGroup = hitReactionRef.current;
     if (reactionGroup) {
@@ -189,7 +208,7 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
       />
       <group scale={scale}>
         <group position={[0, 2.25, 0]}>
-          <EnemyHealthBar enemyId={id} />
+          <EnemyHealthBar enemyId={id} entityRef={entityRef} />
         </group>
         {/* 원거리 몹은 투사체와 같은 색의 코어를 띄워 멀리서도 구분되게 한다 */}
         {isRanged && (
@@ -204,10 +223,15 @@ export function EnemyRenderer({ id, position, isElite = false, type = "MELEE" }:
             primaryMaterialRef={materialRef}
             motionSpeedRef={motionSpeedRef}
             sampleGround={false}
+            visualLod
             bodyColor={bodyColor}
+            // Enemies come in crowds; one shadow caster each in every cascade is too many draws.
+            castShadow={false}
+            // Enemies mount constantly; per-enemy shader graphs recompiled every material each spawn.
+            sharedShaders
           />
         </group>
       </group>
     </RigidBody>
   );
-}
+});

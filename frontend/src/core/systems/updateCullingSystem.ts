@@ -1,5 +1,7 @@
 import type { World } from 'koota';
 import * as THREE from 'three';
+import { StaticSphereIndex } from '@/global/utils/staticSphereIndex';
+import { recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 import {
   Cullable,
   type CullingInsideBehavior,
@@ -22,6 +24,14 @@ const _point = new THREE.Vector3();
 const _frustum = new THREE.Frustum();
 const _projectionView = new THREE.Matrix4();
 const _worldSphere = new THREE.Sphere();
+const _localFrustum = new THREE.Frustum();
+const _localProjectionView = new THREE.Matrix4();
+let clipNear = -1;
+const _inverseLocalProjection = new THREE.Matrix4();
+const _frustumCorner = new THREE.Vector3();
+const CANDIDATE_FRUSTUM_MARGIN = 8;
+interface InstanceIndex { tree: StaticSphereIndex<number>; candidates: number[]; candidateFrustum: THREE.Frustum | null }
+const instanceIndices = new WeakMap<CullingInstancedTarget, InstanceIndex>();
 
 interface CullingTargetOptions {
   readonly occluderRadius: number;
@@ -161,7 +171,7 @@ export function createInstancedCullingTarget(
     };
   });
 
-  return {
+  const target: CullingInstancedTarget = {
     kind: 'instanced',
     objects,
     coordinateRoot,
@@ -176,6 +186,10 @@ export function createInstancedCullingTarget(
     lastProjectionView: new THREE.Matrix4(),
     visibleIndices: matrices.map((_, index) => index),
   };
+  if (target.viewRole === 'main' && instances.length >= 128) {
+    instanceIndices.set(target, { tree: new StaticSphereIndex(instances.map((_, i) => i), i => instances[i].localBoundingSphere), candidates: [], candidateFrustum: null });
+  }
+  return target;
 }
 
 export function updateCullingSystem(
@@ -194,6 +208,7 @@ export function updateCullingSystem(
     _cameraLocalPosition.copy(_cameraWorldPosition);
     coordinateRoot.worldToLocal(_cameraLocalPosition);
   }
+  clipNear = camera.coordinateSystem === THREE.WebGPUCoordinateSystem ? 0 : -1;
   camera.updateWorldMatrix(true, false);
   _projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   _frustum.setFromProjectionMatrix(_projectionView, camera.coordinateSystem, camera.reversedDepth);
@@ -266,16 +281,39 @@ function updateInstancedTarget(
     target.lastEnabled === true
     && target.lastDebugMainView === debugMainView
     && target.lastCameraPosition.distanceToSquared(cameraPosition) <= 1e-8
-    && target.lastProjectionView.equals(_projectionView)
+    && target.lastProjectionView.equals(_localProjectionView.multiplyMatrices(_projectionView, target.coordinateRoot.matrixWorld))
   ) return;
   target.lastEnabled = true;
   target.lastDebugMainView = debugMainView;
   target.lastCameraPosition.copy(cameraPosition);
-  target.lastProjectionView.copy(_projectionView);
+  target.lastProjectionView.multiplyMatrices(_projectionView, target.coordinateRoot.matrixWorld);
 
   const visibleIndices: number[] = [];
   const applyMainFrustum = target.viewRole === 'main';
-  for (let index = 0; index < target.instances.length; index += 1) {
+  let candidates: readonly number[] | undefined;
+  if (applyMainFrustum && target.instances.length >= 128) {
+    let indexed = instanceIndices.get(target);
+    if (!indexed) {
+      indexed = { tree: new StaticSphereIndex(target.instances.map((_, i) => i), i => target.instances[i].localBoundingSphere), candidates: [], candidateFrustum: null };
+      instanceIndices.set(target, indexed);
+    }
+    _rootInverseMatrix.copy(target.coordinateRoot.matrixWorld).invert();
+    _localFrustum.copy(_frustum);
+    _localFrustum.planes.forEach(plane => plane.applyMatrix4(_rootInverseMatrix));
+    let indexVisited = 0;
+    if (!indexed.candidateFrustum || !containsCurrentFrustum(indexed.candidateFrustum, target, cameraPosition)) {
+      indexed.candidateFrustum = _localFrustum.clone();
+      for (const plane of indexed.candidateFrustum.planes) plane.constant += CANDIDATE_FRUSTUM_MARGIN;
+      indexed.tree.queryFrustum(indexed.candidateFrustum, indexed.candidates);
+      indexVisited = indexed.tree.visited;
+      recordCpuCounter('Culling index queries', 1);
+    } else recordCpuCounter('Culling index cache hits', 1);
+    candidates = indexed.candidates;
+    recordCpuCounter('Culling index visited', indexVisited);
+  }
+  recordCpuCounter('Culling instance candidates', candidates?.length ?? target.instances.length);
+  for (let candidate = 0; candidate < (candidates?.length ?? target.instances.length); candidate += 1) {
+    const index = candidates ? candidates[candidate] : candidate;
     const instance = target.instances[index];
     if (getCullingVisibility(
       cameraPosition,
@@ -291,16 +329,35 @@ function updateInstancedTarget(
   applyVisibleInstances(target, visibleIndices);
 }
 
-function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: number[]): void {
+/** Reuse broad-phase candidates only when their padded volume contains the entire new view. */
+function containsCurrentFrustum(cached: THREE.Frustum, target: CullingInstancedTarget, cameraPosition: THREE.Vector3): boolean {
+  if (!cached.containsPoint(cameraPosition)) return false;
+  _inverseLocalProjection.copy(target.lastProjectionView).invert();
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [clipNear, 1]) {
+    _frustumCorner.set(x, y, z).applyMatrix4(_inverseLocalProjection);
+    if (!Number.isFinite(_frustumCorner.lengthSq()) || !cached.containsPoint(_frustumCorner)) return false;
+  }
+  return true;
+}
+
+export function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: number[]): void {
   if (arraysEqual(target.visibleIndices, visibleIndices)) return;
 
   for (const object of target.objects) {
-    for (let visibleIndex = 0; visibleIndex < visibleIndices.length; visibleIndex += 1) {
-      const sourceIndex = visibleIndices[visibleIndex];
-      object.setMatrixAt(visibleIndex, target.instances[sourceIndex].matrix);
+    let rangeStart = -1;
+    let changed = false;
+    for (let visibleIndex = 0; visibleIndex <= visibleIndices.length; visibleIndex += 1) {
+      if (visibleIndex < visibleIndices.length && target.visibleIndices[visibleIndex] !== visibleIndices[visibleIndex]) {
+        object.setMatrixAt(visibleIndex, target.instances[visibleIndices[visibleIndex]].matrix);
+        if (rangeStart < 0) rangeStart = visibleIndex;
+        changed = true;
+      } else if (rangeStart >= 0) {
+        object.instanceMatrix.addUpdateRange(rangeStart * 16, (visibleIndex - rangeStart) * 16);
+        rangeStart = -1;
+      }
     }
     object.count = visibleIndices.length;
-    object.instanceMatrix.needsUpdate = true;
+    if (changed) object.instanceMatrix.needsUpdate = true;
   }
   target.visibleIndices = visibleIndices;
 }

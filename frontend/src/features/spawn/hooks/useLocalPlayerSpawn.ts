@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRapier } from "@react-three/rapier";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers';
@@ -14,8 +14,10 @@ import {
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { scheduleLoadingRetry } from '@/global/utils/loadingScheduler';
 import * as THREE from 'three';
+import { beginCpuSection, endCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const RESOLVE_RETRY_MS = 8000;
+const RESOLVE_TIMEOUT_MS = 24000;
 
 /** 행성별 스폰 지점 선정 규칙. 없으면 물리 레이캐스트로 지면을 찾는다. */
 export interface LocalPlayerSpawnPlanners {
@@ -27,6 +29,8 @@ const NO_PLANNERS: LocalPlayerSpawnPlanners = {};
 export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
   position: PlayerSpawnPosition | null;
   key: string | undefined;
+  retainedPosition: PlayerSpawnPosition | null;
+  sequence: number;
 } {
   const { world: rapierWorld } = useRapier();
   const roomId = useNetworkStore(state => state.roomId);
@@ -38,11 +42,20 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
     return { position: state.landingPosition, direction: state.landingDirection };
   });
   const plannedLandingDirectionRef = useRef(initialLandingPlan.position ? null : initialLandingPlan.direction);
-  const [position, setPosition] = useState<PlayerSpawnPosition | null>(
+  const [position, updatePosition] = useState<PlayerSpawnPosition | null>(
     initialLandingPlan.position,
   );
+  const [retainedPosition, setRetainedPosition] = useState(initialLandingPlan.position);
+  const setPosition = useCallback((next: PlayerSpawnPosition | null) => {
+    updatePosition(next);
+    if (next) {
+      useSpawnStore.getState().setColliderAnchor(next);
+      setRetainedPosition(next);
+    }
+  }, []);
   const [spawnSequence, setSpawnSequence] = useState(0);
   const spawnStartedAtRef = useRef(0);
+  const resolveStartedAtRef = useRef(0);
   const spawnDirectionRef = useRef(
     initialLandingPlan.direction
       ? new THREE.Vector3(...initialLandingPlan.direction).normalize()
@@ -68,7 +81,7 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
         setSpawnSequence(sequence => sequence + 1);
       });
     }
-  }, [position, roomId]);
+  }, [position, roomId, setPosition]);
 
   useEffect(() => {
     if (previousSpawnRequestIdRef.current === spawnRequestId) return;
@@ -85,7 +98,7 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [active, initialLandingPlan.position, spawnRequestId]);
+  }, [active, initialLandingPlan.position, spawnRequestId, setPosition]);
 
   useEffect(() => {
     if (previousRespawnRequestIdRef.current === respawnRequestId) return;
@@ -98,7 +111,7 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
       setPosition(null);
       setSpawnSequence(sequence => sequence + 1);
     });
-  }, [respawnRequestId, roomId]);
+  }, [respawnRequestId, roomId, setPosition]);
 
   useLayoutEffect(() => {
     if (position || preparedSpawnSequenceRef.current === spawnSequence) return;
@@ -106,10 +119,22 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
     preparedSpawnSequenceRef.current = spawnSequence;
     const shouldUseNetworkSpawn = Boolean(roomId) || networkSpawnPendingRef.current;
     spawnStartedAtRef.current = performance.now();
+    resolveStartedAtRef.current = spawnStartedAtRef.current;
     const planSpawn = respawnPendingRef.current ? planners.respawn : planners.spawn;
-    const spawnPlan = planSpawn?.(getNetworkSpawnPlayers(), shouldUseNetworkSpawn) ?? null;
+    let spawnPlan;
+    const planScope = beginCpuSection('player:spawn-plan');
+    try {
+      spawnPlan = planSpawn?.(getNetworkSpawnPlayers(), shouldUseNetworkSpawn) ?? null;
+    } catch (error) {
+      console.error('[useLocalPlayerSpawn] Spawn planning failed:', error);
+      useLoadingStore.getState().failPlayerSpawn('스폰 위치를 준비하지 못했습니다. 다시 시도해 주세요.');
+      return;
+    } finally {
+      endCpuSection(planScope);
+    }
     respawnPendingRef.current = false;
     plannedSpawnPositionRef.current = spawnPlan?.position ?? null;
+    useSpawnStore.getState().setColliderAnchor(spawnPlan?.position ?? null);
     spawnDirectionRef.current = spawnPlan
       ? new THREE.Vector3(...spawnPlan.direction)
       : plannedLandingDirectionRef.current
@@ -125,7 +150,12 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
   useEffect(() => {
     if (position) return;
 
-    return scheduleLoadingRetry(() => {
+    const resolve = () => {
+      if (useLoadingStore.getState().playerSpawnStatus === 'failed') return true;
+      if (performance.now() - resolveStartedAtRef.current >= RESOLVE_TIMEOUT_MS) {
+        useLoadingStore.getState().failPlayerSpawn('안전한 스폰 위치를 찾지 못했습니다. 다시 시도해 주세요.');
+        return true;
+      }
       if (plannedSpawnPositionRef.current) {
         const plannedPosition = plannedSpawnPositionRef.current;
         plannedSpawnPositionRef.current = null;
@@ -163,11 +193,24 @@ export function useLocalPlayerSpawn(active = true, planners = NO_PLANNERS): {
       }
 
       return false;
+    };
+    return scheduleLoadingRetry(() => {
+      const resolveScope = beginCpuSection('player:spawn-resolve');
+      try { return resolve(); }
+      catch (error) {
+        console.error('[useLocalPlayerSpawn] Spawn resolution failed:', error);
+        useLoadingStore.getState().failPlayerSpawn('스폰 지면을 준비하지 못했습니다. 다시 시도해 주세요.');
+        return true;
+      } finally {
+        endCpuSection(resolveScope);
+      }
     });
-  }, [position, rapierWorld, spawnSequence]);
+  }, [position, rapierWorld, spawnSequence, setPosition]);
 
   return {
     position,
     key: position?.join(":"),
+    retainedPosition,
+    sequence: spawnSequence,
   };
 }

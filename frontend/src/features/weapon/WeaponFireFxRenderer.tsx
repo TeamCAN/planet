@@ -49,6 +49,7 @@ export default function WeaponFireFxRenderer() {
     const { transform: object, direction, origin, normal, color } = pool;
     const batches = [pool.tracers, pool.cores, pool.particles, pool.rings, pool.decals];
     for (const mesh of batches) mesh.count = 0;
+    if (fires.length === 0 && impacts.length === 0 && decals.length === 0 && now >= liveLaserBeam.until) return;
     const put = (mesh: THREE.InstancedMesh, tint: string) => {
       object.updateMatrix();
       mesh.setMatrixAt(mesh.count, object.matrix);
@@ -135,6 +136,11 @@ export default function WeaponFireFxRenderer() {
       put(pool.decals, "#1b120f");
     }
     for (const mesh of batches) {
+      if (mesh.count === 0) continue;
+      mesh.instanceMatrix.clearUpdateRanges();
+      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
+      mesh.instanceColor!.clearUpdateRanges();
+      mesh.instanceColor!.addUpdateRange(0, mesh.count * 3);
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
     }

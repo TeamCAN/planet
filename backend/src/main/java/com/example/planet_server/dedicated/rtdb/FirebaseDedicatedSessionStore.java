@@ -155,6 +155,7 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 		reference.runTransaction(new Transaction.Handler() {
 			@Override
 			public Transaction.Result doTransaction(MutableData currentData) {
+				failure.set(null);
 				try {
 					DedicatedSessionRecord current = currentData.getValue(DedicatedSessionRecord.class);
 					DedicatedSessionRecord next = mutation.apply(current);
@@ -162,6 +163,10 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 					return Transaction.success(currentData);
 				} catch (RuntimeException error) {
 					failure.set(error);
+                    // An uncached initial null is not proof that the server record is absent.
+                    // A no-op CAS lets Firebase retry with the authoritative record. If the server
+                    // confirms null, onComplete still reports this domain error.
+                    if (currentData.getValue() == null) return Transaction.success(currentData);
 					return Transaction.abort();
 				}
 			}

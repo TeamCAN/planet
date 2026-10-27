@@ -1,6 +1,6 @@
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { PCFSoftShadowFilter } from 'three/tsl';
-import type { DirectionalLight, LightShadow, OrthographicCamera } from 'three/webgpu';
+import type { DirectionalLight, LightShadow, OrthographicCamera, NodeFrame } from 'three/webgpu';
 import type { GraphicsValues } from '@/features/graphic/settings/types';
 import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER } from './shadowLayers';
@@ -24,6 +24,12 @@ export class GraphicsCSMShadowNode extends CSMShadowNode {
     this.settings = settings;
     // 갱신 시점이 다른 캐스케이드의 그림자 혼합 방지
     this.fade = false;
+  }
+
+  override updateBefore(frame: NodeFrame): void {
+    // 정지한 map의 좌표와 일치하도록 휴면 중 cascade light와 camera 위치도 유지
+    if (!this.shadowUpdatesActive || frame.camera?.userData.skipShadowUpdates) return;
+    super.updateBefore(frame);
   }
 
   override updateFrustums(): void {
