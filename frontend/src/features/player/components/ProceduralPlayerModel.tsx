@@ -109,7 +109,7 @@ export function ProceduralPlayerModel({
         object.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
       }
     });
-  }, [rootRef]);
+  }, [rootRef, look.hat, look.eyes]);
 
   return (
     <group ref={rootRef}>
@@ -136,7 +136,7 @@ export function ProceduralPlayerModel({
 
         <group ref={faceRef} position={[0, 0, BODY_HALF_HEIGHT + 0.006]}>
           <mesh position={[-0.28, 0.14, 0]} scale={eyeScale}>
-            <boxGeometry args={[0.18, 0.27, 0.026]} />
+            {look.eyes === 'round' ? <sphereGeometry args={[0.13, 16, 12]} /> : <boxGeometry args={[0.18, 0.27, 0.026]} />}
             <StandardNodeMaterial
               userData={{ blink: blinkState }}
               colorNode={eyeBlinkShader.colorNode}
@@ -144,7 +144,7 @@ export function ProceduralPlayerModel({
             />
           </mesh>
           <mesh position={[0.28, 0.14, 0]} scale={eyeScale}>
-            <boxGeometry args={[0.18, 0.27, 0.026]} />
+            {look.eyes === 'round' ? <sphereGeometry args={[0.13, 16, 12]} /> : <boxGeometry args={[0.18, 0.27, 0.026]} />}
             <StandardNodeMaterial
               userData={{ blink: blinkState }}
               colorNode={eyeBlinkShader.colorNode}

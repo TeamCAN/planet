@@ -1,3 +1,4 @@
+import CharacterCustomizer from "@/features/player/components/CharacterCustomizer";
 import { useEffect, useRef, useState } from "react";
 import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
@@ -203,6 +204,7 @@ function EntryNicknameForm({ defaultName = "", onEnter, busy = false, error = ""
       beginLoadingSegment('select', { auth: useAuthStore.getState().isAuthenticated ? 'user' : 'guest' });
       onEnter(name);
     }}>
+      <CharacterCustomizer />
       <FormField
         id="entry-nickname"
         label=""

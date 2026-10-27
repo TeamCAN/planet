@@ -5,7 +5,7 @@ import { DEFAULT_APPEARANCE, normalizeAppearance, type CharacterAppearance } fro
 export const useCharacterAppearanceStore = create<{
   appearance: CharacterAppearance;
   setAppearance: (patch: Partial<CharacterAppearance>) => void;
-}>() (persist((set) => ({
+}>()(persist((set) => ({
   appearance: DEFAULT_APPEARANCE,
   setAppearance: (patch) => set((state) => ({ appearance: normalizeAppearance({ ...state.appearance, ...patch }) })),
 }), {

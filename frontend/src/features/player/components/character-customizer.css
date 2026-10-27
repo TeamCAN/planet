@@ -1,0 +1,16 @@
+.character-customizer { margin-bottom: 18px; text-align: left; color: #344e57; }
+.character-customizer__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.character-customizer button { min-height: 34px; padding: 6px 10px; border: 1px solid #a9bfc5; border-radius: 9px; color: #344e57; background: #eff5f5; font: inherit; font-size: 12px; cursor: pointer; }
+.character-customizer button[aria-pressed="true"] { color: #fff; background: #3b6572; border-color: #3b6572; }
+.character-customizer button:focus-visible, .character-customizer input:focus-visible { outline: 3px solid #628cce; outline-offset: 3px; }
+.character-customizer__preview { height: 220px; margin: 10px 0 6px; border: 1px solid #c0d1d5; border-radius: 14px; background: radial-gradient(ellipse at 50% 80%, #aec8cc 0%, #e1ecec 65%); overflow: hidden; touch-action: none; }
+.character-customizer__preview > p { padding: 24px; text-align: center; }
+.character-customizer__hint { margin: 6px 0 10px; color: #526c75; font-size: 11px; text-align: center; }
+.character-customizer__options { display: flex; flex-wrap: wrap; gap: 6px; }
+.character-customizer__options button { flex: 1; white-space: nowrap; }
+.character-customizer__height { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; font-size: 13px; }
+.character-customizer__height span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.character-customizer__height input { width: 100%; accent-color: #3b6572; cursor: pointer; }
+.character-customizer fieldset { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.character-customizer legend { padding: 0 0 6px; font-size: 12px; font-weight: 600; }
+@media (max-height: 700px) { .character-customizer__preview { height: 180px; } }
