@@ -3,7 +3,7 @@ import { CuboidCollider, RigidBody, TrimeshCollider, type RapierCollider } from 
 import { Environment } from "@react-three/drei";
 import * as THREE from "three";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
+import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { useWorld } from "koota/react";
 import { emberTerrainPalette, getEmberTerrainChunks, sampleEmberElevation } from "./emberTerrain";
 import EmberVegetation from './EmberVegetation';
@@ -80,6 +80,7 @@ function EmberTerrainChunk({
   setChunkRef: (index: number, element: THREE.Mesh | null) => void;
   onReady: (index: number) => void;
 }) {
+  const scene = useThree(state => state.scene);
   const position = geometry.getAttribute("position");
   const colliderIndices = useMemo(() => {
     const geometryIndex = geometry.getIndex();
@@ -97,15 +98,17 @@ function EmberTerrainChunk({
   }, [index, onReady]);
 
   return (
-    <RigidBody type="fixed" colliders={false} collisionGroups={COLLISION_GROUPS.GROUND}>
-      <TrimeshCollider ref={handleColliderRef} args={[position.array, colliderIndices]} />
+    <>
+      {createPortal(<RigidBody type="fixed" colliders={false} collisionGroups={COLLISION_GROUPS.GROUND}>
+        <TrimeshCollider ref={handleColliderRef} args={[position.array, colliderIndices]} />
+      </RigidBody>, scene)}
       <EmberTerrainChunkMesh
         geometry={geometry}
         index={index}
         material={material}
         setChunkRef={setChunkRef}
       />
-    </RigidBody>
+    </>
   );
 }
 
@@ -138,7 +141,7 @@ function createEmberTerrainMaterial() {
 
 export function EmberTerrainPreviewRenderer() {
   const chunks = useMemo(() => getEmberTerrainChunks(), []);
-  const material = useMemo(createEmberTerrainMaterial, []);
+  const material = useMemo(() => createEmberTerrainMaterial(), []);
   useEffect(() => () => material.dispose(), [material]);
   return (
     <group name="preview-ember-terrain-meshes" userData={{ prepared: true }}>
@@ -151,7 +154,7 @@ export function EmberTerrainPreviewRenderer() {
 
 function EmberTerrainRenderer() {
   const chunks = useMemo(() => getEmberTerrainChunks(), []);
-  const terrainMaterial = useMemo(createEmberTerrainMaterial, []);
+  const terrainMaterial = useMemo(() => createEmberTerrainMaterial(), []);
   const [visibleChunkCount, setVisibleChunkCount] = useState(1);
   const chunkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const confirmedChunkCount = useRef(0);
@@ -312,20 +315,23 @@ function TargetDummy({ id, x, z }: { id: string; x: number; z: number }) {
   );
 }
 
-export default function EmberPlanetWorldRenderer() {
+export default function EmberPlanetWorldRenderer({ culling = true }: { culling?: boolean }) {
+  const scene = useThree(state => state.scene);
   return (
     <>
-      <PlanetCullingRoot occluderRadius={planetSettings.radius + planetSettings.seaLevel}>
+      <PlanetCullingRoot enabled={culling} occluderRadius={planetSettings.radius + planetSettings.seaLevel}>
         <EmberTerrainRenderer />
         <WaterRenderer physics={false} depthEffects opacity={0.62} renderOrder={1} terrainChunks={getEmberTerrainChunks()} palette={EMBER_WATER_PALETTE} />
         <EmberVegetation />
         <EmberGrass />
       </PlanetCullingRoot>
 
+      {createPortal(<>
       {(JSON.parse(structureJson) as SurfaceBoxProps[]).map((box, index) => <SurfaceBox key={index} {...box} />)}
       <TargetDummy id="ember-dummy-center" x={0} z={-24} />
       <TargetDummy id="ember-dummy-right" x={10} z={-31} />
       <TargetDummy id="ember-dummy-left" x={-12} z={-34} />
+      </>, scene)}
 
       <Environment
         files={[
