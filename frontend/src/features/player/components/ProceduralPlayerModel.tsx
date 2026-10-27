@@ -1,3 +1,4 @@
+import { CharacterEyes, CharacterHat } from './CharacterPresets';
 import { queuePlayerHitParticles } from '../damage/playerHitParticleEvents';
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -9,9 +10,11 @@ import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { useProceduralPlayerAnimation } from '@/features/player/hooks/useProceduralPlayerAnimation';
 import { usePlayerHitStore, PLAYER_HIT_DURATION_MS, PLAYER_HIT_FLASH_MS } from '../damage/usePlayerHitStore';
 import { DEFAULT_PLAYER_COLOR } from '@/features/player/playerColor';
+import { appearanceScale, DEFAULT_APPEARANCE, normalizeAppearance, type CharacterAppearance } from '../customization';
 import { BlinkMaterialState, createInvulnerabilityBlinkShader } from '@/features/graphic/shader/tsl/invulnerabilityBlinkShader';
 
 type ProceduralPlayerModelProps = {
+  appearance?: CharacterAppearance;
   hitPlayerId?: string;
   rootRef: RefObject<THREE.Group | null>;
   primaryMaterialRef?: RefObject<MeshStandardNodeMaterial | null>;
@@ -60,6 +63,7 @@ const WEAPON_ANCHOR_POSITION: [number, number, number] = [-0.82, 0.5, 0.2];
 export const PLAYER_NAME_TAG_HEIGHT = 1.8;
 
 export function ProceduralPlayerModel({
+  appearance = DEFAULT_APPEARANCE,
   rootRef,
   hitPlayerId,
   primaryMaterialRef,
@@ -75,6 +79,7 @@ export function ProceduralPlayerModel({
   castShadow = true,
   sharedShaders = false,
 }: ProceduralPlayerModelProps) {
+  const look = normalizeAppearance(appearance);
   const hitRef = useRef<THREE.Group>(null);
   const emittedHit = useRef<unknown>(null);
   const hitPosition = useMemo(() => new THREE.Vector3(), []);
@@ -135,68 +140,39 @@ export function ProceduralPlayerModel({
         object.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
       }
     });
-  }, [rootRef]);
+  }, [rootRef, look.hat, look.eyes]);
 
   return (
     <group ref={rootRef}>
       <group ref={slimeRef} position={[0, COLLIDER_BOTTOM + BODY_HALF_HEIGHT, 0]}>
-        <group ref={hitRef} name="player-hit-reaction">
-          <RoundedBox
-            args={[BODY_SIZE, BODY_SIZE, BODY_SIZE]}
-            radius={0.09}
-            smoothness={2}
-            castShadow={castShadow}
-            receiveShadow
-          >
-            <StandardNodeMaterial
-              userData={{ blink: blinkState }}
-              ref={primaryMaterialRef}
-              colorNode={bodyBlinkShader.colorNode}
-              emissiveNode={bodyBlinkShader.hitEmissiveNode}
-              emissiveIntensity={1}
-              roughness={0.78}
-            />
-          </RoundedBox>
-
-          <group ref={faceRef} position={[0, 0, BODY_HALF_HEIGHT + 0.006]}>
-            <mesh position={[-0.28, 0.14, 0]}>
-              <boxGeometry args={[0.18, 0.27, 0.026]} />
+        <group scale={appearanceScale(look.height)} position={[0, BODY_HALF_HEIGHT * (look.height - 1), 0]}>
+          <group ref={hitRef} name="player-hit-reaction">
+            <RoundedBox
+              args={[BODY_SIZE, BODY_SIZE, BODY_SIZE]}
+              radius={0.09}
+              smoothness={2}
+              castShadow={castShadow}
+              receiveShadow
+            >
               <StandardNodeMaterial
                 userData={{ blink: blinkState }}
-                colorNode={eyeBlinkShader.colorNode}
-                roughness={0.72}
+                ref={primaryMaterialRef}
+                colorNode={bodyBlinkShader.colorNode}
+                emissiveNode={bodyBlinkShader.hitEmissiveNode}
+                emissiveIntensity={1}
+                roughness={0.78}
               />
-            </mesh>
-            <mesh position={[0.28, 0.14, 0]}>
-              <boxGeometry args={[0.18, 0.27, 0.026]} />
-              <StandardNodeMaterial
-                userData={{ blink: blinkState }}
-                colorNode={eyeBlinkShader.colorNode}
-                roughness={0.72}
+            </RoundedBox>
+            <group ref={faceRef} position={[0, 0, BODY_HALF_HEIGHT + 0.006]}>
+              <CharacterEyes preset={look.eyes}
+                material={<StandardNodeMaterial userData={{ blink: blinkState }} colorNode={eyeBlinkShader.colorNode} roughness={0.72} />}
+                highlight={<StandardNodeMaterial userData={{ blink: blinkState }} colorNode={highlightBlinkShader.colorNode} emissive={EYE_HIGHLIGHT_COLOR} emissiveIntensity={0.08} roughness={0.72} />}
               />
-            </mesh>
-
-            <mesh position={[-0.24, 0.21, 0.017]}>
-              <boxGeometry args={[0.055, 0.065, 0.012]} />
-              <StandardNodeMaterial
-                userData={{ blink: blinkState }}
-                colorNode={highlightBlinkShader.colorNode}
-                emissive={EYE_HIGHLIGHT_COLOR}
-                emissiveIntensity={0.08}
-              />
-            </mesh>
-            <mesh position={[0.32, 0.21, 0.017]}>
-              <boxGeometry args={[0.055, 0.065, 0.012]} />
-              <StandardNodeMaterial
-                userData={{ blink: blinkState }}
-                colorNode={highlightBlinkShader.colorNode}
-                emissive={EYE_HIGHLIGHT_COLOR}
-                emissiveIntensity={0.08}
-              />
-            </mesh>
+            </group>
+            <group position={[0, BODY_HALF_HEIGHT, 0]}><CharacterHat preset={look.hat} /></group>
           </group>
+          <group ref={weaponAnchorRef} position={WEAPON_ANCHOR_POSITION} />
         </group>
-        <group ref={weaponAnchorRef} position={WEAPON_ANCHOR_POSITION} />
       </group>
     </group>
   );
