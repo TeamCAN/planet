@@ -1,6 +1,6 @@
 import CharacterPreviewPanel from "@/features/player/components/CharacterPreviewPanel";
 import CharacterCustomizer from "@/features/player/components/CharacterCustomizer";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import LoginForm from "@/features/accounts/auth/components/loginForm";
 import SignUpForm from "@/features/accounts/auth/components/signUpForm";
 import SocialLoginButtons from "@/features/accounts/auth/components/socialLoginButtons";
@@ -304,15 +304,15 @@ function AlreadyLoggedInCard() {
             </svg>
           </div>
         )}
-        <p className="es__user-name">{user.displayName ?? "Player"}</p>
+        <p className="es__user-name">{user.displayName ?? "플레이어"}</p>
         <p className="es__user-email">{user.email}</p>
       </div>
 
-      {!formReady ? <div className="es__loading">Loading</div> :
+      {!formReady ? <div className="es__loading">불러오는 중…</div> :
         <EntryNicknameForm defaultName={lastNickname} onEnter={handleEnter} busy={saving} error={error} />}
 
       <HtmlButton variant="text" size="sm" type="button" onClick={() => logout()}>
-        Sign in with another account
+        다른 계정으로 로그인
       </HtmlButton>
     </div>
   );
@@ -332,12 +332,12 @@ function GuestLoggedInCard() {
             <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3.6 8 7"/>
           </svg>
         </div>
-        <p className="es__user-name">Guest</p>
+        <p className="es__user-name">게스트</p>
       </div>
 
       <EntryNicknameForm defaultName={guestName || getLastGuestNickname()} onEnter={(name) => launch(() => enterAsGuest(name))} />
       <HtmlButton variant="text" size="sm" type="button" onClick={() => void leaveGuest().catch(console.error)}>
-        Sign in with another account
+        다른 계정으로 로그인
       </HtmlButton>
     </div>
   );
@@ -348,33 +348,86 @@ function AuthCard() {
   const tab = useEntryUiStore((state) => state.authTab);
   const setTab = useEntryUiStore((state) => state.setAuthTab);
   const isLoading = useAuthStore((state) => state.isLoading);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const previousHeightRef = useRef<number | null>(null);
+  const heightAnimationRef = useRef<Animation | null>(null);
+
+  const changeTab = (nextTab: 'login' | 'signup') => {
+    if (nextTab === tab) return;
+    previousHeightRef.current = headerRef.current?.closest<HTMLElement>('.es__card')?.getBoundingClientRect().height ?? null;
+    heightAnimationRef.current?.cancel();
+    setTab(nextTab);
+  };
+
+  useLayoutEffect(() => {
+    const card = headerRef.current?.closest<HTMLElement>('.es__card');
+    const fromHeight = previousHeightRef.current;
+    previousHeightRef.current = null;
+    if (!card || fromHeight === null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const toHeight = card.getBoundingClientRect().height;
+    if (Math.abs(toHeight - fromHeight) < 1) return;
+    card.style.overflow = 'hidden';
+    const animation = card.animate(
+      [{ height: `${fromHeight}px` }, { height: `${toHeight}px` }],
+      { duration: 340, easing: 'cubic-bezier(.2,.7,.2,1)' },
+    );
+    heightAnimationRef.current = animation;
+    const finish = () => {
+      if (heightAnimationRef.current !== animation) return;
+      card.style.overflow = '';
+      heightAnimationRef.current = null;
+    };
+    animation.addEventListener('finish', finish, { once: true });
+    animation.addEventListener('cancel', finish, { once: true });
+  }, [tab]);
+
+  useEffect(() => {
+    const card = headerRef.current?.closest<HTMLElement>('.es__card');
+    return () => {
+      heightAnimationRef.current?.cancel();
+      if (card) card.style.overflow = '';
+    };
+  }, []);
 
   if (isLoading) {
-    return <div className="es__loading">Loading</div>;
+    return <div className="es__loading">불러오는 중…</div>;
   }
 
   return (
     <>
-      <div className="es__tabs">
-        <button
-          className={`es__tab${tab === "login" ? " es__tab--active" : ""}`}
-          onClick={() => setTab("login")}
-        >
-          Login
-        </button>
-        <button
-          className={`es__tab${tab === "signup" ? " es__tab--active" : ""}`}
-          onClick={() => setTab("signup")}
-        >
-          Sign Up
-        </button>
+      <div ref={headerRef} className="es__auth-header">
+        <div className="es__auth-heading">
+          <h2>{tab === "login" ? "로그인" : "회원가입"}</h2>
+        </div>
+        <div className="es__tabs" role="tablist" aria-label="계정 메뉴">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "login"}
+            className={`es__tab${tab === "login" ? " es__tab--active" : ""}`}
+            onClick={() => changeTab("login")}
+          >
+            로그인
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "signup"}
+            className={`es__tab${tab === "signup" ? " es__tab--active" : ""}`}
+            onClick={() => changeTab("signup")}
+          >
+            회원가입
+          </button>
+        </div>
       </div>
 
-      {tab === "login" ? <LoginForm hideSwitch /> : <SignUpForm hideSwitch />}
+      <div key={tab} className="es__auth-body" role="tabpanel">
+        {tab === "login" ? <LoginForm hideSwitch /> : <SignUpForm hideSwitch />}
+      </div>
 
       {supportedProviders.length > 0 && (
         <>
-          <div className="es__divider"><span>OR</span></div>
+          <div className="es__divider"><span>또는</span></div>
           <SocialLoginButtons />
         </>
       )}
@@ -463,7 +516,7 @@ export default function EntryScreen() {
               disabled={isLoading}
               style={{ marginTop: "10px" }}
             >
-              Enter as Guest
+              게스트로 시작하기
             </HtmlButton>
           </div>}
         </div>

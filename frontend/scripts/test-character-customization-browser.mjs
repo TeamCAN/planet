@@ -157,8 +157,8 @@ try {
   if (await evaluate("document.body.textContent.includes('불러오지 못했습니다')")) throw new Error('Preview renderer failed');
   console.log('Customizer presets, motion controls, height, persistence, reset and mobile layout passed.');
   await evaluate("import('/src/scripts/_test-character-customization-browser.tsx').then(m => m.mountEntry())");
-  await waitUntil("Array.from(document.querySelectorAll('button')).some(b => b.textContent.trim() === 'Enter as Guest')");
-  await click('Enter as Guest');
+  await waitUntil("Array.from(document.querySelectorAll('button')).some(b => b.textContent.trim() === '게스트로 시작하기')");
+  await click('게스트로 시작하기');
   await waitUntil("!!document.querySelector('#entry-nickname') && !!document.querySelector('canvas')");
   await waitUntil("!document.querySelector('.es__hero') && !!document.querySelector('.character-preview-panel canvas')");
   if (await evaluate("!!document.querySelector('.es__card canvas') || !!document.querySelector('.es__card [aria-label=\"모션 미리보기\"]')")) throw new Error('Preview must be separate from settings card');

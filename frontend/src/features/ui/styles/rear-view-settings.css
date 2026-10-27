@@ -12,6 +12,46 @@
 .screen-settings__tabs { display:flex; gap:8px; margin:0 0 20px; }
 .screen-settings__tabs button { padding:10px 18px; border:1px solid #c3d0cf; border-radius:8px; color:#425b62; background:#f3f7f5; cursor:pointer; }
 .screen-settings__tabs button[aria-selected='true'] { background:#425b62; color:#fff; }
+.escape-menu--ember .screen-settings__tabs {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  width:min(100%,320px);
+  gap:4px;
+  margin:0 auto 24px;
+  padding:5px;
+  border:1px solid #e5c3a6;
+  border-radius:999px;
+  background:#f7e5d3;
+}
+.escape-menu--ember .screen-settings__tabs button {
+  min-width:0;
+  min-height:44px;
+  padding:10px 20px;
+  border:1px solid transparent;
+  border-radius:999px;
+  background:transparent;
+  color:#875738;
+  font:600 14px/1.4 'Manrope','Noto Sans KR',sans-serif;
+  transition:background-color 160ms ease,color 160ms ease,border-color 160ms ease;
+}
+.escape-menu--ember .screen-settings__tabs button:hover {
+  background:#f0d5bc;
+  color:#5e321b;
+}
+.escape-menu--ember .screen-settings__tabs button[aria-selected='true'] {
+  border-color:#dda875;
+  background:#fffaf3;
+  color:#8c431e;
+  box-shadow:0 2px 8px rgba(128,62,23,.12);
+}
+.escape-menu--ember .screen-settings__tabs button:focus-visible {
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+@media(max-width:500px) {
+  .escape-menu--ember .screen-settings__tabs { width:100%; margin-bottom:18px; }
+  .escape-menu--ember .screen-settings__tabs button { padding-inline:12px; }
+}
 .rear-view-layout-editor { position:fixed; inset:0; z-index:2500; color:#f3f7f5; background:rgba(16,29,33,.86); font-family:inherit; }
 .rear-view-layout-editor__stage { position:absolute; inset:0; overflow:hidden; }
 .rear-view-layout-editor__crosshair { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:24px; opacity:.6; }

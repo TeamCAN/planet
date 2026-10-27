@@ -742,7 +742,7 @@ export const useServerNetwork = () => {
       selectProgression: data => emitMessage({ type: 'progressionSelectRequest', data }),
       syncProgression: () => emitMessage({ type: 'progressionSyncRequest', data: {} }),
       grantProgression: data => emitMessage({ type: 'progressionDebugGrant', data }),
-      activateSkill: () => emitMessage({ type: 'activeSkillRequest', data: {} }),
+      activateSkill: (skill) => emitMessage({ type: 'activeSkillRequest', data: skill ? { skill } : {} }),
       broadcastPlayerLeave: () => emitMessage({type:'playerDeathRequest', data:{}}), disconnectAll,
       requestBalanceSync: () => socketRef.current?.emit(socketEvents.balanceSync, {}),
       saveBalance: enemy => socketRef.current?.emit(socketEvents.balanceUpdate, enemy ? { enemy } : { reset: true }) });

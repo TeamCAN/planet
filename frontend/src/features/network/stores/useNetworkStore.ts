@@ -42,7 +42,8 @@ export const useNetworkStore = create<{
   selectProgression: ((p: ProgressionSelectRequest) => void) | null;
   syncProgression: (() => void) | null;
   grantProgression: ((p: ProgressionDebugGrant) => void) | null;
-  activateSkill: (() => void) | null;
+  // 인자가 없으면 보호막, 'ROCKET_JUMP'면 로켓 점프
+  activateSkill: ((skill?: 'ROCKET_JUMP') => void) | null;
   syncGrenadeThrow: ((p: GrenadeThrowPayload) => void) | null;
   syncGrenadeExplode: ((p: GrenadeExplodePayload) => void) | null;
   requestSnowImpactHillCreate: ((p: SnowImpactHillCreateRequest) => void) | null;

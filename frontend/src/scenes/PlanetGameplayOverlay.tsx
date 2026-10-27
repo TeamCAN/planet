@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useProgress } from "@react-three/drei";
 import AuthManager from "@/features/accounts/auth/components/authManager";
 import { DebugHudManager } from "@/features/ui/components/DebugHudManager";
@@ -18,6 +19,8 @@ import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 
 // 상주 로비 Canvas 위에서 진행되는 Snow 게임 화면의 HUD와 로딩 오버레이
 export default function PlanetGameplayOverlay() {
+  const currentScene = useSceneStore(state => state.currentScene);
+  const isSnow = currentScene === 'PLANET';
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
   const isTransitionComplete = useLoadingStore((state) => state.isTransitionComplete);
   const geometryProgress = useLoadingStore((state) => state.geometryProgress);
@@ -57,17 +60,17 @@ export default function PlanetGameplayOverlay() {
     <>
       {needsLoading && <LoadingScreen worldReady={resourcesReady} waitForPlayer />}
       <div className={`game-hud-reveal${showHud ? ' game-hud-reveal--active' : ''}`} inert={!showHud} aria-hidden={!showHud}>
-        <SnowballScoreboard />
+        {isSnow && <SnowballScoreboard />}
         <PlayerCompass />
-        <SnowHud />
-        <KillFeed />
-        <PlanetControlsHint />
+        {isSnow && <SnowHud />}
+        {isSnow && <KillFeed />}
+        {isSnow && <PlanetControlsHint />}
         <PlanetUiModeSwitch />
-        <WeatherScreenOverlay />
+        {isSnow && <WeatherScreenOverlay />}
       </div>
       <AuthManager />
       <DebugHudManager />
-      <PlayerDeathOverlayHost currentScene="PLANET" />
+      <PlayerDeathOverlayHost currentScene={isSnow ? 'PLANET' : 'EMBER_PLANET'} />
     </>
   );
 }

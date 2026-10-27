@@ -439,6 +439,7 @@ const Player = ({
             />
             <ProceduralPlayerModel
               appearance={useCharacterAppearanceStore.getState().appearance}
+              hitPlayerId={playerId}
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}
               weaponAnchorRef={weaponAnchorRef}
