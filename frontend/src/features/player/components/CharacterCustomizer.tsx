@@ -26,6 +26,7 @@ export default function CharacterCustomizer() {
       <strong>나의 캐릭터</strong>
       <button type="button" onClick={() => { setAppearance(DEFAULT_APPEARANCE); setMotion('idle'); }}>초기화</button>
     </div>
+    <div className="character-customizer__stage">
     <div className="character-customizer__preview" role="img" aria-label={`${hats[appearance.hat]}, ${eyes[appearance.eyes]}, 높이 ${Math.round(appearance.height * 100)}%, ${motions[motion]} 미리보기`}>
       <PreviewBoundary><Suspense fallback={<p role="status">캐릭터 준비 중…</p>}><CharacterPreview appearance={appearance} motion={motion} /></Suspense></PreviewBoundary>
     </div>
@@ -33,6 +34,8 @@ export default function CharacterCustomizer() {
     <div className="character-customizer__options" role="group" aria-label="모션 미리보기">
       {(Object.keys(motions) as PreviewMotion[]).map((value) => <button key={value} type="button" aria-pressed={motion === value} onClick={() => setMotion(value)}>{motions[value]}</button>)}
     </div>
+    </div>
+    <div className="character-customizer__settings">
     <label className="character-customizer__height">체형 <span>{Math.round(appearance.height * 100)}%</span>
       <input aria-label="캐릭터 높이" type="range" min="80" max="120" step="1" value={Math.round(appearance.height * 100)} onChange={(event) => setAppearance({ height: Number(event.target.value) / 100 })} />
     </label>
@@ -43,5 +46,6 @@ export default function CharacterCustomizer() {
     <fieldset><legend>눈 모양</legend><div className="character-customizer__options">
       {EYE_PRESETS.map((eye) => <button key={eye} type="button" aria-pressed={appearance.eyes === eye} onClick={() => setAppearance({ eyes: eye })}>{eyes[eye]}</button>)}
     </div></fieldset>
+    </div>
   </section>;
 }

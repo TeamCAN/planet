@@ -33,7 +33,7 @@ function PreviewModel({ appearance, motion }: { appearance: CharacterAppearance;
     pose.current.position.y = 1 + (crouched ? playerSettings.proneVisualYOffset : 0)
       + (airborne ? playerSettings.jumpVelocity * jumpTime + 0.5 * playerSettings.gravity * jumpTime * jumpTime : 0);
   }, -1);
-  return <group ref={pose} position={[0, 1, 0]}>
+  return <group name="character-preview-pose" ref={pose} position={[0, 1, 0]}>
     <ProceduralPlayerModel appearance={appearance} rootRef={root} motionSpeedRef={speed} jumpMotionRef={jump} sampleGround={false} castShadow={false} sharedShaders />
   </group>;
 }
