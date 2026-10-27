@@ -1,3 +1,4 @@
+import { useCharacterAppearanceStore } from '@/features/player/stores/useCharacterAppearanceStore';
 import { SessionEventGate, type SessionEnvelope, type HitscanResult } from "../combatProtocol";
 import { ActivityConnection, ACTIVITY_PROTOCOL_VERSION, ACTIVITY_MAX_RTT_MS } from '../activityConnection';
 import { sendNetworkMessage } from '../sendNetworkMessage';
@@ -677,6 +678,7 @@ export const useServerNetwork = () => {
       type: 'transform',
       data: { position: {...position}, rotation: {...rotation}, isProne: Boolean(isProne),
         bodyScale: useProgressionStore.getState().snapshot.stats.bodyScale,
+        appearance: useCharacterAppearanceStore.getState().appearance,
         knockbackAckId: useNetworkStore.getState().lastKnockbackAckId,
         scene: useSceneStore.getState().currentScene },
     });
