@@ -1,5 +1,18 @@
-export const HAT_PRESETS = ['none', 'cap', 'crown'] as const;
-export const EYE_PRESETS = ['classic', 'round', 'sleepy'] as const;
+export const HAT_PRESETS = ['none', 'cap', 'crown', 'beanie', 'topHat', 'beret', 'wizard', 'party', 'headphones', 'halo', 'viking'] as const;
+export const EYE_PRESETS = ['classic', 'round', 'sleepy', 'happy', 'angry', 'diamond', 'star', 'wink', 'heart', 'robot'] as const;
+
+export const HAT_LABELS: Record<typeof HAT_PRESETS[number], string> = {
+  none: '없음', cap: '캡 모자', crown: '왕관', beanie: '비니', topHat: '실크해트', beret: '베레모',
+  wizard: '마법사 모자', party: '파티 모자', headphones: '헤드폰', halo: '천사 링', viking: '바이킹 투구',
+};
+export const EYE_LABELS: Record<typeof EYE_PRESETS[number], string> = {
+  classic: '기본', round: '동그란 눈', sleepy: '졸린 눈', happy: '웃는 눈', angry: '씩씩한 눈',
+  diamond: '다이아 눈', star: '별 눈', wink: '윙크', heart: '하트 눈', robot: '로봇 눈',
+};
+
+export function cyclePreset<T extends string>(presets: readonly T[], current: T, direction: -1 | 1): T {
+  return presets[(presets.indexOf(current) + direction + presets.length) % presets.length];
+}
 
 export type CharacterAppearance = {
   height: number;

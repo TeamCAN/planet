@@ -13,6 +13,13 @@
 .character-customizer__height input { width: 100%; accent-color: #3b6572; cursor: pointer; }
 .character-customizer fieldset { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
 .character-customizer legend { padding: 0 0 6px; font-size: 12px; font-weight: 600; }
+.character-customizer__stepper { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; align-items: center; border: 1px solid #b8cbd0; border-radius: 12px; background: rgba(239,245,245,.65); overflow: hidden; }
+.character-customizer__stepper button { min-height: 50px; border: 0; border-radius: 0; background: transparent; font-size: 26px; }
+.character-customizer__stepper button:hover { background: #dce8eb; }
+.character-customizer__stepper button:focus-visible { outline-offset: -4px; }
+.character-customizer__selection { display: grid; gap: 3px; text-align: center; }
+.character-customizer__selection strong { font-size: 13px; font-weight: 600; }
+.character-customizer__selection span { font-size: 10px; color: #627e87; font-variant-numeric: tabular-nums; }
 @media (max-height: 700px) { .character-customizer__preview { height: 180px; } }
 @media (min-width: 981px) {
   .es__overlay:has(.character-customizer) { left: clamp(32px, 8vw, 160px); width: min(650px, calc(100vw - 64px)); }
