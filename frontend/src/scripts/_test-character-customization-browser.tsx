@@ -20,11 +20,11 @@ export function mountCustomizer() {
   root.render(<><CharacterCustomizer /><CharacterPreviewPanel /></>);
 }
 
-export async function mountEntry() {
+export async function mountEntry(returningGuest = false) {
   root.unmount();
   const { default: EntryScreen } = await import('../scenes/EntryScreen');
   useAuthStore.setState({ isLoading: false, isAuthenticated: false, user: null });
-  useGamePhaseStore.setState({ isGuest: false });
+  useGamePhaseStore.setState({ isGuest: returningGuest, guestInfo: returningGuest ? { guestId: 'mobile-test', guestName: 'Guest_2026' } : null });
   document.body.innerHTML = '<div id="entry-test"></div>';
   root = createRoot(document.getElementById('entry-test')!);
   root.render(<EntryScreen />);
@@ -36,5 +36,5 @@ export function readPreviewPose() {
   const scene = state.scene;
   const pose = scene.getObjectByName('character-preview-pose')!;
   const backend = (state.gl as unknown as { backend: object }).backend;
-  return { backend: 'isWebGPUBackend' in backend ? 'webgpu' : 'webgl2', clearAlpha: state.gl.getClearAlpha(), y: pose.position.y, scaleY: pose.scale.y, bodyScaleY: pose.children[0].children[0].scale.y };
+  return { backend: 'isWebGPUBackend' in backend ? 'webgpu' : 'webgl2', clearAlpha: state.gl.getClearAlpha(), cameraZoom: state.camera.zoom, y: pose.position.y, scaleY: pose.scale.y, bodyScaleY: pose.children[0].children[0].scale.y };
 }
