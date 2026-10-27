@@ -318,7 +318,8 @@ export type NetworkMessage =
     | { type: "weaponHitscanCandidate"; data: WeaponHitscanCandidatePayload; senderId?: string }
     | { type: "itemPickupRequest"; data: ItemPickupRequestPayload; senderId?: string }
     | { type: 'progressionSelectRequest'; data: ProgressionSelectRequest; senderId?: string }
-    | { type: 'progressionSyncRequest' | 'activeSkillRequest'; data: Record<string, never>; senderId?: string }
+    | { type: 'progressionSyncRequest'; data: Record<string, never>; senderId?: string }
+    | { type: 'activeSkillRequest'; data: { skill?: 'ROCKET_JUMP' }; senderId?: string }
     | { type: 'progressionDebugGrant'; data: ProgressionDebugGrant; senderId?: string }
     | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
     | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }

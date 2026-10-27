@@ -9,7 +9,7 @@ export const initialProgression = (): ProgressionSnapshot => ({
     moveSpeedMultiplier: 1, bodyScale: 1, blinkDistance: 0, blinkCooldownMs: 0, secondaryWeapon: 'PISTOL',
     grenadeDamage: 250, grenadeRadius: 7, maxGrenades: 2, grenades: 2,
     recoilMultiplier: 1, energyRegenMultiplier: 1, dashDistance: 0, weakPointScale: 1, pvpDamageTaken: 1 },
-  shieldCooldownMs: 0, shieldRemainingMs: 0,
+  shieldCooldownMs: 0, shieldRemainingMs: 0, rocketJumpCooldownMs: 0,
 });
 
 interface ProgressionStore {
@@ -20,13 +20,16 @@ interface ProgressionStore {
   shieldReadyAt: number;
   shieldUntil: number;
   blinkReadyAt: number;
+  rocketJumpReadyAt: number;
+  // 개틀링 광폭이 끝나는 시각. 과열되는 순간 발사 시스템이 정한다.
+  frenzyUntil: number;
   // 서버 스냅샷을 받은 횟수. 같은 revision으로 온 응답(거부된 요청)도 구분하기 위해 센다.
   receivedCount: number;
   apply: (result: ProgressionResult) => void;
   reset: () => void;
 }
 export const useProgressionStore = create<ProgressionStore>((set, get) => ({
-  snapshot: initialProgression(), open: false, awaiting: false, result: 'OK', shieldReadyAt: 0, shieldUntil: 0, blinkReadyAt: 0, receivedCount: 0,
+  snapshot: initialProgression(), open: false, awaiting: false, result: 'OK', shieldReadyAt: 0, shieldUntil: 0, blinkReadyAt: 0, rocketJumpReadyAt: 0, frenzyUntil: 0, receivedCount: 0,
   apply: ({ state, result }) => {
     if (state.revision < get().snapshot.revision) return;
     // 서버가 아직 보내지 않는 능력치는 기본값으로 채운다.
@@ -34,7 +37,8 @@ export const useProgressionStore = create<ProgressionStore>((set, get) => ({
       receivedCount: get().receivedCount + 1,
       shieldReadyAt: performance.now() + state.shieldCooldownMs,
       shieldUntil: performance.now() + state.shieldRemainingMs,
+      rocketJumpReadyAt: performance.now() + (state.rocketJumpCooldownMs ?? 0),
       open: state.pendingChoices > 0 && get().open });
   },
-  reset: () => set({ snapshot: initialProgression(), open: false, awaiting: false, result: 'OK', shieldReadyAt: 0, shieldUntil: 0, blinkReadyAt: 0, receivedCount: 0 }),
+  reset: () => set({ snapshot: initialProgression(), open: false, awaiting: false, result: 'OK', shieldReadyAt: 0, shieldUntil: 0, blinkReadyAt: 0, rocketJumpReadyAt: 0, frenzyUntil: 0, receivedCount: 0 }),
 }));
