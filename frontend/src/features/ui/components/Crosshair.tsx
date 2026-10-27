@@ -27,14 +27,16 @@ export function Crosshair() {
     if (lastHitMarkerAt <= 0 && emptyClickUntil <= 0) return;
 
     let frameId = 0;
-    const update = (time: number) => {
+    let timer = 0;
+    const update = () => {
+      const time = performance.now();
       setNow(time);
-      if (time < Math.max(lastHitMarkerAt + hitMarkerMs, emptyClickUntil)) {
-        frameId = window.requestAnimationFrame(update);
-      }
+      const hitExpires = lastHitMarkerAt + hitMarkerMs;
+      const nextExpiry = Math.min(hitExpires > time ? hitExpires : Infinity, emptyClickUntil > time ? emptyClickUntil : Infinity);
+      if (Number.isFinite(nextExpiry)) timer = window.setTimeout(update, Math.max(1, nextExpiry - time));
     };
     frameId = window.requestAnimationFrame(update);
-    return () => window.cancelAnimationFrame(frameId);
+    return () => { window.cancelAnimationFrame(frameId); window.clearTimeout(timer); };
   }, [emptyClickUntil, hitMarkerMs, lastHitMarkerAt]);
 
   if (deathStatus === "dead" || (reticleHidden && !hitMarkerActive)) return null;

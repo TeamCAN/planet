@@ -1,16 +1,36 @@
 # 런타임 CPU 최적화 조사 및 설계
 
-작성: 2026-10-03 · 대상: Snow / Ember 클라이언트와 dedicated 서버
+최초 작성: 2026-10-03 · 최신 검토: 2026-10-24 · 기준 HEAD: `b988817` · 대상: Snow / Ember 클라이언트와 dedicated 서버
+
+## 2026-10-24 개정 요약
+
+현재 코드와 10월 3일 이후 변경 이력을 대조해 계획을 갱신했다. 로딩 최적화는 계속 범위에서 제외한다. 5~8ms와 기존 합성 벤치마크는 당시 관측으로, 현재 빌드의 성능 수치가 아니다.
+
+| 변경 | 확인 근거 | 계획 처리 |
+| --- | --- | --- |
+| Horizon + Frustum 및 Debug 표시 구현 완료 | `90ff056`, `PlanetCullingRoot`, `updateCullingSystem`, `PlanetCullingDebugOverlay` | R04의 기본 통합은 완료; 계층/SoA/패스별 최소 집합은 별도 후순위 후보 |
+| TPS 이동·추적 카메라·몸체 기준 무기 변경 | `715fabb`, `updateTpsPlayerMovement`, `weaponMuzzle` | 카메라 방향·몸체 방향·조준 ray·총구의 의존성을 보존하도록 Q03과 검증 수정 |
+| 적 renderer와 health bar의 entity 직접 접근 | `5f51b96` | E01 완료, 반복 작업 목록에서 제외 |
+| 서버 적 tick의 handler lock 분리 및 wire 좌표 반올림 | `22d4885` | B01/B03 일부 완료, 남은 직렬화·room 간 실행 비용을 구분 |
+| 적 렌더 자원 공유·그림자 제거·기본 cap 조정 | `888ad4b` | 오래된 적 수/그림자 부하 가정 제거; 현재 balance 설정으로 재측정 |
+
+완료 판정은 사용자의 컬링 완료 확인과 소스 변경을 근거로 한다. 이번 문서 개정에서 인게임 CPU/GPU 개선량을 다시 측정한 것은 아니다. 아래 항목의 완료/후속/유지 상태를 우선하며, 과거 문제를 현재 미구현 기능으로 다시 제안하지 않는다.
 
 탐색: [우선 추진 사항](#1-목표와-조사-범위) · [측정](#2-측정부터-바로잡기--p0) · [실행 순서](#12-실행-순서와-변경-단위) · [검증](#13-검증-계획과-종료-기준)
 
-41개 항목을 기록했다. 각 항목의 `C/B/H` 근거와 적용 조건을 확인한 뒤 실행 순서 표에서 변경 단위를 선택한다.
+44개 항목을 기록했다. 완료된 항목은 이력으로 유지한다. 각 항목의 `C/B/H` 근거와 적용 조건을 확인한 뒤 실행 순서 표에서 미완료 변경 단위를 선택한다.
+
+2026-10-24 구현 후속: 2차 30개 변경에 이어 3차 15개 변경과 실제 WebGPU/WebGL·worker·Rapier 검증을 추가했다. 현재 완료/부분/미완료 범위는 [최신 실행 기록](performance/runtime-cpu-progress.md)을 우선한다. 아래 조사는 구현 전 비용 설명을 포함하며, 전체 실게임 baseline이나 모든 구조 변경의 완료를 뜻하지 않는다.
+
+## 2026-10-24 실행 상태 보충
+
+잔여 구현 25개를 추가했고 구체적인 채택 범위·회귀·미검증·미채택 항목은 [4차 실행 기록](performance/runtime-cpu-progress.md#2026-10-24--4차-변경-잔여-구현-25개와-통합-회귀)에 기록했다. 현재 구현은 아래 조사/설계의 모든 대안을 무조건 채택한 상태가 아니다. M02 실게임 baseline, 활동 중 shadow cadence, fixed Hz/보간, 전송 monitor/AOI 등은 완료로 표기하지 않는다.
 
 ## 1. 목표와 조사 범위
 
 목표는 플레이 중 프레임별 CPU 비용을 낮춰 저사양 환경에서도 가볍게 동작하고 고주사율을 지원하는 것이다. 최초 로딩, 다운로드, 번들 크기 단축은 범위에서 제외한다. 이동 중 지형 생성, 눈 복원, 네트워크 스냅샷 반영처럼 **게임이 진행되는 동안 발생하는 작업**은 포함한다.
 
-현재 5~8ms는 사용자가 인게임 Scene Monitor에서 확인한 값이다. 이번 조사에서 같은 조건으로 재측정한 값은 아니다. 게스트로 게임 화면에 진입했지만 해당 세션에는 개발 모드와 Scene Monitor가 노출되지 않았다. 따라서 아래 우선순위는 소스 분석과 분리 벤치마크에 근거하며, 항목별 실제 절감 시간은 기준 측정 후 채운다.
+5~8ms는 최초 조사 당시 사용자가 인게임 Scene Monitor에서 확인한 값이다. 10월 3일에는 게스트 세션에서 모니터를 확인하지 못했고, 이번 개정에서도 현재 빌드를 재측정하지 않았다. 현재 TPS·컬링·전투 효과가 반영된 빌드로 기준값을 새로 수집해야 한다. 아래 우선순위는 소스 분석과 과거 분리 벤치마크에 근거하며, 실제 절감 시간은 기준 측정 후 채운다.
 
 ### 먼저 추진할 내용
 
@@ -32,7 +52,7 @@
 
 **C는 비용의 존재를 뜻하며, 현재 5~8ms의 주범이라는 뜻은 아니다.** 특정 환경에서 실행되지 않는 경로도 조건을 함께 기재한다. 예상 절감 ms를 근거 없이 합산하지 않는다.
 
-대상 소스 718개의 기계적 탐색 결과는 [전체 탐색 목록](runtime-cpu-audit-inventory.md)에 기록했다. 프레임 콜백, 물리 훅, 별도 rAF, 타이머, 쿼리, 트리 순회, 인스턴스 업로드를 찾은 뒤 주요 실행 경로를 직접 검토했다. 목록에는 테스트와 준비 코드도 포함되어 있으며, 718개 전체를 한 줄씩 수작업 검토했다는 의미는 아니다.
+대상 소스 767개의 기계적 탐색 결과는 [전체 탐색 목록](runtime-cpu-audit-inventory.md)에 기록했다. 프레임 콜백, 물리 훅, 별도 rAF, 타이머, 쿼리, 트리 순회, 인스턴스 업로드를 찾은 뒤 주요 실행 경로를 직접 검토했다. 목록에는 테스트와 준비 코드도 포함되어 있으며, 767개 전체를 한 줄씩 수작업 검토했다는 의미는 아니다. 이번 개정에서는 이전 검토 기준 이후 변경 파일과 TPS·컬링·전투·서버 경로를 중심으로 대조했다.
 
 ## 2. 측정부터 바로잡기 — P0
 
@@ -62,7 +82,9 @@
 | 빌드 | 프로덕션 빌드를 기준으로 하고 개발 빌드는 별도 비교 |
 | 환경 | CPU/GPU, 브라우저 버전, WebGPU/WebGL, 화면 해상도, DPR, 전원 모드 기록 |
 | 반복 | 예열 30초 후 60초, 동일 경로 3회 이상 |
-| 장면 | Snow / Ember, 정지 / 직선 이동 / 급회전 / 큰 눈덩이 / 전투 / 눈 복원 / 장거리 이동 |
+| 장면 | Snow / Ember, 정지 / 직선 이동 / 급회전 / 큰 눈덩이 / 전투 / 눈 복원 / 장거리 이동; TPS 비조준·ADS·스코프·레이저를 각각 분리 |
+| 전투 부하 | 실행 중 EnemyBalance 값·실제 적 수·원거리 탄 수·증강 rank·드론 수·동시 효과 수를 기록; 기본 cap만으로 부하를 추정하지 않음 |
+| 디버그 | 기본 측정은 Debug Camera와 culling bounds 표시 OFF; Scene Monitor ON/OFF 비교, 시각 검증은 별도 수행 |
 | 인원 | 1인, 현재 서버 상한 근처, 제품이 목표로 하는 다인 조건 |
 | 품질 | low / medium / high, 그림자·물 깊이·파티클을 한 번에 하나씩 변경 |
 | 결과 | CPU p50/p95/p99/max, GPU 시간, 프레임 deadline 초과율, 할당/GC, 서버 tick p95 |
@@ -91,6 +113,8 @@
 25,000개 결과는 두 번째 순회의 시간 제한 영향을 받으므로 순수한 전체 순회 비용 비교로 해석하지 않는다. 현재 게임에 10,000개가 등록되어 있다는 뜻도 아니다. 모니터의 `colliderCandidates`는 가까운 후보가 아니라 등록된 stream 크기여서 별도 카운터가 필요하다. 기본 오브젝트 샘플 수와 실제 콜라이더 수 역시 배치 확률·밀도·복합 콜라이더에 따라 다르다.
 
 재현: 저장소 루트에서 `node docs/performance/audit-runtime.mjs`. 이 명령은 탐색 목록을 재생성하고 합성 벤치마크 결과를 출력하며 [최근 실행 JSON](performance/collider-stream-benchmark.json)을 갱신한다. 위 표는 최초 조사 실행값이고 JSON은 재실행할 때 달라질 수 있다. 다른 시스템 부하에 따라 수치는 달라진다.
+
+2026-10-24에는 `--inventory-only` 옵션으로 목록만 갱신했다. 위 합성 벤치마크나 JSON을 새 측정값으로 교체하지 않았다.
 
 설계:
 
@@ -173,19 +197,21 @@
 - 그래픽 설정 변경 시 재구성만 수행하고 프레임마다 graph를 변경하지 않는다.
 - 검증: 유리·물·구름·천체·색공간·톤매핑의 결과 일치, 패스별 CPU/GPU 시간.
 
-### R04. 계층 컬링과 공간별 인스턴스 batch — P1/P2 [C, H]
+### R04. 통합 컬링 완료, 계층·공간 batch는 조건부 후속 — P2 [C, H]
 
 2026-10-03 추가 분석: [컬링 세분화와 Endfield ECS 발표 적용 설계](culling-granularity-endfield-analysis.md). ECS 저장 chunk와 공간 chunk의 차이, 현재 120개 Snow subchunk 및 개체별 instance 컬링, 경계 face의 선택적 분할, multi-view mask와 실제 draw 연결을 구체화했다.
 
 근거: [updateCullingSystem](../frontend/src/core/systems/updateCullingSystem.ts), [InstancedPlanetObjects](../frontend/src/global/components/canvas/helpers/InstancedPlanetObjects.tsx).
 
-현재 행성 horizon 컬링, 정적 bounds 캐시, instanced compaction, 갱신 간격/이동량 제한이 존재한다. 하지만 실행할 때는 Cullable과 인스턴스 후보를 훑고, visible 목록이 바뀌면 관련 인스턴스 행렬 prefix를 다시 쓴다. 행성 전역에 걸친 하나의 batch는 frustum의 bounds가 너무 커질 수 있다.
+**완료:** `90ff056`에서 horizon + frustum, geometry 및 개별 instance bounds, main/shadow 분리, Debug Camera의 basicCamera 기준 관측과 bounds helper가 연결됐다. Snow 기본 지형·shell·Ember·물·얼음에 frustum opt-in이 있으며 camera coordinateSystem/reversedDepth도 전달한다. 이를 다시 구현하는 작업은 제외한다. [컬링 문서 13장](culling-granularity-endfield-analysis.md#13-2026-10-24-구현-완료-반영)의 범위와 후속 조건을 따른다.
+
+남은 비용은 실행 시 Cullable/instance 후보 순회와 membership 변경 시 행렬 prefix 복사다. `PlanetCullingRoot`의 75ms 생략 조건에는 camera world/projection matrix 동일 조건이 함께 있다. 이동·회전·ADS FOV 보간 중에는 매 프레임 실행될 수 있으므로 고정 13Hz 시스템으로 계산하면 안 된다. 즉시 시야 갱신을 보존하면서 실제 호출 수와 후보 수를 측정한다.
 
 설계:
 
 1. 행성 → 공간 cell → batch → instance 순으로 후보를 줄인다. root 역행렬과 카메라 로컬 위치는 패스마다 공유한다.
 2. 정적 지형·오브젝트는 cell bounds를 캐시한다. 셀 내부 최종 horizon 검사는 필요한 후보에만 수행한다.
-3. 메인 화면, 그림자 캐스케이드, depth pass별 후보 집합을 구분한다. **메인 카메라 frustum 밖이라고 공통 `object.visible`을 끄면 그림자까지 사라질 수 있다.** 별도 proxy/scene/layer 또는 패스의 보수적인 합집합을 사용한다.
+3. 이미 분리된 main/shadow proxy와 shadow layer를 유지한다. 캐스케이드별 최소 후보와 별도 water depth 후보는 아직 별도 후속 설계다. **메인 frustum 밖이라는 이유로 shadow proxy까지 숨기지 않는다.** 패스별 제출 비용이 확인될 때만 더 세밀하게 나눈다.
 4. batch를 material × 공간 cell로 나누되 cell이 작아져 draw가 과도하게 늘지 않도록 크기를 sweep한다. CPU와 GPU 양쪽의 최적점을 선택한다.
 5. visible membership 변화와 transform 변화를 분리한다. id → slot 매핑과 변경 범위 갱신을 사용한다. 교체된 slot의 색상·행렬·기타 속성을 함께 옮긴다.
 6. 파괴 상태 변경 시 모든 batch의 모든 id를 다시 조사하고 geometry bounds를 재계산하는 범위를 줄인다. 영향받은 batch/cell만 dirty 처리한다.
@@ -196,7 +222,7 @@
 
 근거: [SnowShellRenderer](../frontend/src/features/planet/snow/rendering/SnowShellRenderer.tsx).
 
-현재 거리 LOD(64/32/16), near 512, near 작업 개수 제한, worker, 캐시, 약 75ms/이동량 기반 갱신, 먼 face batch가 존재한다. 따라서 새 LOD 시스템을 통째로 만들기보다 후보 선정과 전환 비용을 보강한다.
+현재 거리 LOD(64/32/16), near 512, near 작업 개수 제한, worker, 캐시, 갱신 제한, 먼 face batch와 가시 subchunk 수에 따른 선택적 batch 해체가 존재한다. 경계 face 분리를 처음부터 다시 제안하지 않는다. 새 LOD 시스템을 통째로 만들기보다 후보 선정과 전환 비용을 보강한다.
 
 - 전체 chunk 거리 배열과 sort를 공간 후보·재사용 배열·제한된 top-K로 바꾼다.
 - 거리만이 아니라 FOV·viewport·투영된 geometry 오차를 기준으로 렌더 LOD를 선택한다. 플레이어 근접 지형과 충돌 정확도는 별도 기준으로 유지한다.
@@ -253,13 +279,14 @@ biome 판정은 이미 0.25초 간격이지만 전체 terrain mesh raycast 후 �
 
 근거: [WeaponGameplayTick](../frontend/src/features/weapon/lifecycles/WeaponGameplayTick.tsx), [screenAim](../frontend/src/features/weapon/screenAim.ts), [crosshairScreenPoint](../frontend/src/features/weapon/crosshairScreenPoint.ts).
 
-프레임마다 조준점 DOM 위치를 읽고, 조준 중에는 Rapier ray와 적 visual mesh 순회·행렬 갱신·정확 raycast가 실행된다. 발사 시 같은 screen aim 결과를 재사용하는 최적화는 이미 있다.
+프레임마다 조준점 DOM 위치를 읽고, 조준 중에는 Rapier ray와 적 visual mesh 순회·행렬 갱신·정확 raycast가 실행된다. 발사 시 ADS·무분산 조건에서 같은 screen aim 결과를 재사용하는 최적화는 이미 있다. E01 완료와 별개로 `screenAim`의 전체 적 후보 검색은 남아 있다. 연속 레이저는 발사 cooldown 검사 전에도 표시용 aim ray를 구하므로 ADS/beam/실제 발사 쿼리의 중복 여부를 T02에서 측정한다.
 
-- 조준을 하지 않는 상태에서는 필요한 계산 전에 일찍 종료한다.
+- 조준·스코프·레이저·실제 발사 등 소비자가 없는 쿼리만 생략한다. 비조준 발사와 레이저 표시를 함께 차단하지 않는다.
 - canvas/crosshair rect는 resize·레이아웃 변화·조준 UI 변경 때 갱신한다. Performance trace에서 실제 forced layout이 발생하는지 확인한다.
 - 공간 index에서 ray와 교차하는 sphere/AABB 후보를 얻고 가까운 후보에만 정확 mesh 판정을 수행한다.
 - `updateWorldMatrix(true, true)`의 반복을 프레임 pose 확정 단계로 모은다. 애니메이션 이후 정확한 pose를 보장한다.
 - visual proxy만으로 명중 판정을 바꾸지 않는다. 최종 조준·발사는 기존 명중 규칙 및 서버 권한을 유지한다.
+- 현재 gameplay ray는 카메라 기준이고 몸체 anchor의 총구는 표시용이다. 최적화 중 총구 기준 gameplay ray를 추가하거나 대체하지 않는다. 몸체 회전 지연·근접 벽·어깨 시차는 T01의 회귀 조건으로 보호한다.
 
 ### Q04. 수류탄 궤적 예측 캐시 — P1 [C, H]
 
@@ -377,16 +404,13 @@ hill 데이터 변경이 geometry 생성·normal 계산으로 이어질 수 있�
 
 ## 7. 엔티티·아이템·UI
 
-### E01. 적별 ECS 전체 검색 제거 — P1 [C]
+### E01. 적별 ECS 전체 검색 제거 — 완료 [C]
 
 근거: [EnemyRenderer](../frontend/src/features/enemy/EnemyRenderer.tsx), [EnemyHealthBar](../frontend/src/features/enemy/components/EnemyHealthBar.tsx).
 
-각 적 renderer와 health bar가 각각 `world.query(EnemyRef)` 전체에서 자신의 id를 찾는다. 적 N개에서 대략 2N²번의 id 비교가 된다. 현재 적 상한 규모에서 이 작업 하나가 몇 ms를 차지한다고 단정하지 않는다.
+`5f51b96`에서 EnemyRenderer는 생성한 entity를 직접 보관하고, EnemyHealthBar는 entity를 캐시해 참조가 없거나 죽었거나 id가 달라졌을 때만 다시 찾는다. 과거의 적별 상시 전체 검색을 현재 병목으로 취급하지 않는다.
 
-- 생성한 entity/ref를 해당 renderer에 보관하거나 중앙 registry에서 id로 찾는다.
-- 공통 pose/health 동기화를 한 번의 순회로 수행하고 시각 컴포넌트는 자신의 ref만 사용한다.
-- entity 제거·세션 변경·같은 id 재생성 시 stale ref가 남지 않도록 generation을 확인한다.
-- 검증: 적 수별 callback 시간과 query 수, 처치/리스폰/health bar 일치. 작고 독립적인 변경으로 먼저 적용하기 좋다.
+후속 검증은 처치·재생성·scene/session 전환의 참조 수명과 HP 표시 일치다. 드문 재탐색까지 제거하는 registry는 측정상 필요할 때만 도입한다. `screenAim`의 전투 후보 검색은 Q03의 별도 문제다. 적 shader 공유와 그림자 제거도 반영돼 있으므로 적 shadow 비용을 가정해 우선순위를 세우지 않는다.
 
 ### E02. 원격 객체의 시각 갱신 LOD — P2 [C, H]
 
@@ -435,6 +459,8 @@ PlayerRenderer는 프레임마다 위치를 store에 발행한다. 동일 좌표
 근거: [NameTagLabel](../frontend/src/features/nameTag/components/NameTagLabel.tsx), [EnemyHealthBar](../frontend/src/features/enemy/components/EnemyHealthBar.tsx).
 
 이름표는 플레이어별 Drei `Html`을 사용한다. 주석의 priority 설명과 실제 전달 props는 다르므로 실행 순서는 설치된 Drei/R3F 구현으로 확인한다.
+
+EnemyHealthBar에는 이미 거리 45, 화면 포함 여부, 최근 피격 3초, HP 비율 변경 임계값에 따른 갱신 제한이 있다. 이 조건을 신규 최적화로 계산하지 않는다. 아래 중앙 projection은 남아 있는 다인 DOM 비용이 확인될 때의 후속안이다. 나침반은 이제 Ember에서도 활성화되므로 U01의 HUD 기준 측정에 포함한다.
 
 - 표시 대상에 거리·화면 bounds·제품상 필요한 최대 표시 수를 적용한다.
 - 중앙에서 camera matrix를 한 번 준비하고 이름표 좌표를 모아 DOM transform을 갱신한다.
@@ -489,6 +515,48 @@ PlayerRenderer는 프레임마다 위치를 store에 발행한다. 동일 좌표
 - 번개가 나무 후보를 찾을 때 장면 traverse와 instance 행렬 읽기를 한다. 이는 번개 이벤트 비용이다. 정적 registry/공간 index에서 후보를 가져오도록 바꾼다.
 - 바람·시간·천체의 작은 uniform 쓰기는 낮은 우선순위다. TimeSystem의 store 갱신 제한은 이미 있으므로 불필요한 React 재구성 여부만 추가 확인한다.
 
+## 8A. TPS 변경과 추가 전투 효과
+
+### T01. TPS pose·입력 의존성 보존 — P0 계약 정리 / P2 재배치 [C, H]
+
+근거: [TPS 이동](../frontend/src/core/systems/updateTpsPlayerMovement.ts), [카메라 갱신](../frontend/src/core/systems/updateBasicCameraPosition.ts), [총구 계산](../frontend/src/features/weapon/weaponMuzzle.ts), [무기 tick](../frontend/src/features/weapon/lifecycles/WeaponGameplayTick.tsx).
+
+현재 TPS는 비조준 시 이동 방향으로 몸체를 돌리고, ADS 또는 발사 후 유지 시간에는 카메라 방향을 보며 좌우·뒤 이동한다. 카메라는 위치를 추적 보간하지만 마우스 회전은 즉시 반영한다. 몸체 weaponAnchor와 카메라 조준 방향의 pitch로 무기 표시를 만들며, 조준 ray 자체는 카메라 기준이다. 이 관계를 비용 절감과 함께 바꾸면 조작감 변경이 섞인다.
+
+- 입력·camera pose·body pose·weapon anchor·aim result에 사용한 frame/revision을 개발 계측에 표시한다. movement(-100), weapon input(-4), camera(-3), hitscan(0.5), held weapon(0.75), PlayerRenderer(1)의 의존성을 먼저 확인한다. 숫자만 재정렬하지 않는다.
+- 입력/회전 delta·recoil·shake 소비는 프레임당 한 번을 보장한다. 이전 프레임 값을 의도적으로 사용하는 경로와 확정 pose를 요구하는 경로를 구분한 후 A03을 적용한다.
+- HUD용 조회/발행과 물리·전투 상태를 분리한다. cooldown·열·에너지·탄약·blink/katana 이동은 표시 빈도를 낮추더라도 gameplay 단계에서 정확히 갱신한다.
+- 계약 확인 후 `PlayerFrameContext`에 확정 pose와 자주 읽는 값을 재사용하는 방안을 비교한다. 새 snapshot 할당이나 전역 invalidation 비용이 더 크면 기존 직접 접근을 유지한다.
+
+검증: 비조준 이동 → ADS strafe → 연속 사격 → 발사 유지 시간 종료, 어깨/엎드리기 전환, 스코프 FOV·감도, 근접 벽·총구 시차, 극지 up 변화, blink·사망·순간이동·scene 전환. 카메라 추적 snap과 원격 teleport snap은 이미 구현돼 있으며 재구현 대상이 아니다. 입력에서 화면 반영까지 프레임 수와 명중 결과를 전후 비교한다.
+
+### T02. ADS·레이저·발사 쿼리의 조건부 재사용 — P1 [C, H]
+
+근거: [hitscan 발사](../frontend/src/features/weapon/systems/updateHitscanFireSystem.ts), [screenAim](../frontend/src/features/weapon/screenAim.ts).
+
+연속 레이저는 trigger가 유지되는 동안 cooldown 검사 전에 `resolveAimRay`를 호출한다. 같은 프레임에 ADS screenAim과 실제 발사 쿼리가 더해질 수 있다. 단순히 모든 ray를 하나로 합치지 않고 실제 호출 조건과 중복률을 측정한다.
+
+1. 호출 목적을 ADS 표시 / beam 표시 / 실제 발사로 구분하고 physics cast·적 후보 수·정확 mesh 검사·행렬 갱신 횟수를 집계한다.
+2. 동일 프레임에서 origin·direction·range·제외 body·충돌 규칙·world/pose revision이 같은 결과만 공유한다. 중앙 ray와 DOM crosshair ray, spread가 있는 ray는 같다고 가정하지 않는다.
+3. frame 내부 cache부터 적용한다. 카메라·대상·장애물이 움직일 수 있으므로 이전 프레임 명중 결과를 실제 발사에 재사용하지 않는다. 소비자 간 pose가 바뀌면 cache도 무효화한다.
+4. Q03의 공간 후보 축소와 rect 캐시를 결합한다. T01의 pose 계약이 확인되기 전에는 행렬 갱신을 제거하지 않는다.
+
+완료 조건: 단일·연속 사격, 적 앞 장애물, 근접 벽, ADS 전환, 분산 사격에서 명중/서버 payload 의미가 같고 실제 query 수와 해당 구간 CPU가 줄어든다. 중복이 드물면 cache 도입을 보류한다.
+
+### T03. 드론·약점 표시·원거리 탄의 활동 상태 — P1/P2 [C, H]
+
+근거: [AutoAttackDrones](../frontend/src/features/progression/AutoAttackDrones.tsx), [EnemyWeakPointMarkers](../frontend/src/features/enemy/EnemyWeakPointMarkers.tsx), [EnemyProjectileRenderer](../frontend/src/features/enemy/EnemyProjectileRenderer.tsx).
+
+| 대상 | 현재 구조 | 실험할 변경 | 지켜야 할 동작 |
+| --- | --- | --- | --- |
+| 드론 | 16 capacity instancing, 매 프레임 seen Set·player phase 계산·행렬 갱신 | phase 캐시, 재사용 visited 구조, 활성/잔여 상태가 없으면 업로드 생략 | 다른 효과가 사용하는 dronePositions registry와 원격 linger 수명 |
+| 약점 marker | 스코프 사용 시 전체 적 검색, 128 capacity, 비활성에도 update flag 설정 | 스코프 OFF 전환에서 count=0을 한 번 반영하고 휴면; 활성 때 후보/변경량 계측 | 서버와 일치하는 약점 위치/크기, 의도된 depthTest=false 표시 정책 |
+| 적 탄·impact | 128/32 capacity, snapshot 순회·seen Set·impact filter·matrix upload | 빈 상태 조기 종료, Set 재사용, 만료 관리, 변경 범위 갱신 | 서버 유도탄/피해 권한, 현재 최대 120ms 외삽, despawn/impact 처리 |
+
+빈 상태 검사는 신규 이벤트와 snapshot 수신을 처리한 뒤 수행한다. 마지막 객체 제거 때 count를 0으로 반영하고 재활성화가 즉시 동작해야 한다. 드론·탄을 shader animation으로 옮기는 것은 CPU anchor 소비와 서버 보정을 보존할 수 있을 때만 후속 실험한다.
+
+기준 장면은 효과 없음 / 각 효과 단독 / ADS 레이저+드론+원거리 탄 동시 활성으로 나눈다. 증강 rank와 실제 활성 수를 기록하고 평균뿐 아니라 생성·만료·전환 프레임 p99, GC, 버퍼 갱신량을 비교한다. E03/V02/A02와 같은 구현을 공유하되 절감치를 중복 합산하지 않는다.
+
 ## 9. 네트워크와 서버 확장성
 
 서버 CPU는 클라이언트 Scene Monitor의 5~8ms와 별도 지표다. 아래 개선은 서버 tick 지연과 접속자 증가 시 클라이언트 이벤트 처리량을 줄이는 방향이다.
@@ -497,7 +565,7 @@ PlayerRenderer는 프레임마다 위치를 store에 발행한다. 동일 좌표
 
 근거: [DedicatedSocketHandler](../backend/src/main/java/com/example/planet_server/dedicated/DedicatedSocketHandler.java), [DedicatedRoomRuntime](../backend/src/main/java/com/example/planet_server/dedicated/DedicatedRoomRuntime.java).
 
-50ms 간격 단일 scheduler와 `synchronized flushWorldStates()` 안에서 snow 전송, room별 상태·적·진행·아이템 처리가 진행된다. 한 room의 비싼 작업이 다른 room 지연으로 이어질 수 있다. RTDB 작업을 분리한 기존 보호는 유지한다.
+**부분 완료:** `22d4885`에서 `flushWorldStates()`의 적·이동·진행 tick을 handler lock 밖으로 옮겼다. 현재 전송 단계인 `sendWorldStates()`는 synchronized이고, 50ms 간격 단일 scheduler 및 room 내부 동기화는 남아 있다. 따라서 handler lock 분리를 다시 구현하지 않고, room 간 직렬 실행·전송 lock·직렬화의 잔여 비용을 각각 측정한다. RTDB 작업을 분리한 기존 보호는 유지한다.
 
 - room별 tick/queue/lock 대기/직렬화 시간과 p95/p99를 계측한다.
 - room을 고정 worker stripe에 배정해 room 내부 순서는 보존하고 서로 다른 room의 진행을 분리한다.
@@ -518,6 +586,7 @@ tile AABB 뒤 각 triangle의 bounds와 교차를 순회한다. triangle마다 �
 
 ### B03. AOI·delta·직렬화 — 다인 P2/P3 [C, H]
 
+- **부분 완료:** outgoing wire 벡터 반올림이 적용됐다. 추가 정밀도 축소를 무조건 진행하지 말고 현재 bytes와 오차를 기준으로 삼는다. 이는 binary protocol이나 AOI 구현 완료를 뜻하지 않는다.
 - `wire()`는 payload를 `mapper.convertValue`로 Map으로 만든 뒤 envelope에 넣는다. typed envelope 또는 이미 만들어진 immutable payload를 재사용해 중간 tree 변환을 줄인다.
 - transform 변경 감지·heartbeat, 서버 world delta, snow chunk interest/스냅샷 분할은 이미 존재한다. 전체 상태를 매 프레임 전송하는 구조로 오인하지 않는다.
 - 인원수가 커지면 player/enemy/item에 공간 관심 영역(AOI)을 적용한다. 최대 무기 거리·눈덩이·속도·관측 범위를 포함한다.
@@ -528,6 +597,7 @@ tile AABB 뒤 각 triangle의 bounds와 교차를 순회한다. triangle마다 �
 ### B04. 서버 snow·적 갱신의 지역성 — 서버 P2 [C, H]
 
 - 적 이동의 player 탐색·적 간 separation은 인원수에 따라 O(E×P + E²)로 커질 수 있다. 현재 상한에서 먼저 측정한 뒤 cell 이웃만 조회한다.
+- 현재 EnemyBalance 설정과 실제 spawn 수를 고정해 melee 접근/대기 slot, 원거리 유도탄, 증강 자동 공격, 지면/LOS 쿼리, 직렬화 시간을 나눠 기록한다. 기본 cap 조정 전의 부하 수치와 직접 비교하지 않는다. 리스폰 첫 transform 보호와 서버 피해 권한을 보존한다.
 - ground cache는 이동량·terrain revision·지지 상태로 갱신한다. AI 의사결정과 위치 적분 빈도는 분리할 수 있다.
 - 서버 snow stamp는 N02와 같은 수학 최적화를 검토하되 TS/Java 결과 일치를 유지한다. revision 기반 snapshot cache와 전송 budget은 보존한다.
 - 인증·친구·설정 API의 왕복 지연은 이번 런타임 CPU 작업의 주대상이 아니다. 플레이 중 빈번한 구독/재시도가 trace에 잡힐 때만 범위에 넣는다.
@@ -592,6 +662,8 @@ flowchart TD
 
 목표 순서는 아래와 같다. 단순 priority 숫자 일괄 변경으로 적용하지 말고 데이터 의존성과 기존 보정 로직부터 대조한다.
 
+TPS의 몸체·카메라·총구 분리는 T01의 선행 검증 대상이다. 현재 priority만으로 실제 한 프레임 지연을 단정하지 않는다. 특히 PlayerRenderer에서 발행하는 anchor의 최신성, hitscan에서 사용하는 대상 pose, 카메라 입력 소비 횟수를 확인한 뒤 순서를 바꾼다.
+
 1. 서버 이벤트 수신 큐 정리와 게임플레이에 필요한 상태 반영
 2. 입력 snapshot과 필수 collider 준비
 3. 정해진 simulation step: 중력·이동·충돌·성장·전투 상태
@@ -632,7 +704,10 @@ flowchart TD
 
 | 이미 있는 구조 | 계획에서 보강하는 부분 |
 | --- | --- |
-| horizon culling, camera 이동/시간 기준 갱신 제한 | 계층 cell, 패스별 가시성, 변경 집합 |
+| horizon + frustum, main/shadow proxy, Debug 기준 카메라·bounds 표시 | 실측 후 계층 cell·캐스케이드/depth별 후보·변경 집합 |
+| enemy entity 직접 참조/캐시, 공유 shader·그림자 제거 | 참조 수명 회귀, screenAim 후보 축소 |
+| TPS 추적 카메라·몸체 anchor, 원격 teleport snap | pose 의존성 확인과 조건부 쿼리 공유 |
+| 서버 tick의 handler lock 분리·wire 벡터 반올림 | room 간 실행 격리, 전송 lock·중간 직렬화 할당 |
 | 정적 오브젝트 instancing, 일부 matrixAutoUpdate 해제 | 공간 batch 크기와 부분 갱신 |
 | 식생 cascade 제외, near shadow proxy | 캐스케이드 시간 갱신 및 caster 후보 |
 | 지형 LOD, worker, near cache, 먼 face batching | 화면 오차와 runtime 교체 스파이크 |
@@ -652,24 +727,24 @@ P0는 결과를 해석하기 위한 선행 작업, P1은 작은 변경 또는 �
 
 | 순서 | 변경 단위 | 항목 | 난이도 | 효과를 확인할 지표 / 완료 조건 |
 | ---: | --- | --- | --- | --- |
-| 0 | 프로파일 보정·JSON capture·기준 장면 | M01–M02 | 중 | 별도 작업 누락/중첩 설명, ON/OFF baseline 확보 |
+| 0 | 프로파일 보정·현재 전투 baseline·TPS pose 계약 | M01–M02, T01 | 중 | 새 balance·효과·컬링 설정 기록, 입력/pose 의존성 확인 |
 | 1 | 정적 콜라이더 공간 index·active set | S01 | 중 | 정지 시 전체 검색 제거, 등록 수 증가에 둔감, 충돌 회귀 통과 |
-| 2 | 적 entity 직접 접근·HUD selector | E01, U01 | 소 | query/React commit 수 감소, 상태 일치 |
-| 3 | 빈 item/weapon buffer 갱신 제거 | E03, V02 | 소~중 | active=0에서 불필요한 업로드 0, 재활성화 정상 |
+| 2 | ADS/레이저 쿼리·rect 캐시·HUD selector | T02, Q03, U01 | 중 | 동일 query/React commit 감소, 조준·발사 의미 일치 |
+| 3 | 빈 item/weapon/drone/projectile 갱신 제거 | E03, V02, T03 | 소~중 | active=0에서 불필요한 업로드 0, 재활성화 정상 |
 | 4 | VFX 휴면 adapter | V01 | 중 | alive=0 후 compute/update 0, burst 지연 없음 |
 | 5 | 그림자·물 패스 A/B | R01–R03 | 중 | CPU/GPU 패스 비용과 품질 비교로 채택 여부 결정 |
 | 6 | ground probe 계측·원격 cache | Q01, Q07 | 중~대 | 다인 probe 반복 수 감소, 대형 구 접촉 보존 |
 | 7 | 공통 표면 조회·조준 후보·예측 cache | Q02–Q04 | 중 | 실제 cast/triangle 조회 감소, 조준·궤적 회귀 통과 |
 | 8 | 지형/얼음 runtime streaming 수명 | S02–S03 | 중 | 장거리 활성 수 상한, 생성 프레임 p99 개선 |
-| 9 | 계층/패스별 컬링·LOD 보강 | R04–R06, A01–A02 | 대 | draw와 순회 감소가 분할 overhead보다 큼 |
+| 9 | 완료된 컬링의 비용 확인 후 계층/LOD 보강 | R04–R06, A01–A02 | 대 | 기존 membership 보존, draw·순회 절감이 분할 비용보다 큼 |
 | 10 | 눈 refill·snapshot footprint | N01, N03 | 대 | recenter/복원 p99 감소, epoch/revision 정합성 |
 | 11 | 눈 stamp·자국·언덕 계산 | N02, N04–N05 | 중~대 | 이벤트별 CPU·할당 감소, TS/Java 결과 일치 |
 | 12 | 실행 단계·고정 simulation 실험·sleep | Q05–Q06, A03–A04 | 대 | 고주사율 CPU 감소, 입력/충돌 품질 유지 |
 | 13 | 다인 시각/이름표·날씨/UI 갱신 | E02, U02–U03, V03 | 중 | 인원별 CPU 증가율 감소, 시각 품질 유지 |
-| 14 | 서버 BVH·room 격리·AOI/직렬화 | B01–B04 | 대 | room 수별 tick p95/queue 개선, 권한/순서 보존 |
+| 14 | 서버 BVH·room 격리·남은 전송 lock/AOI/직렬화 | B01–B04 | 대 | 기존 tick 분리 유지, room별 p95/queue 개선, 권한/순서 보존 |
 | 15 | 자원 수명·CPU 품질 옵션 정리 | A05 | 중 | 장시간 메모리 안정, low preset CPU 실제 감소 |
 
-순서 2~4는 1과 독립적인 작은 변경으로 적용할 수 있다. 순서 5에서 패스 CPU가 지배적이면 R01/R02를 앞당기고, 순서 0에서 물리/눈 스파이크가 지배적이면 해당 항목부터 진행한다. 서버 변경은 클라이언트 최적화 완료를 기다릴 필요가 없지만 별도 배포·회귀 범위로 관리한다.
+순서 2~4는 1과 독립적으로 진행할 수 있다. T02의 쿼리 공유는 T01 pose 계약을 확인한 뒤 적용한다. 순서 5에서 패스 CPU가 지배적이면 R01/R02를 앞당기고, 순서 0에서 물리/눈 스파이크가 지배적이면 해당 항목부터 진행한다. 서버 변경은 클라이언트 최적화 완료를 기다릴 필요가 없지만 별도 배포·회귀 범위로 관리한다. E01·기본 컬링·서버 tick의 handler lock 분리는 이미 완료된 부분이므로 실행 순서에서 제외했다.
 
 ### 측정 결과에 따른 우선순위 재배치
 
@@ -678,7 +753,8 @@ P0는 결과를 해석하기 위한 선행 작업, P1은 작은 변경 또는 �
 | 완전 정지에서도 CPU 높음 | S01, V01, E03, R01/R02 |
 | 이동할 때만 계속 높음 | Q01/Q02, R04/R05, N04, U01 |
 | 카메라 회전에서 증가 | render list·shadow·depth·frustum 후보·UI projection |
-| 인원이 늘면 증가 | Q07, E01/E02, U02, B03 |
+| 인원이 늘면 증가 | Q07, E02, T03, U02, B03 |
+| ADS·레이저·증강 효과에서 증가 | Q03, T01–T03; query 중복과 활성 인스턴스/GC를 분리 |
 | 주기적 250ms/500ms spike | biome·모니터 집계·HUD/timer의 실행 프레임 분포 |
 | 장거리 이동 뒤 점점 증가 | S03 활성 chunk, collider/mesh/callback 수명 |
 | 눈 복원/동기화 순간 멈춤 | N01/N03의 CPU refill·local replay |
@@ -694,6 +770,7 @@ P0는 결과를 해석하기 위한 선행 작업, P1은 작은 변경 또는 �
 - 공간/충돌: `_test-object-collider-stream.ts`, `_test-terrain-surface-index.ts`, `_test-snowball-ground.ts`, `_test-large-snowball-contact.ts`, `_test-jump-support.ts`, `_test-knockback-ground.ts`, `_test-ice-plate-collision.ts`.
 - 눈: `_test-trail-terrain-clipping.ts`, `_test-snow-trail-turns.cjs`, `_test-snow-network-sync.ts`, `_test-snow-depth-compute.ts`.
 - 무기/그래픽/통신: `_test-hitscan-aim.ts`, `_test-weapon-fx.ts`, `_test-graphics-settings.ts`, `_test-network-activity.mjs`, `_test-combat-authority.ts`.
+- 현재 추가 자산: `_test-planet-culling-frustum.ts`, `_test-augments.ts`, 서버 `EnemyBalanceTest`. Frustum 테스트는 geometry/instance·shadow 분리·FOV·WebGPU projection을 확인하지만 실제 GPU 렌더·TPS 입력 지연·전체 장면의 시각 품질을 보증하지 않는다.
 - 서버: CombatLoadTest, ProgressionLoadTest, WorldStateDeltaTest, EnemyTerrainReactionTest, CombatStructuresTest, CombatAuthorityTest, SnowWorldStateTest, ActivityLeasesTest. 위 frontend script와 backend 테스트 파일의 존재를 확인했다.
 
 ### 기능 시나리오
@@ -705,6 +782,8 @@ P0는 결과를 해석하기 위한 선행 작업, P1은 작은 변경 또는 �
 5. 눈 snapshot/restore와 local trail 동시 발생, reconnect·장면 변경·늦은 worker 결과.
 6. WebGPU/WebGL, low/high, 창 resize/DPR 변경, 탭 비활성 후 복귀.
 7. 10분 이동과 20회 scene/session 전환 후 CPU·메모리·등록 자원 수 안정성.
+8. T01의 TPS 전환 시나리오와 T02의 중앙/조준점/분산 ray 차이, T03의 효과 동시 활성·빈 상태 복귀.
+9. 기본 게임 카메라로 성능 측정 후 별도로 Debug Camera를 상공으로 이동: showCulling 및 showCullingBounds를 켜고 basicCamera 기준 main membership·그림자 유지 확인.
 
 현재 live bot 구현을 확인한 것으로 간주하지 않는다. 다인 부하는 실제 클라이언트 또는 명시적으로 만든 재현용 snapshot/입력 생성기로 조성하고, 네트워크 없는 render-only 부하와 실제 서버 부하를 구분한다.
 
@@ -714,6 +793,7 @@ P0는 결과를 해석하기 위한 선행 작업, P1은 작은 변경 또는 �
 항목 ID / commit / 기능 flag:
 하드웨어 / 브라우저 / backend / preset / 해상도 / DPR:
 장면 / 인원 / 적·아이템·collider 수 / 재현 seed 및 경로:
+EnemyBalance / 증강 rank / 드론·탄·효과 수 / TPS·ADS·FOV / debug 표시:
 예열·측정 시간 / 반복 횟수 / 모니터 ON·OFF:
 before → after: CPU p50 / p95 / p99 / max, frame deadline 초과율
 GPU p95 / 해당 구간 호출당 p95 / 호출 수 / 할당·GC:
@@ -727,11 +807,13 @@ GPU p95 / 해당 구간 호출당 p95 / 호출 수 / 할당·GC:
 ## 14. 조사 결과물과 현재 상태
 
 - 이 문서: 확인한 문제, 설계, 순서, 검증 기준.
-- [전체 소스 탐색 목록](runtime-cpu-audit-inventory.md): 718개 파일의 탐색 범위와 반복 실행 진입점.
+- [전체 소스 탐색 목록](runtime-cpu-audit-inventory.md): 767개 파일의 탐색 범위와 반복 실행 진입점.
 - [재현 스크립트](performance/audit-runtime.mjs): 목록 재생성 및 실제 collider stream 구현의 분리 벤치마크.
-- [최근 벤치마크 JSON](performance/collider-stream-benchmark.json): 실행 시각·환경·합성 조건·등록 수별 분포. 재실행에서도 정지 상태 검색 비용의 등록 수 의존성을 확인했다.
-- 제품 코드는 변경하지 않았다. 성능 개선 수치는 구현 후 같은 환경에서 검증해야 한다.
+- [최근 벤치마크 JSON](performance/collider-stream-benchmark.json): 과거 실행 시각·환경·합성 조건·등록 수별 분포. 이번 개정에서 재측정하지 않았다.
+- 계획 개정 시점에는 제품 코드를 변경하지 않았다. 이후 구현 상태와 검증 결과는 [실행 기록](performance/runtime-cpu-progress.md)에 별도로 기록한다. 성능 개선 수치는 구현 후 같은 환경에서 검증해야 한다.
 
 문서 검증: 계획 및 탐색 목록의 로컬 파일 링크 존재 확인, 항목 ID 중복 없음, Markdown 코드 블록 짝·문자 인코딩·후행 공백 검사 통과. 조사 스크립트 문법 검사 및 실행 통과. 제품 코드를 바꾸지 않았으므로 전체 제품 빌드/회귀 테스트는 이번 조사에서 수행하지 않았다.
+
+2026-10-24 검증: 문서 3개의 로컬 링크·코드 블록·44개 고유 ID 확인, `git diff --check`, 조사 스크립트 문법 검사 및 inventory-only 실행 통과. 기존 `_test-planet-culling-frustum.ts`, `_test-hitscan-aim.ts`, `_test-augments.ts`를 frontend의 tsx로 실행해 통과했다. Hitscan 테스트에는 Rapier 초기화 API 및 AudioManager 미준비 경고가 출력됐다. 이 테스트 결과는 브라우저 성능 측정이나 전체 TPS 조작감 검증을 대신하지 않는다.
 
 검토 기준은 저장소의 React 19, R3F 9 계열, Three 0.182 계열, react-three/rapier 2.2 계열 및 설치된 VFX 구현이다. 최신 라이브러리 API로 업그레이드하는 것을 최적화의 전제로 두지 않는다.

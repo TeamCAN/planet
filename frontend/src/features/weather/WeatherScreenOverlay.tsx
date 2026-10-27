@@ -1,3 +1,4 @@
+import { beginCpuSection, endCpuSection } from '@/global/utils/cpuFrameProfiler';
 import { useEffect, useRef } from 'react';
 import { useTimeStore } from '@/features/time';
 import { useBiomeStore } from '@/features/biome/stores/useBiomeStore';
@@ -212,6 +213,8 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       textureAspect = image.naturalWidth / image.naturalHeight;
+      needsDraw = true;
+      schedule();
     };
     image.src = FROST_TEXTURE_URL;
 
@@ -225,9 +228,30 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
     let animationFrame = 0;
     let idleTimer = 0;
     let overlayVisible = false;
+    let needsDraw = true;
+    let sizeDirty = true;
+    let previousPixelRatio = 0;
+    let width = 1;
+    let height = 1;
+    const cssValues = new Map<string, string>();
+    const writeCss = (name: string, value: string) => {
+      if (cssValues.get(name) === value) return;
+      cssValues.set(name, value);
+      root.style.setProperty(name, value);
+    };
     root.style.visibility = 'hidden';
 
+    const schedule = () => {
+      window.clearTimeout(idleTimer);
+      if (animationFrame === 0) animationFrame = window.requestAnimationFrame(render);
+    };
+    const resize = () => { sizeDirty = true; needsDraw = true; schedule(); };
+
     const render = (now: number) => {
+      const cpuOverlay = beginCpuSection('Weather DOM overlay');
+      try {
+      animationFrame = 0;
+      if (document.visibilityState === 'hidden') return;
       const delta = Math.min((now - previousTime) / 1000, 0.1);
       previousTime = now;
       const weatherState = useGroundWeatherStore.getState();
@@ -254,12 +278,15 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
         fullTarget = Math.max(weatherStrength, waterStrength);
       }
 
-      edgeProgress = moveTowards(edgeProgress, edgeTarget, delta * (edgeTarget > edgeProgress ? 0.32 : 0.62));
-      fullProgress = moveTowards(fullProgress, fullTarget, delta * (fullTarget > fullProgress ? 0.5 : 0.72));
+      const nextEdge = moveTowards(edgeProgress, edgeTarget, delta * (edgeTarget > edgeProgress ? 0.32 : 0.62));
+      const nextFull = moveTowards(fullProgress, fullTarget, delta * (fullTarget > fullProgress ? 0.5 : 0.72));
+      needsDraw ||= nextEdge !== edgeProgress || nextFull !== fullProgress;
+      edgeProgress = nextEdge;
+      fullProgress = nextFull;
       const totalProgress = Math.max(edgeProgress, fullProgress);
-      root.style.setProperty('--frost-edge', edgeProgress.toFixed(4));
-      root.style.setProperty('--frost-full', fullProgress.toFixed(4));
-      root.style.setProperty('--frost-total', totalProgress.toFixed(4));
+      writeCss('--frost-edge', edgeProgress.toFixed(4));
+      writeCss('--frost-full', fullProgress.toFixed(4));
+      writeCss('--frost-total', totalProgress.toFixed(4));
 
       const visible = totalProgress > 0 || edgeTarget > 0 || fullTarget > 0;
       if (visible !== overlayVisible) {
@@ -267,36 +294,55 @@ export default function WeatherScreenOverlay({ mode = 'auto' }: WeatherScreenOve
         root.style.visibility = visible ? 'visible' : 'hidden';
       }
       if (!visible) {
-        idleTimer = window.setTimeout(() => {
-          animationFrame = window.requestAnimationFrame(render);
-        }, 100);
+        idleTimer = window.setTimeout(schedule, 100);
         return;
       }
 
       const pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
-      const width = Math.max(1, Math.round(canvas.clientWidth * pixelRatio));
-      const height = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
+      if (sizeDirty || pixelRatio !== previousPixelRatio) {
+        sizeDirty = false;
+        previousPixelRatio = pixelRatio;
+        width = Math.max(1, Math.round(canvas.clientWidth * pixelRatio));
+        height = Math.max(1, Math.round(canvas.clientHeight * pixelRatio));
+        needsDraw = true;
+      }
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
         gl.viewport(0, 0, width, height);
       }
 
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.useProgram(program);
-      gl.uniform1f(edgeUniform, edgeProgress);
-      gl.uniform1f(fullUniform, fullProgress);
-      gl.uniform2f(resolutionUniform, width, height);
-      gl.uniform1f(textureAspectUniform, textureAspect);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      animationFrame = window.requestAnimationFrame(render);
+      if (needsDraw) {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(program);
+        gl.uniform1f(edgeUniform, edgeProgress);
+        gl.uniform1f(fullUniform, fullProgress);
+        gl.uniform2f(resolutionUniform, width, height);
+        gl.uniform1f(textureAspectUniform, textureAspect);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        needsDraw = false;
+      }
+      if (edgeProgress === edgeTarget && fullProgress === fullTarget) idleTimer = window.setTimeout(schedule, 100);
+      else schedule();
+      } finally { endCpuSection(cpuOverlay); }
     };
-    animationFrame = window.requestAnimationFrame(render);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    window.addEventListener('resize', resize);
+    document.addEventListener('visibilitychange', schedule);
+    const unsubscribeWeather = useGroundWeatherStore.subscribe(schedule);
+    const unsubscribeBiome = useBiomeStore.subscribe(schedule);
+    schedule();
 
     return () => {
       window.cancelAnimationFrame(animationFrame);
       window.clearTimeout(idleTimer);
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', schedule);
+      unsubscribeWeather();
+      unsubscribeBiome();
       image.onload = null;
       gl.deleteBuffer(positionBuffer);
       gl.deleteTexture(texture);

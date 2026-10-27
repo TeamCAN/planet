@@ -1,6 +1,7 @@
 import { clearSlimeFragments } from "@/features/enemy/slimeFragmentEvents";
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
+import { useDamageFeedbackStore } from '@/features/player/damage/useDamageFeedbackStore';
 import { clearSkillEffects } from '@/features/progression/skillEffectQueue';
 import { usePlayerDeathStore } from "@/features/player/death/stores/usePlayerDeathStore";
 import { useSpawnProtectionStore } from "@/features/spawn/stores/useSpawnProtectionStore";
@@ -44,6 +45,7 @@ import {
 export const clearRemoteNetworkState = () => {
     useProgressionStore.getState().reset();
     usePlayerStatsStore.setState({ serverHealthRevision: -1 });
+    useDamageFeedbackStore.getState().clear();
     clearSkillEffects();
     usePlayerDeathStore.setState({ respawnPending: false });
     useHitCooldownStore.getState().reset();

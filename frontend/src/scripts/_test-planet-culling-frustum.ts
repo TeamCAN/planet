@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createWorld } from 'koota';
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, WebGPUCoordinateSystem } from 'three';
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Frustum, Sphere, Vector3, WebGPUCoordinateSystem } from 'three';
 import { Cullable } from '../core/traits/Cullable';
 import { createGeometryCullingTarget, createInstancedCullingTarget, updateCullingSystem } from '../core/systems/updateCullingSystem';
 
@@ -111,3 +111,22 @@ assert.equal(mesh.visible, true);
 assert.equal(vegetation.count, 2);
 
 console.log('planet frustum culling passed');
+
+const batchWorld = createWorld(), batchRoot = new Group();
+const batchMatrices = Array.from({ length: 4096 }, (_, i) => new Matrix4().makeTranslation((i % 16 - 8) * 7.1, (Math.floor(i / 16) % 16 - 8) * 7.3, (Math.floor(i / 256) - 8) * 7.7));
+const batch = new InstancedMesh(geometry, new MeshBasicMaterial(), batchMatrices.length);
+batchRoot.add(batch);
+const indexed = createInstancedCullingTarget([batch], batchRoot, batchMatrices, { occluderRadius: 1, insideBehavior: 'show', viewRole: 'main' });
+batchWorld.spawn(Cullable(indexed));
+const batchCamera = new PerspectiveCamera(60, 1.3, 0.1, 200);
+for (let turn = 0; turn < 100; turn++) {
+  batchRoot.rotation.set(turn * 0.03, turn * 0.07, turn * 0.02);
+  batchRoot.updateMatrixWorld(true);
+  batchCamera.lookAt(new Vector3(Math.sin(turn * 0.04), 0.1, -Math.cos(turn * 0.04))); batchCamera.updateMatrixWorld();
+  updateCullingSystem(batchWorld, batchCamera, batchRoot);
+  const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(batchCamera.projectionMatrix, batchCamera.matrixWorldInverse));
+  const expected = indexed.instances.flatMap((instance, i) => frustum.intersectsSphere(new Sphere().copy(instance.localBoundingSphere).applyMatrix4(batchRoot.matrixWorld)) ? [i] : []);
+  assert.deepEqual(indexed.visibleIndices, expected);
+}
+batchWorld.destroy(); batch.material.dispose();
+console.log('4096-instance hierarchy matches brute force through 100 camera/root rotations.');

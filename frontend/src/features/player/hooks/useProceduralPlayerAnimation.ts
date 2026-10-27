@@ -1,9 +1,10 @@
 import { useFrame } from '@react-three/fiber';
 import { useRapier } from '@react-three/rapier';
-import { useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 import * as THREE from 'three';
 import { COLLISION_GROUPS } from '@/global/constants';
-import { PhysicsService } from '@/global/utils/PhysicsService';
+import { createSurfaceQueryContext, PhysicsService } from '@/global/utils/PhysicsService';
+import { visualAnimationInterval } from '../visualAnimationLod';
 
 type CurveKey = readonly [phase: number, value: number];
 
@@ -16,7 +17,9 @@ type ProceduralPlayerAnimationOptions = {
   bodyHalfHeight: number;
   colliderBottom: number;
   isDead?: boolean;
+  resetKey?: string | number;
   sampleGround?: boolean;
+  visualLod?: boolean;
 };
 
 const HOP_HEIGHT = 0.4;
@@ -88,10 +91,13 @@ export function useProceduralPlayerAnimation({
   bodyHalfHeight,
   colliderBottom,
   isDead = false,
+  resetKey = 0,
   sampleGround = true,
+  visualLod = false,
 }: ProceduralPlayerAnimationOptions) {
   const { world: rapierWorld } = useRapier();
   const phaseRef = useRef(0);
+  const visualElapsed = useRef(0);
   const motionBlendRef = useRef(0);
   const wasMovingRef = useRef(false);
   const previousHopRef = useRef(0);
@@ -102,6 +108,7 @@ export function useProceduralPlayerAnimation({
   const hasGroundSampleRef = useRef(false);
   const groundPointRef = useRef(new THREE.Vector3());
   const groundNormalRef = useRef(new THREE.Vector3(0, 1, 0));
+  const groundQuery = useRef(createSurfaceQueryContext());
   const deathPoseRef = useRef<{
     elapsed: number;
     position: THREE.Vector3;
@@ -109,21 +116,44 @@ export function useProceduralPlayerAnimation({
     scale: THREE.Vector3;
   } | null>(null);
 
+  useLayoutEffect(() => {
+    phaseRef.current = visualElapsed.current = motionBlendRef.current = previousHopRef.current = visualHopRef.current = 0;
+    landingSquashRef.current = fallSpeedRef.current = 0;
+    wasMovingRef.current = wasAirborneRef.current = hasGroundSampleRef.current = false;
+    deathPoseRef.current = null;
+    const slime = slimeRef.current;
+    if (slime) {
+      slime.position.set(0, colliderBottom + bodyHalfHeight, 0);
+      slime.quaternion.identity();
+      slime.scale.setScalar(1);
+    }
+    if (rootRef.current) rootRef.current.visible = true;
+    if (faceRef.current) { faceRef.current.position.y = 0; faceRef.current.scale.y = 1; }
+  }, [resetKey, rootRef, slimeRef, faceRef, colliderBottom, bodyHalfHeight]);
+
   useFrame((state, delta) => {
     const root = rootRef.current;
     const slime = slimeRef.current;
     if (!root || !slime || delta <= 0) return;
+    if (visualLod && !isDead) {
+      visualElapsed.current += delta;
+      const model = root.matrixWorld.elements, camera = state.camera.matrixWorld.elements;
+      const dx = model[12] - camera[12], dy = model[13] - camera[13], dz = model[14] - camera[14];
+      if (visualElapsed.current < visualAnimationInterval(dx * dx + dy * dy + dz * dz)) return;
+      delta = Math.min(visualElapsed.current, 0.1);
+      visualElapsed.current = 0;
+    } else visualElapsed.current = 0;
 
     if (isDead) {
       // 사망 시 현재 점프·경사 자세 유지
-      const pose = deathPoseRef.current ?? {
+      const previousPose = deathPoseRef.current ?? {
         elapsed: 0,
         position: slime.position.clone(),
         rotation: slime.quaternion.clone(),
         scale: slime.scale.clone(),
       };
+      const pose = { ...previousPose, elapsed: previousPose.elapsed + delta };
       deathPoseRef.current = pose;
-      pose.elapsed += delta;
       // 조명 부모를 남기고 모델만 숨김
       root.visible = pose.elapsed < 1.2;
       const collapse = THREE.MathUtils.smoothstep(pose.elapsed, 0, 0.45);
@@ -206,11 +236,12 @@ export function useProceduralPlayerAnimation({
       _searchOrigin.copy(_worldPosition).addScaledVector(_worldUp, GROUND_SEARCH_HEIGHT);
       _downDirection.copy(_worldUp).negate();
 
-      surfaceInfo = PhysicsService.getSurfaceInfo(
+      surfaceInfo = PhysicsService.getSurfaceInfoInto(
         rapierWorld,
         _searchOrigin,
         _downDirection,
         GROUND_SEARCH_DISTANCE,
+        groundQuery.current,
         undefined,
         COLLISION_GROUPS.GROUND_RAY_FILTER,
       );

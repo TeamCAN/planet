@@ -138,6 +138,8 @@ final class SnowWorldState {
         double sx = point.x / length, sy = point.y / length, sz = point.z / length;
         double[] bary = new double[3];
         double angularRadius = radius / PLANET_RADIUS;
+        double innerAngle = angularRadius * HARDNESS;
+        double cosInner = Math.cos(Math.min(Math.PI, innerAngle));
         double halfRange = angularRadius * 2;
         for (int face = 0; face < CHUNK_COUNT; face++) {
             if (!baryForFace(face, sx, sy, sz, bary)) continue;
@@ -155,6 +157,8 @@ final class SnowWorldState {
             for (int y = yMin; y <= yMax; y++) {
                 double k = (y + 0.5) / RESOLUTION;
                 for (int x = xMin; x <= xMax; x++) {
+                    int index = y * RESOLUTION + x;
+                    if (chunk != null && (restore ? (chunk[index] & 255) == 255 : chunk[index] == 0)) continue;
                     double j = (x + 0.5) / RESOLUTION;
                     double h = 1 - j - k;
                     if (h < 0) continue;
@@ -167,13 +171,15 @@ final class SnowWorldState {
                     if (restore) {
                         target = 255;
                     } else {
-                        double normalizedDistance = Math.acos(Math.min(1, cosine)) / angularRadius;
-                        double erase = normalizedDistance <= HARDNESS ? 0
-                            : Math.pow((normalizedDistance - HARDNESS) / (1 - HARDNESS), 2)
-                            * (3 - 2 * ((normalizedDistance - HARDNESS) / (1 - HARDNESS)));
+                        double erase = 0;
+                        if (innerAngle < Math.PI && cosine <= cosInner + 1e-12) {
+                            double normalizedDistance = Math.acos(Math.min(1, cosine)) / angularRadius;
+                            erase = normalizedDistance <= HARDNESS ? 0
+                                : Math.pow((normalizedDistance - HARDNESS) / (1 - HARDNESS), 2)
+                                * (3 - 2 * ((normalizedDistance - HARDNESS) / (1 - HARDNESS)));
+                        }
                         target = (int) (erase * 255);
                     }
-                    int index = y * RESOLUTION + x;
                     if (chunk == null) {
                         chunk = new byte[RESOLUTION * RESOLUTION];
                         Arrays.fill(chunk, (byte) 255);

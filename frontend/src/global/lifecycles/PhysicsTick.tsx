@@ -1,3 +1,6 @@
+import { CharacterRef } from '@/core/traits/CharacterRef';
+import { IsPlayer } from '@/core/traits/IsPlayer';
+import { markPoseStage } from '@/global/utils/poseTelemetry';
 import { useWorld } from "koota/react";
 import { updatePlayerMovement } from "@/core/systems/updatePlayerMovement";
 import { useFrame } from "@react-three/fiber";
@@ -31,6 +34,10 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
     const startedAt = profiling ? performance.now() : 0;
     updatePlayerMovement(world, rapierWorld, delta);
     if (profiling) {
+      world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
+        const p = character.position, q = character.rigidBody.rotation();
+        markPoseStage('body', 'move', [p.x, p.y, p.z, q.x, q.y, q.z, q.w]);
+      });
       recordCpuSection('Player movement', performance.now() - startedAt);
       if (usePlayerStatsStore.getState().isDashing) recordCpuCounter('Dashing frames', 1);
     }

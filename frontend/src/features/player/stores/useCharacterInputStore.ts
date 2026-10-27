@@ -1,3 +1,5 @@
+import { markPoseInput } from '@/global/utils/poseTelemetry';
+import { isCpuFrameProfilerActive } from '@/global/utils/cpuFrameProfiler';
 import { create } from "zustand";
 import { type CharacterInputState } from "@/features/player/types";
 
@@ -11,5 +13,8 @@ export const useCharacterInputStore = create<CharacterInputState>((set) => ({
   down: false,
   boost: false,
   prone: false,
-  setInputs: (inputs) => set((state) => ({ ...state, ...inputs })),
+  setInputs: (inputs) => set((state) => {
+    if (isCpuFrameProfilerActive() && Object.entries(inputs).some(([key, value]) => state[key as keyof CharacterInputState] !== value)) markPoseInput('move');
+    return { ...state, ...inputs };
+  }),
 }));

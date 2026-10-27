@@ -1,7 +1,7 @@
 import type { Camera, Object3D } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { celestialVisualScene } from '@/features/time/celestialScene';
-import { isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from './cpuFrameProfiler';
+import { beginCpuSection, endCpuSection, isCpuFrameProfilerActive, recordCpuCounter, recordCpuSection } from './cpuFrameProfiler';
 
 export function installRendererCpuProfiler(
   renderer: WebGPURenderer,
@@ -9,12 +9,28 @@ export function installRendererCpuProfiler(
   getCamera: () => Camera,
 ): () => void {
   const originalRender = renderer.render;
+  const originalCompute = renderer.compute;
+  const measuredCompute: typeof renderer.compute = function (...args) {
+    const scope = beginCpuSection('Compute submit CPU');
+    try { return originalCompute.apply(renderer, args); }
+    finally { endCpuSection(scope); }
+  };
   const renderStack: Array<{ childMs: number; childDraws: number }> = [];
   const measuredRender: typeof renderer.render = (scene, camera) => {
     const profiling = isCpuFrameProfilerActive();
     if (!profiling) return originalRender.call(renderer, scene, camera);
     const startedAt = performance.now();
     const startedDraws = renderer.info.render.drawCalls;
+    const name = scene === mainScene
+      ? camera === getCamera() ? 'Main view render' : 'Shadow/aux render'
+      : scene === celestialVisualScene
+        ? 'Celestial render'
+        : scene.name === 'water-depth-scene'
+          ? 'Water depth render'
+          : scene.name === 'Post-Processing'
+            ? 'Output quad render'
+            : 'Other render call';
+    const scope = beginCpuSection(`${name} inclusive`);
     const sample = { childMs: 0, childDraws: 0 };
     renderStack.push(sample);
     try {
@@ -28,15 +44,7 @@ export function installRendererCpuProfiler(
         parent.childMs += elapsedMs;
         parent.childDraws += totalDraws;
       }
-      const name = scene === mainScene
-        ? camera === getCamera() ? 'Main view render' : 'Shadow/aux render'
-        : scene === celestialVisualScene
-          ? 'Celestial render'
-          : scene.name === 'water-depth-scene'
-            ? 'Water depth render'
-          : scene.name === 'Post-Processing'
-            ? 'Output quad render'
-            : 'Other render call';
+      endCpuSection(scope);
       recordCpuSection(name, Math.max(0, elapsedMs - sample.childMs));
       recordCpuCounter(`${name} draws`, Math.max(0, totalDraws - sample.childDraws));
       if (scene === mainScene && camera.name.startsWith('planet-csm-shadow-')) {
@@ -46,7 +54,9 @@ export function installRendererCpuProfiler(
     }
   };
   renderer.render = measuredRender;
+  renderer.compute = measuredCompute;
   return () => {
     if (renderer.render === measuredRender) renderer.render = originalRender;
+    if (renderer.compute === measuredCompute) renderer.compute = originalCompute;
   };
 }

@@ -27,6 +27,59 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 class DedicatedSocketHandlerTest {
 	private static final ObjectMapper mapper = new ObjectMapper();
 
+    @Test void slowInitialSyncOnlyBlocksItsOwnRoom() throws Exception {
+        var fixture = new ActivityFixture();
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+        SocketIOClient other = mock(SocketIOClient.class);
+        when(other.getSessionId()).thenReturn(UUID.randomUUID());
+        fixture.runtime.createRoom("other-room");
+        fixture.clients.authenticate(other, "other-player"); fixture.clients.join(other, "other-room");
+        org.mockito.Mockito.doAnswer(invocation -> {
+            entered.countDown();
+            if (!release.await(5, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("send timed out");
+            return null;
+        }).when(fixture.client).sendEvent(eq(DedicatedSocketEvents.SYNC_INITIAL), any(Object.class));
+        Method initial = DedicatedSocketHandler.class.getDeclaredMethod("sendInitialSync", SocketIOClient.class);
+        initial.setAccessible(true);
+        Method message = DedicatedSocketHandler.class.getDeclaredMethod("message", SocketIOClient.class, DedicatedNetworkMessage.class);
+        message.setAccessible(true);
+        try {
+            var slow = pool.submit(() -> { initial.invoke(fixture.handler, fixture.client); return null; });
+            assertThat(entered.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var otherMessage = new DedicatedNetworkMessage("chat", mapper.createObjectNode().put("text", "hello"), "other-player",
+                    fixture.runtime.generation("other-room"), null);
+            var fast = pool.submit(() -> { message.invoke(fixture.handler, other, otherMessage); return null; });
+            fast.get(2, java.util.concurrent.TimeUnit.SECONDS);
+            var sameRoom = pool.submit(() -> { initial.invoke(fixture.handler, fixture.client); return null; });
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> sameRoom.get(100, java.util.concurrent.TimeUnit.MILLISECONDS))
+                    .isInstanceOf(java.util.concurrent.TimeoutException.class);
+            release.countDown(); slow.get(2, java.util.concurrent.TimeUnit.SECONDS); sameRoom.get(2, java.util.concurrent.TimeUnit.SECONDS);
+        } finally { release.countDown(); pool.shutdownNow(); fixture.handler.shutdown(); }
+    }
+
+	@Test void mapEnvelopeSkipsIntermediateConversionAndPreservesWireJson() throws Exception {
+		var fixture = new ActivityFixture();
+		try {
+			var nested = Map.of("enemies", java.util.List.of(new DedicatedRoomRuntime.Position(1.234567, 2.5, 3.75)),
+					"revisions", Map.of(4, 7L));
+			Method method = DedicatedSocketHandler.class.getDeclaredMethod("wireSnapshot", String.class, Map.class);
+			method.setAccessible(true);
+			Object wire = method.invoke(fixture.handler, "room", nested);
+			assertThat(wire).isInstanceOf(Map.class);
+			Map<?, ?> envelope = (Map<?, ?>) wire;
+			assertThat(envelope.get("enemies")).isSameAs(nested.get("enemies"));
+			var json = mapper.valueToTree(wire);
+			var previous = mapper.valueToTree(mapper.convertValue(nested, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}));
+			assertThat(json.get("enemies")).isEqualTo(previous.get("enemies"));
+			assertThat(json.get("revisions")).isEqualTo(previous.get("revisions"));
+			assertThat(json.path("enemies").get(0).path("x").asDouble()).isEqualTo(1.2346);
+			assertThat(json.path("sessionId").asText()).isEqualTo("room");
+			assertThat(json.path("sequence").asLong()).isPositive();
+		} finally { fixture.handler.shutdown(); }
+	}
+
 	@Test void acceptedSnowballHitBroadcastsServerPosition() throws Exception {
 		var fixture = new ActivityFixture();
 		try {
@@ -62,7 +115,7 @@ class DedicatedSocketHandlerTest {
 			flush.invoke(fixture.handler);
 			verify(fixture.server.getRoomOperations("room"), never()).sendEvent(eq(DedicatedSocketEvents.PLAYER_LEFT), any(Object.class));
 			verify(fixture.client, never()).disconnect();
-			verify(fixture.server.getRoomOperations("room")).sendEvent(eq(DedicatedSocketEvents.WORLD_STATE), any(Object.class));
+			verify(fixture.server.getRoomOperations("room"), org.mockito.Mockito.timeout(2000)).sendEvent(eq(DedicatedSocketEvents.WORLD_STATE), any(Object.class));
 		} finally {
 			fixture.handler.shutdown();
 		}

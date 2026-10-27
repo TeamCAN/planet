@@ -10,6 +10,7 @@ import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { usePlayerDeathStore } from "@/features/player/death";
 import { usePlayerStatsStore } from "@/features/player/stores/usePlayerStatsStore";
 import { useSnowballStore } from "@/features/snowball/stores/useSnowballStore";
+import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { NETWORK_UPDATE_INTERVAL } from "@/features/network/constants";
 import { recoverCharacter, recoverSnowball } from '@/features/network/applyLocalRecovery';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
@@ -137,6 +138,8 @@ export default function NetworkTick({ active = true }: { active?: boolean }) {
         if (tickAccRef.current < NETWORK_UPDATE_INTERVAL) return;
         tickAccRef.current %= NETWORK_UPDATE_INTERVAL; // 잉여분 이월 — 오차 누적 방지
         if (usePlayerDeathStore.getState().status === 'dead') return;
+        // A respawn is still placing the player: the old body is not where the player will be.
+        if (['resolving', 'failed'].includes(useLoadingStore.getState().playerSpawnStatus)) return;
 
         if (syncTransform && !knockback) {
             world.query(IsPlayer, CharacterRef).updateEach(([, ctrl]) => {

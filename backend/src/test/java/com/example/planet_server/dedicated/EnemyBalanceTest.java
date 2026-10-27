@@ -29,7 +29,7 @@ class EnemyBalanceTest {
         var balance = EnemyBalance.DEFAULT;
         assertThat(balance.maxPerPlayerAt(1)).isEqualTo(8);
         assertThat(balance.maxPerPlayerAt(6)).isEqualTo(9);
-        assertThat(balance.maxPerPlayerAt(100)).isEqualTo(16);
+        assertThat(balance.maxPerPlayerAt(100)).isEqualTo(10);
         assertThat(balance.spawnIntervalMs().at(1)).isEqualTo(2000);
         assertThat(balance.spawnIntervalMs().at(100)).isEqualTo(800);
         assertThat(balance.eliteChance().at(0)).isEqualTo(balance.eliteChance().at(1));

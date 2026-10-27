@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { usePlanetLightBounceEntity } from '@/core/hooks/usePlanetLightBounceEntity';
 import { snowballSettings } from './constants';
 import { probeSnowballGround } from './utils/probeSnowballGround';
+import { GroundProbeCache } from './utils/GroundProbeCache';
 import { getSharedNoisySnowballGeometry } from './utils/createNoisySnowballGeometry';
 import {
     remoteInterpolatedPositions,
@@ -58,6 +59,7 @@ function RemoteSnowballRenderer({
 }: RemoteSnowballRendererProps) {
     const { world: rapierWorld } = useRapier();
     const rbRef = useRef<RapierRigidBody>(null);
+    const groundCache = useRef(new GroundProbeCache());
     const visualRef = useRef<THREE.Group>(null);
     usePlanetLightBounceEntity(visualRef);
     const meshRef = useRef<THREE.Mesh>(null);
@@ -132,7 +134,7 @@ function RemoteSnowballRenderer({
         previousRadiusRef.current = liveRadius;
         _intendedPos.copy(localOffset).applyQuaternion(playerRot).add(playerPos);
         if (probeSnowballGround(rapierWorld, _intendedPos, _playerUp, liveRadius,
-            _surfacePosition, rbRef.current ?? undefined)) {
+            _surfacePosition, rbRef.current ?? undefined, groundCache.current)) {
             _worldSnowballPos.copy(_surfacePosition);
         } else {
             _worldSnowballPos.copy(_intendedPos);

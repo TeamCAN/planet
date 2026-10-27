@@ -30,7 +30,8 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	private final DedicatedServerLease serverLease;
 	private final PasswordEncoder passwordEncoder;
 	private final Map<String, DedicatedSessionRecord> sessions = new ConcurrentHashMap<>();
-	private DedicatedServerLeaseState leaseState;
+	private volatile DedicatedServerLeaseState leaseState;
+	private final KeyedLocks<String> mutationLocks = new KeyedLocks<>();
 	private volatile boolean ready;
 
 	public DedicatedSessionRegistry(DedicatedSessionStore store, DedicatedServerLease serverLease, PasswordEncoder passwordEncoder) {
@@ -53,7 +54,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		ready = true;
 	}
 
-	public synchronized DedicatedSessionView create(String playerId, DedicatedCreateSessionPayload payload) {
+	public DedicatedSessionView create(String playerId, DedicatedCreateSessionPayload payload) {
 		requireReady();
 		requirePlayer(playerId);
 		verifyLease();
@@ -64,18 +65,20 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		return cachedRecord.toView(sessionId);
 	}
 
-	public synchronized DedicatedSessionView join(String playerId, String sessionId, String invitePassword) {
+	public DedicatedSessionView join(String playerId, String sessionId, String invitePassword) {
 		requireReady();
-		requirePlayer(playerId);
-		verifyLease();
 		if (sessionId == null || sessionId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "sessionId is required.");
-		DedicatedSessionRecord cachedRecord = SessionEntryTiming.store(
-				() -> store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword)));
-		sessions.put(sessionId, cachedRecord);
-		return cachedRecord.toView(sessionId);
+		try (var mutationScope = mutationLocks.acquire(sessionId)) {
+			requirePlayer(playerId);
+			verifyLease();
+			DedicatedSessionRecord cachedRecord = SessionEntryTiming.store(
+					() -> store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword)));
+			sessions.put(sessionId, cachedRecord);
+			return cachedRecord.toView(sessionId);
+		}
 	}
 
-	public synchronized DedicatedSessionView autoJoin(String playerId) {
+	public DedicatedSessionView autoJoin(String playerId) {
 		requireReady();
 		requirePlayer(playerId);
 		// 소유권 확인은 실제로 쓰는 join/create가 각 시도 직전에 한다(RTDB 왕복 중복 제거)
@@ -100,20 +103,23 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		return create(playerId, new DedicatedCreateSessionPayload(DEFAULT_AUTO_SESSION_NAME, DEFAULT_MAX_PLAYERS, true, false, null));
 	}
 
-	public synchronized void leave(String playerId, String sessionId) {
+	public void leave(String playerId, String sessionId) {
 		requireReady();
 		if (playerId == null || sessionId == null) return;
-		verifyLease();
-		DedicatedSessionRecord transactionRecord = SessionEntryTiming.store(
-				() -> store.transaction(sessionId, record -> leaveRecord(record, playerId)));
-		if (transactionRecord == null) {
-			sessions.remove(sessionId);
-			return;
+		try (var mutationScope = mutationLocks.acquire(sessionId)) {
+			verifyLease();
+			DedicatedSessionRecord transactionRecord = SessionEntryTiming.store(
+					() -> store.transaction(sessionId, record -> leaveRecord(record, playerId)));
+			if (transactionRecord == null) {
+				sessions.remove(sessionId);
+				return;
+			}
+			sessions.put(sessionId, transactionRecord);
 		}
-		sessions.put(sessionId, transactionRecord);
 	}
 
-	public synchronized List<DedicatedSessionView> list() {
+	// Readers expose committed cache entries without waiting for an unrelated RTDB mutation.
+	public List<DedicatedSessionView> list() {
 		requireReady();
 		return sessions.entrySet().stream()
 				.map(entry -> entry.getValue().toView(entry.getKey()))
@@ -121,7 +127,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				.toList();
 	}
 
-	public synchronized boolean exists(String sessionId) {
+	public boolean exists(String sessionId) {
 		requireReady();
 		return sessionId != null && sessions.containsKey(sessionId);
 	}

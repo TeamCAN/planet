@@ -1,3 +1,4 @@
+import { markPoseInput } from '@/global/utils/poseTelemetry';
 const consumedMouseDelta = { dx: 0, dy: 0 };
 const consumedRecoil = { pitch: 0, yaw: 0 };
 const consumedShake = { x: 0, y: 0 };
@@ -38,6 +39,7 @@ let fovPunchRecovery = 18;
 
 export function addCameraMouseDelta(dx: number, dy: number) {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  if (dx !== 0 || dy !== 0) markPoseInput('look');
   accumulatedDx += dx;
   accumulatedDy += dy;
 }

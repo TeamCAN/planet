@@ -9,9 +9,13 @@ import {
 } from '@/features/graphic/renderer/rendererCapabilities';
 import { graphicsPerformanceCounters } from '@/features/graphic/renderer/graphicsPerformanceCounters';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
-import { beginCpuFrame, finishCpuFrame, readCpuGauge, setCpuFrameProfilerActive, takeCpuCounterTotals, takeCpuSectionStats } from '@/global/utils/cpuFrameProfiler';
+import { beginCpuFrame, finishCpuFrame, readCpuGauge, readCpuProfileCapture, recordCpuTask, setCpuFrameProfilerActive, takeCpuCounterTotals, takeCpuSectionStats, type CpuSectionStats } from '@/global/utils/cpuFrameProfiler';
 import { recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 import { installRendererCpuProfiler } from '@/global/utils/rendererCpuProfiler';
+import { observeBrowserCpu } from '@/global/utils/browserCpuObserver';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { useEnemyBalanceStore } from '@/features/enemy/stores/useEnemyBalanceStore';
+import { useGraphicsSettingsStore } from '@/features/graphic/settings/useGraphicsSettingsStore';
 
 const UPDATE_INTERVAL_MS = 500;
 const GPU_RESOLVE_INTERVAL_MS = 100;
@@ -22,8 +26,12 @@ interface Stats {
   readonly frameTimeRatio: number;
   readonly cpuAverageMs: number;
   readonly cpuP95Ms: number;
+  readonly cpuP50Ms: number;
+  readonly cpuP99Ms: number;
+  readonly cpuMaxMs: number;
   readonly cpuSections: Readonly<Record<string, number>>;
   readonly cpuSectionP95: Readonly<Record<string, number>>;
+  readonly cpuCalls: Readonly<Record<string, CpuSectionStats>>;
   readonly cpuCounters: Readonly<Record<string, number>>;
   readonly colliderCandidates: number;
   readonly gpuRenderMs: number | null;
@@ -52,8 +60,12 @@ const INITIAL_STATS: Stats = {
   frameTimeRatio: 0,
   cpuAverageMs: 0,
   cpuP95Ms: 0,
+  cpuP50Ms: 0,
+  cpuP99Ms: 0,
+  cpuMaxMs: 0,
   cpuSections: {},
   cpuSectionP95: {},
+  cpuCalls: {},
   cpuCounters: {},
   colliderCandidates: 0,
   gpuRenderMs: null,
@@ -100,12 +112,14 @@ export default function SceneMonitor() {
     lastGpuResolveRef.current = performance.now();
     graphicsPerformanceCounters.reset();
     setCpuFrameProfilerActive(true);
+    const disconnectObserver = observeBrowserCpu();
     const uninstallRendererProfiler = installRendererCpuProfiler(renderer, scene, () => get().camera);
     if (capabilities.timestampQuery) setRendererTimestampTracking(renderer, true);
 
     return () => {
       mountedRef.current = false;
       setCpuFrameProfilerActive(false);
+      disconnectObserver();
       uninstallRendererProfiler();
       if (capabilities.timestampQuery) setRendererTimestampTracking(renderer, false);
     };
@@ -187,8 +201,12 @@ export default function SceneMonitor() {
       frameTimeRatio: (frameDeltaRef.current * 1000) / elapsed,
       cpuAverageMs,
       cpuP95Ms: sortedCpuSamples[p95Index] ?? 0,
+      cpuP50Ms: sortedCpuSamples[Math.max(0, Math.ceil(sortedCpuSamples.length * 0.5) - 1)] ?? 0,
+      cpuP99Ms: sortedCpuSamples[Math.max(0, Math.ceil(sortedCpuSamples.length * 0.99) - 1)] ?? 0,
+      cpuMaxMs: sortedCpuSamples.at(-1) ?? 0,
       cpuSections,
       cpuSectionP95,
+      cpuCalls: Object.fromEntries(sectionStats),
       cpuCounters,
       colliderCandidates: readCpuGauge('colliderCandidates'),
       gpuRenderMs: gpuTimings.renderMs,
@@ -210,8 +228,29 @@ export default function SceneMonitor() {
     frameCountRef.current = 0;
     frameDeltaRef.current = 0;
     lastUpdateRef.current = now;
+    recordCpuTask('Scene monitor aggregation', now, performance.now() - now);
 
   }, 1000);
+
+  const exportCapture = () => {
+    const graphics = useGraphicsSettingsStore.getState();
+    const capture = readCpuProfileCapture({
+      userAgent: navigator.userAgent,
+      backend: capabilities.backend,
+      viewport: { width: size.width, height: size.height, dpr: renderer.getPixelRatio() },
+      scene: useSceneStore.getState().currentScene,
+      graphics: { applied: graphics.applied, requested: graphics.requested, status: graphics.status, runtimes: graphics.runtimes },
+      enemyBalance: useEnemyBalanceStore.getState().enemy,
+      latestMonitorStats: stats,
+      monitorEnabled: true,
+    });
+    const url = URL.createObjectURL(new Blob([JSON.stringify(capture)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `runtime-cpu-${Date.now()}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
 
   const fpsColor = stats.fps >= 55
     ? '#4ade80'
@@ -246,11 +285,16 @@ export default function SceneMonitor() {
           <Row label="GPU render" value={formatTiming(stats.gpuRenderMs)} />
           <Row label="Draw calls" value={stats.drawCalls.toLocaleString()} />
         </Section>
+        <button type="button" onClick={exportCapture} style={{ marginBottom: 8 }}>
+          최근 60초 CPU JSON 저장
+        </button>
 
         <details style={detailsStyle}>
           <summary style={detailsSummaryStyle}>상세 계측</summary>
           <div style={{ ...detailsContentStyle, maxHeight: Math.max(100, size.height - 195) }}>
         <Section title="Frame details">
+          <div style={{ color: '#94a3b8' }}>R3F 동기 CPU · GPU 완료 및 별도 작업 제외</div>
+          <Row label="CPU P50 / P99 / max" value={`${stats.cpuP50Ms.toFixed(2)} / ${stats.cpuP99Ms.toFixed(2)} / ${stats.cpuMaxMs.toFixed(2)} ms`} />
           <Row label="Preparation" value={`${shaderStatus}: ${preparationLabel}`} />
           <Row label="Scene / spawn" value={`${sceneProgress}% / ${playerSpawnStatus}`} />
           <Row label="R3F delta" value={`${stats.frameDeltaMs.toFixed(2)} ms`} />
@@ -267,16 +311,9 @@ export default function SceneMonitor() {
           <Row label="Water depth render" value={formatTiming(stats.cpuSections['Water depth render'] ?? null)} />
           <Row label="Output quad render" value={formatTiming(stats.cpuSections['Output quad render'] ?? null)} />
           <Row label="Other render call" value={formatTiming(stats.cpuSections['Other render call'] ?? null)} />
-          <Row label="Render setup" value={formatTiming(Math.max(0,
-            (stats.cpuSections['Render + post'] ?? 0)
-              - (stats.cpuSections['Main view render'] ?? 0)
-              - (stats.cpuSections['Shadow/aux render'] ?? 0)
-              - (stats.cpuSections['Celestial render'] ?? 0)
-              - (stats.cpuSections['Water depth render'] ?? 0)
-              - (stats.cpuSections['Output quad render'] ?? 0)
-              - (stats.cpuSections['Other render call'] ?? 0),
-          ))} />
-          <Row label="Physics window" value={formatTiming(stats.cpuSections['Physics step window'] ?? null)} />
+          <Row label="Render setup" value={formatTiming(stats.cpuSections['Render setup'] ?? null)} />
+          <Row label="Physics step hooks only" value={formatTiming(stats.cpuSections['Physics step window'] ?? null)} />
+          <Row label="Network apply" value={formatTiming(stats.cpuSections['Network apply'] ?? null)} />
           <Row label="Collider stream" value={formatTiming(stats.cpuSections['Collider stream'] ?? null)} />
           <Row label="Planet culling" value={formatTiming(stats.cpuSections['Planet culling'] ?? null)} />
           <Row label="Other frame CPU" value={formatTiming(Math.max(0,
@@ -293,6 +330,17 @@ export default function SceneMonitor() {
           <Row label="Before priority 0" value={formatTiming(stats.cpuSections['Before priority 0'] ?? null)} />
           <Row label="Priority 0 callbacks" value={formatTiming(stats.cpuSections['Priority 0 callbacks'] ?? null)} />
           <Row label="After priority 0" value={formatTiming(stats.cpuSections['After priority 0'] ?? null)} />
+        </Section>
+
+        <Section title="Calls: count / P95 / max">
+          <div style={{ color: '#94a3b8' }}>최근 0.5초의 실행 호출 기준 · 구간 간 중첩 있음</div>
+          {Object.entries(stats.cpuCalls)
+            .filter(([name]) => !name.endsWith(' inclusive'))
+            .sort((a, b) => b[1].callMax - a[1].callMax)
+            .slice(0, 12)
+            .map(([name, section]) => (
+              <Row key={name} label={name} value={`${section.calls} / ${section.callP95.toFixed(2)} / ${section.callMax.toFixed(2)} ms`} />
+            ))}
         </Section>
 
         <Section title="Gameplay CPU">
@@ -345,6 +393,14 @@ export default function SceneMonitor() {
           <Row label="Buffer events" value={stats.bufferUploads.toLocaleString()} />
           <Row label="Compute dispatch" value={stats.computeDispatches.toLocaleString()} />
           <Row label="Collider candidates" value={stats.colliderCandidates.toLocaleString()} />
+          <Row label="Collider registered / active" value={`${readCpuGauge('colliderRegistered')} / ${readCpuGauge('colliderActive')}`} />
+          <Row label="Collider searches (session)" value={readCpuGauge('colliderSearches').toLocaleString()} />
+          <Row label="Aim casts / cache hits" value={`${formatCount(stats.cpuCounters['Aim physics casts'])} / ${formatCount(stats.cpuCounters['Aim cache hits'])}`} />
+          <Row label="Move input → submit ms" value={readCpuGauge('inputSubmitMs:move').toFixed(2)} />
+          <Row label="Look input → submit ms" value={readCpuGauge('inputSubmitMs:look').toFixed(2)} />
+          <Row label="Weapon input → submit ms" value={readCpuGauge('inputSubmitMs:weapon').toFixed(2)} />
+          <Row label="Compute submit CPU" value={formatTiming(stats.cpuSections['Compute submit CPU'] ?? null)} />
+          <Row label="VFX active / sleeping" value={`${formatCount(stats.cpuCounters['VFX active updates'])} / ${formatCount(stats.cpuCounters['VFX sleeping updates'])}`} />
         </Section>
 
         <Section title="Capabilities" last>

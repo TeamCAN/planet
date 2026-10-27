@@ -86,7 +86,9 @@ export function StunStars({ playerId }: { playerId: string }) {
   useFrame(({ clock }, delta) => {
     const remaining = getPlayerStunRemainingMs(playerId);
     const active = remaining > 0;
+    if (!active && appearRef.current === 0 && !wasActiveRef.current) return;
     appearRef.current = THREE.MathUtils.damp(appearRef.current, active ? 1 : 0, 17, delta);
+    if (!active && appearRef.current <= 0.015) appearRef.current = 0;
     if (rootRef.current) {
       rootRef.current.visible = active || appearRef.current > 0.015;
       const fade = Math.min(1, remaining / 180);

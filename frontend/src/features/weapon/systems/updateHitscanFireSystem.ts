@@ -224,21 +224,27 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     useWeaponFxStore.getState().addFire(visualPayload, false);
     useNetworkStore.getState().syncWeaponFire?.(visualPayload);
     if (focusCone > 0) return;
-    if (!cameraHit && !visibleEnemyId) return;
+    if (!cameraHit && !aim.obstacleHit && !visibleEnemyId) return;
 
     _hitPosition.copy(_intendedHitPosition);
     const colliderHandle = visibleEnemyId ? null : cameraHit?.collider.handle;
     let targetId: string | null = null;
     const enemyId: string | null = visibleEnemyId;
+    const hitPeerId = !enemyId && cameraHit
+      ? (cameraHit.collider.parent()?.userData as { peerId?: unknown } | undefined)?.peerId
+      : null;
+    const playerId = typeof hitPeerId === 'string' && hitPeerId !== useNetworkStore.getState().playerId
+      ? hitPeerId : null;
 
-    world.query(TargetDummyRef).updateEach(([target]) => {
+    if (!playerId) world.query(TargetDummyRef).updateEach(([target]) => {
       if (target.colliderHandle === colliderHandle) targetId = target.id;
     });
 
 
-    if (!targetId && !enemyId) {
-      if (!cameraHit || !isSurfaceCollider(cameraHit.collider)) return;
-      const normal = { x: cameraHit.normal.x, y: cameraHit.normal.y, z: cameraHit.normal.z };
+    if (!targetId && !enemyId && !playerId) {
+      const surface = aim.obstacleHit ?? (cameraHit && isSurfaceCollider(cameraHit.collider) ? cameraHit : null);
+      if (!surface) return;
+      const normal = { x: surface.normal.x, y: surface.normal.y, z: surface.normal.z };
       const position = { x: _hitPosition.x, y: _hitPosition.y, z: _hitPosition.z };
       useWeaponFxStore.getState().addImpact(position, { normal, weaponId, kind: "surface" });
       useWeaponFxStore.getState().addDecal(position, { normal, weaponId });
@@ -246,16 +252,16 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       return;
     }
 
-    const targetKind = enemyId ? "enemy" : "targetDummy";
+    const targetKind = enemyId ? "enemy" : playerId ? "player" : "targetDummy";
     const targetCandidate: HitscanTargetCandidate = {
       shotId: payload.shotId,
       targetKind,
-      targetId: enemyId ?? targetId,
+      targetId: enemyId ?? playerId ?? targetId,
       hitPosition: _hitPosition.clone(),
       hitDirection: _direction.clone(),
       weaponId,
     };
-    if (targetKind === "enemy") pendingHits.add(payload.shotId, targetCandidate, performance.now());
+    if (targetKind === "enemy" || targetKind === "player") pendingHits.add(payload.shotId, targetCandidate, performance.now());
     useNetworkStore.getState().syncHitscanTargetCandidate?.(
       { ...toHitscanTargetCandidatePayload(targetCandidate),
         knockbackMultiplier: getHitFeelSettings(weaponId).knockbackMultiplier },

@@ -28,6 +28,10 @@ const initialThrowableHudSnapshot = {
 
 export const useThrowableHudStore = create<ThrowableHudState>((set) => ({
   ...initialThrowableHudSnapshot,
-  setSnapshot: (snapshot) => set(snapshot),
+  setSnapshot: (snapshot) => set(state => (
+    state.throwableId === snapshot.throwableId && state.label === snapshot.label && state.carryCount === snapshot.carryCount
+    && state.maxCarryCount === snapshot.maxCarryCount && state.isCooking === snapshot.isCooking && state.cookStartedAt === snapshot.cookStartedAt
+    && state.fuseTimeMs === snapshot.fuseTimeMs && state.cookMaxMs === snapshot.cookMaxMs ? state : snapshot
+  )),
   reset: () => set(initialThrowableHudSnapshot),
 }));

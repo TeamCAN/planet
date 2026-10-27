@@ -24,6 +24,7 @@ export function EnemyProjectileRenderer() {
   const impactsRef = useRef<THREE.InstancedMesh>(null);
   const displayed = useRef(new Map<string, THREE.Vector3>());
   const impacts = useRef<{ position: THREE.Vector3; at: number }[]>([]);
+  const seenRef = useRef(new Set<string>());
   const geometry = useMemo(() => new THREE.IcosahedronGeometry(SHOT_RADIUS, 1), []);
 
   useEffect(() => () => {
@@ -36,7 +37,8 @@ export function EnemyProjectileRenderer() {
     const { shots, receivedAt } = getEnemyProjectiles();
     const age = Math.min(Math.max(0, (now - receivedAt) / 1000), MAX_EXTRAPOLATION_SECONDS);
     const alpha = 1 - Math.exp(-30 * Math.min(delta, 0.05));
-    const seen = new Set<string>();
+    const seen = seenRef.current;
+    seen.clear();
 
     const shotMesh = shotsRef.current;
     if (shotMesh) {
@@ -62,7 +64,11 @@ export function EnemyProjectileRenderer() {
         shotMesh.setMatrixAt(count++, _object.matrix);
       }
       shotMesh.count = count;
-      shotMesh.instanceMatrix.needsUpdate = true;
+      if (count > 0) {
+        shotMesh.instanceMatrix.clearUpdateRanges();
+        shotMesh.instanceMatrix.addUpdateRange(0, count * 16);
+        shotMesh.instanceMatrix.needsUpdate = true;
+      }
     }
     for (const id of displayed.current.keys()) {
       if (!seen.has(id)) displayed.current.delete(id);
@@ -72,7 +78,9 @@ export function EnemyProjectileRenderer() {
       impacts.current.push({ position: new THREE.Vector3(impact.position.x, impact.position.y, impact.position.z), at: now });
       if (impacts.current.length > MAX_IMPACTS) impacts.current.shift();
     }
-    impacts.current = impacts.current.filter((impact) => now - impact.at < IMPACT_MS);
+    let alive = 0;
+    for (const impact of impacts.current) if (now - impact.at < IMPACT_MS) impacts.current[alive++] = impact;
+    impacts.current.length = alive;
     const impactMesh = impactsRef.current;
     if (impactMesh) {
       impacts.current.forEach((impact, index) => {
@@ -84,7 +92,11 @@ export function EnemyProjectileRenderer() {
         impactMesh.setMatrixAt(index, _object.matrix);
       });
       impactMesh.count = impacts.current.length;
-      impactMesh.instanceMatrix.needsUpdate = true;
+      if (alive > 0) {
+        impactMesh.instanceMatrix.clearUpdateRanges();
+        impactMesh.instanceMatrix.addUpdateRange(0, alive * 16);
+        impactMesh.instanceMatrix.needsUpdate = true;
+      }
     }
   });
 

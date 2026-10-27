@@ -6,11 +6,13 @@ import { WeaponRef } from "@/core/traits/WeaponRef";
 import { useCameraStore } from "@/features/camera/stores/useCameraStore";
 import { useCharacterInputStore } from "@/features/player/stores/useCharacterInputStore";
 import { playerSettings } from "@/features/player/constants";
-import { applyMovementBurst, startMovementBurst } from "@/features/player/movementBurst";
+import { applyMovementBurst, clearMovementBurst, startMovementBurst } from "@/features/player/movementBurst";
 import { useProgressionStore } from "@/features/progression/useProgressionStore";
 import { PATH_TUNING, pathRank } from "@/features/progression/catalog";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { frostSpeedMultiplier, localEffects, rushSpeedMultiplier } from "@/features/progression/skillReactions";
+import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
 // 질주 본능 한 중첩의 이동 속도 증가분(서버 PlayerProgression.RUSH_SPEED_PER_STACK)
 const RUSH_SPEED_PER_STACK = 0.04;
@@ -32,6 +34,22 @@ let _lastBoostPressAt = -Infinity;
 // 로켓 점프: Space를 연타하면 발밑을 터뜨려 높이 뛴다.
 let _jumpWasHeld = false;
 let _lastJumpPressAt = -Infinity;
+
+export function resetTpsPlayerMovementState() {
+  clearMovementBurst();
+  _faceCameraUntil = 0;
+  _boostWasHeld = false;
+  _lastBoostPressAt = -Infinity;
+  _jumpWasHeld = false;
+  _lastJumpPressAt = -Infinity;
+}
+
+usePlayerDeathStore.subscribe((state, previous) => {
+  if (state.status === 'dead' && previous.status !== 'dead') resetTpsPlayerMovementState();
+});
+useSceneStore.subscribe((state, previous) => {
+  if (state.currentScene !== previous.currentScene) resetTpsPlayerMovementState();
+});
 
 export const updateTpsPlayerMovement = (world: World, delta: number) => {
   const inputs = useCharacterInputStore.getState();

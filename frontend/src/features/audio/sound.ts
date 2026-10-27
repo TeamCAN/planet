@@ -16,11 +16,15 @@ class SoundService {
   private listener: THREE.AudioListener | null = null;
   private buffers = new Map<string, Promise<AudioBuffer>>();
   private active = new Set<ActiveSound>();
+  private playbackRevision = 0;
   private masterVolume = 1;
   private sfxVolume = 1;
   private musicVolume = 1;
 
-  setListener(listener: THREE.AudioListener | null) { this.listener = listener; }
+  setListener(listener: THREE.AudioListener | null) {
+    if (this.listener !== listener) this.stopAll();
+    this.listener = listener;
+  }
   getListener() { return this.listener; }
 
   setVolumes(master: number, sfx: number, music: number) {
@@ -50,15 +54,17 @@ class SoundService {
   }
 
   async play(name: SoundName, options: PlaySoundOptions = {}): Promise<THREE.Audio | null> {
+    if (!soundCatalog[name].url) return null;
     const listener = this.listener;
     if (!listener) {
       console.warn(`[sound] AudioManager가 준비되기 전에 '${name}' 재생을 요청했습니다.`);
       return null;
     }
     const entry = soundCatalog[name];
+    const revision = this.playbackRevision;
     try {
       const buffer = await this.load(entry.url);
-      if (this.listener !== listener) return null;
+      if (this.listener !== listener || revision !== this.playbackRevision) return null;
       const audio = new THREE.Audio(listener);
       audio.setBuffer(buffer);
       audio.setLoop(options.loop ?? false);
@@ -69,8 +75,23 @@ class SoundService {
         baseVolume: options.volume ?? 1,
         category: entry.category,
       };
-      this.active.add(activeSound);
-      audio.onEnded = () => this.active.delete(activeSound);
+      let connected = true;
+      const release = () => {
+        this.active.delete(activeSound);
+        audio.disconnect();
+        if (connected) { audio.gain.disconnect(); connected = false; }
+      };
+      const play = audio.play.bind(audio), stop = audio.stop.bind(audio);
+      audio.play = delay => {
+        if (!connected) { audio.gain.connect(listener.getInput()); connected = true; }
+        this.active.add(activeSound);
+        try { return play(delay); } catch (error) { release(); throw error; }
+      };
+      audio.stop = delay => {
+        if (delay && audio.source) audio.source.addEventListener('ended', release, { once: true });
+        const result = stop(delay); if (!delay) release(); return result;
+      };
+      audio.onEnded = () => { THREE.Audio.prototype.onEnded.call(audio); release(); };
       audio.play();
       return audio;
     } catch (error) {
@@ -80,6 +101,7 @@ class SoundService {
   }
 
   stopAll() {
+    this.playbackRevision++;
     this.active.forEach(({ audio }) => audio.isPlaying && audio.stop());
     this.active.clear();
   }
