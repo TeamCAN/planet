@@ -22,6 +22,9 @@ const sameTransform = (a: NetworkTransform | undefined, b: NetworkTransform) => 
     && a.rotation.z === b.rotation.z
     && a.rotation.w === b.rotation.w
     && Boolean(a.isProne) === Boolean(b.isProne)
+    && a.appearance?.height === b.appearance?.height
+    && a.appearance?.hat === b.appearance?.hat
+    && a.appearance?.eyes === b.appearance?.eyes
     && a.scene === b.scene
     && (a.bodyScale ?? 1) === (b.bodyScale ?? 1)
 );
