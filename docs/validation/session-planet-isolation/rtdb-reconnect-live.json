@@ -1,0 +1,17 @@
+{
+  "recordedAt" : "2026-10-28T13:07:50.968912300Z",
+  "scope" : "Isolated SDK connection; no server lock/session writes and no OS network changes",
+  "cycles" : [ {
+    "offlineRejectionMs" : 2,
+    "reconnectAndReadMs" : 854,
+    "cycle" : 1
+  }, {
+    "offlineRejectionMs" : 0,
+    "reconnectAndReadMs" : 736,
+    "cycle" : 2
+  }, {
+    "offlineRejectionMs" : 0,
+    "reconnectAndReadMs" : 788,
+    "cycle" : 3
+  } ]
+}

@@ -27,6 +27,21 @@ import com.google.firebase.database.Transaction;
 import com.google.firebase.database.ValueEventListener;
 
 class FirebaseDedicatedServerLeaseTest {
+    @Test void knownDisconnectRejectsLeaseReadsBeforeQueuingFirebaseWork() {
+        var firebase = mock(FirebaseAdminProvider.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Firebase Realtime Database is disconnected"))
+                .when(firebase).requireDatabaseConnection();
+        var lease = new FirebaseDedicatedServerLease(firebase, new CloseCountingContext(), new DedicatedRtdbPaths(""),
+                OWNER, "a-long-random-secret", 10, 60, 1);
+        ReflectionTestUtils.setField(lease, "active", true);
+        ReflectionTestUtils.setField(lease, "leaseState", new DedicatedServerLeaseState("lease-current", OWNER, HASH, null));
+        try {
+            assertThatThrownBy(lease::verifyActive).isInstanceOf(IllegalStateException.class).hasMessageContaining("disconnected");
+            verify(firebase, never()).getDatabase();
+            assertThat(ReflectionTestUtils.getField(lease, "active")).isEqualTo(true);
+        } finally { ReflectionTestUtils.setField(lease, "leaseState", null); lease.destroy(); }
+    }
+
     @Test void repeatedHeartbeatTimeoutsKeepOnePendingRefreshUntilItSettles() {
         var context = new CloseCountingContext();
         var firebase = mock(FirebaseAdminProvider.class);
