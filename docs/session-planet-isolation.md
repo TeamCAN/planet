@@ -11,3 +11,30 @@ Checkpoints:
 3. Send planet identity from clients, defer automatic matching until gameplay, handle planet transitions and verify builds/tests.
 
 Verification covers same-planet matching, different-planet isolation, explicit join rejection, persistence, session switching and existing dedicated-server regressions. No push is performed.
+
+## Implemented changes
+
+- Session records, Firebase create/update/transaction writes and session views retain a planet identity. Legacy records default to PLANET.
+- Automatic matching only considers the requested planet. Explicit joins validate the requested planet, and transforms from a different scene cannot enter or broadcast in that room.
+- Clients match after entering gameplay, leave when returning to planet selection, and show sessions for the selected planet. Session selection enters the joined session's planet.
+- Entry requests and success/failure responses share a request ID. Obsolete responses cannot complete a newer request, including requests for another session on the same planet. Leaving and transport disconnection cancel pending listeners.
+- Session cleanup also clears chat history, item buffs and queued fixed-item pickup/debug-spawn events. These queues previously survived a world reset and could affect reused item IDs in another session.
+
+## Verification
+
+- Backend default test suite: 240 tests, 0 failures, 0 skipped (`gradlew.bat -p backend test`). Emulator/load suites remain opt-in as configured by the project.
+- `npm run test:session-isolation`: admission response correlation, scene transitions, stale session envelopes, pending item events, chat history and item buff cleanup passed.
+- `npm run test:combat` and `npm run test:network-activity`: passed, including live Socket.IO activity/reconnect coverage.
+- TypeScript and production build: passed.
+- Changed frontend files pass targeted ESLint except the existing `useServerNetwork.ts` findings: `react-hooks/set-state-in-effect` (1 error) and `react-hooks/exhaustive-deps` (1 warning). Both were reproduced against the unchanged origin/dev source; no new findings were introduced.
+- Authenticated multi-user gameplay was not manually exercised. Frontend and backend changes must be applied together because the client now expects planet and entry-request metadata in admission responses.
+
+## Commit checkpoints
+
+1. `docs: record session planet isolation diagnosis`
+2. `fix: isolate dedicated sessions by planet`
+3. `fix: match clients only after choosing a planet`
+4. `fix: correlate session entry requests and responses`
+5. `fix: clear residual state when switching sessions`
+
+No worktree was created and no push was performed.

@@ -28,6 +28,7 @@
     "test:snowball-ground": "tsx src/scripts/_test-snowball-ground.ts",
     "test:snow-respawn": "tsx src/scripts/_test-snow-respawn.ts",
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
+    "test:session-isolation": "tsx src/scripts/_test-session-entry.ts && tsx src/scripts/_test-session-planet-isolation.ts",
     "test:network-activity": "tsx src/scripts/_test-network-activity.mjs",
     "test:background-hit": "tsx src/scripts/_test-background-hit.ts",
     "test:progression": "tsx src/scripts/_test-progression.ts",
