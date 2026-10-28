@@ -5,9 +5,10 @@ export const isGameplayPlanet = (scene: string) => GAMEPLAY_PLANETS.has(scene);
 export const sessionPlanet = (scene: string, lastGameScene: string) =>
   isGameplayPlanet(scene) ? scene : isGameplayPlanet(lastGameScene) ? lastGameScene : 'PLANET';
 
-export const keepsSession = (previous: string, next: string) =>
-  previous === next || (previous === 'SESSION_SELECT' && isGameplayPlanet(next))
-    || (isGameplayPlanet(previous) && next === 'SESSION_SELECT');
+export const keepsSession = (previous: string, next: string, roomPlanet = '') =>
+  previous === next || (isGameplayPlanet(previous) && next === 'SESSION_SELECT')
+    || ((previous === 'PLANET_SELECT' || previous === 'SESSION_SELECT')
+      && isGameplayPlanet(next) && roomPlanet === next);
 
 export const acceptsSessionEntry = (
   joined: { sessionId: string; requestId?: string; session?: { planet: string } },

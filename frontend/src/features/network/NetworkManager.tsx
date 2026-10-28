@@ -1,3 +1,4 @@
+import { useNetworkStore } from './stores/useNetworkStore';
 import { isGameplayPlanet, keepsSession } from './sessionPlanet';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -31,7 +32,7 @@ export function NetworkManager({ sceneName = 'GAME' }: NetworkManagerProps) {
     }, [container]);
 
     useEffect(() => {
-        if (keepsSession(prevSceneNameRef.current, sceneName)) {
+        if (keepsSession(prevSceneNameRef.current, sceneName, useNetworkStore.getState().roomPlanet)) {
             prevSceneNameRef.current = sceneName;
             return;
         }
