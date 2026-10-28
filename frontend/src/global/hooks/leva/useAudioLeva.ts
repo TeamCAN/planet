@@ -12,12 +12,16 @@ export function useAudioLeva() {
         if (context.fromPanel) useSettingsStore.getState().updateSettings({ audio: { [key]: value } });
       },
     });
-    return { masterVolume: input('masterVolume'), sfxVolume: input('sfxVolume'), musicVolume: input('musicVolume') };
+    return { masterVolume: input('masterVolume'), sfxVolume: input('sfxVolume') };
   }, { collapsed: true });
   useEffect(() => {
-    set(useSettingsStore.getState().settings.audio);
+    const sync = (audio: AudioSettings) => set({
+      masterVolume: audio.masterVolume,
+      sfxVolume: audio.sfxVolume,
+    });
+    sync(useSettingsStore.getState().settings.audio);
     return useSettingsStore.subscribe((state, previous) => {
-      if (state.settings.audio !== previous.settings.audio) set(state.settings.audio);
+      if (state.settings.audio !== previous.settings.audio) sync(state.settings.audio);
     });
   }, [set]);
 }

@@ -1,0 +1,47 @@
+.reload-indicator {
+  position: fixed;
+  top: calc(50% - 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1001;
+  width: 104px;
+  color: #fff2df;
+  font-family: 'Manrope', 'Noto Sans KR', system-ui, sans-serif;
+  text-align: center;
+  text-shadow: 0 1px 7px rgba(18, 9, 6, .7);
+  pointer-events: none;
+  animation: reload-indicator-in 180ms ease-out both;
+}
+.reload-indicator__label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  animation: reload-indicator-pulse 1.2s ease-in-out infinite;
+}
+.reload-indicator__spinner {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: calc(50% - 11px);
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(255, 242, 223, .18);
+  border-top-color: #ffbd7d;
+  border-right-color: #ffbd7d;
+  border-radius: 50%;
+  filter: drop-shadow(0 1px 4px rgba(18, 9, 6, .3));
+  animation: reload-indicator-spin .8s linear infinite;
+}
+html.gameplay-aspect-locked #root .reload-indicator {
+  top: calc(50% - 64px * var(--game-ui-scale, 1));
+  transform: translateX(-50%) scale(var(--game-ui-scale, 1));
+  transform-origin: top center;
+}
+@keyframes reload-indicator-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes reload-indicator-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@keyframes reload-indicator-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .reload-indicator, .reload-indicator__label { animation: none; }
+  .reload-indicator__spinner { animation: none; }
+}

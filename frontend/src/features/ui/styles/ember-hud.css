@@ -1,0 +1,183 @@
+/* Snow Planet's light typography, fine tracks and translucent surfaces,
+   keeping Ember's existing warm combat and mint progression accents.
+   Scope to the gameplay HUD so settings and Snow remain independent. */
+.ember-hud {
+  font-family: 'Manrope', 'Noto Sans KR', system-ui, sans-serif;
+}
+
+.ember-hud .weapon-hud,
+.ember-hud .progression-hud,
+.ember-hud .augment-offer,
+.ember-hud .status-bar-container {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 7px rgba(18, 9, 6, .55);
+}
+
+.ember-hud .weapon-hud {
+  min-width: 180px;
+  padding: 12px 15px;
+  border-color: rgba(255, 209, 161, .08);
+  border-radius: 18px;
+  background: rgba(18, 9, 6, .22);
+  box-shadow: inset 0 0 0 1px rgba(255, 242, 223, .02), 0 3px 12px rgba(18, 9, 6, .09);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.ember-hud .weapon-hud__name { font-size: 15px; font-weight: 500; }
+.ember-hud .weapon-hud__mode { font-size: 10px; letter-spacing: .04em; }
+.ember-hud .weapon-hud__ammo { margin-top: 10px; font-size: 30px; font-weight: 500; letter-spacing: -.04em; }
+.ember-hud .weapon-hud__bar { height: 2px; margin-top: 12px; }
+.ember-hud .weapon-hud__status { font-size: 12px; font-weight: 500; }
+.ember-hud .weapon-hud--empty { border-color: rgba(255, 85, 54, .72); }
+
+.ember-hud .player-health-hud .status-bar-container {
+  gap: 7px;
+  padding: 11px 14px;
+  border-color: rgba(255, 177, 112, .08);
+  border-radius: 16px;
+  background: rgba(18, 8, 5, .22);
+  box-shadow: 0 3px 12px rgba(18, 8, 5, .09);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.ember-hud .status-bar-label { color: #fff2df; font-size: 12px; font-weight: 500; letter-spacing: .06em; }
+.ember-hud .status-bar { border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255, 177, 112, .1); }
+.ember-hud .status-bar-fill { box-shadow: none; border-radius: inherit; }
+.ember-hud .status-bar-text { font-family: inherit; font-size: 11px; font-weight: 500; }
+
+/* Anchor progression between health and ammo; inventory grows above the XP bar. */
+.ember-hud .progression-hud {
+  top: auto;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: min(360px, 36vw);
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 209, 161, .1);
+  border-radius: 14px;
+  background: rgba(18, 9, 6, .55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 12px;
+}
+.ember-hud .progression-hud--mobile {
+  top: calc(max(10px, env(safe-area-inset-top)) + 92px);
+  bottom: auto;
+  width: min(360px, 48vw);
+  padding: 8px 10px;
+}
+/* Match the compass's scaled position and height in the locked game viewport. */
+html.gameplay-aspect-locked #root .ember-hud .progression-hud--mobile {
+  top: calc(102px * var(--game-ui-scale, 1));
+}
+.ember-hud .progression-hud__line { margin-bottom: 8px; }
+.ember-hud .progression-hud__line strong { font-size: 16px; font-weight: 500; }
+.ember-hud .progression-hud__line > span { color: #bac9d7; font-size: 11px; }
+.ember-hud .progression-hud progress {
+  height: 3px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(127, 227, 202, .12);
+}
+.ember-hud .progression-hud progress::-webkit-progress-bar { background: rgba(127, 227, 202, .12); border-radius: 999px; }
+.ember-hud .progression-hud progress::-webkit-progress-value { background: #7fe3ca; border-radius: 999px; }
+.ember-hud .progression-hud progress::-moz-progress-bar { background: #7fe3ca; border-radius: 999px; }
+.ember-hud .progression-build {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  display: block;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid rgba(255, 209, 161, .1);
+  border-radius: 12px;
+  background: rgba(18, 9, 6, .7);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+.ember-hud .progression-build__heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: #bac9c5;
+  font-size: 10px;
+  letter-spacing: .06em;
+}
+.ember-hud .progression-build__heading small { color: #8de8cf; font-size: 10px; }
+.ember-hud .progression-build__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  max-height: 112px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #68827966 transparent;
+}
+.ember-hud .progression-build__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: rgba(127, 227, 202, .05);
+  font-size: 11px;
+}
+.ember-hud .progression-build__name {
+  padding: 0;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ember-hud .progression-build__item b { flex: none; color: #8de8cf; font-size: 10px; font-weight: 500; }
+.ember-hud .progression-build__item--mastery { box-shadow: inset 2px 0 #ff7885; }
+.ember-hud .progression-hud--mobile .progression-build { top: calc(100% + 8px); bottom: auto; }
+.ember-hud .progression-hud--mobile .progression-build__list { max-height: 76px; }
+@media (max-width: 600px) {
+  .ember-hud .progression-hud--mobile .progression-build__list { grid-template-columns: minmax(0, 1fr); }
+}
+.ember-hud .progression-hud__skills { display: flex; flex-wrap: wrap; gap: 6px; }
+.ember-hud .progression-hud__skills:not(:empty) { margin-top: 8px; }
+.ember-hud .progression-hud__skill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #11202b38;
+  box-shadow: inset 0 0 0 1px rgba(127, 227, 202, .07);
+  font-size: 11px;
+}
+.ember-hud .progression-hud button {
+  padding: 7px 12px;
+  border-color: rgba(127, 227, 202, .12);
+  border-radius: 999px;
+  background: #11202b38;
+  font-size: 12px;
+}
+.ember-hud .augment-offer { gap: 9px; }
+.ember-hud .augment-offer header { font-size: 12px; font-weight: 500; }
+.ember-hud .augment-offer p { line-height: 1.6; }
+.ember-hud .augment-card {
+  gap: 10px;
+  padding: 11px 12px;
+  border-color: rgba(104, 130, 151, .16);
+  border-radius: 16px;
+  background: #0d1a2538;
+  box-shadow: 0 3px 12px rgba(7, 20, 26, .09);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  transition: background 180ms ease, border-color 180ms ease, opacity 180ms ease;
+}
+.ember-hud .augment-card:hover:not(:disabled) { background: #1b2d3d66; }
+.ember-hud .augment-card kbd { width: 25px; height: 25px; border-color: rgba(127, 227, 202, .3); border-radius: 50%; font-weight: 500; }
+.ember-hud .augment-card__title b { font-size: 14px; font-weight: 500; }
+.ember-hud .augment-card__text { line-height: 1.6; }
+.ember-hud .augment-card--mastery { border-color: #ff4d5e; box-shadow: 0 0 8px #ff4d5e33; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ember-hud .augment-card { transition: none; }
+}
