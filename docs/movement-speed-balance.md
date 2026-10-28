@@ -1,4 +1,4 @@
-﻿# Movement speed balance checkpoints
+# Movement speed balance checkpoints
 
 ## Diagnosis
 
@@ -11,6 +11,8 @@
 
 1. Record diagnosis and balance targets (this commit).
 2. Reduce melee 3.2 -> 2.56, elite 2.4 -> 1.92, ranged 2.8 -> 2.24 and boss 5.4 -> 4.32 (20%). Preserve level curves, projectiles and status effects. Validate backend enemy tests.
-3. Increase shared player walking speed 5 -> 6 (20%): TPS sprint 8 -> 9.6, aim 3.75 -> 4.5, prone 1.75 -> 2.1. Snow normal movement also uses this shared walking speed; its separate max speed/dash cap remains unchanged. Validate frontend compilation and gameplay regression scripts.
+3. Increase shared player walking speed 5 -> 6 (20%): TPS sprint 8 -> 9.6, aim 3.75 -> 4.5, prone 1.75 -> 2.1. Snow movement uses the separate maxMovementSpeed (10), so its normal movement and dash cap remain unchanged. Validate frontend compilation and gameplay regression scripts.
 
 Firestore `gameBalance/ember` can override ranged speed and the enemy level curve. These are default changes; no remote balance document is edited. Runtime playtesting is still needed to assess feel.
+
+Checkpoint 2: enemy balance, behaviour, runtime and boss test suites passed with the reduced defaults.
