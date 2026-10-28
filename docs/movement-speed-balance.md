@@ -16,3 +16,5 @@
 Firestore `gameBalance/ember` can override ranged speed and the enemy level curve. These are default changes; no remote balance document is edited. Runtime playtesting is still needed to assess feel.
 
 Checkpoint 2: enemy balance, behaviour, runtime and boss test suites passed with the reduced defaults.
+
+Checkpoint 3: TPS movement reset and input ownership/release scripts passed. Walk/aim/sprint values and the unchanged snow speed cap were checked. ESLint passed for player constants; TypeScript and Vite production build passed. No interactive playtest performed.
