@@ -8,3 +8,9 @@ export const sessionPlanet = (scene: string, lastGameScene: string) =>
 export const keepsSession = (previous: string, next: string) =>
   previous === next || (previous === 'SESSION_SELECT' && isGameplayPlanet(next))
     || (isGameplayPlanet(previous) && next === 'SESSION_SELECT');
+
+export const acceptsSessionEntry = (
+  joined: { sessionId: string; requestId?: string; session?: { planet: string } },
+  planet: string | null, requestId: string | null, roomId: string,
+) => Boolean(planet && joined.session?.planet === planet
+  && (requestId ? joined.requestId === requestId : joined.sessionId === roomId));

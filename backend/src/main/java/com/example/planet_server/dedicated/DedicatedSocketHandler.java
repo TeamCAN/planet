@@ -167,13 +167,13 @@ public class DedicatedSocketHandler {
 			SessionEntryTiming timing = SessionEntryTiming.begin(requestedAt);
 			try {
 				leaveCurrentSession(client, state);
-				enterSession(client, state.playerId(), sessions.create(state.playerId(), payload));
+				enterSession(client, state.playerId(), sessions.create(state.playerId(), payload), payload == null ? null : payload.requestId());
 			} catch (DedicatedSessionException error) {
-				error(client, error.getCode(), error.getMessage());
+				error(client, error.getCode(), error.getMessage(), payload == null ? null : payload.requestId());
 			} catch (ServerLockLostException error) {
-				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage(), payload == null ? null : payload.requestId());
 			} catch (IllegalStateException error) {
-				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage(), payload == null ? null : payload.requestId());
 			} finally {
 				timing.finish(log, "create", state.playerId());
 			}
@@ -192,17 +192,17 @@ public class DedicatedSocketHandler {
 			SessionEntryTiming timing = SessionEntryTiming.begin(requestedAt);
 			try {
 				if (payload.sessionId().equals(state.sessionId())) {
-					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), payload.invitePassword(), payload.planet()));
+					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), payload.invitePassword(), payload.planet()), payload.requestId());
 					return;
 				}
 				leaveCurrentSession(client, state);
-				enterSession(client, state.playerId(), sessions.join(state.playerId(), payload.sessionId(), payload.invitePassword(), payload.planet()));
+				enterSession(client, state.playerId(), sessions.join(state.playerId(), payload.sessionId(), payload.invitePassword(), payload.planet()), payload.requestId());
 			} catch (DedicatedSessionException error) {
-				error(client, error.getCode(), error.getMessage());
+				error(client, error.getCode(), error.getMessage(), payload == null ? null : payload.requestId());
 			} catch (ServerLockLostException error) {
-				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage(), payload == null ? null : payload.requestId());
 			} catch (IllegalStateException error) {
-				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage(), payload == null ? null : payload.requestId());
 			} finally {
 				timing.finish(log, "join", state.playerId());
 			}
@@ -218,17 +218,17 @@ public class DedicatedSocketHandler {
 			try {
 				String planet = DedicatedSessionRegistry.normalizePlanet(payload == null ? null : payload.path("planet").asText(null));
                 if (state.sessionId() != null && planet.equals(sessions.planetOf(state.sessionId()))) {
-                    enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), null));
+                    enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), null), payload == null ? null : payload.path("requestId").asText(null));
 					return;
 				}
 				leaveCurrentSession(client, state);
-				enterSession(client, state.playerId(), sessions.autoJoin(state.playerId(), planet));
+				enterSession(client, state.playerId(), sessions.autoJoin(state.playerId(), planet), payload == null ? null : payload.path("requestId").asText(null));
 			} catch (DedicatedSessionException error) {
-				error(client, error.getCode(), error.getMessage());
+				error(client, error.getCode(), error.getMessage(), payload == null ? null : payload.path("requestId").asText(null));
 			} catch (ServerLockLostException error) {
-				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage(), payload == null ? null : payload.path("requestId").asText(null));
 			} catch (IllegalStateException error) {
-				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage());
+				error(client, "SESSION_STORE_UNAVAILABLE", error.getMessage(), payload == null ? null : payload.path("requestId").asText(null));
 			} finally {
 				timing.finish(log, "autoJoin", state.playerId());
 			}
@@ -236,6 +236,10 @@ public class DedicatedSocketHandler {
 	}
 
 	private void enterSession(SocketIOClient client, String playerId, DedicatedSessionView session) {
+        enterSession(client, playerId, session, null);
+    }
+
+    private void enterSession(SocketIOClient client, String playerId, DedicatedSessionView session, String requestId) {
 		try (var roomScope = roomLocks.acquire(session.sessionId())) {
 			activityLeases.clear(client.getSessionId());
 			snowSubscriptions.remove(client.getSessionId());
@@ -249,7 +253,8 @@ public class DedicatedSocketHandler {
 			client.sendEvent(DedicatedSocketEvents.SESSION_JOINED, Map.of(
 					"sessionId", session.sessionId(),
 					"playerId", playerId,
-					"activityProtocolVersion", ActivityLeases.PROTOCOL_VERSION,
+					"requestId", requestId == null ? "" : requestId,
+                    "activityProtocolVersion", ActivityLeases.PROTOCOL_VERSION,
 					"generation", runtime.generation(session.sessionId()),
 					"session", session,
 					"playerColorSlots", playerColorSlots));
@@ -851,7 +856,12 @@ public class DedicatedSocketHandler {
 		return state;
 	}
 
-	private void error(SocketIOClient client, String code, String message) {
+	private void error(SocketIOClient client, String code, String message, String requestId) {
+        client.sendEvent(DedicatedSocketEvents.SESSION_ERROR, Map.of("code", code, "message", message,
+                "requestId", requestId == null ? "" : requestId));
+    }
+
+    private void error(SocketIOClient client, String code, String message) {
 		client.sendEvent(DedicatedSocketEvents.SESSION_ERROR, Map.of("code", code, "message", message));
 	}
 
