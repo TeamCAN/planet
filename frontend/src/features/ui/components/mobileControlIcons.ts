@@ -6,6 +6,8 @@ export type MobileIconShape = { d: string } | { cx: number; cy: number; r: numbe
 const BULLET: MobileIconShape[] = [{ d: 'M12 3c2 1.8 3 4 3 6.5V20H9V9.5C9 7 10 4.8 12 3zM9 15h6' }];
 
 export const MOBILE_CONTROL_ICONS = {
+  blink: [{ d: 'M13 2 5 14h6l-1 8 9-13h-7z' }],
+  shield: [{ d: 'M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6z' }],
   fire: BULLET,
   fireLeft: BULLET,
   aim: [{ cx: 12, cy: 12, r: 6.5 }, { d: 'M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5' }],

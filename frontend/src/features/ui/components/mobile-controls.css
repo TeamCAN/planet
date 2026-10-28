@@ -260,3 +260,17 @@ html.gameplay-aspect-locked .mobile-controls__settings {
   width: clamp(24px, 10cqh, 44px);
   height: clamp(24px, 10cqh, 44px);
 }
+
+.mobile-controls__button:disabled { opacity: .55; }
+.mobile-controls__skill-status {
+  position: absolute;
+  top: calc(100% + 3px);
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--control-fill);
+  color: var(--control-text);
+  font-size: .85em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}

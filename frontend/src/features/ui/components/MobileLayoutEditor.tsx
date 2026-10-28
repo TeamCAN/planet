@@ -9,7 +9,7 @@ import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import './mobile-layout-editor.css';
 
 const labels: Record<MobileControlId, string> = {
-  stick: '이동', jump: '점프', boost: '대시', prone: '엎드리기', sprint: '달리기',
+  blink: '점멸', shield: '보호막', stick: '이동', jump: '점프', boost: '대시', prone: '엎드리기', sprint: '달리기',
   fireLeft: '보조 사격', fire: '사격', aim: '조준', reload: '재장전', weapons: '무기 슬롯',
 };
 

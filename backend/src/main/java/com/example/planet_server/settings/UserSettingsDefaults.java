@@ -7,7 +7,7 @@ public final class UserSettingsDefaults {
     }
     public static final List<String> SNOW_CONTROL_IDS = List.of("stick", "jump", "boost", "prone");
     public static final List<String> EMBER_CONTROL_IDS =
-        List.of("stick", "sprint", "fireLeft", "fire", "aim", "jump", "prone", "reload", "weapons");
+        List.of("stick", "sprint", "fireLeft", "fire", "aim", "jump", "prone", "reload", "weapons", "blink", "shield");
     public static Map<String, Object> mobileLayout() {
         var snow = new LinkedHashMap<String, Object>();
         snow.put("stick", Map.of("x", .16, "y", .79));
@@ -27,6 +27,8 @@ public final class UserSettingsDefaults {
         ember.put("prone", Map.of("x", .94, "y", .91));
         ember.put("reload", Map.of("x", .72, "y", .92));
         ember.put("weapons", Map.of("x", .5, "y", .92));
+        ember.put("blink", Map.of("x", .73, "y", .52));
+        ember.put("shield", Map.of("x", .83, "y", .4));
         return ember;
     }
     /** Shared single-layout format: Snow keeps its positions, Ember buttons changed meaning and reset. */
@@ -36,6 +38,17 @@ public final class UserSettingsDefaults {
         return Map.of("snow", snow, "ember", emberLayout());
     }
     /** Ember layouts saved before the battle-royale button set are reset to the new default. */
+    public static Object upgradeEmberSkills(Object value) {
+        var previous = EMBER_CONTROL_IDS.stream().filter(id -> !id.equals("blink") && !id.equals("shield")).toList();
+        if (value instanceof Map<?, ?> ember && ember.size() == previous.size() && ember.keySet().containsAll(previous)) {
+            var upgraded = new LinkedHashMap<String, Object>();
+            for (String id : previous) upgraded.put(id, ember.get(id));
+            upgraded.put("blink", emberLayout().get("blink"));
+            upgraded.put("shield", emberLayout().get("shield"));
+            return upgraded;
+        }
+        return value;
+    }
     public static boolean isCurrentEmberLayout(Object value) {
         return value instanceof Map<?, ?> ember && ember.size() == EMBER_CONTROL_IDS.size()
             && ember.keySet().containsAll(EMBER_CONTROL_IDS);
