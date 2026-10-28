@@ -1,5 +1,4 @@
 export const soundCatalog = {
-  frozen: { url: "/assets/audio/ambient/frozen.mp3", category: "music" },
   snowballThrow: { url: "/assets/audio/sfx/snowball-throw.mp3", category: "sfx" },
   snowballHit: { url: "/assets/audio/sfx/snowball-hit.mp3", category: "sfx" },
   snowballRoll: { url: "/assets/audio/sfx/snowball-roll.mp3", category: "sfx" },

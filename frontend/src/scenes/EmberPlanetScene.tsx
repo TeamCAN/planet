@@ -3,7 +3,6 @@ import { SlimeFragmentRenderer } from "@/features/enemy/SlimeFragmentRenderer";
 import { useLayoutEffect } from 'react';
 import PlayerRenderer from "@/features/player/PlayerRenderer";
 import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
-import { CameraSound } from "@/features/audio/CameraSound";
 import EmberPlanetWorldRenderer from "@/features/planet/ember/EmberPlanetWorldRenderer";
 import SphericalGravitySystem from "@/features/gravity/SphericalGravitySystem";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
@@ -52,7 +51,7 @@ export function EmberPlanetGameplaySystems({ active = true, renderPlanet = true,
   return (
     <>
       {renderBackground && <><color attach="background" args={["#29313b"]} /><fog attach="fog" args={["#c0b398", 70, 380]} /></>}
-      {active && <><CameraSound soundName="frozen" volume={0.8} /><EmberWind /><EmberLeafWeather /></>}
+      {active && <><EmberWind /><EmberLeafWeather /></>}
       <SphericalGravitySystem gravityStrength={9.81} active={active} />
       <WorldTick active={active} />
       <PhysicsTick active={active} />

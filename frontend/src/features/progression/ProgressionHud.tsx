@@ -5,6 +5,7 @@ import type { UpgradeId } from './types';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
 import './progression.css';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 const resultMessages: Record<string, string> = {
   STALE_STATE: '경험치가 갱신되었습니다. 다시 선택하세요.',
@@ -84,21 +85,31 @@ export function ProgressionHud() {
   const cooldown = Math.max(0, Math.ceil((shieldReadyAt - now) / 1000));
   const blinkCooldown = Math.max(0, Math.ceil((blinkReadyAt - now) / 1000));
   const selectable = armedOfferId === offerId && !awaiting && alive && connected;
+  const ownedUpgrades = (Object.entries(s.upgradeRanks) as [UpgradeId, number][])
+    .filter(([, rank]) => rank > 0);
   return <>
-    <section className="progression-hud" aria-label="레벨과 경험치">
+    <section className={`progression-hud${isMobileBrowser() ? ' progression-hud--mobile' : ''}`} aria-label="레벨과 경험치">
       <div className="progression-hud__line"><strong>Lv. {s.level}</strong>
         <span>{s.experienceToNext === 0 ? 'MAX' : `${s.experience} / ${s.experienceToNext} EXP`}</span></div>
       <progress max={s.experienceToNext || 1} value={s.experienceToNext === 0 ? 1 : s.experience} aria-label="다음 레벨까지 경험치" />
-      <div className="progression-build" aria-label="보유 강화">
-        {(Object.entries(s.upgradeRanks) as [UpgradeId, number][]).map(([id, rank]) =>
-          <span key={id} title={upgrades[id].describe(rank)}>{upgrades[id].name} {rankLabel(id, rank)}</span>)}
-      </div>
+      {ownedUpgrades.length > 0 && <div className="progression-build" aria-label="보유 증강">
+        <div className="progression-build__heading">보유 증강 <small>{ownedUpgrades.length}</small></div>
+        <div className="progression-build__list">
+          {ownedUpgrades.map(([id, rank]) =>
+            <span className={`progression-build__item${id.startsWith('MASTER_') ? ' progression-build__item--mastery' : ''}`} key={id} title={upgrades[id].describe(rank)}>
+              <span className="progression-build__name">{upgrades[id].name}</span>
+              {rankLabel(id, rank) && <b>{rankLabel(id, rank)}</b>}
+            </span>)}
+        </div>
+      </div>}
+      <div className="progression-hud__skills">
       {s.stats.blinkDistance > 0 && <span className="progression-hud__skill">
         <kbd>Shift×2</kbd> 점멸 {blinkCooldown > 0 ? `${blinkCooldown}초` : '준비됨'}
       </span>}
       {!!s.upgradeRanks.SHIELD && <button onClick={activate} disabled={!alive || !connected || cooldown > 0}>
         <kbd>Q</kbd> 보호막 {shieldUntil > now ? '활성' : cooldown > 0 ? `${cooldown}초` : '준비됨'}
       </button>}
+      </div>
     </section>
     {s.offer && alive && <aside className="augment-offer" aria-label="증강 선택" key={s.offer.offerId}>
       <header><strong>증강 선택</strong>{s.pendingChoices > 1 && <span>×{s.pendingChoices}</span>}</header>

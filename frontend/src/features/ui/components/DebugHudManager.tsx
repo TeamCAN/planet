@@ -7,12 +7,14 @@ import { ProgressionHud } from '@/features/progression/ProgressionHud';
 import { PositionDisplay } from './PositionDisplay';
 import { SnowHud } from './SnowHud';
 import { WeaponHud } from './WeaponHud';
+import { ReloadIndicator } from './ReloadIndicator';
 import { SniperScopeOverlay } from './SniperScopeOverlay';
 import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
+import '@/features/ui/styles/ember-hud.css';
 
 function MovementControlsHint() {
   return (
@@ -51,7 +53,7 @@ function SnowDebugHud({ showPosition }: { showPosition: boolean }) {
 
 function EmberHud({ developmentMode }: { developmentMode: boolean }) {
   return (
-    <>
+    <div className="ember-hud">
       {developmentMode && !isMobileBrowser() && <PositionDisplay />}
       {developmentMode && !isMobileBrowser() && <MovementControlsHint />}
       <PlayerHealthHud />
@@ -60,8 +62,9 @@ function EmberHud({ developmentMode }: { developmentMode: boolean }) {
       {!isMobileBrowser() && <WeaponHud />}
       <SniperScopeOverlay />
       <Crosshair />
+      <ReloadIndicator />
       <DamageIndicator />
-    </>
+    </div>
   );
 }
 
