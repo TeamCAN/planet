@@ -91,6 +91,7 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 	}
 
 	private DatabaseReference ref() {
+		firebase.requireDatabaseConnection();
 		return firebase.getDatabase().getReference(paths.sessionsPath());
 	}
 

@@ -320,6 +320,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	}
 
 	private DatabaseReference lockRef() {
+		firebase.requireDatabaseConnection();
 		return firebase.getDatabase().getReference(paths.serverLockPath());
 	}
 
