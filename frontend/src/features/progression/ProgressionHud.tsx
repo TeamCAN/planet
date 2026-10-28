@@ -5,6 +5,7 @@ import type { UpgradeId } from './types';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
 import { localEffects, shields } from './skillReactions';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import './progression.css';
 
 const resultMessages: Record<string, string> = {
@@ -94,7 +95,7 @@ export function ProgressionHud() {
   const frosted = now < localEffects.frostUntil;
   const selectable = armedOfferId === offerId && !awaiting && alive && connected;
   return <>
-    <section className="progression-hud" aria-label="레벨과 경험치">
+    <section className={`progression-hud${isMobileBrowser() ? ' progression-hud--touch' : ''}`} aria-label="레벨과 경험치">
       <div className="progression-hud__line"><strong>Lv. {s.level}</strong>
         <span>{s.experienceToNext === 0 ? 'MAX' : `${s.experience} / ${s.experienceToNext} EXP`}</span></div>
       <progress max={s.experienceToNext || 1} value={s.experienceToNext === 0 ? 1 : s.experience} aria-label="다음 레벨까지 경험치" />
