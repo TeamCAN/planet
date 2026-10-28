@@ -1,6 +1,6 @@
 import { normalizeUserSettings, validateSettingsChanges } from '../validateUserSettings';
 import type { SettingsChanges, UserSettingsV2 } from '../types';
-import { DEFAULT_MOBILE_LAYOUTS, SNOW_CONTROL_IDS, isCurrentEmberLayout } from '@/features/ui/mobileLayout';
+import { DEFAULT_MOBILE_LAYOUTS, SNOW_CONTROL_IDS, isCurrentEmberLayout, upgradeEmberSkills } from '@/features/ui/mobileLayout';
 
 function upgradeMobileLayout(controls: unknown) {
   if (!controls || typeof controls !== 'object') return;
@@ -16,6 +16,7 @@ function upgradeMobileLayout(controls: unknown) {
     };
     return;
   }
+  if (Object.hasOwn(old, 'ember')) old.ember = upgradeEmberSkills(old.ember);
   // Ember buttons changed meaning with the battle-royale layout, so old positions cannot be carried over.
   if (Object.hasOwn(old, 'ember') && !isCurrentEmberLayout(old.ember)) {
     record.mobileLayout = { ...old, ember: structuredClone(DEFAULT_MOBILE_LAYOUTS.ember) };

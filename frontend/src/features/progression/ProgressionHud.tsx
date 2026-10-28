@@ -4,6 +4,7 @@ import { DEFAULT_MAX_RANK, upgrades } from './catalog';
 import type { UpgradeId } from './types';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import './progression.css';
 
 const resultMessages: Record<string, string> = {
@@ -94,10 +95,10 @@ export function ProgressionHud() {
           <span key={id} title={upgrades[id].describe(rank)}>{upgrades[id].name} {rankLabel(id, rank)}</span>)}
       </div>
       {s.stats.blinkDistance > 0 && <span className="progression-hud__skill">
-        <kbd>Shift×2</kbd> 점멸 {blinkCooldown > 0 ? `${blinkCooldown}초` : '준비됨'}
+        {!isMobileBrowser() && <kbd>Shift×2</kbd>} 점멸 {blinkCooldown > 0 ? `${blinkCooldown}초` : '준비됨'}
       </span>}
       {!!s.upgradeRanks.SHIELD && <button onClick={activate} disabled={!alive || !connected || cooldown > 0}>
-        <kbd>Q</kbd> 보호막 {shieldUntil > now ? '활성' : cooldown > 0 ? `${cooldown}초` : '준비됨'}
+        {!isMobileBrowser() && <kbd>Q</kbd>} 보호막 {shieldUntil > now ? '활성' : cooldown > 0 ? `${cooldown}초` : '준비됨'}
       </button>}
     </section>
     {s.offer && alive && <aside className="augment-offer" aria-label="증강 선택" key={s.offer.offerId}>
