@@ -105,7 +105,7 @@ public class DedicatedSocketHandler {
 		server.addEventListener(DedicatedSocketEvents.SESSION_LIST, Object.class, (client, ignored, ack) -> sendSessionList(client));
 		server.addEventListener(DedicatedSocketEvents.SESSION_CREATE, DedicatedCreateSessionPayload.class, (client, payload, ack) -> create(client, payload));
 		server.addEventListener(DedicatedSocketEvents.SESSION_JOIN, DedicatedJoinSessionPayload.class, (client, payload, ack) -> join(client, payload));
-		server.addEventListener(DedicatedSocketEvents.SESSION_AUTO_JOIN, Object.class, (client, ignored, ack) -> autoJoin(client));
+		server.addEventListener(DedicatedSocketEvents.SESSION_AUTO_JOIN, JsonNode.class, (client, payload, ack) -> autoJoin(client, payload));
 		server.addEventListener(DedicatedSocketEvents.SESSION_LEAVE, Object.class, (client, ignored, ack) -> leave(client));
 		server.addEventListener(DedicatedSocketEvents.SYNC_INITIAL_REQUEST, Object.class, (client, ignored, ack) -> sendInitialSync(client));
 		server.addEventListener(DedicatedSocketEvents.NETWORK_MESSAGE, DedicatedNetworkMessage.class, (client, message, ack) -> message(client, message));
@@ -192,11 +192,11 @@ public class DedicatedSocketHandler {
 			SessionEntryTiming timing = SessionEntryTiming.begin(requestedAt);
 			try {
 				if (payload.sessionId().equals(state.sessionId())) {
-					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), payload.invitePassword()));
+					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), payload.invitePassword(), payload.planet()));
 					return;
 				}
 				leaveCurrentSession(client, state);
-				enterSession(client, state.playerId(), sessions.join(state.playerId(), payload.sessionId(), payload.invitePassword()));
+				enterSession(client, state.playerId(), sessions.join(state.playerId(), payload.sessionId(), payload.invitePassword(), payload.planet()));
 			} catch (DedicatedSessionException error) {
 				error(client, error.getCode(), error.getMessage());
 			} catch (ServerLockLostException error) {
@@ -209,19 +209,20 @@ public class DedicatedSocketHandler {
 		}
 	}
 
-	private void autoJoin(SocketIOClient client) {
+	private void autoJoin(SocketIOClient client, JsonNode payload) {
 		long requestedAt = System.nanoTime();
 		try (var playerScope = playerOperations.acquire(playerKey(client))) {
 			ClientState state = requireClient(client);
 			if (state == null) return;
 			SessionEntryTiming timing = SessionEntryTiming.begin(requestedAt);
 			try {
-				if (state.sessionId() != null) {
-					enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), null));
+				String planet = DedicatedSessionRegistry.normalizePlanet(payload == null ? null : payload.path("planet").asText(null));
+                if (state.sessionId() != null && planet.equals(sessions.planetOf(state.sessionId()))) {
+                    enterSession(client, state.playerId(), sessions.join(state.playerId(), state.sessionId(), null));
 					return;
 				}
 				leaveCurrentSession(client, state);
-				enterSession(client, state.playerId(), sessions.autoJoin(state.playerId()));
+				enterSession(client, state.playerId(), sessions.autoJoin(state.playerId(), planet));
 			} catch (DedicatedSessionException error) {
 				error(client, error.getCode(), error.getMessage());
 			} catch (ServerLockLostException error) {
@@ -283,7 +284,9 @@ public class DedicatedSocketHandler {
 		}
 		if (isTransientActivity(message.type())
 				&& !activityLeases.accepts(client.getSessionId(), message.activityLease())) return;
-		DedicatedNetworkMessage trusted = sanitize(message, state.playerId());
+		if ("transform".equals(message.type())
+                && !java.util.Objects.equals(sessions.planetOf(state.sessionId()), message.data().path("scene").asText())) return;
+        DedicatedNetworkMessage trusted = sanitize(message, state.playerId());
 		if ("snowTrail".equals(message.type())) {
 			handleSnowTrail(client, state, trusted);
 			return;
