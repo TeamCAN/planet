@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 
-export function prepareInvisiblePlayerReveal(playerRoot: THREE.Object3D, dissolveRoot: THREE.Object3D, onReady: () => void) {
+export function prepareInvisiblePlayerReveal(
+  playerRoot: THREE.Object3D,
+  dissolveRoot: THREE.Object3D,
+  onReady: () => void,
+  getRootVisibility?: () => boolean,
+) {
   const originalRootVisibility = playerRoot.visible;
   const originalDissolveVisibility = dissolveRoot.visible;
   const originalScales = new Map<THREE.Object3D, THREE.Vector3>();
@@ -19,7 +24,8 @@ export function prepareInvisiblePlayerReveal(playerRoot: THREE.Object3D, dissolv
     }
   });
   const restore = () => {
-    playerRoot.visible = originalRootVisibility;
+    // Spawn resolution can change visibility while the two-frame warmup runs.
+    playerRoot.visible = getRootVisibility ? getRootVisibility() : originalRootVisibility;
     dissolveRoot.visible = originalDissolveVisibility;
     originalScales.forEach((scale, object) => object.scale.copy(scale));
     originalWarmupFlags.forEach((flag, object) => {
