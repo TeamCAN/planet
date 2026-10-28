@@ -49,3 +49,25 @@ for (const resolveAfterFrame of [0, 1]) {
   cancel();
 }
 console.log('Player reveal preserves visibility when respawn resolves during warmup');
+
+for (const stage of [0, 1, 2]) {
+  for (const latestVisibility of [false, true]) {
+    const root = new Group(); root.visible = !latestVisibility;
+    const dissolve = new Group(); dissolve.visible = false; root.add(dissolve);
+    const mesh = new Mesh(); mesh.scale.set(2, 3, 4);
+    const light = new PointLight(); light.visible = false; dissolve.add(mesh, light);
+    let visible = root.visible;
+    let ready = 0;
+    const cancel = prepareInvisiblePlayerReveal(root, dissolve, () => ready++, () => visible);
+    visible = latestVisibility;
+    for (let frame = 0; frame < stage; frame++) tick();
+    cancel(); cancel(); tick(); tick();
+    assert.equal(root.visible, latestVisibility, 'completion and cancellation use current spawn visibility');
+    assert.equal(ready, stage === 2 ? 1 : 0);
+    assert.deepEqual(mesh.scale.toArray(), [2, 3, 4]);
+    assert.equal(mesh.userData.spawnWarmup, undefined);
+    assert.equal(light.visible, false);
+    assert.equal(frames.size, 0);
+  }
+}
+console.log('Player reveal restores current visibility on completion and cancellation');
