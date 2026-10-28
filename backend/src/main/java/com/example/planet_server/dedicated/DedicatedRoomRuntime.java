@@ -47,8 +47,8 @@ public class DedicatedRoomRuntime {
 	private static final double ENEMY_BASE_HP = 100;
 	private static final int MAX_ENEMY_PROJECTILES = 128;
 	private static final double ENEMY_ELITE_HP_MULTIPLIER = 4;
-	private static final double ENEMY_BASE_MOVE_SPEED = 3.2;
-	private static final double ENEMY_ELITE_MOVE_SPEED = 2.4;
+	private static final double ENEMY_BASE_MOVE_SPEED = 2.56;
+	private static final double ENEMY_ELITE_MOVE_SPEED = 1.92;
 	private static final double ENEMY_MOVE_SEPARATION_RADIUS = 3.4;
 	private static final double ENEMY_SEPARATION_STRENGTH = 1.35;
 	private static final double ENEMY_MAX_SEPARATION_TO_CHASE_RATIO = 0.5;
@@ -106,7 +106,7 @@ public class DedicatedRoomRuntime {
 	// Boss hunter: appears once someone reaches this level and chases the highest-level player in the room.
 	static final int BOSS_MIN_LEVEL = 8;
 	static final long BOSS_RESPAWN_MS = 90_000;
-	static final double BOSS_HP_MULTIPLIER = 5, BOSS_DAMAGE_MULTIPLIER = 2.5, BOSS_MOVE_SPEED = 5.4;
+	static final double BOSS_HP_MULTIPLIER = 5, BOSS_DAMAGE_MULTIPLIER = 2.5, BOSS_MOVE_SPEED = 4.32;
 	private static final int BOSS_DROP_COUNT = 5;
 	static final long GRENADE_PACK_INTERVAL_MS = 40_000;
 	private static final int GRENADE_PACKS_PER_PLAYER = 1;
