@@ -1,3 +1,4 @@
+import { SESSION_ENTRY_TIMEOUT_MS, SessionEntryError } from '../sessionEntryError';
 import { acceptsSessionEntry, sessionPlanet } from '../sessionPlanet';
 import { useCharacterAppearanceStore } from '@/features/player/stores/useCharacterAppearanceStore';
 import { SessionEventGate, type SessionEnvelope, type HitscanResult } from "../combatProtocol";
@@ -616,7 +617,7 @@ export const useServerNetwork = () => {
     cancelSessionRequestRef.current?.();
     const socket = socketRef.current;
     if (!socket?.connected) { reject(new Error('실시간 서버에 연결되지 않았습니다.')); return; }
-    const timer = window.setTimeout(() => { cleanup(); reject(new Error('실시간 세션 참가 시간이 초과되었습니다.')); }, 8000);
+    const timer = window.setTimeout(() => { cleanup(); reject(new SessionEntryError('SESSION_TIMEOUT', '실시간 세션 참가 시간이 초과되었습니다.')); }, SESSION_ENTRY_TIMEOUT_MS);
     const requestId = String(++sessionRequestSequence.current);
     const joined = (joinedPayload: JoinedSessionPayload) => {
       if (joinedPayload.requestId !== requestId || joinedPayload.session?.planet !== payload.planet) return;
@@ -624,9 +625,9 @@ export const useServerNetwork = () => {
       if (target && joinedPayload.sessionId !== target) return;
       cleanup(); resolve(joinedPayload);
     };
-    const failed = (failedPayload: { message: string; requestId?: string }) => {
+    const failed = (failedPayload: { code: string; message: string; requestId?: string }) => {
       if (failedPayload.requestId !== undefined && failedPayload.requestId !== requestId) return;
-      cleanup(); reject(new Error(failedPayload.message));
+      cleanup(); reject(new SessionEntryError(failedPayload.code, failedPayload.message));
     };
     const cleanup = () => {
       window.clearTimeout(timer); socket.off(socketEvents.joinedSession, joined); socket.off(socketEvents.sessionError, failed);
