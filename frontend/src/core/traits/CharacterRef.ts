@@ -262,6 +262,11 @@ export class Character {
     );
 
     const computed = this.characterController.computedMovement();
+    // The full capsule can rest on a rock edge that the smaller foot probe misses.
+    // Do not accumulate falling speed while Rapier is already supporting the body.
+    if (this.verticalVelocity < 0 && this.characterController.computedGrounded()) {
+      this.verticalVelocity = -0.1;
+    }
 
     this.targetTranslation = {
       x: currentPos.x + computed.x,
