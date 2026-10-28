@@ -115,3 +115,47 @@ From `backend`:
 ```
 
 Existing unrelated staged/unstaged work is preserved. No push was performed.
+
+## Follow-up: player mesh sinks while the capsule remains supported
+
+The user reported that the original change did not fix the visible issue and
+provided a screenshot of the red body embedded in a flat slab. The previous
+physics regression did not exercise per-frame visual animation, so its passing
+result was insufficient to establish that the displayed character stayed above
+the rock.
+
+`useProceduralPlayerAnimation` was sampling `GROUND_RAY_FILTER`, which excludes
+`OBSTACLE`. On a slab, the capsule can stand on the rock while the animation
+places the body on the lower terrain beneath it. This is separate from the
+previously reproduced falling-speed accumulation.
+Low slabs leave that lower terrain within the animation's five-unit search
+distance; taller rocks can cause the ray to miss and use the safe capsule-bottom
+fallback instead. This explains why the visible symptom depends on rock shape.
+
+The animation now samples both ground and obstacle groups. It also clamps the
+smoothed local support point to the capsule's bottom, so a cached lower terrain
+sample cannot pull the body into the slab during a landing transition.
+
+The new `--rock-visual` browser fixture runs the actual ProceduralPlayerModel and
+measures its body mesh bounds on every animation frame. Terrain is at y 500,
+the slab top at y 501, and the supported capsule origin at y 502.01. Against the
+pre-fix animation, this fails with body bottom y `499.9998910937339`, reproducing
+the screenshot's visual sinking despite a supported capsule. With the fix,
+WebGL and WebGPU keep the body bottom above y `501.0099` during landing,
+airborne animation and a respawn reset. Returning to terrain is also checked to
+avoid leaving the model hovering on a stale rock sample.
+
+```text
+node scripts/test-tps-render-preparation-browser.mjs --rock-visual
+```
+
+Results are recorded in `docs/performance/player-rock-visual.json`. This is an
+isolated actual-model animation fixture; the user's deployed session has not
+been directly inspected. Existing unrelated model/graphics edits remain outside
+these commits, and no push is performed.
+
+Follow-up checkpoints: `87b307ac` adds the failing visual regression;
+`c27600a6` fixes support-surface sampling and landing interpolation. The final
+actual-model browser run passes on WebGL and WebGPU, along with the existing
+6,480-frame slab movement test and jump-support test. Targeted ESLint and
+`tsc -b --pretty false` also pass after the final changes.
