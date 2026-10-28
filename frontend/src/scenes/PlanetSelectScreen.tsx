@@ -1,3 +1,4 @@
+import { planetEntryErrorMessage } from '@/features/network/sessionEntryError';
 import { preparePlanetAccess } from './entry/planetAccess';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -159,9 +160,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       launchAbortRef.current = null;
       if (!controller.signal.aborted) {
         console.error('행성 입장 준비 실패', error);
-        setLaunchError(error instanceof Error && error.message === 'Session connection timed out'
-          ? 'Could not join a session. Please try again.'
-          : 'Planet entry failed. Please try again.');
+        setLaunchError(planetEntryErrorMessage(error));
         useSpawnStore.getState().clearLandingPlan();
         useEntryUiStore.getState().setResourcesReady(false);
         setEntryPlanetMotionTarget('select');
