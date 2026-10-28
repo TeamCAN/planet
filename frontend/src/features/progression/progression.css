@@ -1,4 +1,5 @@
 .progression-hud { position: fixed; top: max(22px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(400px, 48vw); color: #eff5ff; z-index: 1100; font: 13px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.progression-hud--touch { top: max(22px, env(safe-area-inset-top)); bottom: auto; }
 .progression-hud__line { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
 .progression-hud progress { display: block; width: 100%; height: 8px; accent-color: #7fe3ca; }
 .progression-hud button { color: #edf7ff; background: #1b2d3d; border: 1px solid #688297; border-radius: 8px; padding: 10px 14px; cursor: pointer; font: inherit; pointer-events: auto; }
