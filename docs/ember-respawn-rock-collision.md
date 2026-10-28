@@ -159,3 +159,29 @@ Follow-up checkpoints: `87b307ac` adds the failing visual regression;
 actual-model browser run passes on WebGL and WebGPU, along with the existing
 6,480-frame slab movement test and jump-support test. Targeted ESLint and
 `tsc -b --pretty false` also pass after the final changes.
+
+## Cloudflare deployment failure investigation
+
+The supplied Cloudflare notification reports a failed deployment of
+`95f62bb61a3b736b1ec6ed214170d1fdeae55aa8` (deployment
+`de25ff03-e577-4baa-86e1-d1abfb7ceac1`). The user cannot access the deployment
+logs, and the connected GitHub account cannot read this repository's check
+details. No Cloudflare error message or failing stage has been obtained.
+
+Local verification on 2026-10-28:
+
+- `git ls-remote` confirms the remote fix branch points to `95f62bb6`.
+- The existing workspace passes the full `npm.cmd run build` command.
+- A separate detached checkout of exactly `95f62bb6`, excluding all uncommitted
+  work, passes `npm.cmd ci --no-audit --no-fund` followed by
+  `npm.cmd run build`, including TypeScript and Vite production bundling.
+- Verification uses Node `v22.23.1`, npm `10.9.8`, and the committed lockfile.
+- No import filename case mismatches were found in the checked source/build
+  paths. The clean build emits 156 files; its largest file is 5,575,896 bytes.
+
+These results do not establish why Cloudflare failed. Deployment settings,
+environment/toolchain differences and service failures remain unverified.
+No application or deployment configuration is changed on speculation, and no
+push or deployment retry is performed. A project account with access to build
+logs or a new deployment attempt's error output is needed to identify the
+Cloudflare-specific failure.
