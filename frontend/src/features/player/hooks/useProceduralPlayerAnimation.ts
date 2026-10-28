@@ -28,6 +28,8 @@ const DISTANCE_HOP_CYCLES_PER_UNIT = 0.13;
 const MAX_VISUAL_SLOPE = THREE.MathUtils.degToRad(28);
 const GROUND_SEARCH_HEIGHT = 2;
 const GROUND_SEARCH_DISTANCE = 5;
+// Model placement must use the same solid support surfaces as player movement.
+const VISUAL_SUPPORT_GROUPS = COLLISION_GROUPS.GROUND_RAY_FILTER | (COLLISION_GROUPS.OBSTACLE >>> 16);
 
 const HOP_CURVE: readonly CurveKey[] = [
   [0, 0],
@@ -243,7 +245,7 @@ export function useProceduralPlayerAnimation({
         GROUND_SEARCH_DISTANCE,
         groundQuery.current,
         undefined,
-        COLLISION_GROUPS.GROUND_RAY_FILTER,
+        VISUAL_SUPPORT_GROUPS,
       );
     }
 
@@ -273,6 +275,8 @@ export function useProceduralPlayerAnimation({
 
       _localGroundPoint.copy(groundPointRef.current);
       root.worldToLocal(_localGroundPoint);
+      // A smoothed sample from lower terrain must not pull the body into a newly landed-on rock.
+      _localGroundPoint.y = Math.max(colliderBottom, _localGroundPoint.y);
       root.getWorldQuaternion(_worldQuaternion);
       _inverseWorldQuaternion.copy(_worldQuaternion).invert();
       _localGroundNormal.copy(groundNormalRef.current).applyQuaternion(_inverseWorldQuaternion).normalize();
