@@ -38,3 +38,9 @@ Verification covers same-planet matching, different-planet isolation, explicit j
 5. `fix: clear residual state when switching sessions`
 
 No worktree was created and no push was performed.
+
+## Landing admission regression (user console report)
+
+The console reaches `socket-connected`, then `select-yielded`, and reports `Session connection timed out` after 20 seconds without `session-join-request`.
+`PlanetSelectScreen` awaits session admission and initial sync before changing to the gameplay scene. Disabling selector auto-match without adding an explicit selected-planet admission request created a circular wait: the scene cannot change before joining, while auto-match cannot run before the scene changes.
+The correction must explicitly admit the chosen planet before landing preparation and retain that exact admitted planet's room during the selector-to-gameplay transition. Merely restoring generic lobby auto-match would reintroduce cross-planet matching.
