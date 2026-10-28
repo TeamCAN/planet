@@ -5,5 +5,9 @@ public record DedicatedCreateSessionPayload(
 		Integer maxPlayers,
 		Boolean autoMatch,
 		Boolean inviteOnly,
-		String invitePassword) {
+		String invitePassword,
+        String planet) {
+    public DedicatedCreateSessionPayload(String sessionName, Integer maxPlayers, Boolean autoMatch, Boolean inviteOnly, String invitePassword) {
+        this(sessionName, maxPlayers, autoMatch, inviteOnly, invitePassword, "PLANET");
+    }
 }

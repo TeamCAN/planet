@@ -11,6 +11,19 @@ import com.corundumstudio.socketio.*;
 import com.example.planet_server.dedicated.dto.*;
 
 class SessionAuthorityTest {
+    @Test void autoJoinAnotherPlanetLeavesOldRoomBeforeEnteringNewRoom() throws Exception {
+        var socket = socket("player", "ember");
+        var snow = new DedicatedSessionView("snow", "Snow", List.of("player"), 8, true, false, 1, 1, "PLANET");
+        when(sessions.autoJoin("player", "PLANET")).thenReturn(snow);
+        invoke("autoJoin", new Class<?>[] { SocketIOClient.class, com.fasterxml.jackson.databind.JsonNode.class },
+                socket, CombatAuthorityTest.JSON.createObjectNode().put("planet", "PLANET"));
+        assertThat(clients.get(socket).orElseThrow().sessionId()).isEqualTo("snow");
+        verify(socket).leaveRoom("ember");
+        verify(socket).joinRoom("snow");
+        verify(sessions).leave("player", "ember");
+        assertThat(runtime.initialSync("ember")).isEmpty();
+    }
+
     final SocketIOServer server = mock(SocketIOServer.class, RETURNS_DEEP_STUBS);
     final DedicatedClientRegistry clients = new DedicatedClientRegistry();
     final DedicatedSessionRegistry sessions = mock(DedicatedSessionRegistry.class);
@@ -24,7 +37,7 @@ class SessionAuthorityTest {
         UUID id = UUID.randomUUID(); when(socket.getSessionId()).thenReturn(id);
         when(server.getClient(id)).thenReturn(socket);
         clients.authenticate(socket, player);
-        if (room != null) { runtime.createRoom(room); clients.join(socket, room); }
+        if (room != null) { runtime.createRoom(room); clients.join(socket, room); when(sessions.planetOf(room)).thenReturn("EMBER_PLANET"); }
         return socket;
     }
     void invoke(String name, Class<?>[] types, Object... args) throws Exception {
@@ -115,7 +128,7 @@ class SessionAuthorityTest {
                 "a", "Auto", List.of("player"), 8, true, false, 1000L, 1000L);
         when(sessions.join("player", "a", null)).thenReturn(current);
 
-        invoke("autoJoin", new Class<?>[] { SocketIOClient.class }, socket);
+        invoke("autoJoin", new Class<?>[] { SocketIOClient.class, com.fasterxml.jackson.databind.JsonNode.class }, socket, CombatAuthorityTest.JSON.createObjectNode().put("planet", "EMBER_PLANET"));
 
         assertThat(clients.get(socket).orElseThrow().sessionId()).isEqualTo("a");
         verify(sessions).join("player", "a", null);
@@ -128,13 +141,13 @@ class SessionAuthorityTest {
         SocketIOClient socket = socket("player", "a");
         DedicatedSessionView current = new DedicatedSessionView(
                 "a", "Room", List.of("player"), 8, false, false, 1000L, 1000L);
-        when(sessions.join("player", "a", null)).thenReturn(current);
+        when(sessions.join("player", "a", null, null)).thenReturn(current);
 
         invoke("join", new Class<?>[] { SocketIOClient.class, DedicatedJoinSessionPayload.class }, socket,
                 new DedicatedJoinSessionPayload("a", null));
 
         assertThat(clients.get(socket).orElseThrow().sessionId()).isEqualTo("a");
-        verify(sessions).join("player", "a", null);
+        verify(sessions).join("player", "a", null, null);
         verify(sessions, never()).leave(anyString(), anyString());
         verify(socket, never()).leaveRoom("a");
     }
@@ -153,7 +166,7 @@ class SessionAuthorityTest {
 
     @Test void failedTargetJoinDoesNotRestoreAuthorityToPreviousRoom() throws Exception {
         SocketIOClient socket = socket("player", "a");
-        when(sessions.join("player", "b", null)).thenThrow(new IllegalStateException("join failed"));
+        when(sessions.join("player", "b", null, null)).thenThrow(new IllegalStateException("join failed"));
         invoke("join", new Class<?>[] { SocketIOClient.class, DedicatedJoinSessionPayload.class }, socket,
                 new DedicatedJoinSessionPayload("b", null));
         assertThat(clients.get(socket).orElseThrow().sessionId()).isNull();
