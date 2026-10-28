@@ -49,6 +49,30 @@ class FirebaseDedicatedServerLeaseTest {
         } finally { pending.complete(null); lease.destroy(); }
     }
 
+    @Test void completionDuringTimeoutHandlingStillHasToBeObserved() throws Exception {
+        var context = new CloseCountingContext();
+        var lease = spy(new FirebaseDedicatedServerLease(mock(FirebaseAdminProvider.class), context,
+                new DedicatedRtdbPaths(""), OWNER, "a-long-random-secret", 10, 60, 1));
+        ReflectionTestUtils.setField(lease, "active", true);
+        var pending = new CompletableFuture<Void>();
+        doReturn(pending, CompletableFuture.<Void>completedFuture(null)).when(lease).refreshHeartbeat();
+        doAnswer(invocation -> {
+            RuntimeException error = invocation.getArgument(0);
+            if (!(error instanceof ServerLockLostException)) {
+                pending.completeExceptionally(new ServerLockLostException("replacement during timeout"));
+            }
+            invocation.callRealMethod();
+            return null;
+        }).when(lease).handleHeartbeatFailure(any(RuntimeException.class));
+        try {
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            assertThat(ReflectionTestUtils.getField(lease, "pendingHeartbeat")).isSameAs(pending);
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            assertThat(context.closed.await(1, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            verify(lease, times(1)).refreshHeartbeat();
+        } finally { lease.destroy(); }
+    }
+
     @Test void lockLossCompletingBetweenHeartbeatTicksCannotBeOverwritten() throws Exception {
         var context = new CloseCountingContext();
         var lease = spy(new FirebaseDedicatedServerLease(mock(FirebaseAdminProvider.class), context,
