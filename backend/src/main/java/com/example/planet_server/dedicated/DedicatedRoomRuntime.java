@@ -671,6 +671,7 @@ public class DedicatedRoomRuntime {
 			Vec3 candidate = randomSpawnPosition(hunted.position(), random, tuning.spawnMinRadius(), tuning.spawnMaxRadius());
 			if (!isClearOfEnemies(room, candidate) || !isAboveWater(candidate)) continue;
 			candidate = groundPosition(candidate, true);
+			if (CombatRocks.ember().contains(candidate, true)) continue;
 			double maxHp = ENEMY_BASE_HP * ENEMY_ELITE_HP_MULTIPLIER * BOSS_HP_MULTIPLIER * tuning.hpMultiplier().at(huntedLevel);
 			String id = "enemy-server-" + room.nextEnemyId.getAndIncrement();
 			room.enemies.put(id, new AtomicReference<>(new EnemySnapshot(id, candidate.toPosition(), uprightRotation(candidate),
@@ -909,7 +910,7 @@ public class DedicatedRoomRuntime {
                 double chaseSpeed = now < room.staggerUntil.getOrDefault(enemyId, 0L) ? 0 : currentSnapshot.moveSpeed() * speedScale;
                 double chaseStep = Math.min(chaseSpeed * deltaSeconds, maxStep);
                 Vec3 candidatePosition = position.add(moveDirectionNorm.scale(chaseStep)).add(impulse.scale(deltaSeconds));
-                Vec3 nextPosition = CombatStructures.move(position, groundPosition(candidatePosition, currentSnapshot.isElite()), currentSnapshot.isElite());
+                Vec3 nextPosition = CombatRocks.ember().move(position, groundPosition(candidatePosition, currentSnapshot.isElite()), currentSnapshot.isElite());
                 if (spot != null) room.meleeSlots.reportProgress(enemyId, chaseStep > 1e-3 && nextPosition.distanceTo(position) < chaseStep * 0.25, now);
                 Vec3 remainingImpulse = impulse.scale(Math.exp(-7 * deltaSeconds));
                 if (remainingImpulse.lengthSq() < 0.01) { room.knockbacks.remove(enemyId); room.staggerUntil.remove(enemyId); }
@@ -1940,6 +1941,7 @@ public class DedicatedRoomRuntime {
 			boolean isElite = random.nextDouble() < tuning.eliteChance().at(level);
 			EnemyType type = tuning.pickType(level, random);
 			candidate = groundPosition(candidate, isElite);
+			if (CombatRocks.ember().contains(candidate, isElite)) continue;
 			boolean ranged = type == EnemyType.RANGED;
 			double maxHp = ENEMY_BASE_HP * (ranged ? tuning.ranged().hpMultiplier() : 1)
 					* (isElite ? ENEMY_ELITE_HP_MULTIPLIER : 1) * tuning.hpMultiplier().at(level);
