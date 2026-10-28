@@ -19,6 +19,9 @@ try {
     assert.equal(defaults.graphics.preset, expected);
     assert.deepEqual(defaults.graphics.values, GRAPHICS_SNAPSHOTS[expected].values);
     assert.equal(createGraphicsSettingsStore().getState().requestedPreset, expected);
+    const failingStore = createGraphicsSettingsStore();
+    failingStore.getState().failApply(0, new Error('renderer failed'));
+    assert.equal(failingStore.getState().requestedPreset, expected);
     assert.equal(loadGraphicsPreset({ getItem: () => null, setItem: () => {} }), expected);
     assert.equal(loadGraphicsPreset({ getItem: () => 'invalid', setItem: () => {} }), expected);
     assert.equal(loadGraphicsPreset({ getItem: () => { throw new Error('blocked'); }, setItem: () => {} }), expected);

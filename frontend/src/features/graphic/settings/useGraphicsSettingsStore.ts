@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { defaultGraphicsPreset } from './defaultGraphicsPreset';
 import { cloneGraphics, GRAPHICS_SNAPSHOTS, graphicsEqual } from './snapshots';
 import { validateGraphicsSettings } from './validateGraphicsSettings';
 import type { EffectiveGraphics, GraphicsPatch, GraphicsPresetId, GraphicsSnapshots, GraphicsValues } from './types';
@@ -36,7 +37,7 @@ interface GraphicsSettingsState {
   failApply: (revision: number, error: unknown) => void;
 }
 
-export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'high') {
+export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = defaultGraphicsPreset()) {
   return create<GraphicsSettingsState>((set, get) => {
     function finishIfReady() {
       const state = get();
@@ -138,7 +139,7 @@ export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'h
           set({ status: 'error', error: `복구 실패: ${message}` });
           return;
         }
-        const fallback = state.applied ?? { values: GRAPHICS_SNAPSHOTS.high.values, preset: 'high' as const };
+        const fallback = state.applied ?? { values: GRAPHICS_SNAPSHOTS[initialPreset].values, preset: initialPreset };
         set({
           requested: cloneGraphics(fallback.values), requestedPreset: fallback.preset,
           revision: state.revision + 1, status: 'recovering', origin: 'recovery', error: `적용 실패: ${message}`,
