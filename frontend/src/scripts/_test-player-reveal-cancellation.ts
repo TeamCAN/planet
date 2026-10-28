@@ -28,3 +28,24 @@ for (const stage of [0, 1, 2]) {
   assert.equal(frames.size, 0);
 }
 console.log('Player reveal cancellation before/after scheduling and completion passed');
+
+// Ember retains the player while resolving a new spawn. The root becomes visible
+// before the two-frame material warmup finishes, and must stay visible afterward.
+for (const resolveAfterFrame of [0, 1]) {
+  const root = new Group(); root.visible = false;
+  const dissolve = new Group(); dissolve.visible = false; root.add(dissolve);
+  const mesh = new Mesh(); mesh.scale.set(2, 3, 4); dissolve.add(mesh);
+  let ready = 0;
+  let visible = false;
+  const cancel = prepareInvisiblePlayerReveal(root, dissolve, () => ready++, () => visible);
+  for (let frame = 0; frame < resolveAfterFrame; frame++) tick();
+  visible = true;
+  root.visible = true;
+  for (let frame = resolveAfterFrame; frame < 2; frame++) tick();
+  assert.equal(ready, 1);
+  assert.equal(root.visible, true, 'completed respawn must not restore stale hidden visibility');
+  assert.deepEqual(mesh.scale.toArray(), [2, 3, 4]);
+  assert.equal(mesh.userData.spawnWarmup, undefined);
+  cancel();
+}
+console.log('Player reveal preserves visibility when respawn resolves during warmup');
