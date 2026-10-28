@@ -1,3 +1,4 @@
+import { sessionPlanet } from '../sessionPlanet';
 import { useCharacterAppearanceStore } from '@/features/player/stores/useCharacterAppearanceStore';
 import { SessionEventGate, type SessionEnvelope, type HitscanResult } from "../combatProtocol";
 import { ActivityConnection, ACTIVITY_PROTOCOL_VERSION, ACTIVITY_MAX_RTT_MS } from '../activityConnection';
@@ -151,8 +152,16 @@ const forgetSessionId = () => {
   catch { /* 세션 저장소를 사용할 수 없는 환경에서는 메모리 상태만 초기화 */ }
 };
 
+const getPlanet = () => {
+  const scene = useSceneStore.getState();
+  return sessionPlanet(scene.currentScene, scene.lastGameScene);
+};
+
 export const useServerNetwork = () => {
   const socketRef = useRef<Socket | null>(null);
+  const expectedPlanetRef = useRef<string | null>(null);
+  const cancelSessionRequestRef = useRef<(() => void) | null>(null);
+  const selectedPlanet = useSceneStore(state => sessionPlanet(state.currentScene, state.lastGameScene));
   const roomIdRef = useRef('');
   const reconnectSessionRef = useRef('');
   // Keep the world identity across transport failures; the event gate is cleared offline.
@@ -444,7 +453,7 @@ export const useServerNetwork = () => {
         setConnectionState('connected');
         const current = roomIdRef.current;
         reconnectSessionRef.current = current;
-        if (current) socket.emit(socketEvents.joinSession, { sessionId: current, invitePassword: invitePasswordRef.current });
+        if (current) socket.emit(socketEvents.joinSession, { sessionId: current, invitePassword: invitePasswordRef.current, planet: expectedPlanetRef.current });
       });
       socket.on('disconnect', (reason) => {
         console.warn('[Socket.IO] 연결 해제', { reason, sessionId: roomIdRef.current });
@@ -460,7 +469,7 @@ export const useServerNetwork = () => {
       });
       socket.on(socketEvents.joinedSession, (joined: JoinedSessionPayload) => {
         reconnectSessionRef.current = '';
-        if (!socket.connected) return;
+        if (!socket.connected || !expectedPlanetRef.current || joined.session?.planet !== expectedPlanetRef.current) return;
         markLoading('session-joined');
         if (!joined.generation || joined.activityProtocolVersion !== ACTIVITY_PROTOCOL_VERSION) {
           socket.disconnect();
@@ -571,6 +580,8 @@ export const useServerNetwork = () => {
       socket.connect();
     }).catch(error => { console.error('[Socket.IO] 연결 실패', error); useNetworkStore.setState({ connectionCheckComplete: true }); setConnectionState('disconnected'); });
     return () => {
+      expectedPlanetRef.current = null;
+      cancelSessionRequestRef.current?.();
       disposed = true; window.clearInterval(activityTimer); window.clearInterval(snowSubscriptionTimer);
       socketRef.current?.offAny(); socketRef.current?.removeAllListeners(); socketRef.current?.close();
       socketRef.current = null;
@@ -597,12 +608,22 @@ export const useServerNetwork = () => {
   }), []);
 
   const requestSocketSession = useCallback((eventName: string, payload: unknown) => new Promise<JoinedSessionPayload>((resolve, reject) => {
+    cancelSessionRequestRef.current?.();
     const socket = socketRef.current;
     if (!socket?.connected) { reject(new Error('실시간 서버에 연결되지 않았습니다.')); return; }
     const timer = window.setTimeout(() => { cleanup(); reject(new Error('실시간 세션 참가 시간이 초과되었습니다.')); }, 8000);
-    const joined = (joinedPayload: JoinedSessionPayload) => { cleanup(); resolve(joinedPayload); };
+    const joined = (joinedPayload: JoinedSessionPayload) => {
+      if (joinedPayload.session?.planet !== (payload as { planet?: string }).planet) return;
+      const target = (payload as { sessionId?: string }).sessionId;
+      if (target && joinedPayload.sessionId !== target) return;
+      cleanup(); resolve(joinedPayload);
+    };
     const failed = (failedPayload: {message:string}) => { cleanup(); reject(new Error(failedPayload.message)); };
-    const cleanup = () => { window.clearTimeout(timer); socket.off(socketEvents.joinedSession, joined); socket.off(socketEvents.sessionError, failed); };
+    const cleanup = () => {
+      window.clearTimeout(timer); socket.off(socketEvents.joinedSession, joined); socket.off(socketEvents.sessionError, failed);
+      cancelSessionRequestRef.current = null;
+    };
+    cancelSessionRequestRef.current = () => { cleanup(); reject(new Error('Session entry cancelled.')); };
     socket.on(socketEvents.joinedSession, joined); socket.on(socketEvents.sessionError, failed);
     reconnectSessionRef.current = '';
     activityConnection.current.clear();
@@ -611,10 +632,12 @@ export const useServerNetwork = () => {
     snowSyncRef.current?.reset();
     selectedSnowChunksRef.current = [];
     useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: {} });
+    expectedPlanetRef.current = (payload as { planet: string }).planet;
     socket.emit(eventName, payload);
   }), []);
 
   const activateRoom = useCallback((joined: JoinedSessionPayload) => {
+    if (!expectedPlanetRef.current || joined.session?.planet !== expectedPlanetRef.current) return;
     receivedImpactsRef.current.clear();
     lastLocalSnowballRef.current = null;
     const targetRoomId = joined.sessionId;
@@ -632,6 +655,7 @@ export const useServerNetwork = () => {
   const createRoom = useCallback(async (name: string, options: RoomOptions = {}) => {
     forgetSessionId();
     const joined = await requestSocketSession(socketEvents.createSession, {
+      planet: getPlanet(),
       sessionName: name || '새 세션',
       maxPlayers: 8,
       autoMatch: Boolean(options.autoMatch),
@@ -645,14 +669,17 @@ export const useServerNetwork = () => {
 
   const joinRoom = useCallback(async (id: string, password?: string) => {
     forgetSessionId();
-    const joined = await requestSocketSession(socketEvents.joinSession, { sessionId: id, invitePassword: password });
+    const joined = await requestSocketSession(socketEvents.joinSession, { sessionId: id, invitePassword: password, planet: getPlanet() });
     invitePasswordRef.current = password;
     activateRoom(joined);
   }, [activateRoom, requestSocketSession]);
   const leaveRoom = useCallback(async () => {
+    expectedPlanetRef.current = null;
+    cancelSessionRequestRef.current?.();
     reconnectSessionRef.current = '';
     forgetSessionId();
-    const id = roomIdRef.current; if (!id) return;
+    const id = roomIdRef.current;
+    if (!id && !socketRef.current?.connected) return;
     invitePasswordRef.current = undefined;
     activityConnection.current.clear();
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; eventGate.current.clear(); setRoomId(''); setConnectedPlayers([]);
@@ -666,7 +693,7 @@ export const useServerNetwork = () => {
 
   const autoJoinRoom = useCallback(async () => {
     markLoading('session-join-request');
-    const joined = await requestSocketSession(socketEvents.autoJoinSession, {});
+    const joined = await requestSocketSession(socketEvents.autoJoinSession, { planet: getPlanet() });
     invitePasswordRef.current = undefined;
     activateRoom(joined);
     return joined.sessionId;
@@ -749,6 +776,6 @@ export const useServerNetwork = () => {
   }, [canSendActivity, connectionState, disconnectAll, emitMessage, playerId]);
 
   return { playerId, roomId, connectionState,
-    connectedPlayers, sessions, refreshSessions,
+    connectedPlayers, sessions: sessions.filter(session => session.planet === selectedPlanet), refreshSessions,
     createRoom, joinRoom, leaveRoom, disconnectAll, autoJoinRoom };
 };

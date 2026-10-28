@@ -272,6 +272,7 @@ export interface WorldStateData {
 }
 
 export interface RoomDocument {
+    planet: string;
     sessionId: string;
     sessionName: string;
     members: string[];
