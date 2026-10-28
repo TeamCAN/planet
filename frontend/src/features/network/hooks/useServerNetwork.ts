@@ -501,7 +501,7 @@ export const useServerNetwork = () => {
         setRoomId(joined.sessionId);
         const members = joined.session?.members ?? [];
         setConnectedPlayers(members.filter(id => id !== playerId));
-        useNetworkStore.setState({ roomId: joined.sessionId, initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: resolvePlayerColors(joined.playerColorSlots ?? {}) });
+        useNetworkStore.setState({ roomId: joined.sessionId, roomPlanet: joined.session!.planet, initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: resolvePlayerColors(joined.playerColorSlots ?? {}) });
       });
       socket.on(socketEvents.hitscanResult, (payload: HitscanResult & SessionEnvelope) => {
         if (!eventGate.current.accept(payload)) return;
@@ -524,7 +524,7 @@ export const useServerNetwork = () => {
           selectedSnowChunksRef.current = [];
           setRoomId('');
           setConnectedPlayers([]);
-          useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', playerColors: {} });
+          useNetworkStore.setState({ roomId: '', roomPlanet: '', initialSyncRoomId: '', playerColors: {} });
         }
         if (payload.code === 'PROTOCOL_MISMATCH') {
           console.error(payload.message); socket.disconnect();
@@ -592,7 +592,7 @@ export const useServerNetwork = () => {
       socketRef.current = null;
       invitePasswordRef.current = undefined; activityConnection.current.clear(); gate.clear();
       retainedSessionRef.current = { sessionId: '', generation: '' };
-      clearRemoteNetworkState(); useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: {} });
+      clearRemoteNetworkState(); useNetworkStore.setState({ roomId: '', roomPlanet: '', initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: {} });
     };
   }, [handleInitial, handleMessage, handleSessionList, handleSessionUpdated, handleWorld, playerId]);
 
@@ -641,7 +641,7 @@ export const useServerNetwork = () => {
     SnowDepthField.resetWorld();
     snowSyncRef.current?.reset();
     selectedSnowChunksRef.current = [];
-    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: {} });
+    useNetworkStore.setState({ roomId: '', roomPlanet: '', initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: {} });
     expectedPlanetRef.current = payload.planet;
     expectedRequestIdRef.current = requestId;
     socket.emit(eventName, { ...payload, requestId });
@@ -659,7 +659,7 @@ export const useServerNetwork = () => {
     if (uid && localName) emitMessage({ type: 'nameTagSync', data: { peerId: uid, displayName: localName, updatedAt: Date.now() } });
     setConnectedPlayers(members.filter(id => id !== uid));
     useSnowballStore.getState().resetLocalSnowball();
-    useNetworkStore.setState({ roomId: targetRoomId, pendingKnockback: null, lastKnockbackAckId: '',
+    useNetworkStore.setState({ roomId: targetRoomId, roomPlanet: joined.session!.planet, pendingKnockback: null, lastKnockbackAckId: '',
       playerColors: resolvePlayerColors(joined.playerColorSlots ?? {}) });
   }, [emitMessage]);
 
@@ -695,16 +695,16 @@ export const useServerNetwork = () => {
     activityConnection.current.clear();
     socketRef.current?.emit(socketEvents.leaveSession, {}); roomIdRef.current = ''; eventGate.current.clear(); setRoomId(''); setConnectedPlayers([]);
     useSnowballStore.getState().resetLocalSnowball();
-    useNetworkStore.setState({ roomId: '', initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: {} }); clearRemoteNetworkState();
+    useNetworkStore.setState({ roomId: '', roomPlanet: '', initialSyncRoomId: '', pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '', playerColors: {} }); clearRemoteNetworkState();
     SnowDepthField.resetWorld();
     snowSyncRef.current?.reset();
     selectedSnowChunksRef.current = [];
   }, []);
   const disconnectAll = leaveRoom;
 
-  const autoJoinRoom = useCallback(async () => {
+  const autoJoinRoom = useCallback(async (planet = getPlanet()) => {
     markLoading('session-join-request');
-    const joined = await requestSocketSession(socketEvents.autoJoinSession, { planet: getPlanet() });
+    const joined = await requestSocketSession(socketEvents.autoJoinSession, { planet });
     invitePasswordRef.current = undefined;
     activateRoom(joined);
     return joined.sessionId;
@@ -764,7 +764,7 @@ export const useServerNetwork = () => {
       if (payload.awardedScore > 0) useSnowballStore.getState().queueScoreReward(payload.awardedScore);
       emitMessage({ type: 'snowImpactHillCarveResult', data: payload });
     };
-    useNetworkStore.setState({ playerId: uid, connectionState, canSendActivity, syncTransform,
+    useNetworkStore.setState({ playerId: uid, connectionState, requestPlanetSession: autoJoinRoom, canSendActivity, syncTransform,
       syncChat: (data: ChatMessage) => emitMessage({type:'chat', data}), syncNameTag,
       syncSnowball: data => { lastLocalSnowballRef.current = data; emitMessage({type:'snowballSync', data}); },
       syncSnowballImpact: data => emitMessage({type:'snowballImpact', data}),
@@ -784,7 +784,7 @@ export const useServerNetwork = () => {
       broadcastPlayerLeave: () => emitMessage({type:'playerDeathRequest', data:{}}), disconnectAll,
       requestBalanceSync: () => socketRef.current?.emit(socketEvents.balanceSync, {}),
       saveBalance: enemy => socketRef.current?.emit(socketEvents.balanceUpdate, enemy ? { enemy } : { reset: true }) });
-  }, [canSendActivity, connectionState, disconnectAll, emitMessage, playerId]);
+  }, [autoJoinRoom, canSendActivity, connectionState, disconnectAll, emitMessage, playerId]);
 
   return { playerId, roomId, connectionState,
     connectedPlayers, sessions: sessions.filter(session => session.planet === selectedPlanet), refreshSessions,

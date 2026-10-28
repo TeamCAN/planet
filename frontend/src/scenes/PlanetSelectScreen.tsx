@@ -1,3 +1,4 @@
+import { preparePlanetAccess } from './entry/planetAccess';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useCallback, useEffect, useRef, useState } from "react";
 import HtmlButton from "@/features/ui/components/HtmlButton";
@@ -51,27 +52,6 @@ const PLANETS: readonly PlanetOption[] = [
     locked: true,
   },
 ];
-
-function waitForPlanetAccess(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const cleanup = () => { window.clearTimeout(timeout); unsubscribe(); signal.removeEventListener('abort', abort); };
-    const abort = () => { cleanup(); reject(new Error('Planet entry cancelled')); };
-    const check = () => {
-      const network = useNetworkStore.getState();
-      if (signal.aborted) return abort();
-      if (!network.connectionCheckComplete || network.connectionState === 'connecting') return;
-      if (network.connectionState === 'disconnected'
-        || (network.roomId && network.initialSyncRoomId === network.roomId)) {
-        cleanup();
-        resolve();
-      }
-    };
-    const unsubscribe = useNetworkStore.subscribe(check);
-    const timeout = window.setTimeout(() => { cleanup(); reject(new Error('Session connection timed out')); }, 20000);
-    signal.addEventListener('abort', abort, { once: true });
-    check();
-  });
-}
 
 export default function PlanetSelectScreen({ active = true }: { active?: boolean }) {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
@@ -148,10 +128,10 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
       markLoading('select-yielded');
-      await waitForPlanetAccess(controller.signal);
+      await preparePlanetAccess(selectedPlanet.scene, controller.signal);
       markLoading('planet-access-ready', { online: useNetworkStore.getState().connectionState !== 'disconnected' });
       while (!controller.signal.aborted) {
-        await waitForPlanetAccess(controller.signal);
+        await preparePlanetAccess(selectedPlanet.scene, controller.signal);
         const network = useNetworkStore.getState();
         ensureLandingPlan();
         await waitForLandingResources(controller.signal);
