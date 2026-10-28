@@ -354,7 +354,7 @@ class ProgressionAuthorityTest {
             assertThat(event.playerId()).isEqualTo("q");
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 0));
             assertThat(event.damageKind()).isEqualTo(DamageKind.HITSCAN);
-            assertThat(event.damage()).isEqualTo(18);
+            assertThat(event.damage()).isEqualTo(9);
             var wire = JSON.valueToTree(event);
             assertThat(wire.path("sourcePosition").path("y").asDouble()).isEqualTo(500);
             assertThat(wire.path("damageKind").asText()).isEqualTo("HITSCAN");
@@ -398,21 +398,21 @@ class ProgressionAuthorityTest {
         now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
         var base = playerShot(1, "q", "RIFLE");
         assertThat(runtime.applyWeaponFire("a", "p", base)).isTrue();
-        assertThat(runtime.applyHitscanCandidate("a", "p", base).orElseThrow().damage()).isEqualTo(18);
+        assertThat(runtime.applyHitscanCandidate("a", "p", base).orElseThrow().damage()).isEqualTo(9);
         grant("RIFLE_POWER", 5);
         now.addAndGet(1000); player("p"); rival("q", 10);
         var upgraded = playerShot(2, "q", "RIFLE");
         assertThat(runtime.applyWeaponFire("a", "p", upgraded)).isTrue();
-        assertThat(runtime.applyHitscanCandidate("a", "p", upgraded).orElseThrow().damage()).isEqualTo(18 * 1.75);
-        // Full vitality (300) outlasts a full rifle (31.5) for longer than base health outlasts a base rifle.
-        assertThat(300 / (18 * 1.75)).isGreaterThan(100 / 18.0);
+        assertThat(runtime.applyHitscanCandidate("a", "p", upgraded).orElseThrow().damage()).isEqualTo(9 * 1.75);
+        // Full vitality (300) outlasts a full rifle (15.75) for longer than base health outlasts a base rifle.
+        assertThat(300 / (9 * 1.75)).isGreaterThan(100 / 9.0);
         grant("ULT_SNIPER", 1); grant("MASTER_SNIPER", 3);
         now.addAndGet(2000); player("p"); rival("q", 10);
         var sniper = playerShot(3, "q", "PISTOL");
         health().put("q", 300.0);
         assertThat(runtime.applyWeaponFire("a", "p", sniper)).isTrue();
         assertThat(runtime.applyHitscanCandidate("a", "p", sniper).orElseThrow().damage())
-                .isCloseTo(80 * 1.3, org.assertj.core.data.Offset.offset(1e-9));
+                .isCloseTo(40 * 1.3, org.assertj.core.data.Offset.offset(1e-9));
     }
     @Test void katanaCutsBleedEnemiesAndPlayersForFourTicks() throws Exception {
         rival("q", 8);
@@ -422,7 +422,7 @@ class ProgressionAuthorityTest {
         health().put("q", 300.0);
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(1, "none"))).isTrue();
         assertThat(enemyHp("cut")).isEqualTo(680);
-        assertThat(health().get("q")).isEqualTo(230);
+        assertThat(health().get("q")).isEqualTo(265);
         assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 0));
             assertThat(event.damageKind()).isEqualTo(DamageKind.MELEE);
@@ -434,7 +434,7 @@ class ProgressionAuthorityTest {
             runtime.tickProgression("a");
             int applied = Math.min(tick, DedicatedRoomRuntime.KATANA_BLEED_TICKS);
             assertThat(enemyHp("cut")).isEqualTo(680 - 15 * applied);
-            assertThat(health().get("q")).isEqualTo(230 - 15 * applied);
+            assertThat(health().get("q")).isEqualTo(265 - 7.5 * applied);
             var events = runtime.drainContactDamage("a");
             assertThat(events).hasSize(tick <= DedicatedRoomRuntime.KATANA_BLEED_TICKS ? 1 : 0);
             assertThat(events).allSatisfy(event -> {
@@ -452,7 +452,7 @@ class ProgressionAuthorityTest {
         runtime.setTerrain(new CombatCollisionWorld(List.of(new float[] {-20,480,12, 20,480,12, 0,530,12})));
         assertThat(runtime.applyGrenadeThrow("a", "p", grenade("g", 0))).isTrue();
         runtime.applyGrenadeExplode("a", "p", grenade("g", 10));
-        assertThat(health().get("q")).isEqualTo(100 - PvpBalance.GRENADE_MAX_DAMAGE);
+        assertThat(health().get("q")).isEqualTo(100 - PvpBalance.GRENADE_MAX_DAMAGE * .5);
         assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 10));
             assertThat(event.damageKind()).isEqualTo(DamageKind.EXPLOSION);
@@ -463,25 +463,25 @@ class ProgressionAuthorityTest {
         grant("ARMOR", 5);
         assertThat(runtime.applyGrenadeThrow("a", "p", grenade("own", 0))).isTrue();
         runtime.applyGrenadeExplode("a", "p", grenade("own", 3.5));
-        assertThat(health().get("p")).isCloseTo(100 - (75 + (15 - 75) * .5) * .7, org.assertj.core.data.Offset.offset(1e-6));
+        assertThat(health().get("p")).isCloseTo(100 - (75 + (15 - 75) * .5) * .7 * .5, org.assertj.core.data.Offset.offset(1e-6));
     }
     @Test void armorTakesAShareOfPlayerHitsAndStillAFlatPointFromEnemies() throws Exception {
         rival("q", 10);
         now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
         var armor = JSON.createObjectNode(); armor.putObject("ranks").put("ARMOR", 5);
         runtime.progressionRequest("a", "q", "progressionDebugGrant", armor);
-        assertThat(progress("q").stats().pvpDamageTaken()).isEqualTo(1 - 5 * PvpBalance.ARMOR_REDUCTION_PER_RANK);
+        assertThat(progress("q").stats().pvpDamageTaken()).isEqualTo(.5 * (1 - 5 * PvpBalance.ARMOR_REDUCTION_PER_RANK));
         var rifle = playerShot(1, "q", "RIFLE");
         assertThat(runtime.applyWeaponFire("a", "p", rifle)).isTrue();
         assertThat(runtime.applyHitscanCandidate("a", "p", rifle).orElseThrow().damage())
-                .isCloseTo(18 * .7, org.assertj.core.data.Offset.offset(1e-9));
+                .isCloseTo(9 * .7, org.assertj.core.data.Offset.offset(1e-9));
         // A weak rapid weapon keeps the same share instead of being erased by a flat point.
         grant("ULT_LASER", 1);
         now.addAndGet(1000); player("p"); rival("q", 10);
         var laser = playerShot(2, "q", "PISTOL");
         assertThat(runtime.applyWeaponFire("a", "p", laser)).isTrue();
         assertThat(runtime.applyHitscanCandidate("a", "p", laser).orElseThrow().damage())
-                .isCloseTo(6 * .7, org.assertj.core.data.Offset.offset(1e-9));
+                .isCloseTo(3 * .7, org.assertj.core.data.Offset.offset(1e-9));
         // Against enemies armor is unchanged: contact 12 minus 5.
         enemy("contact", 100, 10.3); health().put("q", 100.0);
         now.addAndGet(1000); player("p"); rival("q", 10); runtime.tickEnemyMovement("a");
@@ -492,7 +492,7 @@ class ProgressionAuthorityTest {
         now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 8); rival("far", 60);
         grant("ULT_KATANA", 1);
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(1, "none"))).isTrue();
-        assertThat(health().get("q")).isEqualTo(30);  // 70 from the sweep
+        assertThat(health().get("q")).isEqualTo(65);  // 35 from the sweep
         assertThat(health().get("far")).isEqualTo(100);
         assertThat(health().get("p")).isEqualTo(100);
         grant("ULT_RPG", 1); health().put("q", 100.0);
@@ -500,7 +500,7 @@ class ProgressionAuthorityTest {
         runtime.drainContactDamage("a");
         // The rocket stops on the first player in its path and its blast falls off from there.
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(2, "none"))).isTrue();
-        assertThat(health().get("q")).isEqualTo(40);  // 60 at the centre of the blast
+        assertThat(health().get("q")).isEqualTo(70);  // 30 at the centre of the blast
         assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 8));
             assertThat(event.damageKind()).isEqualTo(DamageKind.EXPLOSION);
