@@ -11,15 +11,28 @@ import com.corundumstudio.socketio.*;
 import com.example.planet_server.dedicated.dto.*;
 
 class SessionAuthorityTest {
+    @Test void failedEntryEchoesItsRequestId() throws Exception {
+        var socket = socket("player", null);
+        when(sessions.join("player", "missing", null, "PLANET"))
+                .thenThrow(new DedicatedSessionException("SESSION_NOT_FOUND", "Missing session."));
+        invoke("join", new Class<?>[] { SocketIOClient.class, DedicatedJoinSessionPayload.class }, socket,
+                new DedicatedJoinSessionPayload("missing", null, "PLANET", "failed-request"));
+        verify(socket).sendEvent(eq(DedicatedSocketEvents.SESSION_ERROR), org.mockito.ArgumentMatchers.<Object>argThat(value ->
+                value instanceof Map<?, ?> map && "failed-request".equals(map.get("requestId"))));
+        assertThat(clients.get(socket).orElseThrow().sessionId()).isNull();
+    }
+
     @Test void autoJoinAnotherPlanetLeavesOldRoomBeforeEnteringNewRoom() throws Exception {
         var socket = socket("player", "ember");
         var snow = new DedicatedSessionView("snow", "Snow", List.of("player"), 8, true, false, 1, 1, "PLANET");
         when(sessions.autoJoin("player", "PLANET")).thenReturn(snow);
         invoke("autoJoin", new Class<?>[] { SocketIOClient.class, com.fasterxml.jackson.databind.JsonNode.class },
-                socket, CombatAuthorityTest.JSON.createObjectNode().put("planet", "PLANET"));
+                socket, CombatAuthorityTest.JSON.createObjectNode().put("planet", "PLANET").put("requestId", "request-snow"));
         assertThat(clients.get(socket).orElseThrow().sessionId()).isEqualTo("snow");
         verify(socket).leaveRoom("ember");
         verify(socket).joinRoom("snow");
+        verify(socket).sendEvent(eq(DedicatedSocketEvents.SESSION_JOINED), org.mockito.ArgumentMatchers.<Object>argThat(value ->
+                value instanceof Map<?, ?> map && "request-snow".equals(map.get("requestId"))));
         verify(sessions).leave("player", "ember");
         assertThat(runtime.initialSync("ember")).isEmpty();
     }
