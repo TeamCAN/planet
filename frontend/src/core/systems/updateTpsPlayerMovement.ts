@@ -11,6 +11,8 @@ import { useProgressionStore } from "@/features/progression/useProgressionStore"
 import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
+import { useTouchInputStore } from "@/features/player/stores/useTouchInputStore";
+
 const _cameraForward = new THREE.Vector3();
 const _cameraRight = new THREE.Vector3();
 const _moveVec = new THREE.Vector3();
@@ -28,6 +30,7 @@ let _lastBoostPressAt = -Infinity;
 
 export function resetTpsPlayerMovementState() {
   clearMovementBurst();
+  useTouchInputStore.getState().consumeBlink();
   _faceCameraUntil = 0;
   _boostWasHeld = false;
   _lastBoostPressAt = -Infinity;
@@ -57,9 +60,11 @@ export const updateTpsPlayerMovement = (world: World, delta: number) => {
 
   const boostPressed = inputs.boost && !_boostWasHeld;
   _boostWasHeld = inputs.boost;
-  let blinkRequested = false;
+  const touchBlink = useTouchInputStore.getState().consumeBlink();
+  let blinkRequested = touchBlink && stats.blinkDistance > 0
+    && now >= useProgressionStore.getState().blinkReadyAt;
   if (boostPressed) {
-    blinkRequested = stats.blinkDistance > 0 && now - _lastBoostPressAt <= BLINK_DOUBLE_TAP_MS
+    blinkRequested = blinkRequested || stats.blinkDistance > 0 && now - _lastBoostPressAt <= BLINK_DOUBLE_TAP_MS
       && now >= useProgressionStore.getState().blinkReadyAt;
     // 발동한 누름은 다음 연타의 첫 번째로 세지 않는다.
     _lastBoostPressAt = blinkRequested ? -Infinity : now;

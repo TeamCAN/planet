@@ -9,12 +9,22 @@ export const emptyTouchMovement: Movement = {
 };
 
 interface TouchInputState extends Movement {
+  blinkRequested: boolean;
+  requestBlink: () => void;
+  consumeBlink: () => boolean;
   setMovement: (movement: Partial<Movement>) => void;
   reset: () => void;
 }
 
-export const useTouchInputStore = create<TouchInputState>((set) => ({
+export const useTouchInputStore = create<TouchInputState>((set, get) => ({
   ...emptyTouchMovement,
+  blinkRequested: false,
+  requestBlink: () => set({ blinkRequested: true }),
+  consumeBlink: () => {
+    const requested = get().blinkRequested;
+    if (requested) set({ blinkRequested: false });
+    return requested;
+  },
   setMovement: (movement) => set(movement),
-  reset: () => set(emptyTouchMovement),
+  reset: () => set({ ...emptyTouchMovement, blinkRequested: false }),
 }));
