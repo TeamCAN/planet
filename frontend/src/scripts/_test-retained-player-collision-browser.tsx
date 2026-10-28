@@ -29,8 +29,9 @@ function Probe({ ready }: { ready: (world: World) => void }) {
 }
 
 export async function testRetainedPlayerCollision(forceWebGL: boolean) {
-  extend({ Group: THREE.Group, Mesh: THREE.Mesh, Points: THREE.Points, PointLight: THREE.PointLight,
-    BoxGeometry: THREE.BoxGeometry, SphereGeometry: THREE.SphereGeometry, MeshBasicMaterial: THREE.MeshBasicMaterial });
+  extend({ Object3D: THREE.Object3D, Group: THREE.Group, Mesh: THREE.Mesh, Points: THREE.Points, PointLight: THREE.PointLight,
+    BoxGeometry: THREE.BoxGeometry, ExtrudeGeometry: THREE.ExtrudeGeometry, SphereGeometry: THREE.SphereGeometry, OctahedronGeometry: THREE.OctahedronGeometry,
+    MeshBasicMaterial: THREE.MeshBasicMaterial, MeshStandardMaterial: THREE.MeshStandardMaterial });
   const ecs = createWorld();
   const canvas = document.createElement('canvas'); document.body.append(canvas);
   const renderer = new THREE.WebGPURenderer({ canvas, forceWebGL }); await renderer.init();
