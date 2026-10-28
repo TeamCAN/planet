@@ -94,7 +94,15 @@ export default function EscapeMenu() {
   };
 
   const handleEscape = useEffectEvent(() => {
-    if (open) void resume();
+    if (open) {
+      resumeRequestRef.current++;
+      resumePendingRef.current = false;
+      setResumeError('');
+      menuInputRef.current?.invalidateLockSession();
+      useCameraUiStore.setState({ menuOpen: false });
+      setOpenedScene(null);
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
     else {
       setResumeError('');
       setOpenedScene(useSceneStore.getState().currentScene);
