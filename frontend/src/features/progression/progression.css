@@ -1,4 +1,4 @@
-.progression-hud { position: fixed; top: max(22px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(400px, 48vw); color: #eff5ff; z-index: 1100; font: 13px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.progression-hud { position: fixed; top: auto; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(400px, 48vw); color: #eff5ff; z-index: 1100; font: 13px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; }
 .progression-hud--touch { top: max(22px, env(safe-area-inset-top)); bottom: auto; }
 .progression-hud__line { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
 .progression-hud progress { display: block; width: 100%; height: 8px; accent-color: #7fe3ca; }
@@ -23,7 +23,7 @@
 .augment-card__text { color: #c6d3df; font-size: 11px; line-height: 1.4; }
 @keyframes augment-offer-in { from { opacity: 0; transform: translate(12px, -50%); } }
 @media (prefers-reduced-motion: reduce) { .augment-offer { animation: none; } }
-@media (max-width: 600px) { .progression-hud { top: max(12px, env(safe-area-inset-top)); width: 48vw; } }
+@media (max-width: 600px) { .progression-hud { width: 48vw; } .progression-hud--touch { top: max(12px, env(safe-area-inset-top)); } }
 /* 터치: 조작 버튼과 겹치지 않게 경험치 막대 아래 가로 배치 */
 @media (pointer: coarse) { .augment-offer { top: max(64px, calc(env(safe-area-inset-top) + 54px)); right: auto; left: 50%; transform: translateX(-50%); flex-direction: row; flex-wrap: wrap; justify-content: center; width: min(560px, 92vw); animation: none; } .augment-offer header, .augment-offer p { width: 100%; justify-content: center; gap: 6px; text-align: center; } .augment-card { flex: 1 1 150px; } .augment-card kbd { display: none; } }
 .augment-card--mastery { border-color: #ff4d5e; box-shadow: 0 0 8px #ff4d5e66; }
