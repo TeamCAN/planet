@@ -2,14 +2,13 @@ import { useSettingsStore } from '@/features/accounts/settings/stores/useSetting
 import type { CSSProperties } from 'react';
 import SettingsSyncStatus from '@/features/accounts/settings/components/SettingsSyncStatus';
 
-type AudioKey = 'masterVolume' | 'musicVolume' | 'sfxVolume';
+type AudioKey = 'masterVolume' | 'sfxVolume';
 
 const AUDIO_ROWS: Array<{
   key: AudioKey;
   label: string;
 }> = [
   { key: 'masterVolume', label: '전체 음량' },
-  { key: 'musicVolume', label: '배경 음악' },
   { key: 'sfxVolume', label: '효과음' },
 ];
 

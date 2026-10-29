@@ -257,7 +257,7 @@ export async function testRuntimeCpuBrowser() {
   sound.setListener(listener);
   try {
     for (let cycle = 0; cycle < 20; cycle++) {
-      const audio = await sound.play('frozen'); check(audio, 'Audio fixture must create a voice');
+      const audio = await sound.play('weaponFire'); check(audio, 'Audio fixture must create a voice');
       audio.stop();
       check((sound as unknown as { active: Set<unknown> }).active.size === 0, 'Manual stop must release voice ownership');
       audio.play(); audio.onEnded();
@@ -266,7 +266,7 @@ export async function testRuntimeCpuBrowser() {
     }
     let resolveBuffer!: (buffer: AudioBuffer) => void;
     sound.load = () => new Promise(resolve => { resolveBuffer = resolve; });
-    const pending = sound.play('frozen'); sound.stopAll(); resolveBuffer(audioBuffer);
+    const pending = sound.play('weaponFire'); sound.stopAll(); resolveBuffer(audioBuffer);
     check(await pending === null, 'stopAll must cancel voices waiting for decode');
     results.push('Audio: 20 actual AudioNode stop/replay/end cycles and pending-load cancellation passed');
   } finally { sound.stopAll(); sound.setListener(null); sound.load = originalLoad; await listener.context.close(); }

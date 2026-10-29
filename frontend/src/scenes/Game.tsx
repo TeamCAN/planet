@@ -6,7 +6,6 @@ import RemotePlayersRenderer from "@/features/player/RemotePlayersRenderer";
 import NetworkTick from "@/global/lifecycles/NetworkTick";
 import NetworkEventDrainer from "@/global/lifecycles/NetworkEventDrainer";
 import PhysicsTick from "@/global/lifecycles/PhysicsTick";
-import { CameraSound } from "@/features/audio/CameraSound";
 import SnowballRenderer from "@/features/snowball/SnowballRenderer";
 import SnowGameplayTick from "@/features/snowball/lifecycles/SnowGameplayTick";
 import { GlobalWindSystem } from "@/features/weather";
@@ -16,7 +15,6 @@ export default function Game() {
   const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn();
 
   return <>
-    <CameraSound soundName="frozen" volume={1} />
     <GlobalWindSystem />
     <WorldTick />
     <PhysicsTick />
