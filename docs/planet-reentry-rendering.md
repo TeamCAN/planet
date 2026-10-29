@@ -41,3 +41,12 @@ The user confirmed the failing path is Ember → selection → Ember.
 - Offline reproduction establishes that a server connection failure is not required to trigger the symptom. It does not validate online session handling.
 
 Evidence: [first entry](validation/planet-reentry/ember-first-entry.png), [second entry](validation/planet-reentry/ember-second-entry.png), [state report](validation/planet-reentry/ember-webgpu-before.json). Root cause remains under investigation; no production fix has been applied yet.
+
+## Checkpoint 3: root cause and failing GPU regression
+
+- WebGPU validation scopes around live reentry frames report `Buffer ... used in submit while destroyed`. Runtime console collection alone missed these GPU validation failures.
+- Labeling resident geometry buffers identified the destroyed buffer as a Sprite interleaved vertex/UV buffer.
+- `core-vfx@0.5.0` creates a `THREE.Sprite` when no custom geometry is provided. Three r182 shares that default geometry across Sprite instances. `VFXParticleSystem.dispose()` disposes it because `normalizedProps.geometry` is empty.
+- Ember gameplay systems unmount/recreate across return and the new landing plan. Disposing their sprite particle systems therefore destroys GPU buffers also used by retained sprites. Existing WebGPU draw bindings then reference destroyed buffers, invalidating frame submissions.
+- Disabling rear view did not repair the image. Replacing live Sprite geometry with independent clones removed the GPU validation error and immediately restored terrain and player rendering without reconnecting or respawning.
+- Added `npm run test:vfx-sprite-lifecycle`: real particle-system disposal followed by rendering a retained sprite, checking GPU validation and red center pixels across three teardown cycles. Before the fix, WebGPU fails on cycle 1 with the same destroyed-buffer validation error.
