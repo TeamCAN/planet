@@ -9,6 +9,7 @@ import com.example.planet_server.dedicated.dto.DedicatedSessionView;
 
 public class DedicatedSessionRecord {
 
+	private String planet = "PLANET";
 	private String sessionName;
 	private String passwordHash;
 	private int maxPlayers;
@@ -43,8 +44,17 @@ public class DedicatedSessionRecord {
 		setMembers(members);
 	}
 
-	public DedicatedSessionView toView(String sessionId) {
-		return new DedicatedSessionView(sessionId, sessionName, memberIds(), maxPlayers, autoMatch, inviteOnly, createdAt, updatedAt);
+	public String getPlanet() { return planet == null ? "PLANET" : planet; }
+
+    public void setPlanet(String planet) { this.planet = planet; }
+
+    public DedicatedSessionRecord withPlanet(String planet) {
+        setPlanet(planet);
+        return this;
+    }
+
+    public DedicatedSessionView toView(String sessionId) {
+		return new DedicatedSessionView(sessionId, sessionName, memberIds(), maxPlayers, autoMatch, inviteOnly, createdAt, updatedAt, getPlanet());
 	}
 
 	public List<String> memberIds() {

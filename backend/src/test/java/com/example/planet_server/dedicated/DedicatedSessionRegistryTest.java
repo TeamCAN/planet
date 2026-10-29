@@ -21,6 +21,35 @@ import com.example.planet_server.dedicated.rtdb.DedicatedSessionRecord;
 import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 
 class DedicatedSessionRegistryTest {
+    @Test void autoMatchSeparatesPlanetsAndKeepsSamePlanetPeersTogether() {
+        var store = new FakeStore();
+        var registry = registry(store); registry.afterPropertiesSet();
+        var snow = registry.autoJoin("snow-owner", "PLANET");
+        var ember = registry.autoJoin("ember-owner", "EMBER_PLANET");
+        assertThat(ember.sessionId()).isNotEqualTo(snow.sessionId());
+        assertThat(ember.planet()).isEqualTo("EMBER_PLANET");
+        assertThat(registry.autoJoin("ember-peer", "EMBER_PLANET").sessionId()).isEqualTo(ember.sessionId());
+        assertThat(registry.autoJoin("snow-peer", "PLANET").sessionId()).isEqualTo(snow.sessionId());
+        assertThat(store.records.get(ember.sessionId()).getPlanet()).isEqualTo("EMBER_PLANET");
+        registry.leave("ember-peer", ember.sessionId());
+        assertThat(registry.planetOf(ember.sessionId())).isEqualTo("EMBER_PLANET");
+    }
+
+    @Test void explicitJoinCannotCrossPlanetsOrChangeMembership() {
+        var registry = registry(new FakeStore()); registry.afterPropertiesSet();
+        var ember = registry.create("owner", new DedicatedCreateSessionPayload("Ember", 8, false, false, null, "EMBER_PLANET"));
+        assertThatThrownBy(() -> registry.join("snow-player", ember.sessionId(), null, "PLANET"))
+                .isInstanceOf(DedicatedSessionException.class).hasMessage("Session belongs to another planet.");
+        assertThat(registry.list().getFirst().members()).containsExactly("owner");
+        assertThat(registry.join("ember-player", ember.sessionId(), null, "EMBER_PLANET").planet()).isEqualTo("EMBER_PLANET");
+    }
+
+    @Test void invalidPlanetDoesNotCreateSession() {
+        var registry = registry(new FakeStore()); registry.afterPropertiesSet();
+        assertThatThrownBy(() -> registry.autoJoin("player", "PLANET_SELECT")).isInstanceOf(DedicatedSessionException.class);
+        assertThat(registry.list()).isEmpty();
+    }
+
 
     @Test void blockedMutationDoesNotBlockAnotherSessionAndSameSessionCacheStaysOrdered() throws Exception {
         FakeStore store = new FakeStore();
@@ -484,7 +513,7 @@ class DedicatedSessionRegistryTest {
 					nextCreatedAt,
 					nextUpdatedAt,
 					record.getOwnerServerId(),
-					record.getMembers());
+					record.getMembers()).withPlanet(record.getPlanet());
 			records.put(sessionId, stored);
 			return stored;
 		}
@@ -512,7 +541,7 @@ class DedicatedSessionRegistryTest {
 						next.getCreatedAt(),
 						nextUpdatedAt,
 						next.getOwnerServerId(),
-						next.getMembers());
+						next.getMembers()).withPlanet(next.getPlanet());
 				records.put(sessionId, stored);
 			}
 			return records.get(sessionId);

@@ -66,24 +66,31 @@ public class DedicatedSessionRegistry implements InitializingBean {
 	}
 
 	public DedicatedSessionView join(String playerId, String sessionId, String invitePassword) {
+        return join(playerId, sessionId, invitePassword, null);
+    }
+
+    public DedicatedSessionView join(String playerId, String sessionId, String invitePassword, String planet) {
 		requireReady();
 		if (sessionId == null || sessionId.isBlank()) throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "sessionId is required.");
 		try (var mutationScope = mutationLocks.acquire(sessionId)) {
 			requirePlayer(playerId);
 			verifyLease();
 			DedicatedSessionRecord cachedRecord = SessionEntryTiming.store(
-					() -> store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword)));
+					() -> store.transaction(sessionId, record -> joinRecord(record, playerId, invitePassword, planet)));
 			sessions.put(sessionId, cachedRecord);
 			return cachedRecord.toView(sessionId);
 		}
 	}
 
-	public DedicatedSessionView autoJoin(String playerId) {
+	public DedicatedSessionView autoJoin(String playerId) { return autoJoin(playerId, "PLANET"); }
+
+    public DedicatedSessionView autoJoin(String playerId, String requestedPlanet) {
+        String planet = normalizePlanet(requestedPlanet);
 		requireReady();
 		requirePlayer(playerId);
 		// 소유권 확인은 실제로 쓰는 join/create가 각 시도 직전에 한다(RTDB 왕복 중복 제거)
 		List<Map.Entry<String, DedicatedSessionRecord>> candidates = sessions.entrySet().stream()
-				.filter(entry -> entry.getValue().isAutoMatch()
+				.filter(entry -> planet.equals(entry.getValue().getPlanet()) && entry.getValue().isAutoMatch()
 						&& !entry.getValue().isInviteOnly()
 						&& entry.getValue().memberIds().size() < entry.getValue().getMaxPlayers())
 				.sorted(Comparator.comparingInt((Map.Entry<String, DedicatedSessionRecord> entry) ->
@@ -92,7 +99,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				.toList();
 		for (Map.Entry<String, DedicatedSessionRecord> candidate : candidates) {
 			try {
-				return join(playerId, candidate.getKey(), null);
+				return join(playerId, candidate.getKey(), null, planet);
 			} catch (DedicatedSessionException error) {
 				if (!DedicatedSessionErrorCodes.SESSION_CONFLICT.equals(error.getCode())
 						&& !DedicatedSessionErrorCodes.SESSION_NOT_FOUND.equals(error.getCode())) {
@@ -100,7 +107,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				}
 			}
 		}
-		return create(playerId, new DedicatedCreateSessionPayload(DEFAULT_AUTO_SESSION_NAME, DEFAULT_MAX_PLAYERS, true, false, null));
+		return create(playerId, new DedicatedCreateSessionPayload(DEFAULT_AUTO_SESSION_NAME, DEFAULT_MAX_PLAYERS, true, false, null, planet));
 	}
 
 	public void leave(String playerId, String sessionId) {
@@ -127,7 +134,19 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				.toList();
 	}
 
-	public boolean exists(String sessionId) {
+	public String planetOf(String sessionId) {
+        DedicatedSessionRecord record = sessions.get(sessionId);
+        return record == null ? null : record.getPlanet();
+    }
+
+    public static String normalizePlanet(String planet) {
+        if (planet == null) return "PLANET";
+        if (!java.util.Set.of("PLANET", "EMBER_PLANET", "SNOW", "GAME").contains(planet))
+            throw sessionError(DedicatedSessionErrorCodes.INVALID_PAYLOAD, "Unsupported planet.");
+        return planet;
+    }
+
+    public boolean exists(String sessionId) {
 		requireReady();
 		return sessionId != null && sessions.containsKey(sessionId);
 	}
@@ -147,7 +166,7 @@ public class DedicatedSessionRegistry implements InitializingBean {
 		String passwordHash = rawPassword.isBlank() ? null : passwordEncoder.encode(rawPassword);
 		Map<String, Boolean> members = new LinkedHashMap<>();
 		members.put(playerId, true);
-		return new DedicatedSessionRecord(sessionName, passwordHash, maxPlayers, autoMatch, inviteOnly, 0L, 0L, leaseState.serverId(), members);
+		return new DedicatedSessionRecord(sessionName, passwordHash, maxPlayers, autoMatch, inviteOnly, 0L, 0L, leaseState.serverId(), members).withPlanet(normalizePlanet(payload == null ? null : payload.planet()));
 	}
 
 	private static DedicatedSessionRecord copy(DedicatedSessionRecord record, long createdAt, long updatedAt, Map<String, Boolean> members) {
@@ -160,12 +179,14 @@ public class DedicatedSessionRegistry implements InitializingBean {
 				createdAt,
 				updatedAt,
 				record.getOwnerServerId(),
-				members);
+				members).withPlanet(record.getPlanet());
 	}
 
-	private DedicatedSessionRecord joinRecord(DedicatedSessionRecord record, String playerId, String invitePassword) {
+	private DedicatedSessionRecord joinRecord(DedicatedSessionRecord record, String playerId, String invitePassword, String planet) {
 		if (record == null || !isCurrentOwner(record)) throw sessionError(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
-		Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
+		if (planet != null && !record.getPlanet().equals(normalizePlanet(planet)))
+            throw sessionError(DedicatedSessionErrorCodes.SESSION_CONFLICT, "Session belongs to another planet.");
+        Map<String, Boolean> members = new LinkedHashMap<>(record.getMembers());
 		if (!record.memberIds().contains(playerId)) {
 			if (record.isInviteOnly() && !passwordEncoder.matches(normalizePassword(invitePassword), record.getPasswordHash())) {
 				throw sessionError(DedicatedSessionErrorCodes.SESSION_FORBIDDEN, "Invalid session password.");
