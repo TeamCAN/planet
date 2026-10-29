@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BallCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import { useWorld } from "koota/react";
 import * as THREE from "three";
@@ -8,14 +8,11 @@ import { ThreeRef } from "@/core/traits/ThreeRef";
 import { COLLISION_GROUPS } from "@/global/constants";
 import { useGrenadeStore, type GrenadeSpawnRequest } from "@/features/weapon/stores/useGrenadeStore";
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
+import { grenadePhysics } from "@/features/weapon/grenadePhysics";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
 
 const OWNER_COLLISION_IGNORE_MS = 250;
 const GRENADE_SETUP_MAX_ATTEMPTS = 30;
-const GRENADE_LINEAR_DAMPING = 0.18;
-const GRENADE_ANGULAR_DAMPING = 0.12;
-const GRENADE_FRICTION = 0.8;
-const GRENADE_RESTITUTION = 0.1;
 
 function getInitialCollisionGroups(request: GrenadeSpawnRequest) {
   return request.isRemote ? COLLISION_GROUPS.GRENADE_IGNORE_REMOTE_PLAYER : COLLISION_GROUPS.GRENADE_IGNORE_PLAYER;
@@ -29,6 +26,8 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
   const def = THROWABLE_DEFS[request.throwableId];
   const initialCollisionGroups = getInitialCollisionGroups(request);
   const geometry = useMemo(() => new THREE.IcosahedronGeometry(def.radius, 2), [def.radius]);
+  // 던진 순간의 계수로 고정한다. 날아가는 도중 leva 값이 바뀌어도 이 수류탄은 그대로다.
+  const [physics] = useState(() => ({ ...grenadePhysics }));
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -99,14 +98,14 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
       // 작고 빠른 공이라 프레임이 떨어지면 한 스텝에 지면을 뚫고 지나가 땅속에서 터진다. 연속 충돌 검사로 막는다.
       ccd
       position={[request.position.x, request.position.y, request.position.z]}
-      linearDamping={GRENADE_LINEAR_DAMPING}
-      angularDamping={GRENADE_ANGULAR_DAMPING}
+      linearDamping={physics.linearDamping}
+      angularDamping={physics.angularDamping}
     >
       <BallCollider
         args={[def.radius]}
         collisionGroups={initialCollisionGroups}
-        friction={GRENADE_FRICTION}
-        restitution={GRENADE_RESTITUTION}
+        friction={physics.friction}
+        restitution={physics.restitution}
       />
       <group ref={groupRef}>
         <mesh castShadow receiveShadow geometry={geometry}>
