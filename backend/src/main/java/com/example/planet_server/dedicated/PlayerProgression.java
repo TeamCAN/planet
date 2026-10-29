@@ -259,7 +259,7 @@ final class PlayerProgression {
 
     int level() { return level; }
     int rank(Upgrade id) { return ranks.getOrDefault(id, 0); }
-    int required() { return level == MAX_LEVEL ? 0 : 20 + 10 * (level - 1); }
+    int required() { return level == MAX_LEVEL ? 0 : 20; }
     int maxGrenades() { return BASE_GRENADES + rank(Upgrade.GRENADE_POWER) / 2; }
     boolean useGrenade() {
         if (grenades == 0) return false;

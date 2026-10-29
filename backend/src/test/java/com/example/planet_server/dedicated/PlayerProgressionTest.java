@@ -59,6 +59,34 @@ class PlayerProgressionTest {
         }
         assertThat(p.rank(upgrade)).isGreaterThanOrEqualTo(rank);
     }
+    @Test void everyLevelRequiresTwentyExperienceUntilTheCap() {
+        var p = new PlayerProgression();
+        for (int level = 1; level < PlayerProgression.MAX_LEVEL; level++) {
+            assertThat(p.snapshot(0).level()).isEqualTo(level);
+            assertThat(p.snapshot(0).experienceToNext()).isEqualTo(20);
+            p.addExperience(19);
+            assertThat(p.snapshot(0).level()).isEqualTo(level);
+            assertThat(p.snapshot(0).experience()).isEqualTo(19);
+            p.addExperience(1);
+            assertThat(p.snapshot(0).level()).isEqualTo(level + 1);
+            assertThat(p.snapshot(0).experience()).isZero();
+            assertThat(p.snapshot(0).pendingChoices()).isEqualTo(level);
+        }
+        assertThat(p.snapshot(0).experienceToNext()).isZero();
+        p.addExperience(20);
+        assertThat(p.snapshot(0).level()).isEqualTo(PlayerProgression.MAX_LEVEL);
+        assertThat(p.snapshot(0).experience()).isZero();
+        assertThat(p.snapshot(0).pendingChoices()).isEqualTo(99);
+    }
+    @Test void fixedExperienceCarriesAcrossMultipleLevels() {
+        var p = new PlayerProgression();
+        p.addExperience(15);
+        p.addExperience(50);
+        assertThat(p.snapshot(0).level()).isEqualTo(4);
+        assertThat(p.snapshot(0).experience()).isEqualTo(5);
+        assertThat(p.snapshot(0).experienceToNext()).isEqualTo(20);
+        assertThat(p.snapshot(0).pendingChoices()).isEqualTo(3);
+    }
     @Test void experienceCarriesAcrossLevelsAndCapsWithoutOverflow() {
         var p = new PlayerProgression();
         p.addExperience(19);
@@ -68,7 +96,7 @@ class PlayerProgressionTest {
         assertThat(p.snapshot(0).pendingChoices()).isEqualTo(1);
         var q = new PlayerProgression(); q.addExperience(15); q.addExperience(40);
         assertThat(q.snapshot(0).level()).isEqualTo(3);
-        assertThat(q.snapshot(0).experience()).isEqualTo(5);
+        assertThat(q.snapshot(0).experience()).isEqualTo(15);
         assertThat(q.snapshot(0).pendingChoices()).isEqualTo(2);
         q.addExperience(Integer.MAX_VALUE); q.addExperience(Integer.MAX_VALUE);
         assertThat(q.snapshot(0).level()).isEqualTo(100);
