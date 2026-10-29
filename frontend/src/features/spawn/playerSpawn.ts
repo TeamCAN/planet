@@ -8,7 +8,8 @@ import Geometry from '@/features/planet/Geometry';
 import { samplePlanetColliderSurface } from '@/features/planet/planetColliderGeometry';
 import { BiomeId } from '@/features/biome';
 import { getSharedTerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
-import { sampleEmberElevation } from '@/features/planet/ember/emberTerrain';
+import { getEmberTerrainChunks } from '@/features/planet/ember/emberTerrain';
+import { playerSettings } from '@/features/player/constants';
 
 export const PLAYER_SPAWN_RADIUS = 90;
 export const PLAYER_SPAWN_SURFACE_OFFSET = 1.1;
@@ -219,21 +220,36 @@ export function planSnowRespawn(
 
 function resolveEmberSpawn(direction: THREE.Vector3): PlannedPlayerSpawn | null {
   const unitDirection = direction.clone().normalize();
-  const elevation = sampleEmberElevation(unitDirection.x, unitDirection.y, unitDirection.z);
+  // Use the same triangles as Rapier, not the analytic height between vertices.
+  const sample = getSharedTerrainSurfaceIndex(getEmberTerrainChunks()).sample(
+    unitDirection.x, unitDirection.y, unitDirection.z,
+    planetSettings.radius + RAY_START_OFFSET,
+  );
+  if (!sample) return null;
+  const elevation = Math.hypot(...sample.position) - planetSettings.radius;
   if (elevation <= planetSettings.seaLevel + MIN_EMBER_WATER_CLEARANCE) return null;
 
-  const position = unitDirection.clone()
-    .multiplyScalar(planetSettings.radius + elevation + PLAYER_SPAWN_SURFACE_OFFSET + PLAYER_LANDING_CLEARANCE)
+  const normalUp = new THREE.Vector3(...sample.normal).dot(unitDirection);
+  if (normalUp < Math.cos(playerSettings.controller.maxSlopeClimbAngle)) return null;
+
+  // Preserve normal clearance on slopes for the entire standing capsule,
+  // including its initial orientation before alignment with planetary gravity.
+  const clearance = Math.max(PLAYER_SPAWN_SURFACE_OFFSET,
+    playerSettings.standingCollider.halfHeight + playerSettings.standingCollider.radius)
+    + PLAYER_LANDING_CLEARANCE;
+  const position = new THREE.Vector3(...sample.position)
+    .addScaledVector(unitDirection, clearance / normalUp)
     .toArray();
   return { direction: unitDirection.toArray(), position };
 }
 
 /** Ember 지형은 별도 프로필이라 Snow 지형 인덱스 대신 고도 함수로 육지를 고른다. */
 export function planEmberSpawn(
-  existingPlayers: Record<string, NetworkTransform>,
-  useNetworkSpawn: boolean,
+  _existingPlayers: Record<string, NetworkTransform>,
+  _useNetworkSpawn: boolean,
 ): PlannedPlayerSpawn {
-  const planned = planRestrictedSpawn(resolveEmberSpawn, existingPlayers, useNetworkSpawn);
+  // Entry and respawn sample the whole planet, even when peers are already online.
+  const planned = planRestrictedSpawn(resolveEmberSpawn, {}, false);
   if (planned) return planned;
 
   throw new Error('[PlayerSpawn] Ember 육지 생성 지점을 찾지 못했습니다.');

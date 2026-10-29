@@ -1,0 +1,36 @@
+﻿{
+    "timezone":  "Asia/Seoul",
+    "interpretation":  "User-initiated wireless reconnection near incident recovery; not proof of the original failure segment",
+    "events":  [
+                   {
+                       "time":  "2026-10-28T21:31:40.8990847+09:00",
+                       "provider":  "Microsoft-Windows-WLAN-AutoConfig",
+                       "eventId":  8001,
+                       "reasonCode":  null
+                   },
+                   {
+                       "time":  "2026-10-28T21:31:40.7001935+09:00",
+                       "provider":  "Microsoft-Windows-WLAN-AutoConfig",
+                       "eventId":  8003,
+                       "reasonCode":  3
+                   },
+                   {
+                       "time":  "2026-10-28T21:31:42.1689573+09:00",
+                       "provider":  "Microsoft-Windows-NetworkProfile",
+                       "eventId":  10000,
+                       "reasonCode":  null
+                   },
+                   {
+                       "time":  "2026-10-28T21:31:40.9581237+09:00",
+                       "provider":  "Microsoft-Windows-NetworkProfile",
+                       "eventId":  10000,
+                       "reasonCode":  null
+                   },
+                   {
+                       "time":  "2026-10-28T21:31:40.2469066+09:00",
+                       "provider":  "Microsoft-Windows-NetworkProfile",
+                       "eventId":  10001,
+                       "reasonCode":  null
+                   }
+               ]
+}

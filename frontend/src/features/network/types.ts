@@ -1,3 +1,4 @@
+import type { CharacterAppearance } from '@/features/player/customization';
 import type { ChatMessage } from "@/features/social/chat/types";
 import type { NameTagSyncPayload } from "@/features/nameTag/types";
 import type { SnowImpactHillData } from "@/features/planet/snow";
@@ -8,6 +9,7 @@ import type { ProgressionDebugGrant, ProgressionSelectRequest, ProgressionSnapsh
 
 // 원격 플레이어의 위치/회전 상태
 export interface NetworkTransform {
+    appearance?: CharacterAppearance;
     scene?: string;
     knockbackAckId?: string;
     position: { x: number; y: number; z: number };
@@ -50,6 +52,8 @@ export interface SnowballImpactPayload {
     direction: { x: number; y: number; z: number };
     // 가격자 점수. 피격자가 질량비 피해를 계산하는 데 쓴다. 서버가 동기화된 점수로 덮어쓴다.
     attackerScore?: number;
+    // 서버가 확정한 피격자의 균열 스택(이번 피격 포함). 서버만 채운다.
+    crackStacks?: number;
 }
 
 // 큰 눈덩이에 부서진 소형 장애물(나무/돌)의 배치 id 목록
@@ -270,6 +274,7 @@ export interface WorldStateData {
 }
 
 export interface RoomDocument {
+    planet: string;
     sessionId: string;
     sessionName: string;
     members: string[];
@@ -316,7 +321,8 @@ export type NetworkMessage =
     | { type: "weaponHitscanCandidate"; data: WeaponHitscanCandidatePayload; senderId?: string }
     | { type: "itemPickupRequest"; data: ItemPickupRequestPayload; senderId?: string }
     | { type: 'progressionSelectRequest'; data: ProgressionSelectRequest; senderId?: string }
-    | { type: 'progressionSyncRequest' | 'activeSkillRequest'; data: Record<string, never>; senderId?: string }
+    | { type: 'progressionSyncRequest'; data: Record<string, never>; senderId?: string }
+    | { type: 'activeSkillRequest'; data: { skill?: 'ROCKET_JUMP' }; senderId?: string }
     | { type: 'progressionDebugGrant'; data: ProgressionDebugGrant; senderId?: string }
     | { type: "grenadeThrow"; data: GrenadeThrowPayload; senderId?: string }
     | { type: "grenadeExplode"; data: GrenadeExplodePayload; senderId?: string }

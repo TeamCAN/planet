@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useProgressionStore } from './useProgressionStore';
-import { DEFAULT_MAX_RANK, upgrades } from './catalog';
+import { DEFAULT_MAX_RANK, pathRank, upgrades } from './catalog';
 import type { UpgradeId } from './types';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
+import { localEffects, shields } from './skillReactions';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import './progression.css';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
@@ -26,7 +28,7 @@ function rankLabel(id: UpgradeId, rank: number) {
 }
 
 export function ProgressionHud() {
-  const { snapshot: s, awaiting, result, shieldReadyAt, shieldUntil, blinkReadyAt } = useProgressionStore();
+  const { snapshot: s, awaiting, result, shieldReadyAt, blinkReadyAt, rocketJumpReadyAt } = useProgressionStore();
   const alive = usePlayerDeathStore(state => state.status === 'alive');
   const connected = useNetworkStore(state => state.connectionState === 'connected');
   const [now, setNow] = useState(() => performance.now());
@@ -84,6 +86,14 @@ export function ProgressionHud() {
 
   const cooldown = Math.max(0, Math.ceil((shieldReadyAt - now) / 1000));
   const blinkCooldown = Math.max(0, Math.ceil((blinkReadyAt - now) / 1000));
+  const rocketJumpCooldown = Math.max(0, Math.ceil((rocketJumpReadyAt - now) / 1000));
+  const localId = useNetworkStore.getState().playerId || 'local';
+  const shield = shields.get(localId);
+  const shieldActive = !!shield && shield.until > now && shield.hp > 0;
+  const rushActive = now < localEffects.rushUntil && localEffects.rushStacks > 0;
+  const flash = now < localEffects.flashUntil
+    ? Math.min(1, (localEffects.flashUntil - now) / Math.max(1, Math.min(600, localEffects.flashUntil - localEffects.flashFrom))) : 0;
+  const frosted = now < localEffects.frostUntil;
   const selectable = armedOfferId === offerId && !awaiting && alive && connected;
   const ownedUpgrades = (Object.entries(s.upgradeRanks) as [UpgradeId, number][])
     .filter(([, rank]) => rank > 0);
@@ -106,11 +116,16 @@ export function ProgressionHud() {
       {s.stats.blinkDistance > 0 && <span className="progression-hud__skill">
         <kbd>Shift×2</kbd> 점멸 {blinkCooldown > 0 ? `${blinkCooldown}초` : '준비됨'}
       </span>}
-      {!!s.upgradeRanks.SHIELD && <button onClick={activate} disabled={!alive || !connected || cooldown > 0}>
-        <kbd>Q</kbd> 보호막 {shieldUntil > now ? '활성' : cooldown > 0 ? `${cooldown}초` : '준비됨'}
+      {pathRank(s, 'MASTER_RPG_JUMP') > 0 && <span className="progression-hud__skill">
+        <kbd>Space×2</kbd> 로켓 점프 {rocketJumpCooldown > 0 ? `${rocketJumpCooldown}초` : '준비됨'}
+      </span>}
+      {!!s.upgradeRanks.SHIELD && <button onClick={activate} disabled={!alive || !connected || cooldown > 0 || shieldActive}>
+        <kbd>Q</kbd> 보호막 {shieldActive ? `${Math.ceil(shield.hp)} / ${shield.max}` : cooldown > 0 ? `${cooldown}초` : '준비됨'}
       </button>}
       </div>
     </section>
+    {flash > 0 && <div className="screen-flash" style={{ opacity: flash }} aria-hidden="true" />}
+    {frosted && <div className="screen-frost" aria-hidden="true" />}
     {s.offer && alive && <aside className="augment-offer" aria-label="증강 선택" key={s.offer.offerId}>
       <header><strong>증강 선택</strong>{s.pendingChoices > 1 && <span>×{s.pendingChoices}</span>}</header>
       {s.offer.options.map((id, index) => {

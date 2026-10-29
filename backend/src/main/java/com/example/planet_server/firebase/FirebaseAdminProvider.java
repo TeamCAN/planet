@@ -3,10 +3,12 @@ package com.example.planet_server.firebase;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.util.Base64;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Component;
@@ -18,7 +20,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.database.FirebaseDatabase;
 
 @Component
-public class FirebaseAdminProvider implements InitializingBean {
+public class FirebaseAdminProvider implements InitializingBean, DisposableBean {
 
 	private final ResourceLoader resourceLoader;
 	private final String serviceAccountBase64;
@@ -26,6 +28,7 @@ public class FirebaseAdminProvider implements InitializingBean {
 	private final String databaseUrl;
 	private FirebaseAuth firebaseAuth;
 	private FirebaseDatabase firebaseDatabase;
+	private FirebaseDatabaseConnectionMonitor connectionMonitor;
 
 	public FirebaseAdminProvider(
 			ResourceLoader resourceLoader,
@@ -59,8 +62,22 @@ public class FirebaseAdminProvider implements InitializingBean {
 					? initializeApp()
 					: FirebaseApp.getInstance();
 			firebaseDatabase = FirebaseDatabase.getInstance(app);
+			connectionMonitor = new FirebaseDatabaseConnectionMonitor(URI.create(requireDatabaseUrl()).getHost());
+			firebaseDatabase.getReference(".info/connected").addValueEventListener(connectionMonitor);
 		}
 		return firebaseDatabase;
+	}
+
+	public void requireDatabaseConnection() {
+		getDatabase();
+		connectionMonitor.requireConnected();
+	}
+
+	@Override
+	public synchronized void destroy() {
+		if (firebaseDatabase != null && connectionMonitor != null) {
+			firebaseDatabase.getReference(".info/connected").removeEventListener(connectionMonitor);
+		}
 	}
 
 	private FirebaseApp initializeApp() {

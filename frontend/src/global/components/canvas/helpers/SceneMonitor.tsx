@@ -303,6 +303,8 @@ export default function SceneMonitor() {
           <Row label="Main view ms/draws" value={`${formatTiming(stats.cpuSections['Main view render'] ?? null)} / ${formatCount(stats.cpuCounters['Main view render draws'])}`} />
           <Row label="Main view P95" value={formatTiming(stats.cpuSectionP95['Main view render'] ?? null)} />
           <Row label="Shadow/aux render" value={formatTiming(stats.cpuSections['Shadow/aux render'] ?? null)} />
+          <Row label="Rear view total" value={formatTiming(stats.cpuSections['Rear view total'] ?? null)} />
+          <Row label="Rear view render" value={formatTiming(stats.cpuSections['Rear view render'] ?? null)} />
           <Row label="Shadow P95" value={formatTiming(stats.cpuSectionP95['Shadow/aux render'] ?? null)} />
           <Row label="Shadow 0 ms/draws" value={`${formatTiming(stats.cpuSections['planet-csm-shadow-0'] ?? null)} / ${formatCount(stats.cpuCounters['planet-csm-shadow-0 draws'])}`} />
           <Row label="Shadow 1 ms/draws" value={`${formatTiming(stats.cpuSections['planet-csm-shadow-1'] ?? null)} / ${formatCount(stats.cpuCounters['planet-csm-shadow-1 draws'])}`} />
@@ -319,7 +321,8 @@ export default function SceneMonitor() {
           <Row label="Other frame CPU" value={formatTiming(Math.max(0,
             stats.cpuAverageMs
               - (stats.cpuSections['Render + post'] ?? 0)
-              - (stats.cpuSections['Physics step window'] ?? 0)
+              - (stats.cpuSections['Physics total'] ?? 0)
+              - (stats.cpuSections['Rear view total'] ?? 0)
               - (stats.cpuSections['Collider stream'] ?? 0)
               - (stats.cpuSections['Planet culling'] ?? 0),
           ))} />

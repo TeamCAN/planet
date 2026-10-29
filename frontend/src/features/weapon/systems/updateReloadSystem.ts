@@ -29,11 +29,11 @@ export function updateReloadSystem(world: World) {
     if (weapon.isReloading) weapon.isAiming = false;
 
     if (weapon.isReloading && now - weapon.reloadStartedAt >= def.reloadTime * useProgressionStore.getState().snapshot.stats.reloadMultiplier) {
-      completeReloadAmmo(ammo, def);
+      completeReloadAmmo(ammo, def, useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier);
       weapon.isReloading = false;
     }
 
-    if (!weapon.reloadPressedThisFrame || weapon.isReloading || !canReloadAmmo(ammo, def)) return;
+    if (!weapon.reloadPressedThisFrame || weapon.isReloading || !canReloadAmmo(ammo, def, useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier)) return;
 
     startReload(weapon, now);
   });
