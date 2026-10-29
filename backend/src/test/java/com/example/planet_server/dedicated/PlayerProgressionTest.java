@@ -6,6 +6,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 class PlayerProgressionTest {
+    @Test void extendedMagazineCanBeSelectedAndResetsOnDeath() {
+        var p = new PlayerProgression();
+        assertThat(p.stats().magazineSizeMultiplier()).isEqualTo(1);
+        acquire(p, PlayerProgression.Upgrade.EXTENDED_MAGAZINE, 1);
+        assertThat(p.stats().magazineSizeMultiplier()).isCloseTo(
+                1 + .2 * p.rank(PlayerProgression.Upgrade.EXTENDED_MAGAZINE), org.assertj.core.data.Offset.offset(1e-9));
+        p.debugSetRank("EXTENDED_MAGAZINE", 99);
+        assertThat(p.rank(PlayerProgression.Upgrade.EXTENDED_MAGAZINE)).isEqualTo(5);
+        assertThat(p.snapshot(0).stats().magazineSizeMultiplier()).isEqualTo(2);
+        p.resetOnDeath();
+        assertThat(p.stats().magazineSizeMultiplier()).isEqualTo(1);
+        assertThat(p.rank(PlayerProgression.Upgrade.EXTENDED_MAGAZINE)).isZero();
+    }
+
     @Test void deathResetsProgressionAndPreservesRevisionOrdering() throws Exception {
         var now = new java.util.concurrent.atomic.AtomicLong(10000);
         var runtime = new DedicatedRoomRuntime(now::get);
