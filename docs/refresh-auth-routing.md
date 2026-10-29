@@ -14,4 +14,12 @@
 - Passed `node src/scripts/_test-refresh-auth-routing.mjs`: 50 startup combinations across five saved scenes, five auth outcomes, and development/production modes. Also covers subsequent login, subsequent guest entry, profile-fetch failure, and sign-out while a profile request is pending.
 - Passed `npx.cmd tsc -b` and ESLint for both changed code files.
 - Passed `npm.cmd run build` (TypeScript and production Vite bundle).
-- The listener test runs the actual hook with mocked Firebase, backend, and stores. Live browser authentication is not covered.
+- The listener test runs the actual hook with mocked Firebase, backend, and stores.
+
+## Headless browser follow-up
+
+- Used the existing frontend at `http://localhost:3000` and backend at port `8080`, with a separate headless Chrome profile and temporary Firebase accounts.
+- The first browser run passed 11 member/signed-out refresh checks with real Firebase and backend requests, including nickname restoration and account cleanup.
+- Additional anonymous-session coverage reproduced a UI defect: `ENTRY` rendered the guest nickname card instead of the login form because startup called `restoreGuest`.
+- Fixed anonymous startup to return to Entry without marking the UI as guest. Subsequent explicit guest entry still restores the anonymous identity.
+- Added an assertion for the initial guest flag to the listener regression test.

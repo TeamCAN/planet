@@ -36,10 +36,14 @@ export const useAuthStateListener = () => {
       const shouldResetScene = isInitial || shouldUseEntryFlow;
       isInitialAuthCheck = false;
       if (firebaseUser?.isAnonymous) {
-        if (isInitial) useSceneStore.getState().setCurrentScene("ENTRY");
         clearUser();
-        const phase = useSceneStore.getState().currentScene === "ENTRY" ? "entry" : "playing";
-        useGamePhaseStore.getState().restoreGuest(firebaseUser.uid, phase);
+        if (isInitial) {
+          useGamePhaseStore.getState().backToEntry();
+          useSceneStore.getState().setCurrentScene("ENTRY");
+        } else {
+          const phase = useSceneStore.getState().currentScene === "ENTRY" ? "entry" : "playing";
+          useGamePhaseStore.getState().restoreGuest(firebaseUser.uid, phase);
+        }
         return getSession().then((session) => {
           if (!active || auth.currentUser?.uid !== firebaseUser.uid) return;
           setBackendUnreachable(false);
