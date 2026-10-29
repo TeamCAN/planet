@@ -65,6 +65,7 @@ for (const dev of [false, true]) {
       assert.equal(app.sceneState.currentScene, scenario.expected, `${scenario.name}, ${scene}, dev=${dev}`);
       assert.equal(app.phase.phase, scenario.expected === 'ENTRY' ? 'entry' : 'playing');
       assert.equal(app.state.isLoading, false);
+      if (scenario.name === 'guest') assert.equal(app.phase.isGuest, false);
       if (scenario.name === 'member') assert.equal(app.names.localName, 'Previous nickname');
       app.cleanup();
     }
