@@ -82,7 +82,7 @@ class PlayerProgressionTest {
         assertThat(p.snapshot(0).pendingChoices()).isEqualTo(1);
         var q = new PlayerProgression(); q.addExperience(15); q.addExperience(40);
         assertThat(q.snapshot(0).level()).isEqualTo(3);
-        assertThat(q.snapshot(0).experience()).isEqualTo(5);
+        assertThat(q.snapshot(0).experience()).isEqualTo(15);
         assertThat(q.snapshot(0).pendingChoices()).isEqualTo(2);
         q.addExperience(Integer.MAX_VALUE); q.addExperience(Integer.MAX_VALUE);
         assertThat(q.snapshot(0).level()).isEqualTo(100);

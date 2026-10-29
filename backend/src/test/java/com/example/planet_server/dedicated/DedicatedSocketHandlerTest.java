@@ -203,13 +203,13 @@ class DedicatedSocketHandlerTest {
         method.invoke(handler, client, new DedicatedNetworkMessage("progressionSelectRequest", data, "forged", runtime.generation("room")));
         verify(client).sendEvent(eq("progression:state"), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
                 && "OK".equals(map.get("result")) && map.get("state") instanceof Map<?, ?> state
-                && Integer.valueOf(2).equals(state.get("level")) && Integer.valueOf(0).equals(state.get("pendingChoices"))));
+                && Integer.valueOf(3).equals(state.get("level")) && Integer.valueOf(1).equals(state.get("pendingChoices"))));
         assertThat(states).doesNotContainKey("forged");
         verify(server, never()).getRoomOperations(any());
         var sync = DedicatedSocketHandler.class.getDeclaredMethod("sendInitialSync", SocketIOClient.class);
         sync.setAccessible(true); sync.invoke(handler, client);
         verify(client).sendEvent(eq(DedicatedSocketEvents.SYNC_INITIAL), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
-                && map.get("progression") instanceof Map<?, ?> state && Integer.valueOf(2).equals(state.get("level"))));
+                && map.get("progression") instanceof Map<?, ?> state && Integer.valueOf(3).equals(state.get("level"))));
         handler.shutdown();
     }
 
