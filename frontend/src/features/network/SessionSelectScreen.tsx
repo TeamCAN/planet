@@ -117,7 +117,7 @@ export function SessionSelectScreen({
       onClose();
       return;
     }
-    setCurrentScene('PLANET');
+    setCurrentScene(currentSession?.planet ?? 'PLANET');
   };
 
   return (

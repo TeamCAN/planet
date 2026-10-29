@@ -84,7 +84,7 @@ public record EnemyBalance(
 			new LevelCurve(1, 0.01, 1, 1.6),
 			// Ranged from level 10 at 10%, reaching 30% at level 20.
 			Map.of(EnemyType.RANGED, new TypeSpawn(10, new LevelCurve(0.1, 0.02, 0, 0.3))),
-			new Ranged(0.7, 2.8, 14, 22, 32, 2200),
+			new Ranged(0.7, 2.24, 14, 22, 32, 2200),
 			new Projectile(11.7, 14, 45, 60, 10, 0.9),
 			new Targeting(1, 1.5, 5000, 0.25),
 			// Bodies are 1.4 wide: six fit side by side on a 1.7 ring, ten on the 4.6 ring behind it.

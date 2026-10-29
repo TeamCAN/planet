@@ -55,6 +55,24 @@ export async function setupModalFocusTest() {
   assert(document.activeElement === empty, 'Empty modal must focus container, skipping hidden/disabled controls');
   stopEmpty(); empty.remove();
   assert(dialog().contains(document.activeElement), 'Empty child cleanup restores parent focus');
+
+  const requestPointerLock = canvas.requestPointerLock;
+  let lockRequests = 0;
+  canvas.requestPointerLock = () => { lockRequests++; return Promise.resolve(); };
+  try {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+    await frames();
+    assert(!document.querySelector('[role="dialog"]'), 'Escape must close settings');
+    assert(lockRequests === 0, 'Escape must not request pointer lock');
+    assert(!document.pointerLockElement, 'Escape must leave pointer unlocked');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+    await frames();
+    assert(document.querySelector('[role="dialog"]'), 'Next Escape must reopen settings');
+  } finally {
+    canvas.requestPointerLock = requestPointerLock;
+  }
 }
 
 export function focusBoundary(edge: 'first' | 'last') {
@@ -83,11 +101,12 @@ export async function assertFocusEditorClosed() {
 export async function finishModalFocusTest() {
   // Touch mode permits closing without asking this test browser for pointer lock.
   Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Android' });
-  await clickText('×');
+  dialog().querySelector<HTMLButtonElement>('.escape-menu__close')!.click();
+  await frames();
   assert(!document.querySelector('[role="dialog"]'), 'Resume must close menu');
   assert(document.activeElement === canvas, 'Resume must focus active game Canvas');
   root.unmount(); unregisterCanvas();
   background.focus();
   assert(document.activeElement === background, 'Unmount must remove focus redirection');
-  return { passed: ['menu initial focus', 'native Tab/Shift+Tab wrap', 'background focus redirect', 'empty/hidden/disabled controls', 'rear/mobile editor focus ownership', 'native child ESC and opener restoration', 'game Canvas focus restoration', 'cleanup'] };
+  return { passed: ['menu initial focus', 'Escape closes settings without pointer lock and can reopen', 'native Tab/Shift+Tab wrap', 'background focus redirect', 'empty/hidden/disabled controls', 'rear/mobile editor focus ownership', 'native child ESC and opener restoration', 'game Canvas focus restoration', 'cleanup'] };
 }

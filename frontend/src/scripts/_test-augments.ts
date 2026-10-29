@@ -6,7 +6,7 @@ import { IsPlayer } from '../core/traits/IsPlayer';
 import { WeaponRef } from '../core/traits/WeaponRef';
 import { applyBodyScale, clampBodyScale } from '../features/player/bodyScale';
 import { applyMovementBurst, clearMovementBurst, startMovementBurst } from '../features/player/movementBurst';
-import { upgrades } from '../features/progression/catalog';
+import { upgrades, WEAPON_PATHS } from '../features/progression/catalog';
 import { initialProgression, useProgressionStore } from '../features/progression/useProgressionStore';
 import { syncSecondaryWeaponSystem } from '../features/weapon/systems/syncSecondaryWeaponSystem';
 import { updateReloadSystem } from '../features/weapon/systems/updateReloadSystem';
@@ -32,6 +32,11 @@ for (const id of Object.keys(SECONDARY_WEAPON_DEFS) as SecondaryWeaponId[]) {
 }
 for (const id of server.match(/enum Upgrade \{([\s\S]*?);/)![1].match(/[A-Z_]+(?=\()/g)!) {
   assert.ok(upgrades[id as keyof typeof upgrades], `catalog entry for ${id}`);
+}
+// 갈래 강화 쌍과 순서도 서버 Secondary.paths()와 같아야 leva의 path A/B가 맞는 쪽을 올린다.
+for (const [weapon, paths] of Object.entries(WEAPON_PATHS)) {
+  const row = server.match(new RegExp(`case ${weapon} -> List\\.of\\(Upgrade\\.(\\w+), Upgrade\\.(\\w+)\\)`));
+  assert.deepEqual(row?.slice(1, 3), [...paths!], `${weapon} paths`);
 }
 
 // An older server snapshot without the new stats must not break movement or weapons.

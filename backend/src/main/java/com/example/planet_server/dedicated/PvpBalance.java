@@ -8,7 +8,7 @@ final class PvpBalance {
     private PvpBalance() {}
 
     /** Scales every hit one player lands on another; the single dial for overall time-to-kill. */
-    static final double DAMAGE_SCALE = 1.0;
+    static final double DAMAGE_SCALE = 0.5;
     static final double RIFLE_DAMAGE = 18;
     /**
      * Armor against players is a share of the hit, not the flat point it is against enemies:

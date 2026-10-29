@@ -119,15 +119,32 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 
 	private void heartbeat() {
 		if (!active) return;
+		boolean resultObserved = false;
 		try {
-			CompletableFuture<Void> refresh = refreshHeartbeat();
-			pendingHeartbeat = refresh;
-			await(refresh);
+			// A timed-out wait does not cancel the SDK transaction. Observe its result
+			// before starting another refresh, including a delayed lock-loss error.
+			CompletableFuture<Void> refresh = pendingHeartbeat;
+			if (refresh == null) {
+				refresh = refreshHeartbeat();
+				pendingHeartbeat = refresh;
+			}
+			refresh.get(timeoutSeconds, TimeUnit.SECONDS);
+			resultObserved = true;
+		} catch (ExecutionException error) {
+			resultObserved = true;
+			handleHeartbeatFailure(error.getCause() instanceof RuntimeException runtimeError
+					? runtimeError : new IllegalStateException("Firebase Realtime Database operation failed", error));
+		} catch (TimeoutException error) {
+			handleHeartbeatFailure(new IllegalStateException("Firebase Realtime Database operation timed out; heartbeat remains pending", error));
+		} catch (InterruptedException error) {
+			Thread.currentThread().interrupt();
+			handleHeartbeatFailure(new IllegalStateException("Firebase Realtime Database operation was interrupted", error));
 		} catch (RuntimeException error) {
 			handleHeartbeatFailure(error);
 		} finally {
-			CompletableFuture<Void> refresh = pendingHeartbeat;
-			if (refresh != null && refresh.isDone()) pendingHeartbeat = null;
+			// Completion can race the timeout handler. A completed future must remain
+			// tracked until its success/failure has actually been consumed.
+			if (resultObserved) pendingHeartbeat = null;
 		}
 	}
 
@@ -303,6 +320,7 @@ public class FirebaseDedicatedServerLease implements DedicatedServerLease, Dispo
 	}
 
 	private DatabaseReference lockRef() {
+		firebase.requireDatabaseConnection();
 		return firebase.getDatabase().getReference(paths.serverLockPath());
 	}
 

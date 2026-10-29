@@ -1,3 +1,5 @@
+import { useChatStore } from '@/features/social/chat/stores/useChatStore';
+import { useItemEffectStore } from '@/features/items/stores/useItemEffectStore';
 import { clearSlimeFragments } from "@/features/enemy/slimeFragmentEvents";
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import { usePlayerStatsStore } from '@/features/player/stores/usePlayerStatsStore';
@@ -20,6 +22,7 @@ import {
 import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import { useRemoteSnowballStore } from "@/features/snowball/stores/useRemoteSnowballStore";
 import { useHitCooldownStore } from "@/features/snowball/stores/useHitCooldownStore";
+import { useCrackStackStore } from "@/features/snowball/stores/useCrackStackStore";
 import { useKillFeedStore } from "@/features/killFeed/stores/useKillFeedStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
@@ -43,12 +46,15 @@ import {
 // 원격 피어 관련 상태(플레이어, 눈덩이, 네임태그, 보간 캐시, 대기중인 제거 큐)를 모두 초기화한다.
 // 방을 나가거나 연결이 끊길 때 잔여 원격 상태가 남지 않도록 호출된다.
 export const clearRemoteNetworkState = () => {
+    useChatStore.getState().clearMessages();
+    useItemEffectStore.getState().reset();
     useProgressionStore.getState().reset();
     usePlayerStatsStore.setState({ serverHealthRevision: -1 });
     useDamageFeedbackStore.getState().clear();
     clearSkillEffects();
     usePlayerDeathStore.setState({ respawnPending: false });
     useHitCooldownStore.getState().reset();
+    useCrackStackStore.getState().reset();
     useKillFeedStore.getState().reset();
     useSpawnProtectionStore.getState().clear();
     clearEnemyProjectiles();

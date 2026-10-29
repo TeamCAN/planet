@@ -6,16 +6,21 @@ export function isInfiniteReserveAmmo(reserveAmmo: number) {
   return reserveAmmo === INFINITE_RESERVE_AMMO;
 }
 
-export function canReloadAmmo(ammo: WeaponAmmo, def: FirearmWeaponDefinition) {
+/** Energy and melee weapons have no reloadable magazine to expand. */
+export function getMagazineSize(def: FirearmWeaponDefinition, multiplier = 1) {
+  return def.reloadTime > 0 ? Math.ceil(def.magazineSize * multiplier) : def.magazineSize;
+}
+
+export function canReloadAmmo(ammo: WeaponAmmo, def: FirearmWeaponDefinition, multiplier = 1) {
   // 재장전 시간이 없는 무기(에너지, 근접)는 재장전하지 않는다.
-  return def.reloadTime > 0 && ammo.magazineAmmo < def.magazineSize
+  return def.reloadTime > 0 && ammo.magazineAmmo < getMagazineSize(def, multiplier)
     && (isInfiniteReserveAmmo(ammo.reserveAmmo) || ammo.reserveAmmo > 0);
 }
 
-export function completeReloadAmmo(ammo: WeaponAmmo, def: FirearmWeaponDefinition) {
-  if (!canReloadAmmo(ammo, def)) return;
+export function completeReloadAmmo(ammo: WeaponAmmo, def: FirearmWeaponDefinition, multiplier = 1) {
+  if (!canReloadAmmo(ammo, def, multiplier)) return;
 
-  ammo.magazineAmmo = def.magazineSize;
+  ammo.magazineAmmo = getMagazineSize(def, multiplier);
   if (!isInfiniteReserveAmmo(ammo.reserveAmmo)) {
     ammo.reserveAmmo -= 1;
   }

@@ -84,9 +84,10 @@ export default function WeaponFireFxRenderer() {
       if (length > 0.01) {
         object.position.copy(liveLaserBeam.origin).addScaledVector(direction.normalize(), length / 2);
         object.quaternion.setFromUnitVectors(pool.up, direction);
-        const width = 1.5 + Math.sin(now * 0.05) * 0.2;
+        const width = (1.5 + Math.sin(now * 0.05) * 0.2) * liveLaserBeam.width;
         object.scale.set(width, length, width);
-        put(pool.tracers, "#6cf2ff");
+        // 과열로 굵어질수록 붉게 달아오른다.
+        put(pool.tracers, liveLaserBeam.width > 1.05 ? "#ff8a6c" : "#6cf2ff");
       }
     }
     for (const impact of impacts) {
