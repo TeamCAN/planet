@@ -403,3 +403,15 @@ const legacyEmberLayout = {
   await assert.rejects(request('a', '/api/users/me/settings', { signal }), { name: 'AbortError' });
 }
 console.log('User settings contract, sync, cache, graphics, controls and auth transport tests passed.');
+
+// The previous Ember layout retains custom positions when skill buttons are added.
+{
+  const settings = createDefaultSettings();
+  const ember = settings.controls.mobileLayout.ember as unknown as Record<string, unknown>;
+  ember.fire = { x: .81, y: .73 };
+  delete ember.blink; delete ember.shield;
+  const migrated = normalizeUserSettings(settings);
+  assert.deepEqual(migrated.controls.mobileLayout.ember.fire, { x: .81, y: .73 });
+  assert.ok(migrated.controls.mobileLayout.ember.blink);
+  assert.ok(migrated.controls.mobileLayout.ember.shield);
+}

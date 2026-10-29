@@ -113,13 +113,13 @@ export function ProgressionHud() {
       </div>}
       <div className="progression-hud__skills">
       {s.stats.blinkDistance > 0 && <span className="progression-hud__skill">
-        <kbd>Shift×2</kbd> 점멸 {blinkCooldown > 0 ? `${blinkCooldown}초` : '준비됨'}
+        {!isMobileBrowser() && <kbd>Shift×2</kbd>} 점멸 {blinkCooldown > 0 ? `${blinkCooldown}초` : '준비됨'}
       </span>}
       {pathRank(s, 'MASTER_RPG_JUMP') > 0 && <span className="progression-hud__skill">
         <kbd>Space×2</kbd> 로켓 점프 {rocketJumpCooldown > 0 ? `${rocketJumpCooldown}초` : '준비됨'}
       </span>}
       {!!s.upgradeRanks.SHIELD && <button onClick={activate} disabled={!alive || !connected || cooldown > 0 || shieldActive}>
-        <kbd>Q</kbd> 보호막 {shieldActive ? `${Math.ceil(shield.hp)} / ${shield.max}` : cooldown > 0 ? `${cooldown}초` : '준비됨'}
+        {!isMobileBrowser() && <kbd>Q</kbd>} 보호막 {shieldActive ? `${Math.ceil(shield.hp)} / ${shield.max}` : cooldown > 0 ? `${cooldown}초` : '준비됨'}
       </button>}
       {rushActive && <span className="progression-hud__skill progression-hud__rush">질주 ×{localEffects.rushStacks}</span>}
       </div>

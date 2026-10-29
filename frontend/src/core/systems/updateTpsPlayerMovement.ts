@@ -14,6 +14,8 @@ import { frostSpeedMultiplier, localEffects, rushSpeedMultiplier } from "@/featu
 import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 
+import { useTouchInputStore } from "@/features/player/stores/useTouchInputStore";
+
 // 질주 본능 한 중첩의 이동 속도 증가분(서버 PlayerProgression.RUSH_SPEED_PER_STACK)
 const RUSH_SPEED_PER_STACK = 0.04;
 
@@ -37,6 +39,7 @@ let _lastJumpPressAt = -Infinity;
 
 export function resetTpsPlayerMovementState() {
   clearMovementBurst();
+  useTouchInputStore.getState().consumeBlink();
   _faceCameraUntil = 0;
   _boostWasHeld = false;
   _lastBoostPressAt = -Infinity;
@@ -68,9 +71,11 @@ export const updateTpsPlayerMovement = (world: World, delta: number) => {
 
   const boostPressed = inputs.boost && !_boostWasHeld;
   _boostWasHeld = inputs.boost;
-  let blinkRequested = false;
+  const touchBlink = useTouchInputStore.getState().consumeBlink();
+  let blinkRequested = touchBlink && stats.blinkDistance > 0
+    && now >= useProgressionStore.getState().blinkReadyAt;
   if (boostPressed) {
-    blinkRequested = stats.blinkDistance > 0 && now - _lastBoostPressAt <= BLINK_DOUBLE_TAP_MS
+    blinkRequested = blinkRequested || stats.blinkDistance > 0 && now - _lastBoostPressAt <= BLINK_DOUBLE_TAP_MS
       && now >= useProgressionStore.getState().blinkReadyAt;
     // 발동한 누름은 다음 연타의 첫 번째로 세지 않는다.
     _lastBoostPressAt = blinkRequested ? -Infinity : now;

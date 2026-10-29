@@ -1,7 +1,7 @@
 export const SNOW_CONTROL_IDS = ['stick', 'jump', 'boost', 'prone'] as const;
 // Ember follows the mobile battle-royale layout: stick + sprint lock on the left, a large fire
 // button with aim/jump/prone around it on the right, and weapon slots + reload at the bottom center.
-export const EMBER_CONTROL_IDS = ['stick', 'sprint', 'fireLeft', 'fire', 'aim', 'jump', 'prone', 'reload', 'weapons'] as const;
+export const EMBER_CONTROL_IDS = ['stick', 'sprint', 'fireLeft', 'fire', 'aim', 'jump', 'prone', 'reload', 'weapons', 'blink', 'shield'] as const;
 export type SnowControlId = typeof SNOW_CONTROL_IDS[number];
 export type EmberControlId = typeof EMBER_CONTROL_IDS[number];
 export type MobileControlId = SnowControlId | EmberControlId;
@@ -36,8 +36,20 @@ export const DEFAULT_MOBILE_LAYOUTS: MobileLayouts = {
     prone: { x: .94, y: .91 },
     reload: { x: .72, y: .92 },
     weapons: { x: .5, y: .92 },
+    blink: { x: .73, y: .52 },
+    shield: { x: .83, y: .4 },
   },
 };
+
+export function upgradeEmberSkills(layout: unknown): unknown {
+  if (!layout || typeof layout !== 'object') return layout;
+  const keys = Object.keys(layout);
+  const previous = EMBER_CONTROL_IDS.filter(id => id !== 'blink' && id !== 'shield');
+  if (keys.length === previous.length && previous.every(id => keys.includes(id))) {
+    return { ...layout, blink: { ...DEFAULT_MOBILE_LAYOUTS.ember.blink }, shield: { ...DEFAULT_MOBILE_LAYOUTS.ember.shield } };
+  }
+  return layout;
+}
 
 export function isCurrentEmberLayout(layout: unknown) {
   if (!layout || typeof layout !== 'object') return false;
@@ -48,7 +60,7 @@ export function isCurrentEmberLayout(layout: unknown) {
 // Size tier per control. Each tier sets its own --control-radius(-x/-y) in CSS so edge clamping stays exact.
 export const MOBILE_CONTROL_SIZE: Record<MobileControlId, 'stick' | 'xl' | 'md' | 'sm' | 'bar'> = {
   stick: 'stick', fire: 'xl', fireLeft: 'md', aim: 'md', jump: 'md', boost: 'md',
-  sprint: 'sm', prone: 'sm', reload: 'sm', weapons: 'bar',
+  blink: 'sm', shield: 'sm', sprint: 'sm', prone: 'sm', reload: 'sm', weapons: 'bar',
 };
 
 export function mobileControlStyle(position: MobileControlPosition) {

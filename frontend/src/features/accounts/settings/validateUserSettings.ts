@@ -1,6 +1,6 @@
 import { validateGraphicsSettings } from '@/features/graphic/settings/validateGraphicsSettings';
 import type { SettingsChanges, UserSettingsV2 } from './types';
-import { EMBER_CONTROL_IDS, SNOW_CONTROL_IDS } from '@/features/ui/mobileLayout';
+import { EMBER_CONTROL_IDS, SNOW_CONTROL_IDS, upgradeEmberSkills } from '@/features/ui/mobileLayout';
 import { createDefaultHudSettings, createDefaultRearViewSettings } from './constants';
 
 function object(value: unknown, keys: string[], partial = false): Record<string, unknown> {
@@ -78,6 +78,13 @@ export function normalizeUserSettings(value: unknown): UserSettingsV2 {
   else {
     const hud = object(root.hud, ['rearView'], true);
     if (!Object.hasOwn(hud, 'rearView')) normalized.hud = { rearView: createDefaultRearViewSettings() };
+  }
+  if (root.controls && typeof root.controls === 'object') {
+    const controls = root.controls as Record<string, unknown>;
+    const layout = controls.mobileLayout as Record<string, unknown> | undefined;
+    if (layout && typeof layout === 'object') normalized.controls = {
+      ...controls, mobileLayout: { ...layout, ember: upgradeEmberSkills(layout.ember) },
+    };
   }
   validateUserSettings(normalized);
   return structuredClone(normalized);
