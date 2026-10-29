@@ -11,7 +11,7 @@ final class PlayerProgression {
         RIFLE_POWER("firearm"), PISTOL_POWER("firearm"), REGENERATION("passive"),
         VITALITY("passive"), ARMOR("passive"), MAGNET("passive"),
         ARC_BOLT("weapon"), PULSE("weapon"), RAPID_FIRE("firearm"),
-        QUICK_RELOAD("firearm"), SHIELD("active"),
+        QUICK_RELOAD("firearm"), EXTENDED_MAGAZINE("firearm"), SHIELD("active"),
         SWIFT("passive"), SHRINK("passive"), BLINK("mobility"), GRENADE_POWER("firearm"),
         RECOIL_CONTROL("firearm", 3),
         // Rewards for kills: a little health, and a short speed boost that stacks per kill.
@@ -88,7 +88,7 @@ final class PlayerProgression {
                  double moveSpeedMultiplier, double bodyScale, double blinkDistance, double blinkCooldownMs,
                  String secondaryWeapon, double grenadeDamage, double grenadeRadius, int maxGrenades, int grenades,
                  double recoilMultiplier, double energyRegenMultiplier, double dashDistance, double weakPointScale,
-                 double pvpDamageTaken) {}
+                 double pvpDamageTaken, double magazineSizeMultiplier) {}
     record Snapshot(int level, int experience, int experienceToNext, int pendingChoices,
                     Map<String, Integer> upgradeRanks, Offer offer, long revision, Stats stats,
                     long shieldCooldownMs, long shieldRemainingMs, long rocketJumpCooldownMs) {}
@@ -406,7 +406,7 @@ final class PlayerProgression {
                 blink == 0 ? 0 : 5 + blink, blink == 0 ? 0 : 6500 - 500 * blink,
                 secondary.weapon().name(),
                 250 * (1 + .25 * rank(Upgrade.GRENADE_POWER)), 7 * (1 + .1 * rank(Upgrade.GRENADE_POWER)),
-                maxGrenades(), grenades, recoil, energyRegen, secondary.dashDistance(), weakPointScale(), pvpDamageTaken());
+                maxGrenades(), grenades, recoil, energyRegen, secondary.dashDistance(), weakPointScale(), pvpDamageTaken(), 1 + .2 * rank(Upgrade.EXTENDED_MAGAZINE));
     }
     boolean activateShield(long now) {
         int shield = rank(Upgrade.SHIELD);
