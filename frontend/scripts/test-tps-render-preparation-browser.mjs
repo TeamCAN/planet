@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
+import { gzipSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 async function freePort() {
@@ -50,7 +51,7 @@ try {
   });
   const evaluate = async expression => {
     const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, timeout: 90000 });
-    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? JSON.stringify(result.exceptionDetails));
+    if (result.exceptionDetails) throw new Error((result.exceptionDetails.exception?.description ?? JSON.stringify(result.exceptionDetails)) + '\n' + browserErrors.join('\n'));
     return result.result.value;
   };
   await send('Runtime.enable');
@@ -69,8 +70,17 @@ try {
   const rearView = process.argv.includes('--rear-view');
   const culling = process.argv.includes('--rear-culling');
   const timing = process.argv.includes('--dissolve-timing');
-  for (const forceWebGL of [true, false]) {
-    results.push(await evaluate(timing
+  const respawnCollision = process.argv.includes('--respawn-collision');
+  const exportRocks = process.argv.includes('--export-ember-rocks');
+  const rockVisual = process.argv.includes('--rock-visual');
+  for (const forceWebGL of exportRocks ? [true] : [true, false]) {
+    results.push(await evaluate(rockVisual
+      ? `import('/src/scripts/_test-player-rock-visual-browser.tsx').then(m => m.testPlayerRockVisual(${forceWebGL}))`
+      : exportRocks
+      ? `import('/src/scripts/_export-ember-rocks-browser.tsx').then(m => m.exportEmberRocks())`
+      : respawnCollision
+      ? `import('/src/scripts/_test-retained-player-collision-browser.tsx').then(m => m.testRetainedPlayerCollision(${forceWebGL}))`
+      : timing
       ? `import('/src/scripts/_test-dissolve-timing-browser.tsx').then(m => m.testDissolveTiming(${forceWebGL}))`
       : culling
       ? `import('/src/scripts/_test-rear-view-browser.ts').then(m => m.testRearViewBrowser(${forceWebGL}))`
@@ -80,11 +90,11 @@ try {
   }
   if (browserErrors.length) throw new Error(browserErrors.join('\n'));
   const report = { capturedAt: new Date().toISOString(), mode: 'Vite development fixture', results };
-  const reportPath = resolve(root, timing ? '../docs/performance/tps-dissolve-timing.json' : culling ? '../docs/performance/tps-rear-culling.json' : rearView
+  const reportPath = resolve(root, rockVisual ? '../docs/performance/player-rock-visual.json' : exportRocks ? '../backend/src/main/resources/ember-combat-rocks.json.gz' : respawnCollision ? '../docs/performance/retained-player-collision.json' : timing ? '../docs/performance/tps-dissolve-timing.json' : culling ? '../docs/performance/tps-rear-culling.json' : rearView
     ? `../docs/performance/tps-rear-view-${process.argv.includes('--baseline') ? 'before' : 'after'}.json`
     : '../docs/performance/tps-render-preparation.json');
   await mkdir(dirname(reportPath), { recursive: true });
-  await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
-  console.log(JSON.stringify(report, null, 2));
+  await writeFile(reportPath, exportRocks ? gzipSync(JSON.stringify(results[0])) : JSON.stringify(report, null, 2) + '\n');
+  console.log(exportRocks ? `Exported ${results[0].length} Ember rock hulls to ${reportPath}` : JSON.stringify(report, null, 2));
   await send('Browser.close').catch(() => undefined);
 } finally { socket?.close(); chrome.kill(); vite.kill(); }

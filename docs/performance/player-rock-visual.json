@@ -1,0 +1,52 @@
+{
+  "capturedAt": "2026-10-28T06:42:02.356Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "forceWebGL": true,
+      "actualGameplay": false,
+      "fixture": "actual ProceduralPlayerModel with terrain below solid slab",
+      "samples": [
+        {
+          "scenario": "landing from terrain",
+          "minimumBodyY": 501.0099008593588
+        },
+        {
+          "scenario": "airborne above slab",
+          "minimumBodyY": 501.0099009862288
+        },
+        {
+          "scenario": "respawn on slab",
+          "minimumBodyY": 501.0099008595023
+        },
+        {
+          "scenario": "return to terrain",
+          "minimumBodyY": 500.00993335962045
+        }
+      ]
+    },
+    {
+      "forceWebGL": false,
+      "actualGameplay": false,
+      "fixture": "actual ProceduralPlayerModel with terrain below solid slab",
+      "samples": [
+        {
+          "scenario": "landing from terrain",
+          "minimumBodyY": 501.0099008593588
+        },
+        {
+          "scenario": "airborne above slab",
+          "minimumBodyY": 501.0099009862288
+        },
+        {
+          "scenario": "respawn on slab",
+          "minimumBodyY": 501.0099008595023
+        },
+        {
+          "scenario": "return to terrain",
+          "minimumBodyY": 500.00993335962045
+        }
+      ]
+    }
+  ]
+}
