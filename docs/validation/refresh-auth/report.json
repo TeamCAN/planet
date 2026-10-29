@@ -1,0 +1,124 @@
+{
+  "origin": "http://localhost:3000",
+  "results": [
+    {
+      "name": "signed out",
+      "savedScene": "ENTRY",
+      "scene": "ENTRY",
+      "authenticated": false,
+      "phase": "entry",
+      "nickname": "Player",
+      "title": "로그인"
+    },
+    {
+      "name": "signed out",
+      "savedScene": "PLANET_SELECT",
+      "scene": "ENTRY",
+      "authenticated": false,
+      "phase": "entry",
+      "nickname": "Player",
+      "title": "로그인"
+    },
+    {
+      "name": "signed out",
+      "savedScene": "SESSION_SELECT",
+      "scene": "ENTRY",
+      "authenticated": false,
+      "phase": "entry",
+      "nickname": "Player",
+      "title": "로그인"
+    },
+    {
+      "name": "signed out",
+      "savedScene": "PLANET",
+      "scene": "ENTRY",
+      "authenticated": false,
+      "phase": "entry",
+      "nickname": "Player",
+      "title": "로그인"
+    },
+    {
+      "name": "signed out",
+      "savedScene": "EMBER_PLANET",
+      "scene": "ENTRY",
+      "authenticated": false,
+      "phase": "entry",
+      "nickname": "Player",
+      "title": "로그인"
+    },
+    {
+      "name": "anonymous session",
+      "savedScene": "PLANET",
+      "scene": "ENTRY",
+      "authenticated": false,
+      "phase": "entry",
+      "nickname": "Player",
+      "title": "로그인"
+    },
+    {
+      "name": "after guest cleanup",
+      "savedScene": "ENTRY",
+      "scene": "ENTRY",
+      "authenticated": false,
+      "phase": "entry",
+      "nickname": "Player",
+      "title": "로그인"
+    },
+    {
+      "name": "member session",
+      "savedScene": "ENTRY",
+      "scene": "PLANET_SELECT",
+      "authenticated": true,
+      "phase": "playing",
+      "nickname": "Refresh Browser Test",
+      "title": "Choose Your Planet"
+    },
+    {
+      "name": "member session",
+      "savedScene": "PLANET_SELECT",
+      "scene": "PLANET_SELECT",
+      "authenticated": true,
+      "phase": "playing",
+      "nickname": "Refresh Browser Test",
+      "title": "Choose Your Planet"
+    },
+    {
+      "name": "member session",
+      "savedScene": "SESSION_SELECT",
+      "scene": "PLANET_SELECT",
+      "authenticated": true,
+      "phase": "playing",
+      "nickname": "Refresh Browser Test",
+      "title": "Choose Your Planet"
+    },
+    {
+      "name": "member session",
+      "savedScene": "PLANET",
+      "scene": "PLANET_SELECT",
+      "authenticated": true,
+      "phase": "playing",
+      "nickname": "Refresh Browser Test",
+      "title": "Choose Your Planet"
+    },
+    {
+      "name": "member session",
+      "savedScene": "EMBER_PLANET",
+      "scene": "PLANET_SELECT",
+      "authenticated": true,
+      "phase": "playing",
+      "nickname": "Refresh Browser Test",
+      "title": "Choose Your Planet"
+    },
+    {
+      "name": "after logout",
+      "savedScene": "EMBER_PLANET",
+      "scene": "ENTRY",
+      "authenticated": false,
+      "phase": "entry",
+      "nickname": "Player",
+      "title": "로그인"
+    }
+  ],
+  "errors": [],
+  "temporaryAccountRemoved": true
+}

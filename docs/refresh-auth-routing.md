@@ -23,3 +23,8 @@
 - Additional anonymous-session coverage reproduced a UI defect: `ENTRY` rendered the guest nickname card instead of the login form because startup called `restoreGuest`.
 - Fixed anonymous startup to return to Entry without marking the UI as guest. Subsequent explicit guest entry still restores the anonymous identity.
 - Added an assertion for the initial guest flag to the listener regression test.
+- Final browser run passed 13 refresh checks: five signed-out saved scenes, five member saved scenes, anonymous startup, return after anonymous cleanup, and return after member logout. The normal login form also successfully reauthenticated the temporary member before testing restoration.
+- Confirmed the restored member nickname, waited for the loading overlay to disappear and the planet selector to become interactive, and visually inspected `validation/refresh-auth/member-restored.png`.
+- No uncaught browser exceptions. Temporary test accounts and their profiles/settings were removed, including one account left by an intermediate test-runner failure.
+- Passed the listener regression test, TypeScript build check, and targeted ESLint after the guest fix.
+- Re-run against existing servers: `cd frontend` then `node scripts/test-refresh-auth-browser.mjs`. Optional `PLANET_TEST_ORIGIN` and `CHROME_PATH` override the local defaults. This runner creates and deletes its own temporary Firebase accounts.
