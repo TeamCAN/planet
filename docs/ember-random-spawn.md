@@ -29,6 +29,19 @@ No push is performed.
 
 ## Validation
 
+## Terrain clearance follow-up
+
+The analytic Ember elevation is sampled at mesh vertices when building terrain.
+Between vertices, the rendered and Rapier surfaces are planar triangles rather
+than the analytic function. Spawn planning previously used the analytic height
+plus a fixed radial offset, which does not verify clearance from these triangles
+or account for steep slopes. A kinematic controller starting inside the surface
+cannot rely on normal falling collision detection to recover.
+
+Follow-up checkpoints: add an actual Rapier terrain overlap regression, then
+resolve Ember placement against the same triangle geometry and reject slopes
+too steep for standing. Preserve global randomness and water clearance.
+
 - Before the fix, the regression failed at peer independence: the same seed
   selected a point near the peer instead of the solo global point.
 - `npm.cmd run test:ember-spawn`: passed (64 seeds, network and solo plans,
