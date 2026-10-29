@@ -27,6 +27,7 @@
     "test:snowball-score": "tsx src/scripts/_test-snowball-score.ts",
     "test:snowball-ground": "tsx src/scripts/_test-snowball-ground.ts",
     "test:snow-respawn": "tsx src/scripts/_test-snow-respawn.ts",
+    "test:ember-spawn": "tsx src/scripts/_test-ember-spawn.ts && tsx src/scripts/_test-ember-spawn-clearance.ts",
     "test:combat": "tsx src/scripts/_test-combat-authority.ts",
     "test:network-activity": "tsx src/scripts/_test-network-activity.mjs",
     "test:background-hit": "tsx src/scripts/_test-background-hit.ts",
