@@ -25,7 +25,7 @@ try {
     const plan = planEmberSpawn({}, false);
     const [x, y, z] = plan.position;
     const overlap = world.intersectionWithShape({ x, y, z }, { x: 0, y: 0, z: 0, w: 1 }, shape);
-    assert.equal(overlap, null, `Spawn ${index} must clear the actual terrain collider`);
+    assert.ok(overlap === null, `Spawn ${index} must clear the actual terrain collider`);
   }
   console.log('PASS: 1024 Ember spawns clear actual Rapier terrain in every capsule orientation');
 } finally {

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import alea from 'alea';
 import { Vector3 } from 'three';
 import { planetSettings } from '@/features/planet/constants';
-import { sampleEmberElevation } from '@/features/planet/ember/emberTerrain';
+import { getEmberTerrainChunks, sampleEmberElevation } from '@/features/planet/ember/emberTerrain';
+import { getSharedTerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIndex';
+import { playerSettings } from '@/features/player/constants';
 import {
   planEmberSpawn, PLAYER_SPAWN_SURFACE_OFFSET, PLAYER_LANDING_CLEARANCE,
 } from '@/features/spawn/playerSpawn';
@@ -12,6 +14,8 @@ const peers: Record<string, NetworkTransform> = {
   peer: { position: { x: 0, y: 500, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } },
 };
 const originalRandom = Math.random;
+// Terrain construction also uses randomness; prepare it before fixing spawn seeds.
+getSharedTerrainSurfaceIndex(getEmberTerrainChunks());
 function planWithSeed(seed: string, network: boolean, players = peers) {
   Math.random = alea(seed);
   return planEmberSpawn(players, network);
@@ -19,10 +23,16 @@ function planWithSeed(seed: string, network: boolean, players = peers) {
 function assertLand(plan: ReturnType<typeof planEmberSpawn>) {
   const direction = new Vector3(...plan.direction);
   assert.ok(Math.abs(direction.length() - 1) < 1e-10);
-  const elevation = sampleEmberElevation(...plan.direction);
+  const sample = getSharedTerrainSurfaceIndex(getEmberTerrainChunks()).sample(
+    ...plan.direction, planetSettings.radius + 150,
+  );
+  assert.ok(sample);
+  const elevation = Math.hypot(...sample.position) - planetSettings.radius;
   assert.ok(elevation > planetSettings.seaLevel + 6);
-  const expected = direction.multiplyScalar(planetSettings.radius + elevation
-    + PLAYER_SPAWN_SURFACE_OFFSET + PLAYER_LANDING_CLEARANCE);
+  const normalUp = new Vector3(...sample.normal).dot(direction);
+  assert.ok(normalUp >= Math.cos(playerSettings.controller.maxSlopeClimbAngle));
+  const expected = new Vector3(...sample.position).addScaledVector(direction,
+    (PLAYER_SPAWN_SURFACE_OFFSET + PLAYER_LANDING_CLEARANCE) / normalUp);
   assert.ok(expected.distanceTo(new Vector3(...plan.position)) < 1e-8);
 }
 try {
