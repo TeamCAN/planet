@@ -7,3 +7,11 @@
 - Checkpoint 1: diagnosis and failing auth-listener regression coverage.
 - Checkpoint 2: startup routing, nickname restoration, and verification.
 - No push is performed.
+
+## Verification
+
+- Reproduced the original failure: a restored member starting at `ENTRY` stayed there instead of reaching `PLANET_SELECT`.
+- Passed `node src/scripts/_test-refresh-auth-routing.mjs`: 50 startup combinations across five saved scenes, five auth outcomes, and development/production modes. Also covers subsequent login, subsequent guest entry, profile-fetch failure, and sign-out while a profile request is pending.
+- Passed `npx.cmd tsc -b` and ESLint for both changed code files.
+- Passed `npm.cmd run build` (TypeScript and production Vite bundle).
+- The listener test runs the actual hook with mocked Firebase, backend, and stores. Live browser authentication is not covered.

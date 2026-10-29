@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../features/accounts/auth/hooks/useAuthStat
 const user = { uid: 'member', email: 'member@example.com', displayName: 'Member' };
 const session = { user, useAdmin: true };
 
-function setup({ dev, scene, firebaseUser, result = session }) {
+function setup({ dev, scene, firebaseUser, result = session, profileResult = { lastEntryNickname: 'Previous nickname' } }) {
   let listener;
   let cleanup;
   const auth = { currentUser: firebaseUser };
@@ -32,8 +32,8 @@ function setup({ dev, scene, firebaseUser, result = session }) {
     useAuthStore: store(state), useSceneStore: store(sceneState), useGamePhaseStore: store(phase),
     useNameTagStore: store(names), auth,
     onAuthStateChanged: (_auth, callback) => { listener = callback; return () => {}; },
-    getSession: async () => { if (result instanceof Error) throw result; return result; },
-    getProfile: async () => ({ lastEntryNickname: 'Previous nickname' }),
+    getSession: async () => { if (!auth.currentUser) return null; if (result instanceof Error) throw result; return result; },
+    getProfile: async () => { if (profileResult instanceof Error) throw profileResult; return profileResult; },
     localStorage: { getItem: () => null },
     BackendUnreachableError: class extends Error {},
   };
@@ -79,5 +79,21 @@ for (const dev of [false, true]) {
   guest.sceneState.currentScene = 'PLANET_SELECT';
   await guest.notify({ uid: 'guest', isAnonymous: true });
   assert.equal(guest.sceneState.currentScene, 'PLANET_SELECT');
+
+  const fallback = setup({ dev, scene: 'PLANET', firebaseUser: user, profileResult: new Error('profile offline') });
+  await fallback.notify();
+  assert.equal(fallback.sceneState.currentScene, 'PLANET_SELECT');
+  assert.equal(fallback.names.localName, 'Member');
+
+  let resolveProfile;
+  const pendingProfile = new Promise((resolve) => { resolveProfile = resolve; });
+  const stale = setup({ dev, scene: 'ENTRY', firebaseUser: user, profileResult: pendingProfile });
+  const pending = stale.notify();
+  await Promise.resolve();
+  await stale.notify(null);
+  resolveProfile({ lastEntryNickname: 'Stale nickname' });
+  await pending;
+  assert.equal(stale.sceneState.currentScene, 'ENTRY');
+  assert.equal(stale.state.user, null);
 }
 console.log('Refresh authentication routing passed (production and development).');
