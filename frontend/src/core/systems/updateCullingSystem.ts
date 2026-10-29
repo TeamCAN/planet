@@ -30,7 +30,8 @@ let clipNear = -1;
 const _inverseLocalProjection = new THREE.Matrix4();
 const _frustumCorner = new THREE.Vector3();
 const CANDIDATE_FRUSTUM_MARGIN = 8;
-interface InstanceIndex { tree: StaticSphereIndex<number>; candidates: number[]; candidateFrustum: THREE.Frustum | null }
+interface ViewCandidates { candidates: number[]; candidateFrustum: THREE.Frustum | null }
+interface InstanceIndex { tree: StaticSphereIndex<number>; views: WeakMap<THREE.Camera, ViewCandidates> }
 const instanceIndices = new WeakMap<CullingInstancedTarget, InstanceIndex>();
 
 interface CullingTargetOptions {
@@ -187,7 +188,7 @@ export function createInstancedCullingTarget(
     visibleIndices: matrices.map((_, index) => index),
   };
   if (target.viewRole === 'main' && instances.length >= 128) {
-    instanceIndices.set(target, { tree: new StaticSphereIndex(instances.map((_, i) => i), i => instances[i].localBoundingSphere), candidates: [], candidateFrustum: null });
+    instanceIndices.set(target, { tree: new StaticSphereIndex(instances.map((_, i) => i), i => instances[i].localBoundingSphere), views: new WeakMap() });
   }
   return target;
 }
@@ -199,6 +200,7 @@ export function updateCullingSystem(
   enabled = true,
   cameraLocalPosition?: THREE.Vector3,
   debugMainView = false,
+  options: { readonly includeShadows?: boolean } = {},
 ): void {
   if (cameraLocalPosition) {
     _cameraLocalPosition.copy(cameraLocalPosition);
@@ -216,6 +218,7 @@ export function updateCullingSystem(
 
   world.query(Cullable).updateEach(([target]) => {
     if (target.coordinateRoot !== coordinateRoot) return;
+    if (options.includeShadows === false && target.kind === 'instanced' && target.viewRole === 'shadow') return;
 
     if (!enabled) {
       if (target.kind === 'object') {
@@ -240,7 +243,7 @@ export function updateCullingSystem(
       return;
     }
 
-    updateInstancedTarget(target, _cameraLocalPosition, debugMainView);
+    updateInstancedTarget(target, _cameraLocalPosition, debugMainView, camera);
   });
 }
 
@@ -269,6 +272,7 @@ function updateInstancedTarget(
   target: CullingInstancedTarget,
   cameraPosition: THREE.Vector3,
   debugMainView: boolean,
+  camera: THREE.Camera,
 ): void {
   for (const object of target.objects) object.frustumCulled = target.viewRole === 'shadow' || !debugMainView;
   const enabled = target.isEnabled();
@@ -294,21 +298,27 @@ function updateInstancedTarget(
   if (applyMainFrustum && target.instances.length >= 128) {
     let indexed = instanceIndices.get(target);
     if (!indexed) {
-      indexed = { tree: new StaticSphereIndex(target.instances.map((_, i) => i), i => target.instances[i].localBoundingSphere), candidates: [], candidateFrustum: null };
+      indexed = { tree: new StaticSphereIndex(target.instances.map((_, i) => i), i => target.instances[i].localBoundingSphere), views: new WeakMap() };
       instanceIndices.set(target, indexed);
+    }
+    // 메인·후방 카메라가 서로의 후보 영역을 덮어쓰지 않도록 분리
+    let view = indexed.views.get(camera);
+    if (!view) {
+      view = { candidates: [], candidateFrustum: null };
+      indexed.views.set(camera, view);
     }
     _rootInverseMatrix.copy(target.coordinateRoot.matrixWorld).invert();
     _localFrustum.copy(_frustum);
     _localFrustum.planes.forEach(plane => plane.applyMatrix4(_rootInverseMatrix));
     let indexVisited = 0;
-    if (!indexed.candidateFrustum || !containsCurrentFrustum(indexed.candidateFrustum, target, cameraPosition)) {
-      indexed.candidateFrustum = _localFrustum.clone();
-      for (const plane of indexed.candidateFrustum.planes) plane.constant += CANDIDATE_FRUSTUM_MARGIN;
-      indexed.tree.queryFrustum(indexed.candidateFrustum, indexed.candidates);
+    if (!view.candidateFrustum || !containsCurrentFrustum(view.candidateFrustum, target, cameraPosition)) {
+      view.candidateFrustum = _localFrustum.clone();
+      for (const plane of view.candidateFrustum.planes) plane.constant += CANDIDATE_FRUSTUM_MARGIN;
+      indexed.tree.queryFrustum(view.candidateFrustum, view.candidates);
       indexVisited = indexed.tree.visited;
       recordCpuCounter('Culling index queries', 1);
     } else recordCpuCounter('Culling index cache hits', 1);
-    candidates = indexed.candidates;
+    candidates = view.candidates;
     recordCpuCounter('Culling index visited', indexVisited);
   }
   recordCpuCounter('Culling instance candidates', candidates?.length ?? target.instances.length);
@@ -344,20 +354,29 @@ export function applyVisibleInstances(target: CullingInstancedTarget, visibleInd
   if (arraysEqual(target.visibleIndices, visibleIndices)) return;
 
   for (const object of target.objects) {
-    let rangeStart = -1;
-    let changed = false;
-    for (let visibleIndex = 0; visibleIndex <= visibleIndices.length; visibleIndex += 1) {
-      if (visibleIndex < visibleIndices.length && target.visibleIndices[visibleIndex] !== visibleIndices[visibleIndex]) {
+    let firstChanged = -1;
+    let lastChanged = -1;
+    for (let visibleIndex = 0; visibleIndex < visibleIndices.length; visibleIndex += 1) {
+      if (target.visibleIndices[visibleIndex] !== visibleIndices[visibleIndex]) {
         object.setMatrixAt(visibleIndex, target.instances[visibleIndices[visibleIndex]].matrix);
-        if (rangeStart < 0) rangeStart = visibleIndex;
-        changed = true;
-      } else if (rangeStart >= 0) {
-        object.instanceMatrix.addUpdateRange(rangeStart * 16, (visibleIndex - rangeStart) * 16);
-        rangeStart = -1;
+        if (firstChanged < 0) firstChanged = visibleIndex;
+        lastChanged = visibleIndex;
       }
     }
     object.count = visibleIndices.length;
-    if (changed) object.instanceMatrix.needsUpdate = true;
+    if (firstChanged >= 0) {
+      const attribute = object.instanceMatrix;
+      let start = firstChanged * 16;
+      let end = (lastChanged + 1) * 16;
+      // Three의 내부 인스턴스 버퍼가 원본 범위를 비우지 않으므로 미전송 변경을 한 범위로 병합
+      for (const range of attribute.updateRanges) {
+        start = Math.min(start, range.start);
+        end = Math.max(end, range.start + range.count);
+      }
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(start, end - start);
+      attribute.needsUpdate = true;
+    }
   }
   target.visibleIndices = visibleIndices;
 }

@@ -1,3 +1,4 @@
+import { PlayerHitParticles } from '@/features/player/damage/PlayerHitParticles';
 import { ObjectColliderStreaming } from '@/features/planet/objects/rendering/ObjectColliderStreaming';
 import { SlimeFragmentRenderer } from "@/features/enemy/SlimeFragmentRenderer";
 import { useLayoutEffect } from 'react';
@@ -11,6 +12,7 @@ import PhysicsTick from "@/global/lifecycles/PhysicsTick";
 import WorldTick from "@/global/lifecycles/WorldTick";
 import WeaponGameplayTick from "@/features/weapon/lifecycles/WeaponGameplayTick";
 import { SkillEffects } from '@/features/progression/SkillEffects';
+import { ShieldBubbles } from '@/features/progression/ShieldBubbles';
 import { AutoAttackDrones } from '@/features/progression/AutoAttackDrones';
 import WeaponFireFxRenderer from "@/features/weapon/WeaponFireFxRenderer";
 import { GrenadeExplosionFxRenderer } from "@/features/weapon/GrenadeExplosionFxRenderer";
@@ -55,7 +57,7 @@ export function EmberPlanetGameplaySystems({ active = true, renderPlanet = true,
       <SphericalGravitySystem gravityStrength={9.81} active={active} />
       <WorldTick active={active} />
       <PhysicsTick active={active} />
-      {active && <><WeaponGameplayTick /><SkillEffects /><AutoAttackDrones /><EnemyGameplayTick /></>}
+      {active && <><WeaponGameplayTick /><SkillEffects /><ShieldBubbles /><AutoAttackDrones /><EnemyGameplayTick /></>}
       <NetworkTick active={active && gameplayRevealed} />
       <NetworkEventDrainer active={active && gameplayRevealed} />
       <RearViewRenderer enabled={active} />
@@ -68,6 +70,7 @@ export function EmberPlanetGameplaySystems({ active = true, renderPlanet = true,
       <EnemyWeakPointMarkers />
       {active && <EnemyDropItemBridge />}
       <SlimeFragmentRenderer />
+      <PlayerHitParticles />
       <PlayerHeldWeaponRenderer />
       <WeaponFireFxRenderer />
       <GrenadeTrajectoryPreview />

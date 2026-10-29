@@ -82,6 +82,7 @@ function RemoteSnowballSlot({ peerId }: { peerId: string }) {
 // Renders a remote player's kinematic rigid body, smoothly interpolating toward the latest
 // network transform each frame and exposing the interpolated pose via the shared registry.
 export default function RemotePlayerRenderer({ peerId, initialTransform }: RemotePlayerProps) {
+    const appearance = useRemotePlayerStore(state => state.remotePlayers[peerId]?.appearance ?? initialTransform.appearance);
     const playerColors = useNetworkStore(state => state.playerColors);
     const { position, rotation } = initialTransform;
     // groupRef 대신 rbRef를 중심으로 제어합니다.
@@ -266,6 +267,8 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             </group>}
 
             <ProceduralPlayerModel
+                appearance={appearance}
+                hitPlayerId={peerId}
                 rootRef={meshRef}
                 motionSpeedRef={motionSpeedRef}
                 bodyColor={getPlayerColor(peerId, playerColors)}

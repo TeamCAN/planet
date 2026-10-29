@@ -68,6 +68,7 @@ export const restoreServerSnapshots = () => {
 };
 export const resetServerSnapshots = () => {
   pendingWorldReplacement = false;
+  pendingItemPickups.length = 0; pendingItemDebugSpawns.length = 0;
   pendingSnowballImpacts.length = 0;
   latestEnemyHits.clear();
   latestEnemySnapshots.clear(); latestItems = [];

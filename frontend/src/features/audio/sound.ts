@@ -54,6 +54,7 @@ class SoundService {
   }
 
   async play(name: SoundName, options: PlaySoundOptions = {}): Promise<THREE.Audio | null> {
+    if (!soundCatalog[name].url) return null;
     const listener = this.listener;
     if (!listener) {
       console.warn(`[sound] AudioManager가 준비되기 전에 '${name}' 재생을 요청했습니다.`);

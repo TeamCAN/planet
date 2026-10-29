@@ -31,6 +31,8 @@ export interface HitscanResult {
   damage: number;
   hp: number;
   killed: boolean;
+  // 저격소총 탄이 약점을 맞혔는지
+  weakPoint?: boolean;
 }
 
 export class PendingHits<T extends { targetId: string | null; weaponId: string }> {

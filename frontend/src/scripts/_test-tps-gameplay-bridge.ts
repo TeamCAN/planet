@@ -63,6 +63,7 @@ export function snapshot() {
 }
 
 export function die() { usePlayerDeathStore.getState().triggerDeath('environment'); }
+export function getGameplayRenderState() { return contexts().state; }
 let restoreCollider: (() => void) | null = null;
 export function failControllerSetup() {
   const { ecs } = contexts();
