@@ -16,6 +16,7 @@ import { useSnowballDummyLeva } from '@/global/hooks/leva/useSnowballDummyLeva';
 import { useHitFeelLeva } from '@/global/hooks/leva/useHitFeelLeva';
 import { useEnemyBalanceLeva } from '@/global/hooks/leva/useEnemyBalanceLeva';
 import { useAugmentLeva } from '@/global/hooks/leva/useAugmentLeva';
+import { useGrenadeLeva } from '@/global/hooks/leva/useGrenadeLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
@@ -40,6 +41,7 @@ export default function LevaProvider() {
       <SnowImpactHillControls />
       <WeatherControls />
       <WeaponRecoilControls />
+      <GrenadeControls />
       <HitFeelControls />
       <ItemControls />
       <SnowballDummyControls />
@@ -48,6 +50,11 @@ export default function LevaProvider() {
       <Leva hidden={hidden} />
     </>
   );
+}
+
+function GrenadeControls() {
+  useGrenadeLeva();
+  return null;
 }
 
 function ItemControls() {
