@@ -6,6 +6,7 @@ import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
 import { addCameraShake, addFovPunch } from "@/features/camera/cameraInputBuffer";
 import { sound } from "@/features/audio/sound";
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
+import { getMagazineSize } from "@/features/weapon/weaponAmmo";
 import { getSecondaryWeaponDef } from "@/features/weapon/weaponDefs";
 import { WeaponRef } from "@/core/traits/WeaponRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
@@ -60,7 +61,7 @@ function applyTargetDummyHitReaction(world: World, hit: HitscanTargetCandidate, 
 }
 
 function refillSecondary(world: World) {
-  const magazineSize = getSecondaryWeaponDef().magazineSize;
+  const magazineSize = getMagazineSize(getSecondaryWeaponDef(), useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier);
   world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
     weapon.ammoByWeaponId.PISTOL.magazineAmmo = magazineSize;
     if (weapon.currentWeaponId === "PISTOL") weapon.isReloading = false;
