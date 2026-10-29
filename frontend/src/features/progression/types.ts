@@ -12,7 +12,7 @@ export type PathUpgradeId = 'MASTER_LASER_OVERLOAD' | 'MASTER_LASER_FOCUS'
 // 수류탄 갈래: 넷 중 하나만 고를 수 있고, 어느 쪽이든 기본 폭발은 그대로다.
 export type GrenadePathId = 'GRENADE_FIRE' | 'GRENADE_FLASH' | 'GRENADE_FROST' | 'GRENADE_BLAST';
 export type UpgradeId = 'RIFLE_POWER' | 'PISTOL_POWER' | 'REGENERATION' | 'VITALITY' | 'ARMOR' | 'MAGNET'
-  | 'ARC_BOLT' | 'PULSE' | 'RAPID_FIRE' | 'QUICK_RELOAD' | 'SHIELD' | 'SWIFT' | 'SHRINK' | 'BLINK' | 'GRENADE_POWER' | 'RECOIL_CONTROL'
+  | 'ARC_BOLT' | 'PULSE' | 'RAPID_FIRE' | 'QUICK_RELOAD' | 'EXTENDED_MAGAZINE' | 'SHIELD' | 'SWIFT' | 'SHRINK' | 'BLINK' | 'GRENADE_POWER' | 'RECOIL_CONTROL'
   | MasteryUpgradeId | PathUpgradeId
   | 'KILL_HEAL' | 'KILL_RUSH' | GrenadePathId
   | CapstoneUpgradeId | 'HEAL';
@@ -38,6 +38,7 @@ export interface ProgressionSnapshot {
     weakPointScale: number;
     // 다른 플레이어에게 맞았을 때 실제로 받는 피해 비율(방어 증강 반영)
     pvpDamageTaken: number;
+    magazineSizeMultiplier: number;
   };
   shieldCooldownMs: number;
   shieldRemainingMs: number;
