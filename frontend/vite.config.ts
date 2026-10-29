@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import wasm from 'vite-plugin-wasm'
 import { runtimeProfilingPlugin } from './build/runtimeProfilingPlugin'
 import { vfxDormancyPlugin } from './build/vfxDormancyPlugin'
+import { vfxSpriteGeometryPlugin } from './build/vfxSpriteGeometryPlugin'
 
 const configDirectory = path.dirname(fileURLToPath(import.meta.url))
 
@@ -56,7 +57,7 @@ function lobbyPreloadManifest(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), wasm(), runtimeProfilingPlugin(), lobbyPreloadManifest(), ...(process.env.VITE_VFX_DORMANCY === '0' ? [] : [vfxDormancyPlugin()])],
+  plugins: [react(), wasm(), runtimeProfilingPlugin(), vfxSpriteGeometryPlugin(), lobbyPreloadManifest(), ...(process.env.VITE_VFX_DORMANCY === '0' ? [] : [vfxDormancyPlugin()])],
   build: {
     // Rapier's WASM wrapper uses native top-level await. Modern ESM targets
     // support it directly, avoiding the incompatible SWC AST rewrite from

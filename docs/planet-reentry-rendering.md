@@ -50,3 +50,11 @@ Evidence: [first entry](validation/planet-reentry/ember-first-entry.png), [secon
 - Ember gameplay systems unmount/recreate across return and the new landing plan. Disposing their sprite particle systems therefore destroys GPU buffers also used by retained sprites. Existing WebGPU draw bindings then reference destroyed buffers, invalidating frame submissions.
 - Disabling rear view did not repair the image. Replacing live Sprite geometry with independent clones removed the GPU validation error and immediately restored terrain and player rendering without reconnecting or respawning.
 - Added `npm run test:vfx-sprite-lifecycle`: real particle-system disposal followed by rendering a retained sprite, checking GPU validation and red center pixels across three teardown cycles. Before the fix, WebGPU fails on cycle 1 with the same destroyed-buffer validation error.
+
+## Checkpoint 4: isolate particle-owned Sprite geometry
+
+- Added a guarded Vite transform for the core-vfx Sprite construction site. Each sprite particle system clones the default Sprite geometry before any upload. Its existing `dispose()` now releases only its own buffers.
+- Custom mesh geometry and materials retain their existing ownership and disposal behavior. Installed dependency files are not modified.
+- The transform applies in development and production, independently of the optional VFX dormancy switch. A changed dependency construction site fails explicitly for review.
+- Focused GPU regression: WebGPU and WebGL2 each passed three teardown cycles, retaining `[255, 0, 0, 255]` center pixels with no GPU validation errors. Caller-provided mesh geometry was not disposed.
+- TypeScript build, ESLint on changed scripts/plugin, and the existing Vite dependency HTTP transform test passed. Full production build and repeated live Ember gameplay validation are running separately.
