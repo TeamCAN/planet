@@ -5,6 +5,8 @@ import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { BackendUnreachableError, getSession } from "@/features/accounts/auth/services/authService";
 import { auth } from "@/db/firebase/config";
 import { onAuthStateChanged } from "firebase/auth";
+import { useNameTagStore } from "@/features/nameTag/stores/useNameTagStore";
+import { getProfile } from "@/features/accounts/user/services/userService";
 
 // Skip forcing the entry scene in dev builds so hot-reload doesn't kick devs back to the entry flow.
 const shouldUseEntryFlow = !import.meta.env.DEV;
@@ -12,7 +14,7 @@ const shouldUseEntryFlow = !import.meta.env.DEV;
 // Local dev only for now: with the backend down, nobody can be granted the admin role.
 const treatsUnreachableBackendAsAdmin = import.meta.env.DEV;
 
-// Restored accounts must pass through Entry to choose a session nickname.
+// Route the first auth result independently of the persisted scene.
 export const useAuthStateListener = () => {
   const setSession = useAuthStore((state) => state.setSession);
   const clearUser = useAuthStore((state) => state.clearUser);
@@ -30,9 +32,11 @@ export const useAuthStateListener = () => {
     };
 
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      const shouldResetScene = shouldUseEntryFlow && !isInitialAuthCheck;
+      const isInitial = isInitialAuthCheck;
+      const shouldResetScene = isInitial || shouldUseEntryFlow;
       isInitialAuthCheck = false;
       if (firebaseUser?.isAnonymous) {
+        if (isInitial) useSceneStore.getState().setCurrentScene("ENTRY");
         clearUser();
         const phase = useSceneStore.getState().currentScene === "ENTRY" ? "entry" : "playing";
         useGamePhaseStore.getState().restoreGuest(firebaseUser.uid, phase);
@@ -46,11 +50,26 @@ export const useAuthStateListener = () => {
         });
       }
       return getSession()
-      .then((session) => {
+      .then(async (session) => {
         if (!active || auth.currentUser?.uid !== firebaseUser?.uid) return;
         // Signed out, getSession resolves without asking the backend.
         if (firebaseUser) setBackendUnreachable(false);
         if (session) {
+          if (isInitial) {
+            let nickname = session.user.displayName?.trim() || session.user.email?.split("@")[0] || "Player";
+            try {
+              const profile = await getProfile(session.user.uid);
+              nickname = profile?.lastEntryNickname?.trim() || profile?.displayName?.trim() || nickname;
+            } catch {
+              // A profile request failure must not discard a valid login session.
+            }
+            if (!active || auth.currentUser?.uid !== firebaseUser?.uid) return;
+            useNameTagStore.getState().setLocalName(nickname);
+            useGamePhaseStore.getState().enterAsUser();
+            useSceneStore.getState().setCurrentScene("PLANET_SELECT");
+            setSession(session);
+            return;
+          }
           setSession(session);
           if (useSceneStore.getState().currentScene !== "ENTRY") {
             useGamePhaseStore.getState().backToEntry();
