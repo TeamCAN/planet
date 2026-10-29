@@ -213,4 +213,3 @@ try {
  await writeFile(reportPath,JSON.stringify(report,null,2)+'\n');console.log(`Report: ${reportPath}`);
  try{await browser?.send('Browser.close');}catch{}browser?.close();chrome.kill();
 }
-
