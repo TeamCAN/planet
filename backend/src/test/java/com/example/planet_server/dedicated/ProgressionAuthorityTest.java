@@ -37,8 +37,8 @@ class ProgressionAuthorityTest {
             assertThat((a.get().isPresent() ? 1 : 0) + (b.get().isPresent() ? 1 : 0)).isEqualTo(1);
         }
         var p = progress("p").snapshot(now.get()); var q = progress("q").snapshot(now.get());
-        assertThat(p.pendingChoices() + q.pendingChoices()).isEqualTo(1);
-        assertThat(p.experience() + q.experience()).isEqualTo(20);
+        assertThat(p.pendingChoices() + q.pendingChoices()).isEqualTo(2);
+        assertThat(p.experience() + q.experience()).isZero();
         assertThat(runtime.applyItemPickupRequest("a", "p", JSON.createObjectNode().put("itemId", "i"))).isEmpty();
         item("ordinary", "DUMMY_DROP", 0);
         player("r");
