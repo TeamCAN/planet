@@ -21,6 +21,22 @@ class UserSettingsServiceTest {
     private UpdateSettingsRequest patch(long revision, Map<String, Object> changes) {
         return UpdateSettingsRequest.parse(Map.of("schemaVersion", 2, "expectedRevision", revision, "changes", changes));
     }
+    @Test void addsSkillButtonsWithoutResettingPreviousEmberPositions() {
+        var raw = UserSettingsDefaults.create();
+        var controls = new LinkedHashMap<String, Object>((Map<String, Object>) raw.get("controls"));
+        var ember = new LinkedHashMap<>(UserSettingsDefaults.emberLayout());
+        ember.remove("blink"); ember.remove("shield");
+        ember.put("fire", Map.of("x", .81, "y", .73));
+        controls.put("mobileLayout", Map.of("snow", UserSettingsDefaults.mobileLayout().get("snow"), "ember", ember));
+        raw.put("controls", controls);
+        var migrated = UserSettingsMigration.normalize(raw, 0);
+        var layout = (Map<?, ?>) ((Map<?, ?>) migrated.get("controls")).get("mobileLayout");
+        var upgraded = (Map<?, ?>) layout.get("ember");
+        assertEquals(ember.get("fire"), upgraded.get("fire"));
+        assertEquals(UserSettingsDefaults.emberLayout().get("blink"), upgraded.get("blink"));
+        assertEquals(UserSettingsDefaults.emberLayout().get("shield"), upgraded.get("shield"));
+    }
+
     @Test void defaultsAndSharedContract() throws Exception {
         var fixture = new ObjectMapper().readValue(Path.of("../docs/contracts/user-settings-v2.json").toFile(), Map.class);
         assertTrue(UserSettingsValidator.equal(fixture.get("defaults"), UserSettingsDefaults.create()));

@@ -7,6 +7,7 @@ import { WEAPON_ORDER } from '@/features/weapon/weaponDefs';
 import { isInfiniteReserveAmmo } from '@/features/weapon/weaponAmmo';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDeathStore';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
@@ -58,6 +59,14 @@ export function MobileControls() {
   const spawnReady = useLoadingStore(state => state.playerSpawnStatus === 'ready');
   const menuBlocksInput = useCameraUiStore(state => state.menuOpen || state.transitioning);
   const dead = usePlayerDeathStore(state => state.status === 'dead');
+  const progression = useProgressionStore();
+  const connected = useNetworkStore(state => state.connectionState === 'connected');
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    if (!mobileBrowser) return;
+    const timer = window.setInterval(() => setNow(performance.now()), 100);
+    return () => window.clearInterval(timer);
+  }, [mobileBrowser]);
   const progressionOpen = useProgressionStore(state => state.open);
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
   const weapon = useWeaponHudStore();
@@ -230,11 +239,30 @@ export function MobileControls() {
   }
 
   const ember = layouts.ember;
+  const skillButtons = <>{(['blink', 'shield'] as const).map(id => {
+    const unlocked = id === 'blink' ? progression.snapshot.stats.blinkDistance > 0 : !!progression.snapshot.upgradeRanks.SHIELD;
+    if (!unlocked) return null;
+    const cooldown = Math.max(0, Math.ceil(((id === 'blink' ? progression.blinkReadyAt : progression.shieldReadyAt) - now) / 1000));
+    const active = id === 'shield' && progression.shieldUntil > now;
+    const label = id === 'blink' ? '점멸' : '보호막';
+    return <button key={id} type="button" className={buttonClass(id, active ? ' is-on' : '')}
+      style={mobileControlStyle(ember[id])} aria-label={`${label} ${active ? '활성' : cooldown > 0 ? `${cooldown}s` : '준비됨'}`}
+      disabled={!connected || cooldown > 0 || active}
+      {...tap(() => {
+        if (!connected || cooldown > 0 || active) return;
+        if (id === 'blink') useTouchInputStore.getState().requestBlink();
+        else useNetworkStore.getState().activateSkill?.();
+      })}>
+      <Icon shapes={MOBILE_CONTROL_ICONS[id]} />
+      <span className="mobile-controls__skill-status">{active ? '활성' : cooldown > 0 ? `${cooldown}s` : label}</span>
+    </button>;
+  })}</>;
   const fireIcon = weapon.weaponId === 'GRENADE' ? GRENADE_ICON : MOBILE_CONTROL_ICONS.fire;
   return <div className="mobile-controls mobile-controls--ember" aria-label="Touch game controls">
     {look}
     {settingsButton}
     {stickPad(ember.stick)}
+    {skillButtons}
     <div className="mobile-controls__actions">
       <button type="button" className={buttonClass('sprint', sprintLocked ? ' is-on' : '')} style={mobileControlStyle(ember.sprint)}
         aria-label={sprintLocked ? '달리기 고정 해제' : '달리기 고정'} aria-pressed={sprintLocked}

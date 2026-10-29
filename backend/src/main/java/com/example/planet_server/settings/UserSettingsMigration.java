@@ -24,7 +24,8 @@ public final class UserSettingsMigration {
                     && !UserSettingsDefaults.isCurrentEmberLayout(layouts.get("ember"))) {
                     var upgraded = new LinkedHashMap<String, Object>();
                     layouts.forEach((key, value) -> upgraded.put((String) key, value));
-                    upgraded.put("ember", UserSettingsDefaults.emberLayout());
+                    var skills = UserSettingsDefaults.upgradeEmberSkills(layouts.get("ember"));
+                    upgraded.put("ember", UserSettingsDefaults.isCurrentEmberLayout(skills) ? skills : UserSettingsDefaults.emberLayout());
                     updatedControls.put("mobileLayout", upgraded);
                 }
                 normalized.put("controls", updatedControls);
