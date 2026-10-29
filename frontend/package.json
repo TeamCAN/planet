@@ -4,6 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test:vfx-sprite-lifecycle": "node scripts/test-vfx-sprite-lifecycle-browser.mjs",
+    "test:planet-reentry": "node scripts/test-planet-reentry-browser.mjs",
     "test:character-customization": "tsx src/scripts/_test-character-customization.ts",
     "test:character-customization-browser": "node scripts/test-character-customization-browser.mjs",
     "test:rear-view": "tsx src/scripts/_test-rear-view.ts",
