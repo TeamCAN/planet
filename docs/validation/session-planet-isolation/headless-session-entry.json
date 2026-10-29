@@ -1,0 +1,883 @@
+{
+  "recordedAt": "2026-10-28T12:38:24.891Z",
+  "origin": "http://localhost:3000",
+  "existingBackendPort": 9092,
+  "emberState": {
+    "scene": "EMBER_PLANET",
+    "connection": "connected",
+    "roomId": "62d3a558-82b7-42ea-9656-00bb85836ea4",
+    "planet": "EMBER_PLANET",
+    "initialSyncRoomId": "62d3a558-82b7-42ea-9656-00bb85836ea4",
+    "remoteCount": 1,
+    "alert": null
+  },
+  "snowState": {
+    "scene": "PLANET",
+    "connection": "connected",
+    "roomId": "a846b90b-1013-49e9-a38a-ddb52898d648",
+    "planet": "PLANET",
+    "initialSyncRoomId": "a846b90b-1013-49e9-a38a-ddb52898d648",
+    "remoteCount": 0,
+    "alert": null
+  },
+  "isolation": {
+    "distinctUsers": true,
+    "distinctRooms": true,
+    "emberCannotSeeSnow": true,
+    "snowCannotSeeEmber": true
+  },
+  "firstBrowser": {
+    "frames": [
+      {
+        "direction": "sent",
+        "event": "session:autoJoin",
+        "requestId": "1",
+        "planet": "PLANET"
+      },
+      {
+        "direction": "received",
+        "event": "session:joined",
+        "requestId": "1",
+        "sessionId": "7a4f8de7-7936-4788-95b9-ccc8863945ec",
+        "planet": "PLANET",
+        "generation": "07b1aa94-9768-4f03-a0a6-62ea574963dd"
+      },
+      {
+        "direction": "received",
+        "event": "sync:initial",
+        "sessionId": "7a4f8de7-7936-4788-95b9-ccc8863945ec",
+        "generation": "07b1aa94-9768-4f03-a0a6-62ea574963dd"
+      },
+      {
+        "direction": "sent",
+        "event": "session:leave"
+      },
+      {
+        "direction": "received",
+        "event": "session:left",
+        "sessionId": "7a4f8de7-7936-4788-95b9-ccc8863945ec"
+      },
+      {
+        "direction": "sent",
+        "event": "session:autoJoin",
+        "requestId": "2",
+        "planet": "EMBER_PLANET"
+      },
+      {
+        "direction": "received",
+        "event": "session:joined",
+        "requestId": "2",
+        "sessionId": "62d3a558-82b7-42ea-9656-00bb85836ea4",
+        "planet": "EMBER_PLANET",
+        "generation": "c382ec5e-040f-41f2-bda9-0d4f66af14aa"
+      },
+      {
+        "direction": "received",
+        "event": "sync:initial",
+        "sessionId": "62d3a558-82b7-42ea-9656-00bb85836ea4",
+        "generation": "c382ec5e-040f-41f2-bda9-0d4f66af14aa"
+      }
+    ],
+    "loadingLogs": [
+      {
+        "time": 1793190748803,
+        "type": "info",
+        "text": "[Loading step] 21:32:19.242 entry +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793190748803,
+        "type": "info",
+        "text": "[Loading step] 21:32:19.445 entry +202.8ms (Δ202.8ms) entry-mounted"
+      },
+      {
+        "time": 1793190748804,
+        "type": "info",
+        "text": "[Loading step] 21:32:19.451 entry +209.2ms (Δ6.4ms) entry-images-loaded"
+      },
+      {
+        "time": 1793190748804,
+        "type": "info",
+        "text": "[Loading step] 21:32:19.460 entry +218.1ms (Δ8.9ms) auth-resolved"
+      },
+      {
+        "time": 1793190748804,
+        "type": "info",
+        "text": "[Loading step] 21:32:19.460 entry +218.3ms (Δ0.2ms) END"
+      },
+      {
+        "time": 1793190758832,
+        "type": "info",
+        "text": "[Loading step] 21:32:38.830 select +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793190758833,
+        "type": "info",
+        "text": "[Loading step] 21:32:38.832 select +1.5ms (Δ1.5ms) entry-launch"
+      },
+      {
+        "time": 1793190758929,
+        "type": "info",
+        "text": "[Loading step] 21:32:38.890 prewarm +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793190758929,
+        "type": "info",
+        "text": "[Loading step] 21:32:38.891 select +60.7ms (Δ59.2ms) geometry-start"
+      },
+      {
+        "time": 1793190758929,
+        "type": "info",
+        "text": "[Loading step] 21:32:38.891 prewarm +1.2ms (Δ1.2ms) geometry-start"
+      },
+      {
+        "time": 1793190758930,
+        "type": "info",
+        "text": "[Loading step] 21:32:38.893 select +62.5ms (Δ1.8ms) lobby-code-downloaded"
+      },
+      {
+        "time": 1793190758930,
+        "type": "info",
+        "text": "[Loading step] 21:32:38.893 prewarm +3.0ms (Δ1.8ms) lobby-code-downloaded"
+      },
+      {
+        "time": 1793190759746,
+        "type": "info",
+        "text": "[Loading step] 21:32:39.672 select +841.5ms (Δ779.0ms) lobby-textures-downloaded"
+      },
+      {
+        "time": 1793190759746,
+        "type": "info",
+        "text": "[Loading step] 21:32:39.672 prewarm +782.0ms (Δ779.0ms) lobby-textures-downloaded"
+      },
+      {
+        "time": 1793190759908,
+        "type": "info",
+        "text": "[Loading step] 21:32:39.907 select +1076.6ms (Δ235.1ms) lobby-modules-loaded"
+      },
+      {
+        "time": 1793190759908,
+        "type": "info",
+        "text": "[Loading step] 21:32:39.907 prewarm +1017.1ms (Δ235.1ms) lobby-modules-loaded"
+      },
+      {
+        "time": 1793190759971,
+        "type": "info",
+        "text": "[Loading step] 21:32:39.969 select +1138.9ms (Δ62.3ms) select-scene-set"
+      },
+      {
+        "time": 1793190759971,
+        "type": "info",
+        "text": "[Loading step] 21:32:39.969 prewarm +1079.4ms (Δ62.3ms) select-scene-set"
+      },
+      {
+        "time": 1793190760230,
+        "type": "info",
+        "text": "[Loading step] 21:32:40.226 select +1395.5ms (Δ256.6ms) canvas-created"
+      },
+      {
+        "time": 1793190760230,
+        "type": "info",
+        "text": "[Loading step] 21:32:40.226 prewarm +1336.0ms (Δ256.6ms) canvas-created"
+      },
+      {
+        "time": 1793190760262,
+        "type": "info",
+        "text": "[Loading step] 21:32:40.261 select +1430.7ms (Δ35.2ms) session-work-start"
+      },
+      {
+        "time": 1793190760262,
+        "type": "info",
+        "text": "[Loading step] 21:32:40.261 prewarm +1371.2ms (Δ35.2ms) session-work-start"
+      },
+      {
+        "time": 1793190761897,
+        "type": "info",
+        "text": "[Loading step] 21:32:41.897 select +3066.9ms (Δ1636.2ms) socket-connected"
+      },
+      {
+        "time": 1793190761897,
+        "type": "info",
+        "text": "[Loading step] 21:32:41.897 prewarm +3007.4ms (Δ1636.2ms) socket-connected"
+      },
+      {
+        "time": 1793190764154,
+        "type": "info",
+        "text": "[Loading step] 21:32:44.153 select +5322.7ms (Δ2255.8ms) geometry-worker-done"
+      },
+      {
+        "time": 1793190764154,
+        "type": "info",
+        "text": "[Loading step] 21:32:44.153 prewarm +5263.2ms (Δ2255.8ms) geometry-worker-done"
+      },
+      {
+        "time": 1793190764159,
+        "type": "info",
+        "text": "[Loading step] 21:32:44.159 prewarm +5269.0ms (Δ5.8ms) END"
+      },
+      {
+        "time": 1793190764637,
+        "type": "info",
+        "text": "[Loading step] 21:32:44.636 select +5805.3ms (Δ482.6ms) geometry-hydrated"
+      },
+      {
+        "time": 1793190767147,
+        "type": "info",
+        "text": "[Loading step] 21:32:47.147 select +8316.9ms (Δ2511.6ms) shaders-compile-start"
+      },
+      {
+        "time": 1793190780204,
+        "type": "info",
+        "text": "[Loading step] 21:33:00.203 select +21373.2ms (Δ13056.3ms) shaders-complete"
+      },
+      {
+        "time": 1793190780233,
+        "type": "info",
+        "text": "[Loading step] 21:33:00.228 select +21397.5ms (Δ24.3ms) preview-meshes-mounted"
+      },
+      {
+        "time": 1793190786396,
+        "type": "info",
+        "text": "[Loading step] 21:33:06.395 select +27564.3ms (Δ6166.8ms) preview-gpu:landing-planet-content"
+      },
+      {
+        "time": 1793190786513,
+        "type": "info",
+        "text": "[Loading step] 21:33:06.512 select +27682.2ms (Δ117.9ms) preview-gpu-ready"
+      },
+      {
+        "time": 1793190786771,
+        "type": "info",
+        "text": "[Loading step] 21:33:06.771 select +27940.5ms (Δ258.3ms) loader-exit-start"
+      },
+      {
+        "time": 1793190786771,
+        "type": "info",
+        "text": "[Loading step] 21:33:06.771 select +27940.7ms (Δ0.2ms) END"
+      },
+      {
+        "time": 1793190791461,
+        "type": "info",
+        "text": "[Loading step] 21:33:11.460 landing +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793190791550,
+        "type": "info",
+        "text": "[Loading step] 21:33:11.518 landing +57.6ms (Δ57.6ms) select-yielded"
+      },
+      {
+        "time": 1793190791550,
+        "type": "info",
+        "text": "[Loading step] 21:33:11.519 landing +58.4ms (Δ0.8ms) session-join-request"
+      },
+      {
+        "time": 1793190792143,
+        "type": "info",
+        "text": "[Loading step] 21:33:12.142 landing +681.9ms (Δ623.5ms) session-joined"
+      },
+      {
+        "time": 1793190792151,
+        "type": "info",
+        "text": "[Loading step] 21:33:12.151 landing +690.9ms (Δ9.0ms) initial-sync"
+      },
+      {
+        "time": 1793190792156,
+        "type": "info",
+        "text": "[Loading step] 21:33:12.156 landing +695.6ms (Δ4.7ms) planet-access-ready"
+      },
+      {
+        "time": 1793190792156,
+        "type": "info",
+        "text": "[Loading step] 21:33:12.156 landing +696.3ms (Δ0.7ms) landing-planned"
+      },
+      {
+        "time": 1793190793074,
+        "type": "info",
+        "text": "[Loading step] 21:33:13.074 landing +1613.7ms (Δ917.4ms) shaders-compile-start"
+      },
+      {
+        "time": 1793190793159,
+        "type": "info",
+        "text": "[Loading step] 21:33:13.159 landing +1698.8ms (Δ85.1ms) player-spawn-ready"
+      },
+      {
+        "time": 1793190793874,
+        "type": "info",
+        "text": "[Loading step] 21:33:13.874 landing +2413.9ms (Δ715.1ms) close-lods-ready"
+      },
+      {
+        "time": 1793190807291,
+        "type": "info",
+        "text": "[Loading step] 21:33:27.291 landing +15830.4ms (Δ13416.5ms) terrain-colliders-ready"
+      },
+      {
+        "time": 1793190807331,
+        "type": "info",
+        "text": "[Loading step] 21:33:27.331 landing +15870.9ms (Δ40.5ms) shaders-complete"
+      },
+      {
+        "time": 1793190807339,
+        "type": "info",
+        "text": "[Loading step] 21:33:27.338 landing +15878.0ms (Δ7.1ms) landing-cpu-ready"
+      },
+      {
+        "time": 1793190810598,
+        "type": "info",
+        "text": "[Loading step] 21:33:30.598 landing +19137.7ms (Δ3259.7ms) snow-depth-ready"
+      },
+      {
+        "time": 1793190816919,
+        "type": "info",
+        "text": "[Loading step] 21:33:36.919 landing +25458.8ms (Δ6321.1ms) landing-shaders-compiled"
+      },
+      {
+        "time": 1793190820845,
+        "type": "info",
+        "text": "[Loading step] 21:33:40.844 landing +29384.2ms (Δ3925.4ms) landing-gpu-ready"
+      },
+      {
+        "time": 1793190821041,
+        "type": "info",
+        "text": "[Loading step] 21:33:41.040 landing +29580.3ms (Δ196.1ms) flight-start"
+      },
+      {
+        "time": 1793190824881,
+        "type": "info",
+        "text": "[Loading step] 21:33:44.881 landing +33420.6ms (Δ3840.3ms) flight-end"
+      },
+      {
+        "time": 1793190824881,
+        "type": "info",
+        "text": "[Loading step] 21:33:44.881 landing +33420.8ms (Δ0.2ms) gameplay-scene-set"
+      },
+      {
+        "time": 1793190825420,
+        "type": "info",
+        "text": "[Loading step] 21:33:45.419 landing +33959.1ms (Δ538.3ms) END"
+      },
+      {
+        "time": 1793190900523,
+        "type": "info",
+        "text": "[Loading step] 21:35:00.520 landing +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793190900550,
+        "type": "info",
+        "text": "[Loading step] 21:35:00.549 landing +29.1ms (Δ29.1ms) select-yielded"
+      },
+      {
+        "time": 1793190900550,
+        "type": "info",
+        "text": "[Loading step] 21:35:00.549 landing +29.2ms (Δ0.1ms) session-join-request"
+      },
+      {
+        "time": 1793190901404,
+        "type": "info",
+        "text": "[Loading step] 21:35:01.403 landing +882.9ms (Δ853.7ms) session-joined"
+      },
+      {
+        "time": 1793190901434,
+        "type": "info",
+        "text": "[Loading step] 21:35:01.432 landing +912.1ms (Δ29.2ms) initial-sync"
+      },
+      {
+        "time": 1793190901440,
+        "type": "info",
+        "text": "[Loading step] 21:35:01.439 landing +918.7ms (Δ6.6ms) planet-access-ready"
+      },
+      {
+        "time": 1793190901440,
+        "type": "info",
+        "text": "[Loading step] 21:35:01.439 landing +919.1ms (Δ0.4ms) landing-planned"
+      },
+      {
+        "time": 1793190902391,
+        "type": "info",
+        "text": "[Loading step] 21:35:02.391 landing +1870.3ms (Δ951.2ms) shaders-compile-start"
+      },
+      {
+        "time": 1793190907315,
+        "type": "info",
+        "text": "[Loading step] 21:35:07.314 landing +6794.0ms (Δ4923.7ms) player-spawn-ready"
+      },
+      {
+        "time": 1793190913151,
+        "type": "info",
+        "text": "[Loading step] 21:35:13.150 landing +12629.7ms (Δ5835.7ms) shaders-complete"
+      },
+      {
+        "time": 1793190913151,
+        "type": "info",
+        "text": "[Loading step] 21:35:13.151 landing +12630.4ms (Δ0.7ms) landing-cpu-ready"
+      },
+      {
+        "time": 1793190913151,
+        "type": "info",
+        "text": "[Loading step] 21:35:13.151 landing +12630.7ms (Δ0.3ms) snow-depth-ready"
+      },
+      {
+        "time": 1793190917569,
+        "type": "info",
+        "text": "[Loading step] 21:35:17.568 landing +17048.1ms (Δ4417.4ms) landing-shaders-compiled"
+      },
+      {
+        "time": 1793190919251,
+        "type": "info",
+        "text": "[Loading step] 21:35:19.250 landing +18730.0ms (Δ1681.9ms) landing-gpu-ready"
+      },
+      {
+        "time": 1793190919523,
+        "type": "info",
+        "text": "[Loading step] 21:35:19.522 landing +19001.8ms (Δ271.8ms) flight-start"
+      },
+      {
+        "time": 1793190923500,
+        "type": "info",
+        "text": "[Loading step] 21:35:23.499 landing +22978.9ms (Δ3977.1ms) flight-end"
+      },
+      {
+        "time": 1793190923500,
+        "type": "info",
+        "text": "[Loading step] 21:35:23.499 landing +22979.2ms (Δ0.3ms) gameplay-scene-set"
+      },
+      {
+        "time": 1793190923830,
+        "type": "info",
+        "text": "[Loading step] 21:35:23.829 landing +23308.7ms (Δ329.5ms) END"
+      }
+    ]
+  },
+  "secondBrowser": {
+    "frames": [
+      {
+        "direction": "sent",
+        "event": "session:autoJoin",
+        "requestId": "1",
+        "planet": "PLANET"
+      },
+      {
+        "direction": "received",
+        "event": "session:joined",
+        "requestId": "1",
+        "sessionId": "a846b90b-1013-49e9-a38a-ddb52898d648",
+        "planet": "PLANET"
+      },
+      {
+        "direction": "received",
+        "event": "sync:initial",
+        "sessionId": "a846b90b-1013-49e9-a38a-ddb52898d648"
+      }
+    ],
+    "loadingLogs": [
+      {
+        "time": 1793190998299,
+        "type": "info",
+        "text": "[Loading step] 21:36:38.084 entry +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793190998356,
+        "type": "info",
+        "text": "[Loading step] 21:36:38.357 entry +273.0ms (Δ273.0ms) entry-mounted"
+      },
+      {
+        "time": 1793190998372,
+        "type": "info",
+        "text": "[Loading step] 21:36:38.372 entry +288.1ms (Δ15.1ms) entry-images-loaded"
+      },
+      {
+        "time": 1793190998386,
+        "type": "info",
+        "text": "[Loading step] 21:36:38.385 entry +301.7ms (Δ13.6ms) auth-resolved"
+      },
+      {
+        "time": 1793190998386,
+        "type": "info",
+        "text": "[Loading step] 21:36:38.386 entry +302.2ms (Δ0.5ms) END"
+      },
+      {
+        "time": 1793191006221,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.221 select +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793191006222,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.222 select +0.9ms (Δ0.9ms) entry-launch"
+      },
+      {
+        "time": 1793191006267,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.253 prewarm +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793191006267,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.254 select +32.8ms (Δ31.9ms) geometry-start"
+      },
+      {
+        "time": 1793191006267,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.254 prewarm +0.7ms (Δ0.7ms) geometry-start"
+      },
+      {
+        "time": 1793191006267,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.255 select +33.8ms (Δ1.0ms) lobby-code-downloaded"
+      },
+      {
+        "time": 1793191006267,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.255 prewarm +1.7ms (Δ1.0ms) lobby-code-downloaded"
+      },
+      {
+        "time": 1793191006963,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.882 select +661.1ms (Δ627.3ms) lobby-textures-downloaded"
+      },
+      {
+        "time": 1793191006963,
+        "type": "info",
+        "text": "[Loading step] 21:36:46.882 prewarm +629.0ms (Δ627.3ms) lobby-textures-downloaded"
+      },
+      {
+        "time": 1793191007269,
+        "type": "info",
+        "text": "[Loading step] 21:36:47.270 select +1048.8ms (Δ387.7ms) lobby-modules-loaded"
+      },
+      {
+        "time": 1793191007269,
+        "type": "info",
+        "text": "[Loading step] 21:36:47.270 prewarm +1016.7ms (Δ387.7ms) lobby-modules-loaded"
+      },
+      {
+        "time": 1793191007347,
+        "type": "info",
+        "text": "[Loading step] 21:36:47.346 select +1125.3ms (Δ76.5ms) select-scene-set"
+      },
+      {
+        "time": 1793191007347,
+        "type": "info",
+        "text": "[Loading step] 21:36:47.346 prewarm +1093.2ms (Δ76.5ms) select-scene-set"
+      },
+      {
+        "time": 1793191007607,
+        "type": "info",
+        "text": "[Loading step] 21:36:47.607 select +1386.1ms (Δ260.8ms) canvas-created"
+      },
+      {
+        "time": 1793191007608,
+        "type": "info",
+        "text": "[Loading step] 21:36:47.607 prewarm +1354.0ms (Δ260.8ms) canvas-created"
+      },
+      {
+        "time": 1793191007782,
+        "type": "info",
+        "text": "[Loading step] 21:36:47.783 select +1561.5ms (Δ175.4ms) session-work-start"
+      },
+      {
+        "time": 1793191007782,
+        "type": "info",
+        "text": "[Loading step] 21:36:47.783 prewarm +1529.4ms (Δ175.4ms) session-work-start"
+      },
+      {
+        "time": 1793191009358,
+        "type": "info",
+        "text": "[Loading step] 21:36:49.359 select +3137.6ms (Δ1576.1ms) socket-connected"
+      },
+      {
+        "time": 1793191009359,
+        "type": "info",
+        "text": "[Loading step] 21:36:49.359 prewarm +3105.5ms (Δ1576.1ms) socket-connected"
+      },
+      {
+        "time": 1793191011050,
+        "type": "info",
+        "text": "[Loading step] 21:36:51.050 select +4828.8ms (Δ1691.2ms) geometry-worker-done"
+      },
+      {
+        "time": 1793191011050,
+        "type": "info",
+        "text": "[Loading step] 21:36:51.050 prewarm +4796.7ms (Δ1691.2ms) geometry-worker-done"
+      },
+      {
+        "time": 1793191011055,
+        "type": "info",
+        "text": "[Loading step] 21:36:51.055 prewarm +4802.2ms (Δ5.5ms) END"
+      },
+      {
+        "time": 1793191011566,
+        "type": "info",
+        "text": "[Loading step] 21:36:51.566 select +5344.8ms (Δ516.0ms) geometry-hydrated"
+      },
+      {
+        "time": 1793191013456,
+        "type": "info",
+        "text": "[Loading step] 21:36:53.456 select +7235.4ms (Δ1890.6ms) shaders-compile-start"
+      },
+      {
+        "time": 1793191018635,
+        "type": "info",
+        "text": "[Loading step] 21:36:58.635 select +12414.4ms (Δ5179.0ms) shaders-complete"
+      },
+      {
+        "time": 1793191018661,
+        "type": "info",
+        "text": "[Loading step] 21:36:58.662 select +12440.5ms (Δ26.1ms) preview-meshes-mounted"
+      },
+      {
+        "time": 1793191018878,
+        "type": "info",
+        "text": "[Loading step] 21:36:58.878 select +12656.9ms (Δ216.4ms) preview-gpu:landing-planet-content"
+      },
+      {
+        "time": 1793191018961,
+        "type": "info",
+        "text": "[Loading step] 21:36:58.961 select +12740.3ms (Δ83.4ms) preview-gpu-ready"
+      },
+      {
+        "time": 1793191019220,
+        "type": "info",
+        "text": "[Loading step] 21:36:59.220 select +12999.0ms (Δ258.7ms) loader-exit-start"
+      },
+      {
+        "time": 1793191019220,
+        "type": "info",
+        "text": "[Loading step] 21:36:59.220 select +12999.3ms (Δ0.3ms) END"
+      },
+      {
+        "time": 1793191062237,
+        "type": "info",
+        "text": "[Loading step] 21:37:42.236 landing +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793191062280,
+        "type": "info",
+        "text": "[Loading step] 21:37:42.280 landing +44.2ms (Δ44.2ms) select-yielded"
+      },
+      {
+        "time": 1793191062280,
+        "type": "info",
+        "text": "[Loading step] 21:37:42.280 landing +44.7ms (Δ0.5ms) session-join-request"
+      },
+      {
+        "time": 1793191062943,
+        "type": "info",
+        "text": "[Loading step] 21:37:42.943 landing +707.0ms (Δ662.3ms) session-joined"
+      },
+      {
+        "time": 1793191062950,
+        "type": "info",
+        "text": "[Loading step] 21:37:42.950 landing +713.9ms (Δ6.9ms) initial-sync"
+      },
+      {
+        "time": 1793191062953,
+        "type": "info",
+        "text": "[Loading step] 21:37:42.953 landing +717.4ms (Δ3.5ms) planet-access-ready"
+      },
+      {
+        "time": 1793191062954,
+        "type": "info",
+        "text": "[Loading step] 21:37:42.954 landing +718.0ms (Δ0.6ms) landing-planned"
+      },
+      {
+        "time": 1793191063666,
+        "type": "info",
+        "text": "[Loading step] 21:37:43.666 landing +1429.9ms (Δ711.9ms) shaders-compile-start"
+      },
+      {
+        "time": 1793191064302,
+        "type": "info",
+        "text": "[Loading step] 21:37:44.302 landing +2065.8ms (Δ635.9ms) close-lods-ready"
+      },
+      {
+        "time": 1793191064601,
+        "type": "info",
+        "text": "[Loading step] 21:37:44.600 landing +2364.7ms (Δ298.9ms) player-spawn-ready"
+      },
+      {
+        "time": 1793191071494,
+        "type": "info",
+        "text": "[Loading step] 21:37:51.494 landing +9258.2ms (Δ6893.5ms) terrain-colliders-ready"
+      },
+      {
+        "time": 1793191071642,
+        "type": "info",
+        "text": "[Loading step] 21:37:51.642 landing +9405.8ms (Δ147.6ms) shaders-complete"
+      },
+      {
+        "time": 1793191071647,
+        "type": "info",
+        "text": "[Loading step] 21:37:51.647 landing +9411.0ms (Δ5.2ms) landing-cpu-ready"
+      },
+      {
+        "time": 1793191074422,
+        "type": "info",
+        "text": "[Loading step] 21:37:54.422 landing +12186.0ms (Δ2775.0ms) snow-depth-ready"
+      },
+      {
+        "time": 1793191076263,
+        "type": "info",
+        "text": "[Loading step] 21:37:56.263 landing +14027.5ms (Δ1841.5ms) landing-shaders-compiled"
+      },
+      {
+        "time": 1793191082515,
+        "type": "info",
+        "text": "[Loading step] 21:38:02.514 landing +20278.7ms (Δ6251.2ms) landing-gpu-ready"
+      },
+      {
+        "time": 1793191082700,
+        "type": "info",
+        "text": "[Loading step] 21:38:02.700 landing +20464.2ms (Δ185.5ms) flight-start"
+      },
+      {
+        "time": 1793191086448,
+        "type": "info",
+        "text": "[Loading step] 21:38:06.448 landing +24211.9ms (Δ3747.7ms) flight-end"
+      },
+      {
+        "time": 1793191086448,
+        "type": "info",
+        "text": "[Loading step] 21:38:06.448 landing +24212.1ms (Δ0.2ms) gameplay-scene-set"
+      },
+      {
+        "time": 1793191087013,
+        "type": "info",
+        "text": "[Loading step] 21:38:07.012 landing +24776.1ms (Δ564.0ms) END"
+      }
+    ]
+  },
+  "finalClientRetest": {
+    "recordedAt": "2026-10-28T12:45:33.366Z",
+    "emberState": {
+      "scene": "EMBER_PLANET",
+      "connection": "connected",
+      "roomId": "893d24df-e8fc-4a90-b843-79864da54ad0",
+      "planet": "EMBER_PLANET",
+      "initialSyncRoomId": "893d24df-e8fc-4a90-b843-79864da54ad0",
+      "remoteCount": 0,
+      "alert": null
+    },
+    "snowState": {
+      "scene": "PLANET",
+      "connection": "connected",
+      "roomId": "d7fbcf19-3c0a-4b56-a478-853d62eec0c4",
+      "planet": "PLANET",
+      "initialSyncRoomId": "d7fbcf19-3c0a-4b56-a478-853d62eec0c4",
+      "remoteCount": 0,
+      "alert": null
+    },
+    "emberFrames": [
+      {
+        "direction": "sent",
+        "event": "session:autoJoin",
+        "requestId": "5",
+        "planet": "EMBER_PLANET"
+      },
+      {
+        "direction": "received",
+        "event": "session:joined",
+        "requestId": "5",
+        "sessionId": "893d24df-e8fc-4a90-b843-79864da54ad0",
+        "planet": "EMBER_PLANET",
+        "generation": "24926b34-cf3e-4839-bb59-46b95efd5b19"
+      },
+      {
+        "direction": "received",
+        "event": "sync:initial",
+        "sessionId": "893d24df-e8fc-4a90-b843-79864da54ad0",
+        "generation": "24926b34-cf3e-4839-bb59-46b95efd5b19"
+      }
+    ],
+    "emberLoadingLogs": [
+      {
+        "time": 1793191490409,
+        "type": "info",
+        "text": "[Loading step] 21:44:50.408 landing +0.0ms (Δ0.0ms) START"
+      },
+      {
+        "time": 1793191490446,
+        "type": "info",
+        "text": "[Loading step] 21:44:50.446 landing +38.1ms (Δ38.1ms) select-yielded"
+      },
+      {
+        "time": 1793191490447,
+        "type": "info",
+        "text": "[Loading step] 21:44:50.446 landing +38.5ms (Δ0.4ms) session-join-request"
+      },
+      {
+        "time": 1793191490909,
+        "type": "info",
+        "text": "[Loading step] 21:44:50.906 landing +498.6ms (Δ460.1ms) session-joined"
+      },
+      {
+        "time": 1793191490933,
+        "type": "info",
+        "text": "[Loading step] 21:44:50.931 landing +523.7ms (Δ25.1ms) initial-sync"
+      },
+      {
+        "time": 1793191490940,
+        "type": "info",
+        "text": "[Loading step] 21:44:50.940 landing +531.9ms (Δ8.2ms) planet-access-ready"
+      },
+      {
+        "time": 1793191490941,
+        "type": "info",
+        "text": "[Loading step] 21:44:50.941 landing +532.9ms (Δ1.0ms) landing-planned"
+      },
+      {
+        "time": 1793191492445,
+        "type": "info",
+        "text": "[Loading step] 21:44:52.445 landing +2037.1ms (Δ1504.2ms) shaders-compile-start"
+      },
+      {
+        "time": 1793191497011,
+        "type": "info",
+        "text": "[Loading step] 21:44:57.009 landing +6601.6ms (Δ4564.5ms) player-spawn-ready"
+      },
+      {
+        "time": 1793191504585,
+        "type": "info",
+        "text": "[Loading step] 21:45:04.583 landing +14175.0ms (Δ7573.4ms) shaders-complete"
+      },
+      {
+        "time": 1793191504585,
+        "type": "info",
+        "text": "[Loading step] 21:45:04.584 landing +14176.5ms (Δ1.5ms) landing-cpu-ready"
+      },
+      {
+        "time": 1793191504585,
+        "type": "info",
+        "text": "[Loading step] 21:45:04.585 landing +14177.1ms (Δ0.6ms) snow-depth-ready"
+      },
+      {
+        "time": 1793191510572,
+        "type": "info",
+        "text": "[Loading step] 21:45:10.572 landing +20163.8ms (Δ5986.7ms) landing-shaders-compiled"
+      },
+      {
+        "time": 1793191511778,
+        "type": "info",
+        "text": "[Loading step] 21:45:11.776 landing +21368.6ms (Δ1204.8ms) landing-gpu-ready"
+      },
+      {
+        "time": 1793191512201,
+        "type": "info",
+        "text": "[Loading step] 21:45:12.199 landing +21791.2ms (Δ422.6ms) flight-start"
+      },
+      {
+        "time": 1793191516503,
+        "type": "info",
+        "text": "[Loading step] 21:45:16.501 landing +26093.4ms (Δ4302.2ms) flight-end"
+      },
+      {
+        "time": 1793191516503,
+        "type": "info",
+        "text": "[Loading step] 21:45:16.501 landing +26093.7ms (Δ0.3ms) gameplay-scene-set"
+      },
+      {
+        "time": 1793191516939,
+        "type": "info",
+        "text": "[Loading step] 21:45:16.936 landing +26528.2ms (Δ434.5ms) END"
+      }
+    ]
+  }
+}

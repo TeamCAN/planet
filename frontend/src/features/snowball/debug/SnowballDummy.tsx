@@ -19,6 +19,7 @@ import { probeSnowballGround } from '../utils/probeSnowballGround';
 import { useRemoteSnowballStore } from '../stores/useRemoteSnowballStore';
 import { useSnowballStore } from '../stores/useSnowballStore';
 import { getHitCooldownRemainingMs, useHitCooldownStore } from '../stores/useHitCooldownStore';
+import { getCrackStacks, useCrackStackStore } from '../stores/useCrackStackStore';
 import { useSnowballDummyStore } from './useSnowballDummyStore';
 
 const DUMMY_PEER_ID = 'debug-snowball-dummy';
@@ -103,6 +104,8 @@ function DummyInstance({ initialScore }: { initialScore: number }) {
             const attackerId = useNetworkStore.getState().playerId;
             if (getHitCooldownRemainingMs(attackerId, DUMMY_PEER_ID, now) > 0) return;
             useHitCooldownStore.getState().recordConfirmedHit(attackerId, DUMMY_PEER_ID, now);
+            useCrackStackStore.getState().recordConfirmedHit(DUMMY_PEER_ID, undefined, now);
+            const shattered = getCrackStacks(DUMMY_PEER_ID, now) >= snowballSettings.crackStackThreshold;
 
             const attackerScore = impact.attackerScore ?? useSnowballStore.getState().score;
             scoreRef.current = Math.max(MIN_SNOWBALL_SCORE,
@@ -115,7 +118,8 @@ function DummyInstance({ initialScore }: { initialScore: number }) {
                 pose.body.copy(groundCenter(rapierWorld, _candidate, BODY_CENTER_HEIGHT, _grounded));
             }
 
-            if (scoreRef.current <= MIN_SNOWBALL_SCORE) {
+            if (scoreRef.current <= MIN_SNOWBALL_SCORE || shattered) {
+                useCrackStackStore.getState().clear(DUMMY_PEER_ID);
                 // 실제 사망과 같이 눈덩이는 바로 사라지고, 킬 로그가 뜬 뒤 몸도 치운다.
                 deadRef.current = true;
                 remoteNetworkSnowballs.delete(DUMMY_PEER_ID);
@@ -152,6 +156,7 @@ function DummyInstance({ initialScore }: { initialScore: number }) {
             remoteNetworkSnowballs.delete(DUMMY_PEER_ID);
             remoteNetworkTransforms.delete(DUMMY_PEER_ID);
             useRemoteSnowballStore.getState().removeSnowball(DUMMY_PEER_ID);
+            useCrackStackStore.getState().clear(DUMMY_PEER_ID);
             useNameTagStore.getState().removeNameTag(DUMMY_PEER_ID);
         };
     }, [pose, rapierWorld]);

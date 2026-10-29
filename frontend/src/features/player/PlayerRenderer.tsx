@@ -1,6 +1,7 @@
+import { useCharacterAppearanceStore } from './stores/useCharacterAppearanceStore';
 import { isColliderWorldReady } from '@/global/utils/colliderReadiness';
 import { CuboidCollider, CapsuleCollider, RapierRigidBody, RigidBody, useRapier } from '@react-three/rapier';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
 import { IsPlayer } from '@/core/traits/IsPlayer';
@@ -99,6 +100,10 @@ const Player = ({
   const playerColor = roomId && playerId ? getPlayerColor(playerId, playerColors) : DEFAULT_PLAYER_COLOR;
   const hasPlayerLight = useTimeStore(state => state.phase !== 'day');
   const isDead = usePlayerDeathStore(state => state.status === 'dead');
+  const rootVisibilityRef = useRef(active && !spawnPending);
+  useLayoutEffect(() => {
+    rootVisibilityRef.current = active && !spawnPending;
+  }, [active, spawnPending]);
   const isInvulnerable = useSnowballStore(state => state.invulnerableUntil > Date.now());
   const isSpawnProtected = useSpawnProtectionStore(state => Boolean(playerId && state.protectedPlayers[playerId]));
   const requestRespawn = useSpawnStore(state => state.requestRespawn);
@@ -111,7 +116,12 @@ const Player = ({
       return;
     }
 
-    return prepareInvisiblePlayerReveal(playerRoot, dissolveRoot, () => setReadySequence(spawnSequence));
+    return prepareInvisiblePlayerReveal(
+      playerRoot,
+      dissolveRoot,
+      () => setReadySequence(spawnSequence),
+      () => rootVisibilityRef.current,
+    );
   }, [spawnSequence]);
 
   const isTransitionComplete = useLoadingStore(state => state.isTransitionComplete);
@@ -437,6 +447,8 @@ const Player = ({
                 : COLLISION_GROUPS.PLAYER}
             />
             <ProceduralPlayerModel
+              appearance={useCharacterAppearanceStore.getState().appearance}
+              hitPlayerId={playerId}
               rootRef={meshRef}
               primaryMaterialRef={playerMaterialRef}
               weaponAnchorRef={weaponAnchorRef}

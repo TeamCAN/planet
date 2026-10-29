@@ -25,6 +25,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 class DedicatedSocketHandlerTest {
+    @Test void crossPlanetTransformCannotEnterOrBroadcastInRoom() throws Exception {
+        var fixture = new ActivityFixture();
+        try {
+            var lease = fixture.leases.issue(fixture.client.getSessionId());
+            fixture.send("transform", CombatAuthorityTest.transform(0, 500, 0).put("scene", "PLANET"), lease);
+            assertThat((Map<?, ?>) fixture.runtime.initialSync("room").get("players")).isEmpty();
+            verify(fixture.server, never()).getRoomOperations(any());
+        } finally { fixture.handler.shutdown(); }
+    }
+
 	private static final ObjectMapper mapper = new ObjectMapper();
 
     @Test void slowInitialSyncOnlyBlocksItsOwnRoom() throws Exception {
@@ -171,8 +181,10 @@ class DedicatedSocketHandlerTest {
 		final DedicatedClientRegistry clients = new DedicatedClientRegistry();
 		final DedicatedRoomRuntime runtime = new DedicatedRoomRuntime(now::get);
 		final SocketIOClient client = mock(SocketIOClient.class);
-		final DedicatedSocketHandler handler = new DedicatedSocketHandler(server, null, clients, null, runtime, leases);
+		final DedicatedSessionRegistry sessions = mock(DedicatedSessionRegistry.class);
+        final DedicatedSocketHandler handler = new DedicatedSocketHandler(server, null, clients, sessions, runtime, leases);
 		ActivityFixture() {
+            when(sessions.planetOf("room")).thenReturn("EMBER_PLANET");
 			runtime.createRoom("room");
 			when(client.getSessionId()).thenReturn(UUID.randomUUID());
 			clients.authenticate(client, "player"); clients.join(client, "room");
@@ -203,13 +215,13 @@ class DedicatedSocketHandlerTest {
         method.invoke(handler, client, new DedicatedNetworkMessage("progressionSelectRequest", data, "forged", runtime.generation("room")));
         verify(client).sendEvent(eq("progression:state"), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
                 && "OK".equals(map.get("result")) && map.get("state") instanceof Map<?, ?> state
-                && Integer.valueOf(2).equals(state.get("level")) && Integer.valueOf(0).equals(state.get("pendingChoices"))));
+                && Integer.valueOf(3).equals(state.get("level")) && Integer.valueOf(1).equals(state.get("pendingChoices"))));
         assertThat(states).doesNotContainKey("forged");
         verify(server, never()).getRoomOperations(any());
         var sync = DedicatedSocketHandler.class.getDeclaredMethod("sendInitialSync", SocketIOClient.class);
         sync.setAccessible(true); sync.invoke(handler, client);
         verify(client).sendEvent(eq(DedicatedSocketEvents.SYNC_INITIAL), org.mockito.ArgumentMatchers.<Object>argThat(value -> value instanceof Map<?, ?> map
-                && map.get("progression") instanceof Map<?, ?> state && Integer.valueOf(2).equals(state.get("level"))));
+                && map.get("progression") instanceof Map<?, ?> state && Integer.valueOf(3).equals(state.get("level"))));
         handler.shutdown();
     }
 

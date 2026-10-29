@@ -44,7 +44,8 @@ export const ITEM_COLORS: Record<ItemType, string> = {
   DUMMY_DROP: '#7ddf8e',
   DUMMY_DROP_ELITE: '#d6ff6f',
   HEALTH_PACK: '#ff5a6e',
-  GRENADE_PACK: '#6f8f3a',
+  // 수류탄 팩 몸통. 경험치(연두)와 구분되게 어두운 올리브색에 노란 뇌관·고리를 붙여 그린다(DropItemInstances).
+  GRENADE_PACK: '#3f5a22',
 } as const;
 
 export const ITEM_SIZE = 1.6;

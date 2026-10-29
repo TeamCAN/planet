@@ -1,0 +1,176 @@
+{
+  "capturedAt": "2026-10-29T02:19:59.779Z",
+  "mode": "offline rendering isolation",
+  "backend": "webgpu",
+  "scene": "EMBER_PLANET",
+  "cycles": [
+    {
+      "cycle": 0,
+      "state": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "disconnected",
+        "room": "",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "e39eb986-4701-4c54-8ea3-2e4477a705cb",
+        "materials": [
+          "accddc4a-b969-4c95-ab9a-f840ea440cd0",
+          "d782c080-c433-4865-a68c-b670256ebce9",
+          "b039576f-83f8-46fe-bd31-cdb7ee0b8a77",
+          "a25cfd25-7375-4d56-be4a-944227a7b4b6",
+          "b4690313-313d-402b-939b-1467281398d2"
+        ],
+        "position": {
+          "x": -279.1977233886719,
+          "y": -378.4896240234375,
+          "z": 172.47129821777344
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 67,
+        "colliders": 94,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgpu",
+        "visible": true,
+        "focused": false,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": false,
+        "colliderReady": true,
+        "heapBytes": 539303689
+      },
+      "validationError": null,
+      "viewportColors": 98,
+      "screenshot": "planet-reentry-ember-webgpu-0.png"
+    },
+    {
+      "cycle": 1,
+      "state": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "disconnected",
+        "room": "",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "45d3bd16-83b8-42f2-9da0-103a5bfcf288",
+        "materials": [
+          "5f084888-ab32-4d3f-a070-7f063a657e91",
+          "4a515436-d331-40c8-8c07-583750f6e074",
+          "3a329b32-3214-4613-bc31-0e03c5c8efd0",
+          "51b0c441-28e3-4a01-b8be-cfea629ab02c",
+          "9cdddf45-1b90-4e3a-bb01-98c81956c6ff"
+        ],
+        "position": {
+          "x": 190.19960021972656,
+          "y": -146.2425537109375,
+          "z": -439.4902038574219
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 67,
+        "colliders": 91,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgpu",
+        "visible": true,
+        "focused": false,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": false,
+        "colliderReady": true,
+        "heapBytes": 668987150
+      },
+      "validationError": null,
+      "viewportColors": 99,
+      "screenshot": "planet-reentry-ember-webgpu-1.png"
+    },
+    {
+      "cycle": 2,
+      "state": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "disconnected",
+        "room": "",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "c1062f55-ffe8-425c-851c-cde6eee11b0a",
+        "materials": [
+          "802703b3-59f7-43f3-ae7d-6980e89a4bdd",
+          "ea0d88db-e6e7-4c3e-a0e4-08688250d615",
+          "00639c72-6203-4558-b1fb-c4664e92f77f",
+          "035072cb-1660-46ce-b947-830009b97626",
+          "ce9d133e-99fd-4cef-a86e-0f981998b47b"
+        ],
+        "position": {
+          "x": 444.2703552246094,
+          "y": -193.17674255371094,
+          "z": 127.27032470703125
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 67,
+        "colliders": 93,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgpu",
+        "visible": true,
+        "focused": false,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": false,
+        "colliderReady": true,
+        "heapBytes": 782238357
+      },
+      "validationError": null,
+      "viewportColors": 174,
+      "screenshot": "planet-reentry-ember-webgpu-2.png"
+    }
+  ],
+  "exceptions": [],
+  "consoleErrors": [],
+  "success": true
+}

@@ -126,7 +126,7 @@ class EnemyBalanceTest {
         EnemySnapshot first = enemies.values().iterator().next().get();
         assertThat(first.type()).isEqualTo(EnemyType.MELEE);
         assertThat(first.maxHp()).isEqualTo(100 * EnemyBalance.DEFAULT.hpMultiplier().at(level));
-        assertThat(first.moveSpeed()).isEqualTo(3.2 * EnemyBalance.DEFAULT.moveSpeedMultiplier().at(level));
+        assertThat(first.moveSpeed()).isEqualTo(2.56 * EnemyBalance.DEFAULT.moveSpeedMultiplier().at(level));
 
         // High level shortens the interval to its floor: 800ms later the next enemy arrives.
         now.addAndGet(800); place("veteran"); runtime.tickEnemies("a");

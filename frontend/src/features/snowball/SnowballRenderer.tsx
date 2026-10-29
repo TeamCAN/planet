@@ -272,7 +272,7 @@ export default function SnowballRenderer() {
                     geometry={noisyGeometry}
                     dispose={null}
                 >
-                    <SnowballMaterial isInvulnerable={isInvulnerable} />
+                    <SnowballMaterial isInvulnerable={isInvulnerable} crackOwnerId={peerId} />
                 </mesh>
             </group>
 
