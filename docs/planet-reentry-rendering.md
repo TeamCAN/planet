@@ -1,5 +1,7 @@
 # Planet reentry rendering investigation
 
+Status: fixed and verified. Particle-owned Sprite buffers are isolated from the resident Canvas. See checkpoints 3–5 for cause, change and validation.
+
 ## Baseline
 
 - Base: fetched `origin/dev`, `dbb1e39b`.
@@ -58,3 +60,26 @@ Evidence: [first entry](validation/planet-reentry/ember-first-entry.png), [secon
 - The transform applies in development and production, independently of the optional VFX dormancy switch. A changed dependency construction site fails explicitly for review.
 - Focused GPU regression: WebGPU and WebGL2 each passed three teardown cycles, retaining `[255, 0, 0, 255]` center pixels with no GPU validation errors. Caller-provided mesh geometry was not disposed.
 - TypeScript build, ESLint on changed scripts/plugin, and the existing Vite dependency HTTP transform test passed. Full production build and repeated live Ember gameplay validation are running separately.
+
+## Checkpoint 5: repeated actual gameplay verification
+
+- Added `npm run test:planet-reentry`, a repeatable offline headless gameplay driver using the real entry button, death-overlay return button, landing preparation and resident Canvas. A read-only helper in the existing test bridge exposes the actual render state without importing a second optimized Fiber module.
+- Fresh Vite server and headless Chrome, actual WebGPU, 960 × 640: initial Ember entry plus **two complete selection-return/reentry cycles** passed.
+- All three entries: one controller, spawn ready, physics released, correct renderer, no GPU validation error. Actual screenshot world crops contained **98, 99 and 174** quantized colors, rather than the flat blue regression. Screenshots were visually inspected.
+- No captured console errors or uncaught exceptions.
+- Pixel assertions decode the composited CDP screenshot; reading a WebGPU canvas outside its render callback can return a cleared buffer and is not a valid screenshot oracle.
+- `tsc -b`, the full production build, ESLint on changed plugin/tests/bridge, and the existing Vite dependency HTTP transform test passed. The focused particle disposal fixture passed on both WebGPU and WebGL2.
+- This validates the reported rendering failure offline. Online authentication and multiplayer behavior were not exercised by this isolation run.
+
+Evidence: [second entry after fix](validation/planet-reentry/ember-second-entry-after.png), [third entry after fix](validation/planet-reentry/ember-third-entry-after.png), [gameplay report](validation/planet-reentry/ember-webgpu-after.json), [WebGPU/WebGL2 lifecycle report](validation/planet-reentry/vfx-sprite-lifecycle-after.json).
+
+Re-run from `frontend`:
+
+```powershell
+npm.cmd run test:vfx-sprite-lifecycle
+# With npm.cmd run dev running on port 3000 in another terminal:
+npm.cmd run test:planet-reentry
+npm.cmd run build
+```
+
+`AUDIT_ORIGIN` overrides the gameplay server URL; `-- --snow` selects Snow and `-- --webgl` selects WebGL2. The focused lifecycle fixture starts its own isolated server/browser. All commits remain local; no push was performed.
