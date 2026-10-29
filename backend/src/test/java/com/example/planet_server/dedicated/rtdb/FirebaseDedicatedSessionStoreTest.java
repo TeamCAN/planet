@@ -18,6 +18,15 @@ import com.example.planet_server.dedicated.DedicatedSessionException;
 import com.google.firebase.database.ServerValue;
 
 class FirebaseDedicatedSessionStoreTest {
+    @Test void planetSurvivesEveryPersistenceOperation() {
+        var record = ownedRecord("active-server").withPlanet("EMBER_PLANET");
+        assertThat(FirebaseDedicatedSessionStore.toFirebaseCreateValue(record)).containsEntry("planet", "EMBER_PLANET");
+        assertThat(FirebaseDedicatedSessionStore.toFirebaseUpdateValue(record)).containsEntry("planet", "EMBER_PLANET");
+        assertThat(FirebaseDedicatedSessionStore.toFirebaseTransactionValue(record)).containsEntry("planet", "EMBER_PLANET");
+        assertThat(record.toView("room").planet()).isEqualTo("EMBER_PLANET");
+        assertThat(new DedicatedSessionRecord().getPlanet()).isEqualTo("PLANET");
+    }
+
 
     @Test void uncachedNullAllowsServerRetryBeforeReportingMissingSession() throws Exception {
         var reference = org.mockito.Mockito.mock(com.google.firebase.database.DatabaseReference.class);

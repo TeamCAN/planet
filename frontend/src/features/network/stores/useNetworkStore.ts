@@ -21,11 +21,12 @@ import type {
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 export const useNetworkStore = create<{
-  playerId: string; roomId: string; connectionState: ConnectionState; connectionCheckComplete: boolean; spawnRequestId: number; initialSyncRoomId: string;
+  playerId: string; roomId: string; roomPlanet: string; connectionState: ConnectionState; connectionCheckComplete: boolean; spawnRequestId: number; initialSyncRoomId: string;
   playerColors: Record<string, string>;
   pendingLocalRecovery: { transform: NetworkTransform; snowball?: SnowballSyncPayload; preserveHeading?: boolean } | null;
   pendingKnockback: { position: NetworkTransform['position']; ackId: string } | null;
   lastKnockbackAckId: string;
+  requestPlanetSession: ((planet: string) => Promise<string>) | null;
   canSendActivity: (() => boolean) | null;
   syncTransform: ((p: NetworkTransform['position'], q: NetworkTransform['rotation'], isProne?: boolean) => void) | null;
   syncChat: ((m: ChatMessage) => void) | null; syncNameTag: ((name: string) => void) | null;
@@ -53,8 +54,9 @@ export const useNetworkStore = create<{
   requestBalanceSync: (() => void) | null;
   // null resets the server balance to its built-in defaults.
   saveBalance: ((enemy: Record<string, unknown> | null) => void) | null;
-}>(() => ({ playerId: '', roomId: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '', playerColors: {},
+}>(() => ({ playerId: '', roomId: '', roomPlanet: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '', playerColors: {},
   pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '',
+  requestPlanetSession: null,
   canSendActivity: null,
   syncTransform: null, syncChat: null, syncNameTag: null, syncSnowball: null, syncSnowballImpact: null, syncObstacleBreak: null,
   syncSnowImpactHill: null, syncSnowTrail: null, syncItemPickup: null, syncItemDebugSpawn: null, syncWeaponFire: null,

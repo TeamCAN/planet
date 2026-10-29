@@ -6,6 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -22,6 +27,83 @@ import com.google.firebase.database.Transaction;
 import com.google.firebase.database.ValueEventListener;
 
 class FirebaseDedicatedServerLeaseTest {
+    @Test void knownDisconnectRejectsLeaseReadsBeforeQueuingFirebaseWork() {
+        var firebase = mock(FirebaseAdminProvider.class);
+        org.mockito.Mockito.doThrow(new IllegalStateException("Firebase Realtime Database is disconnected"))
+                .when(firebase).requireDatabaseConnection();
+        var lease = new FirebaseDedicatedServerLease(firebase, new CloseCountingContext(), new DedicatedRtdbPaths(""),
+                OWNER, "a-long-random-secret", 10, 60, 1);
+        ReflectionTestUtils.setField(lease, "active", true);
+        ReflectionTestUtils.setField(lease, "leaseState", new DedicatedServerLeaseState("lease-current", OWNER, HASH, null));
+        try {
+            assertThatThrownBy(lease::verifyActive).isInstanceOf(IllegalStateException.class).hasMessageContaining("disconnected");
+            verify(firebase, never()).getDatabase();
+            assertThat(ReflectionTestUtils.getField(lease, "active")).isEqualTo(true);
+        } finally { ReflectionTestUtils.setField(lease, "leaseState", null); lease.destroy(); }
+    }
+
+    @Test void repeatedHeartbeatTimeoutsKeepOnePendingRefreshUntilItSettles() {
+        var context = new CloseCountingContext();
+        var firebase = mock(FirebaseAdminProvider.class);
+        var lease = spy(new FirebaseDedicatedServerLease(firebase, context, new DedicatedRtdbPaths(""),
+                OWNER, "a-long-random-secret", 10, 60, 1));
+        ReflectionTestUtils.setField(lease, "active", true);
+        var pending = new CompletableFuture<Void>();
+        doReturn(pending, CompletableFuture.<Void>completedFuture(null)).when(lease).refreshHeartbeat();
+        try {
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            verify(lease, times(1)).refreshHeartbeat();
+            assertThat(ReflectionTestUtils.getField(lease, "pendingHeartbeat")).isSameAs(pending);
+            pending.complete(null);
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            verify(lease, times(1)).refreshHeartbeat();
+            assertThat(ReflectionTestUtils.getField(lease, "pendingHeartbeat")).isNull();
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            verify(lease, times(2)).refreshHeartbeat();
+        } finally { pending.complete(null); lease.destroy(); }
+    }
+
+    @Test void completionDuringTimeoutHandlingStillHasToBeObserved() throws Exception {
+        var context = new CloseCountingContext();
+        var lease = spy(new FirebaseDedicatedServerLease(mock(FirebaseAdminProvider.class), context,
+                new DedicatedRtdbPaths(""), OWNER, "a-long-random-secret", 10, 60, 1));
+        ReflectionTestUtils.setField(lease, "active", true);
+        var pending = new CompletableFuture<Void>();
+        doReturn(pending, CompletableFuture.<Void>completedFuture(null)).when(lease).refreshHeartbeat();
+        doAnswer(invocation -> {
+            RuntimeException error = invocation.getArgument(0);
+            if (!(error instanceof ServerLockLostException)) {
+                pending.completeExceptionally(new ServerLockLostException("replacement during timeout"));
+            }
+            invocation.callRealMethod();
+            return null;
+        }).when(lease).handleHeartbeatFailure(any(RuntimeException.class));
+        try {
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            assertThat(ReflectionTestUtils.getField(lease, "pendingHeartbeat")).isSameAs(pending);
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            assertThat(context.closed.await(1, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            verify(lease, times(1)).refreshHeartbeat();
+        } finally { lease.destroy(); }
+    }
+
+    @Test void lockLossCompletingBetweenHeartbeatTicksCannotBeOverwritten() throws Exception {
+        var context = new CloseCountingContext();
+        var lease = spy(new FirebaseDedicatedServerLease(mock(FirebaseAdminProvider.class), context,
+                new DedicatedRtdbPaths(""), OWNER, "a-long-random-secret", 10, 60, 1));
+        ReflectionTestUtils.setField(lease, "active", true);
+        var pending = new CompletableFuture<Void>();
+        pending.completeExceptionally(new ServerLockLostException("replacement lease"));
+        ReflectionTestUtils.setField(lease, "pendingHeartbeat", pending);
+        doReturn(CompletableFuture.<Void>completedFuture(null)).when(lease).refreshHeartbeat();
+        try {
+            ReflectionTestUtils.invokeMethod(lease, "heartbeat");
+            assertThat(context.closed.await(1, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            verify(lease, never()).refreshHeartbeat();
+        } finally { lease.destroy(); }
+    }
+
 	private static final String OWNER = "planet-prod-01";
 	private static final String HASH = FirebaseDedicatedServerLease.sha256("a-long-random-secret");
 
@@ -164,10 +246,12 @@ class FirebaseDedicatedServerLeaseTest {
 
 	private static final class CloseCountingContext extends org.springframework.context.support.GenericApplicationContext {
 		int closeCount;
+        final java.util.concurrent.CountDownLatch closed = new java.util.concurrent.CountDownLatch(1);
 
 		@Override
 		public void close() {
 			closeCount++;
+            closed.countDown();
 		}
 	}
 }
