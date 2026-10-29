@@ -1,4 +1,6 @@
 export const soundCatalog = {
+  // Put your audio in public/assets/audio/sfx/ and set its URL here to enable it.
+  playerHit: { url: "", category: "sfx" },
   snowballThrow: { url: "/assets/audio/sfx/snowball-throw.mp3", category: "sfx" },
   snowballHit: { url: "/assets/audio/sfx/snowball-hit.mp3", category: "sfx" },
   snowballRoll: { url: "/assets/audio/sfx/snowball-roll.mp3", category: "sfx" },
