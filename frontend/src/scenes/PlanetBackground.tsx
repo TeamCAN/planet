@@ -44,7 +44,6 @@ import {
   completeEntryPlanetMotion,
   syncEntryPlanetMotionForScene,
 } from "@/scenes/entry/entryPlanetTransitionState";
-import { CameraSound } from "@/features/audio/CameraSound";
 import { AudioManager } from "@/features/audio/AudioManager";
 import { DEFAULT_TIME_CONFIG, TIME_FOG_COLORS, TIME_LIGHT_COLORS } from "@/features/time/constants";
 import { calculateOrbitPoint, classifyTimeOfDay, getOrbitProgress, getSolarColorWeights, isSolarElevationRising } from "@/features/time/timeMath";
@@ -1214,7 +1213,6 @@ function Scene() {
       {!isEmber && gameplayPrepared && <SnowyPlanetIcePhysics />}
       <GamePlanetMiniature physicsPrepared={!isEmber && gameplayPrepared} emberPrepared={emberPrepared} />
       {!isEmber && <LowPolyWeather active={isGameplay} prepareParticles={keepGameplayMounted} />}
-      {!isGameplay && <CameraSound soundName="frozen" volume={0.12} loop />}
       {/* 착륙 준비·게임 중에는 GPU를 양보하도록 미리보기 준비를 멈춘다 */}
       {!allPreviewsPrepared && !isGameplay && landingPosition === null && <PreviewReadySignal />}
       {gameplayPrepared && (!isGameplay || !resourcesReady) && (

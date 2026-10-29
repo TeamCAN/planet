@@ -94,15 +94,24 @@ export function ProgressionHud() {
     ? Math.min(1, (localEffects.flashUntil - now) / Math.max(1, Math.min(600, localEffects.flashUntil - localEffects.flashFrom))) : 0;
   const frosted = now < localEffects.frostUntil;
   const selectable = armedOfferId === offerId && !awaiting && alive && connected;
+  const ownedUpgrades = (Object.entries(s.upgradeRanks) as [UpgradeId, number][])
+    .filter(([, rank]) => rank > 0);
   return <>
-    <section className={`progression-hud${isMobileBrowser() ? ' progression-hud--touch' : ''}`} aria-label="레벨과 경험치">
+    <section className={`progression-hud${isMobileBrowser() ? ' progression-hud--mobile' : ''}`} aria-label="레벨과 경험치">
       <div className="progression-hud__line"><strong>Lv. {s.level}</strong>
         <span>{s.experienceToNext === 0 ? 'MAX' : `${s.experience} / ${s.experienceToNext} EXP`}</span></div>
       <progress max={s.experienceToNext || 1} value={s.experienceToNext === 0 ? 1 : s.experience} aria-label="다음 레벨까지 경험치" />
-      <div className="progression-build" aria-label="보유 강화">
-        {(Object.entries(s.upgradeRanks) as [UpgradeId, number][]).map(([id, rank]) =>
-          <span key={id} title={upgrades[id].describe(rank)}>{upgrades[id].name} {rankLabel(id, rank)}</span>)}
-      </div>
+      {ownedUpgrades.length > 0 && <div className="progression-build" aria-label="보유 증강">
+        <div className="progression-build__heading">보유 증강 <small>{ownedUpgrades.length}</small></div>
+        <div className="progression-build__list">
+          {ownedUpgrades.map(([id, rank]) =>
+            <span className={`progression-build__item${id.startsWith('MASTER_') ? ' progression-build__item--mastery' : ''}`} key={id} title={upgrades[id].describe(rank)}>
+              <span className="progression-build__name">{upgrades[id].name}</span>
+              {rankLabel(id, rank) && <b>{rankLabel(id, rank)}</b>}
+            </span>)}
+        </div>
+      </div>}
+      <div className="progression-hud__skills">
       {s.stats.blinkDistance > 0 && <span className="progression-hud__skill">
         <kbd>Shift×2</kbd> 점멸 {blinkCooldown > 0 ? `${blinkCooldown}초` : '준비됨'}
       </span>}
@@ -112,12 +121,8 @@ export function ProgressionHud() {
       {!!s.upgradeRanks.SHIELD && <button onClick={activate} disabled={!alive || !connected || cooldown > 0 || shieldActive}>
         <kbd>Q</kbd> 보호막 {shieldActive ? `${Math.ceil(shield.hp)} / ${shield.max}` : cooldown > 0 ? `${cooldown}초` : '준비됨'}
       </button>}
-      {shieldActive && <div className="progression-shield" role="meter" aria-label="보호막 남은 흡수량"
-        aria-valuemin={0} aria-valuemax={shield.max} aria-valuenow={Math.ceil(shield.hp)}>
-        <span style={{ width: `${(shield.hp / shield.max) * 100}%` }} />
-        <small>보호막 {Math.ceil(shield.hp)} · {Math.ceil((shield.until - now) / 1000)}초</small>
-      </div>}
       {rushActive && <span className="progression-hud__skill progression-hud__rush">질주 ×{localEffects.rushStacks}</span>}
+      </div>
     </section>
     {flash > 0 && <div className="screen-flash" style={{ opacity: flash }} aria-hidden="true" />}
     {frosted && <div className="screen-frost" aria-hidden="true" />}
