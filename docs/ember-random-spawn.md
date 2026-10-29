@@ -26,3 +26,19 @@
 Ember player entry and respawn only. Other planets retain their current policy.
 Random selection does not guarantee a minimum distance from another player.
 No push is performed.
+
+## Validation
+
+- Before the fix, the regression failed at peer independence: the same seed
+  selected a point near the peer instead of the solo global point.
+- `npm.cmd run test:ember-spawn`: passed (64 seeds, network and solo plans,
+  peer-independent results, water clearance, terrain offset, random variation,
+  and fallback after 128 rejected random candidates).
+- `npx.cmd tsx src/scripts/_test-network-spawn.ts`: passed; shared nearby
+  spawning and queued snapshot handling retain their existing behavior.
+- `npx.cmd tsx src/scripts/_test-snow-respawn.ts`: passed.
+- `npx.cmd tsc -b`: passed.
+- ESLint on `playerSpawn.ts` and `_test-ember-spawn.ts`: passed.
+- `git diff --check`: passed.
+- No interactive gameplay session was run. Entry and repeated death/respawn
+  in a populated Ember room remain the manual gameplay follow-up.

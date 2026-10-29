@@ -230,10 +230,11 @@ function resolveEmberSpawn(direction: THREE.Vector3): PlannedPlayerSpawn | null 
 
 /** Ember 지형은 별도 프로필이라 Snow 지형 인덱스 대신 고도 함수로 육지를 고른다. */
 export function planEmberSpawn(
-  existingPlayers: Record<string, NetworkTransform>,
-  useNetworkSpawn: boolean,
+  _existingPlayers: Record<string, NetworkTransform>,
+  _useNetworkSpawn: boolean,
 ): PlannedPlayerSpawn {
-  const planned = planRestrictedSpawn(resolveEmberSpawn, existingPlayers, useNetworkSpawn);
+  // Entry and respawn sample the whole planet, even when peers are already online.
+  const planned = planRestrictedSpawn(resolveEmberSpawn, {}, false);
   if (planned) return planned;
 
   throw new Error('[PlayerSpawn] Ember 육지 생성 지점을 찾지 못했습니다.');
