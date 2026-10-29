@@ -44,7 +44,8 @@
     "test:runtime-cpu-browser": "node scripts/test-runtime-cpu-browser.mjs",
     "test:runtime-vfx-dev": "node src/scripts/_test-vfx-dev-transform.mjs",
     "measure:loading": "node scripts/compare-loading.mjs",
-    "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts"
+    "syncPlanetPosition": "tsx src/scripts/sync-planet-position.ts",
+    "test:magazine-capacity": "tsx src/scripts/_test-magazine-capacity.ts"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",

@@ -8,7 +8,7 @@ export const initialProgression = (): ProgressionSnapshot => ({
     pistolDamage: 45, fireRateMultiplier: 1, reloadMultiplier: 1,
     moveSpeedMultiplier: 1, bodyScale: 1, blinkDistance: 0, blinkCooldownMs: 0, secondaryWeapon: 'PISTOL',
     grenadeDamage: 250, grenadeRadius: 7, maxGrenades: 2, grenades: 2,
-    recoilMultiplier: 1, energyRegenMultiplier: 1, dashDistance: 0, weakPointScale: 1, pvpDamageTaken: 1 },
+    recoilMultiplier: 1, energyRegenMultiplier: 1, dashDistance: 0, weakPointScale: 1, pvpDamageTaken: 1, magazineSizeMultiplier: 1 },
   shieldCooldownMs: 0, shieldRemainingMs: 0, rocketJumpCooldownMs: 0,
 });
 
