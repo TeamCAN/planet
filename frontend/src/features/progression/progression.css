@@ -1,4 +1,5 @@
-.progression-hud { position: fixed; top: max(22px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(400px, 48vw); color: #eff5ff; z-index: 1100; font: 13px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.progression-hud { position: fixed; top: auto; bottom: max(22px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: min(400px, 48vw); color: #eff5ff; z-index: 1100; font: 13px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.progression-hud--touch { top: max(22px, env(safe-area-inset-top)); bottom: auto; }
 .progression-hud__line { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
 .progression-hud progress { display: block; width: 100%; height: 8px; accent-color: #7fe3ca; }
 .progression-hud button { color: #edf7ff; background: #1b2d3d; border: 1px solid #688297; border-radius: 8px; padding: 10px 14px; cursor: pointer; font: inherit; pointer-events: auto; }
@@ -22,9 +23,18 @@
 .augment-card__text { color: #c6d3df; font-size: 11px; line-height: 1.4; }
 @keyframes augment-offer-in { from { opacity: 0; transform: translate(12px, -50%); } }
 @media (prefers-reduced-motion: reduce) { .augment-offer { animation: none; } }
-@media (max-width: 600px) { .progression-hud { top: max(12px, env(safe-area-inset-top)); width: 48vw; } }
+@media (max-width: 600px) { .progression-hud { width: 48vw; } .progression-hud--touch { top: max(12px, env(safe-area-inset-top)); } }
 /* 터치: 조작 버튼과 겹치지 않게 경험치 막대 아래 가로 배치 */
 @media (pointer: coarse) { .augment-offer { top: max(64px, calc(env(safe-area-inset-top) + 54px)); right: auto; left: 50%; transform: translateX(-50%); flex-direction: row; flex-wrap: wrap; justify-content: center; width: min(560px, 92vw); animation: none; } .augment-offer header, .augment-offer p { width: 100%; justify-content: center; gap: 6px; text-align: center; } .augment-card { flex: 1 1 150px; } .augment-card kbd { display: none; } }
 .augment-card--mastery { border-color: #ff4d5e; box-shadow: 0 0 8px #ff4d5e66; }
 .augment-card--mastery:hover:not(:disabled) { border-color: #ff8a95; }
 .augment-card--mastery .augment-card__title small { color: #ff8a95; }
+/* 보호막 흡수량 막대 */
+.progression-shield { position: relative; margin-top: 6px; height: 14px; background: #0d1a25b8; border: 1px solid #5fe8ff; border-radius: 4px; overflow: hidden; }
+.progression-shield span { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #2bb8d8, #5fe8ff); transition: width .15s; }
+.progression-shield small { position: relative; display: block; text-align: center; font-size: 10px; line-height: 14px; }
+.progression-hud__rush { margin-left: 6px; color: #ffe066; }
+/* 섬광탄에 시야가 막힌 동안 화면 전체를 하얗게 덮는다. 투명도는 남은 시간으로 정한다. */
+.screen-flash { position: fixed; inset: 0; z-index: 1200; background: #fffdf4; pointer-events: none; }
+/* 빙결탄 둔화 중 가장자리가 푸르게 언다. */
+.screen-frost { position: fixed; inset: 0; z-index: 1050; pointer-events: none; box-shadow: inset 0 0 120px 30px #9fdcffaa; }

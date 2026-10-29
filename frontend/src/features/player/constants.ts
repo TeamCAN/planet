@@ -1,6 +1,6 @@
 // Tunable movement, dash, and physics-controller parameters shared by the player character controller.
 export const playerSettings = {
-  movementSpeed: 5,
+  movementSpeed: 6,
   maxMovementSpeed: 10,
   turnSpeed: 2.0,
   gravity: -30,

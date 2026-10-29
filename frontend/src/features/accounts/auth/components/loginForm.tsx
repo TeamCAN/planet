@@ -27,10 +27,10 @@ export default function LoginForm({ onSwitchToSignUp, hideSwitch }: LoginFormPro
 
   return (
     <form className="auth-form" onSubmit={handleSubmit}>
-      <h2 className="auth-form__title">Login</h2>
+      <h2 className="auth-form__title">로그인</h2>
 
       <FormField
-        label="Email"
+        label="이메일"
         type="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
@@ -39,24 +39,24 @@ export default function LoginForm({ onSwitchToSignUp, hideSwitch }: LoginFormPro
       />
 
       <FormField
-        label="Password"
+        label="비밀번호"
         type="password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        placeholder="password"
+        placeholder="비밀번호 입력"
         required
       />
 
       {error && <p className="auth-form__error">{error}</p>}
 
       <HtmlButton variant="primary" size="md" fullWidth type="submit" disabled={loading} style={{ marginTop: "12px" }}>
-        {loading ? "Loading..." : "Login"}
+        {loading ? "로그인 중…" : "로그인"}
       </HtmlButton>
 
       {!hideSwitch && (
         <p className="auth-form__switch">
           <HtmlButton variant="text" size="sm" type="button" onClick={handleSwitchToSignUp}>
-            Sign Up
+            회원가입
           </HtmlButton>
         </p>
       )}

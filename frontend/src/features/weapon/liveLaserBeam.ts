@@ -7,10 +7,13 @@ export const liveLaserBeam = {
   until: 0,
   origin: new THREE.Vector3(),
   target: new THREE.Vector3(),
+  // 과열 갈래로 굵어지는 배율(1이면 기본 굵기)
+  width: 1,
 };
 
-export function showLiveLaserBeam(origin: THREE.Vector3, target: THREE.Vector3, now: number) {
+export function showLiveLaserBeam(origin: THREE.Vector3, target: THREE.Vector3, now: number, width = 1) {
   liveLaserBeam.origin.copy(origin);
   liveLaserBeam.target.copy(target);
   liveLaserBeam.until = now + LIVE_BEAM_HOLD_MS;
+  liveLaserBeam.width = width;
 }

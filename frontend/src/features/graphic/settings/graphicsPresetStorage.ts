@@ -1,4 +1,5 @@
 import { GRAPHICS_PRESET_IDS } from './snapshots';
+import { defaultGraphicsPreset } from './defaultGraphicsPreset';
 import type { GraphicsPresetId } from './types';
 
 const STORAGE_KEY = 'planet.graphics.preset.v1';
@@ -9,9 +10,9 @@ export function loadGraphicsPreset(storage: PresetStorage): GraphicsPresetId {
     const preset = storage.getItem(STORAGE_KEY);
     return GRAPHICS_PRESET_IDS.includes(preset as GraphicsPresetId)
       ? preset as GraphicsPresetId
-      : 'high';
+      : defaultGraphicsPreset();
   } catch {
-    return 'high';
+    return defaultGraphicsPreset();
   }
 }
 export function saveGraphicsPreset(storage: PresetStorage, preset: GraphicsPresetId): void {
