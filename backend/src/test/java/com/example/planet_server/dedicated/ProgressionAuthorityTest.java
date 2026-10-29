@@ -37,8 +37,8 @@ class ProgressionAuthorityTest {
             assertThat((a.get().isPresent() ? 1 : 0) + (b.get().isPresent() ? 1 : 0)).isEqualTo(1);
         }
         var p = progress("p").snapshot(now.get()); var q = progress("q").snapshot(now.get());
-        assertThat(p.pendingChoices() + q.pendingChoices()).isEqualTo(1);
-        assertThat(p.experience() + q.experience()).isEqualTo(20);
+        assertThat(p.pendingChoices() + q.pendingChoices()).isEqualTo(2);
+        assertThat(p.experience() + q.experience()).isZero();
         assertThat(runtime.applyItemPickupRequest("a", "p", JSON.createObjectNode().put("itemId", "i"))).isEmpty();
         item("ordinary", "DUMMY_DROP", 0);
         player("r");
@@ -354,7 +354,7 @@ class ProgressionAuthorityTest {
             assertThat(event.playerId()).isEqualTo("q");
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 0));
             assertThat(event.damageKind()).isEqualTo(DamageKind.HITSCAN);
-            assertThat(event.damage()).isEqualTo(18);
+            assertThat(event.damage()).isEqualTo(9);
             var wire = JSON.valueToTree(event);
             assertThat(wire.path("sourcePosition").path("y").asDouble()).isEqualTo(500);
             assertThat(wire.path("damageKind").asText()).isEqualTo("HITSCAN");
@@ -398,21 +398,21 @@ class ProgressionAuthorityTest {
         now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
         var base = playerShot(1, "q", "RIFLE");
         assertThat(runtime.applyWeaponFire("a", "p", base)).isTrue();
-        assertThat(runtime.applyHitscanCandidate("a", "p", base).orElseThrow().damage()).isEqualTo(18);
+        assertThat(runtime.applyHitscanCandidate("a", "p", base).orElseThrow().damage()).isEqualTo(9);
         grant("RIFLE_POWER", 5);
         now.addAndGet(1000); player("p"); rival("q", 10);
         var upgraded = playerShot(2, "q", "RIFLE");
         assertThat(runtime.applyWeaponFire("a", "p", upgraded)).isTrue();
-        assertThat(runtime.applyHitscanCandidate("a", "p", upgraded).orElseThrow().damage()).isEqualTo(18 * 1.75);
-        // Full vitality (300) outlasts a full rifle (31.5) for longer than base health outlasts a base rifle.
-        assertThat(300 / (18 * 1.75)).isGreaterThan(100 / 18.0);
+        assertThat(runtime.applyHitscanCandidate("a", "p", upgraded).orElseThrow().damage()).isEqualTo(9 * 1.75);
+        // Full vitality (300) outlasts a full rifle (15.75) for longer than base health outlasts a base rifle.
+        assertThat(300 / (9 * 1.75)).isGreaterThan(100 / 9.0);
         grant("ULT_SNIPER", 1); grant("MASTER_SNIPER", 3);
         now.addAndGet(2000); player("p"); rival("q", 10);
         var sniper = playerShot(3, "q", "PISTOL");
         health().put("q", 300.0);
         assertThat(runtime.applyWeaponFire("a", "p", sniper)).isTrue();
         assertThat(runtime.applyHitscanCandidate("a", "p", sniper).orElseThrow().damage())
-                .isCloseTo(80 * 1.3, org.assertj.core.data.Offset.offset(1e-9));
+                .isCloseTo(40 * 1.3, org.assertj.core.data.Offset.offset(1e-9));
     }
     @Test void katanaCutsBleedEnemiesAndPlayersForFourTicks() throws Exception {
         rival("q", 8);
@@ -422,7 +422,7 @@ class ProgressionAuthorityTest {
         health().put("q", 300.0);
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(1, "none"))).isTrue();
         assertThat(enemyHp("cut")).isEqualTo(680);
-        assertThat(health().get("q")).isEqualTo(230);
+        assertThat(health().get("q")).isEqualTo(265);
         assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 0));
             assertThat(event.damageKind()).isEqualTo(DamageKind.MELEE);
@@ -434,7 +434,7 @@ class ProgressionAuthorityTest {
             runtime.tickProgression("a");
             int applied = Math.min(tick, DedicatedRoomRuntime.KATANA_BLEED_TICKS);
             assertThat(enemyHp("cut")).isEqualTo(680 - 15 * applied);
-            assertThat(health().get("q")).isEqualTo(230 - 15 * applied);
+            assertThat(health().get("q")).isEqualTo(265 - 7.5 * applied);
             var events = runtime.drainContactDamage("a");
             assertThat(events).hasSize(tick <= DedicatedRoomRuntime.KATANA_BLEED_TICKS ? 1 : 0);
             assertThat(events).allSatisfy(event -> {
@@ -452,7 +452,7 @@ class ProgressionAuthorityTest {
         runtime.setTerrain(new CombatCollisionWorld(List.of(new float[] {-20,480,12, 20,480,12, 0,530,12})));
         assertThat(runtime.applyGrenadeThrow("a", "p", grenade("g", 0))).isTrue();
         runtime.applyGrenadeExplode("a", "p", grenade("g", 10));
-        assertThat(health().get("q")).isEqualTo(100 - PvpBalance.GRENADE_MAX_DAMAGE);
+        assertThat(health().get("q")).isEqualTo(100 - PvpBalance.GRENADE_MAX_DAMAGE * .5);
         assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 10));
             assertThat(event.damageKind()).isEqualTo(DamageKind.EXPLOSION);
@@ -463,25 +463,25 @@ class ProgressionAuthorityTest {
         grant("ARMOR", 5);
         assertThat(runtime.applyGrenadeThrow("a", "p", grenade("own", 0))).isTrue();
         runtime.applyGrenadeExplode("a", "p", grenade("own", 3.5));
-        assertThat(health().get("p")).isCloseTo(100 - (75 + (15 - 75) * .5) * .7, org.assertj.core.data.Offset.offset(1e-6));
+        assertThat(health().get("p")).isCloseTo(100 - (75 + (15 - 75) * .5) * .7 * .5, org.assertj.core.data.Offset.offset(1e-6));
     }
     @Test void armorTakesAShareOfPlayerHitsAndStillAFlatPointFromEnemies() throws Exception {
         rival("q", 10);
         now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
         var armor = JSON.createObjectNode(); armor.putObject("ranks").put("ARMOR", 5);
         runtime.progressionRequest("a", "q", "progressionDebugGrant", armor);
-        assertThat(progress("q").stats().pvpDamageTaken()).isEqualTo(1 - 5 * PvpBalance.ARMOR_REDUCTION_PER_RANK);
+        assertThat(progress("q").stats().pvpDamageTaken()).isEqualTo(.5 * (1 - 5 * PvpBalance.ARMOR_REDUCTION_PER_RANK));
         var rifle = playerShot(1, "q", "RIFLE");
         assertThat(runtime.applyWeaponFire("a", "p", rifle)).isTrue();
         assertThat(runtime.applyHitscanCandidate("a", "p", rifle).orElseThrow().damage())
-                .isCloseTo(18 * .7, org.assertj.core.data.Offset.offset(1e-9));
+                .isCloseTo(9 * .7, org.assertj.core.data.Offset.offset(1e-9));
         // A weak rapid weapon keeps the same share instead of being erased by a flat point.
         grant("ULT_LASER", 1);
         now.addAndGet(1000); player("p"); rival("q", 10);
         var laser = playerShot(2, "q", "PISTOL");
         assertThat(runtime.applyWeaponFire("a", "p", laser)).isTrue();
         assertThat(runtime.applyHitscanCandidate("a", "p", laser).orElseThrow().damage())
-                .isCloseTo(6 * .7, org.assertj.core.data.Offset.offset(1e-9));
+                .isCloseTo(3 * .7, org.assertj.core.data.Offset.offset(1e-9));
         // Against enemies armor is unchanged: contact 12 minus 5.
         enemy("contact", 100, 10.3); health().put("q", 100.0);
         now.addAndGet(1000); player("p"); rival("q", 10); runtime.tickEnemyMovement("a");
@@ -492,7 +492,7 @@ class ProgressionAuthorityTest {
         now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 8); rival("far", 60);
         grant("ULT_KATANA", 1);
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(1, "none"))).isTrue();
-        assertThat(health().get("q")).isEqualTo(30);  // 70 from the sweep
+        assertThat(health().get("q")).isEqualTo(65);  // 35 from the sweep
         assertThat(health().get("far")).isEqualTo(100);
         assertThat(health().get("p")).isEqualTo(100);
         grant("ULT_RPG", 1); health().put("q", 100.0);
@@ -500,7 +500,7 @@ class ProgressionAuthorityTest {
         runtime.drainContactDamage("a");
         // The rocket stops on the first player in its path and its blast falls off from there.
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(2, "none"))).isTrue();
-        assertThat(health().get("q")).isEqualTo(40);  // 60 at the centre of the blast
+        assertThat(health().get("q")).isEqualTo(70);  // 30 at the centre of the blast
         assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 8));
             assertThat(event.damageKind()).isEqualTo(DamageKind.EXPLOSION);
@@ -567,5 +567,249 @@ class ProgressionAuthorityTest {
         // Granted experience goes through the real level-up path and opens an offer.
         assertThat(runtime.progressionRequest("a", "p", "progressionDebugGrant", JSON.createObjectNode().put("experience", 20))
                 .orElseThrow().state().offer()).isNotNull();
+    }
+    // ---- Weapon paths ----
+    void enemyAt(String id, double hp, double x, double z) throws Exception {
+        Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");
+        enemies.put(id, new AtomicReference<>(new EnemySnapshot(id, new Position(x,500,z), Rotation.IDENTITY,hp,hp,false,0)));
+    }
+    static final org.assertj.core.data.Offset<Double> EPS = org.assertj.core.data.Offset.offset(1e-6);
+    @Test void weaponPathsAreOfferedOnlyForTheHeldWeaponAndCloseEachOther() throws Exception {
+        var p = progress("p");
+        PlayerProgressionTest.capstone(p, ULT_LASER);
+        p.debugSetRank("MASTER_LASER_FOCUS", 1);
+        p.debugSetRank("MASTER_LASER_OVERLOAD", 2); // the panel swaps paths instead of stacking them
+        assertThat(p.rank(MASTER_LASER_FOCUS)).isZero();
+        assertThat(p.rank(MASTER_LASER_OVERLOAD)).isEqualTo(2);
+        // Across many offers the rival path and the other weapons' paths never show up.
+        for (int i = 0; i < 200; i++) {
+            p.random = new Random(i);
+            p.debugSetRank("MAGNET", 0); // re-rolls the offer
+            p.addExperience(p.required());
+            assertThat(p.snapshot(0).offer().options())
+                    .doesNotContain("MASTER_LASER_FOCUS", "MASTER_GATLING_FRENZY", "MASTER_KATANA_WAVE");
+        }
+        assertThat(PlayerProgression.rival(MASTER_RPG_JUMP)).isEqualTo(MASTER_RPG_INFERNO);
+        // A path left over from a swapped weapon does nothing.
+        p.debugSetRank("ULT_GATLING", 1);
+        assertThat(p.path(MASTER_LASER_OVERLOAD)).isZero();
+    }
+    @Test void overloadRampsTheLaserOverAnUnbrokenStream() throws Exception {
+        var p = progress("p");
+        p.debugSetRank("ULT_LASER", 1); p.debugSetRank("MASTER_LASER_OVERLOAD", 3);
+        long t = 0;
+        p.noteSecondaryShot(t);
+        assertThat(p.laserOverloadFactor(t)).isEqualTo(1);
+        for (; t <= 2000; t += 50) p.noteSecondaryShot(t);
+        assertThat(p.laserOverloadFactor(t - 50)).isCloseTo(1.75, EPS);
+        // A pause breaks the stream and the ramp starts over.
+        p.noteSecondaryShot(t + 1000);
+        assertThat(p.laserOverloadFactor(t + 1000)).isEqualTo(1);
+    }
+    @Test void focusBeamStrikesTheTargetInItsConeAndIgnoresClientHits() throws Exception {
+        grant("ULT_LASER", 1); grant("MASTER_LASER_FOCUS", 3); // 10 degree cone
+        enemyAt("off", 1000, 1, 10); // about 5.7 degrees off the aim
+        enemyAt("wide", 1000, 5, 10); // about 27 degrees off
+        var shot = forwardShot(1, "off");
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        assertThat(enemyHp("off")).isCloseTo(1000 - 21.8 * 1.15, EPS);
+        assertThat(enemyHp("wide")).isEqualTo(1000);
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().accepted()).isFalse();
+    }
+    @Test void incendiaryRoundsHitHarderAndLeaveABurn() throws Exception {
+        grant("ULT_GATLING", 1); grant("MASTER_GATLING_INCENDIARY", 3);
+        enemy("target", 1000, 10);
+        var shot = forwardShot(1, "target");
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().damage()).isCloseTo(36 * 1.24, EPS);
+        double afterHit = enemyHp("target");
+        for (int tick = 1; tick <= 4; tick++) {
+            now.addAndGet(DedicatedRoomRuntime.KATANA_BLEED_INTERVAL_MS); player("p");
+            runtime.tickProgression("a");
+        }
+        assertThat(enemyHp("target")).isCloseTo(afterHit - 12 * DedicatedRoomRuntime.INCENDIARY_BURN_TICKS, EPS);
+    }
+    @Test void frenzyStartsWhenTheGatlingOverheatsAndBurnsTheSurroundings() throws Exception {
+        grant("ULT_GATLING", 1); grant("MASTER_GATLING_FRENZY", 3);
+        var p = progress("p");
+        enemy("close", 10000, 3); enemy("far", 10000, 9);
+        boolean started = false;
+        int shots = 0;
+        while (!started && shots < 100) { started = p.noteSecondaryShot(now.get()); shots++; now.addAndGet(55); }
+        assertThat(started).isTrue();
+        assertThat(shots).isEqualTo(63);
+        player("p");
+        runtime.tickProgression("a");
+        assertThat(enemyHp("close")).isCloseTo(10000 - PlayerProgression.frenzyDps(3) * PlayerProgression.FRENZY_TICK_MS / 1000.0, EPS);
+        assertThat(enemyHp("far")).isEqualTo(10000);
+        assertThat(runtime.drainSkills("a")).anyMatch(skill -> skill.skillId().equals("FRENZY"));
+        // It ends on time.
+        now.addAndGet(PlayerProgression.frenzyDurationMs(3)); player("p");
+        double before = enemyHp("close");
+        runtime.tickProgression("a");
+        assertThat(enemyHp("close")).isEqualTo(before);
+    }
+    @Test void infernoRocketLeavesABurningPatch() throws Exception {
+        grant("ULT_RPG", 1); grant("MASTER_RPG_INFERNO", 2);
+        enemy("front", 100000, 10);
+        assertThat(runtime.applyWeaponFire("a", "p", forwardShot(1, "front"))).isTrue();
+        assertThat(runtime.drainSkills("a")).anyMatch(skill -> skill.skillId().equals("INFERNO"));
+        double afterBlast = enemyHp("front");
+        runtime.tickProgression("a");
+        assertThat(enemyHp("front")).isCloseTo(afterBlast - PlayerProgression.infernoDps(2) * .25, EPS);
+        now.addAndGet(PlayerProgression.infernoDurationMs(2)); player("p");
+        double before = enemyHp("front");
+        runtime.tickProgression("a");
+        assertThat(enemyHp("front")).isEqualTo(before);
+    }
+    @Test void rocketJumpBlastsAroundTheJumperWithoutHurtingThemAndCoolsDown() throws Exception {
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p");
+        grant("ULT_RPG", 1);
+        var jump = JSON.createObjectNode().put("skill", "ROCKET_JUMP");
+        assertThat(runtime.progressionRequest("a", "p", "activeSkillRequest", jump).orElseThrow().result()).isEqualTo("NOT_READY");
+        grant("MASTER_RPG_JUMP", 1);
+        enemy("close", 1000, 0); enemy("out", 1000, 8);
+        var result = runtime.progressionRequest("a", "p", "activeSkillRequest", jump).orElseThrow();
+        assertThat(result.result()).isEqualTo("OK");
+        assertThat(result.state().rocketJumpCooldownMs()).isEqualTo(PlayerProgression.rocketJumpCooldownMs(1));
+        assertThat(enemyHp("close")).isEqualTo(1000 - PlayerProgression.rocketJumpDamage(1));
+        assertThat(enemyHp("out")).isEqualTo(1000);
+        assertThat(health().get("p")).isEqualTo(100);
+        assertThat(runtime.progressionRequest("a", "p", "activeSkillRequest", jump).orElseThrow().result()).isEqualTo("NOT_READY");
+    }
+    @Test void quickReloadPathReportsWeakPointKillsAndPierceGoesThroughALine() throws Exception {
+        grant("ULT_SNIPER", 1); grant("MASTER_SNIPER_RELOAD", 2);
+        enemy("weak", 100, 10);
+        var weak = forwardShot(1, "weak"); weak.withObject("/origin").put("y", 500 + DedicatedRoomRuntime.WEAK_POINT_HEIGHT);
+        assertThat(runtime.applyWeaponFire("a", "p", weak)).isTrue();
+        var result = runtime.applyHitscanCandidate("a", "p", weak).orElseThrow();
+        assertThat(result.killed()).isTrue();
+        assertThat(result.weakPoint()).isTrue();
+        assertThat(progress("p").weakPointMultiplier()).isEqualTo(2.5);
+        // Switching to pierce drops the reload path.
+        grant("MASTER_SNIPER_PIERCE", 2);
+        assertThat(progress("p").rank(MASTER_SNIPER_RELOAD)).isZero();
+        enemy("first", 5000, 10); enemy("second", 5000, 20); enemy("third", 5000, 30); enemy("fourth", 5000, 40);
+        now.addAndGet(2000); player("p");
+        var shot = forwardShot(2, "first"); shot.withObject("/origin").put("y", 499.4); // under the weak point
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().damage()).isEqualTo(450);
+        assertThat(enemyHp("second")).isCloseTo(5000 - 450 * .8, EPS);
+        assertThat(enemyHp("third")).isCloseTo(5000 - 450 * .8, EPS);
+        assertThat(enemyHp("fourth")).isEqualTo(5000);
+    }
+    @Test void gamblerCritsDoubleTheCutAndTheWaveRingsTheDashEnd() throws Exception {
+        grant("ULT_KATANA", 1); grant("MASTER_KATANA_GAMBLER", 3);
+        progress("p").random = new Random() { @Override public double nextDouble() { return 0; } };
+        enemy("cut", 10000, 5);
+        assertThat(runtime.applyWeaponFire("a", "p", forwardShot(1, "cut"))).isTrue();
+        assertThat(enemyHp("cut")).isEqualTo(10000 - 320 * DedicatedRoomRuntime.KATANA_CRIT_MULTIPLIER);
+        assertThat(runtime.drainSkills("a")).anyMatch(skill -> skill.skillId().equals("CRIT"));
+        now.addAndGet(DedicatedRoomRuntime.KATANA_BLEED_INTERVAL_MS); player("p");
+        double before = enemyHp("cut");
+        runtime.tickProgression("a");
+        assertThat(enemyHp("cut")).isEqualTo(before - DedicatedRoomRuntime.KATANA_BLEED_DAMAGE * 2);
+
+        grant("MASTER_KATANA_WAVE", 1);
+        assertThat(progress("p").rank(MASTER_KATANA_GAMBLER)).isZero();
+        // The dash ends 15.4 m ahead; the wave reaches 7 m around that point, beside the dash path.
+        enemyAt("beside", 1000, 6, 15.4);
+        now.addAndGet(2000); player("p");
+        assertThat(runtime.applyWeaponFire("a", "p", forwardShot(2, "none"))).isTrue();
+        assertThat(enemyHp("beside")).isEqualTo(1000 - PlayerProgression.waveDamage(1));
+        assertThat(runtime.drainSkills("a")).anyMatch(skill -> skill.skillId().equals("WAVE"));
+    }
+    // ---- Shield, kill rewards, grenade paths ----
+    List<SkillEvent> skills(String id) {
+        return runtime.drainSkills("a").stream().filter(skill -> skill.skillId().equals(id)).toList();
+    }
+    @Test void shieldSoaksAFixedAmountFollowsItsOwnerAndBreaks() throws Exception {
+        rival("q", 10);
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
+        grant("SHIELD", 1); // holds 90
+        assertThat(runtime.progressionRequest("a", "p", "activeSkillRequest", JSON.createObjectNode()).orElseThrow().result()).isEqualTo("OK");
+        var start = skills("SHIELD");
+        assertThat(start).singleElement().satisfies(event -> {
+            assertThat(event.targets().getFirst().y()).isEqualTo(90);
+            assertThat(event.targets().getFirst().x()).isEqualTo(PlayerProgression.SHIELD_DURATION_MS);
+        });
+        // Two 80-damage hits through the shared player damage path: the first is soaked whole,
+        // the second breaks the bubble and 70 gets through.
+        health().put("p", 100.0);
+        Map<String, PlayerProgression> states = field(runtime, "a", "progression");
+        var damage = DedicatedRoomRuntime.class.getDeclaredMethod("damagePlayer",
+                Class.forName("com.example.planet_server.dedicated.DedicatedRoomRuntime$RoomState"), String.class, double.class);
+        damage.setAccessible(true);
+        Object room = roomState();
+        assertThat((double) damage.invoke(runtime, room, "p", 80.0)).isZero();
+        assertThat(skills("SHIELD_HIT")).singleElement().satisfies(event -> assertThat(event.targets().getFirst().y()).isEqualTo(10));
+        assertThat((double) damage.invoke(runtime, room, "p", 80.0)).isEqualTo(70);
+        assertThat(skills("SHIELD_BREAK")).hasSize(1);
+        assertThat(health().get("p")).isEqualTo(30);
+        assertThat(states.get("p").shieldUp(now.get())).isFalse();
+    }
+    Object roomState() throws Exception {
+        var rooms = DedicatedRoomRuntime.class.getDeclaredField("rooms"); rooms.setAccessible(true);
+        return ((Map<?, ?>) rooms.get(runtime)).get("a");
+    }
+    @Test void killsHealAndStackSpeedForTheKiller() throws Exception {
+        grant("KILL_HEAL", 2); grant("KILL_RUSH", 1); // +6 per kill, at most 4 stacks
+        health().put("p", 50.0);
+        for (int i = 0; i < 6; i++) {
+            enemy("e" + i, 1, 3);
+            var shot = forwardShot(10 + i, "e" + i); shot.put("weaponId", "RIFLE");
+            now.addAndGet(500); player("p");
+            assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+            assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().killed()).isTrue();
+        }
+        assertThat(health().get("p")).isEqualTo(50 + 6 * PlayerProgression.killHeal(2));
+        List<SkillEvent> rush = skills("RUSH");
+        assertThat(rush).hasSize(6);
+        assertThat(rush.getLast().targets().getFirst().x()).isEqualTo(PlayerProgression.maxRushStacks(1));
+        // A lapse starts the count over.
+        now.addAndGet(PlayerProgression.RUSH_DURATION_MS + 1);
+        assertThat(progress("p").noteKillRush(now.get())).isEqualTo(1);
+    }
+    @Test void grenadePathsAreExclusiveAndEachAddsItsEffect() throws Exception {
+        var p = progress("p");
+        p.debugSetRank("GRENADE_FROST", 2);
+        p.debugSetRank("GRENADE_FLASH", 1);
+        assertThat(p.rank(PlayerProgression.Upgrade.GRENADE_FROST)).isZero();
+        assertThat(p.grenadePath()).isEqualTo(PlayerProgression.Upgrade.GRENADE_FLASH);
+        for (int i = 0; i < 100; i++) {
+            p.random = new Random(i);
+            p.addExperience(p.required());
+            assertThat(p.snapshot(0).offer().options()).doesNotContain("GRENADE_FIRE", "GRENADE_FROST", "GRENADE_BLAST");
+        }
+        Map<String, Long> stunned = field(runtime, "a", "stunnedUntil");
+        Map<String, ?> slows = field(runtime, "a", "slows"), launches = field(runtime, "a", "launches");
+        // Flash: enemies in the blast are stunned, and players hear the blind.
+        enemy("near", 100000, 12);
+        assertThat(runtime.applyGrenadeThrow("a", "p", grenade("g1", 0))).isTrue();
+        runtime.applyGrenadeExplode("a", "p", grenade("g1", 10));
+        assertThat(stunned.get("near")).isEqualTo(now.get() + PlayerProgression.grenadeFlashMs(1));
+        assertThat(skills("GRENADE_FLASH")).hasSize(1);
+        // Frost slows.
+        grant("GRENADE_FROST", 3);
+        assertThat(runtime.applyGrenadeThrow("a", "p", grenade("g2", 0))).isTrue();
+        runtime.applyGrenadeExplode("a", "p", grenade("g2", 10));
+        assertThat(slows).containsKey("near");
+        // Blast throws enemies up and away.
+        grant("GRENADE_BLAST", 1);
+        progress("p").refillGrenades();
+        assertThat(runtime.applyGrenadeThrow("a", "p", grenade("g3", 0))).isTrue();
+        runtime.applyGrenadeExplode("a", "p", grenade("g3", 10));
+        assertThat(launches).containsKey("near");
+        assertThat(skills("GRENADE_BLAST")).singleElement().satisfies(event ->
+                assertThat(event.targets().getFirst().y()).isEqualTo(PlayerProgression.grenadeBlastImpulse(1)));
+        // Fire leaves a burning patch that keeps hurting.
+        grant("GRENADE_FIRE", 1);
+        progress("p").refillGrenades();
+        assertThat(runtime.applyGrenadeThrow("a", "p", grenade("g4", 0))).isTrue();
+        runtime.applyGrenadeExplode("a", "p", grenade("g4", 10));
+        double afterBlast = enemyHp("near");
+        now.addAndGet(300); player("p");
+        runtime.tickProgression("a");
+        assertThat(enemyHp("near")).isLessThan(afterBlast);
     }
 }

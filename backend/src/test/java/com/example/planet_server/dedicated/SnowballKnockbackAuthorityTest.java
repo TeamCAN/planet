@@ -146,6 +146,61 @@ class SnowballKnockbackAuthorityTest {
         assertThat(death.get().killerId()).isNull();
     }
 
+    @Test void crackStacksShatterTheSnowballAndCreditTheFinalAttacker() {
+        var now = new AtomicLong(10_000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+        int threshold = DedicatedRoomRuntime.SNOWBALL_CRACK_THRESHOLD;
+        for (int i = 0; i < threshold; i++) {
+            String attacker = "a" + i;
+            runtime.apply("room", attacker, new DedicatedNetworkMessage("transform",
+                    CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), attacker));
+        }
+        runtime.drainContactDamage("room");
+
+        for (int i = 0; i < threshold; i++) {
+            JsonNode result = hit(runtime, "a" + i, "crack-" + i, target);
+            assertThat(result).isNotNull();
+            assertThat(result.path("crackStacks").asInt()).isEqualTo(i + 1);
+            if (i < threshold - 1) {
+                assertThat(runtime.drainContactDamage("room").stream().anyMatch(event -> event.hp() == 0)).isFalse();
+            }
+            now.addAndGet(1_000);
+        }
+        var death = runtime.drainContactDamage("room").stream().filter(event -> event.hp() == 0).findFirst();
+        assertThat(death).isPresent();
+        assertThat(death.get().playerId()).isEqualTo("target");
+        assertThat(death.get().killerId()).isEqualTo("a" + (threshold - 1));
+    }
+
+    @Test void crackStacksExpireOutsideTheWindow() {
+        var now = new AtomicLong(10_000);
+        var runtime = new DedicatedRoomRuntime(now::get);
+        runtime.createRoom("room");
+        ObjectNode target = CombatAuthorityTest.transform(0, 500, 0).put("scene", "SNOW");
+        runtime.apply("room", "a", new DedicatedNetworkMessage("transform",
+                CombatAuthorityTest.transform(0, 500, 4).put("scene", "SNOW"), "a"));
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", target, "target"));
+
+        assertThat(hit(runtime, "a", "first", target).path("crackStacks").asInt()).isEqualTo(1);
+        now.addAndGet(DedicatedRoomRuntime.SNOWBALL_CRACK_WINDOW_MS);
+        assertThat(hit(runtime, "a", "second", target).path("crackStacks").asInt()).isEqualTo(1);
+    }
+
+    private static JsonNode hit(DedicatedRoomRuntime runtime, String attacker, String hitId, ObjectNode target) {
+        ObjectNode impact = MAPPER.createObjectNode().put("id", hitId).put("targetPeerId", "target")
+                .put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5);
+        impact.putObject("hitPosition").put("x", 0).put("y", 500).put("z", 0);
+        impact.putObject("direction").put("x", 0).put("y", 0).put("z", -1);
+        JsonNode result = runtime.applySnowballImpact("room", attacker, impact);
+        if (result == null) return null;
+        ObjectNode back = target.deepCopy().put("knockbackAckId", result.path("knockbackAckId").asText());
+        runtime.apply("room", "target", new DedicatedNetworkMessage("transform", back, "target"));
+        return result;
+    }
+
     private static boolean hitAndAcknowledge(DedicatedRoomRuntime runtime, String attacker, String hitId, ObjectNode target) {
         ObjectNode impact = MAPPER.createObjectNode().put("id", hitId).put("targetPeerId", "target")
                 .put("wasDashing", true).put("impactSpeed", 35).put("impactRadius", 1.5);

@@ -1,0 +1,67 @@
+{
+  "simulation": "Browser-local WebSocket probe: suppress admission and deliver a correlated SESSION_STORE_UNAVAILABLE after 11 seconds; backend storage is not altered",
+  "pendingProbe": {
+    "probe": {
+      "mode": "holding",
+      "events": [
+        {
+          "event": "joined-intercepted",
+          "at": 137056.7999999998
+        }
+      ],
+      "startedAt": 137056.7999999998,
+      "requestId": "1"
+    },
+    "alert": null,
+    "busy": "true"
+  },
+  "failedProbe": {
+    "probe": {
+      "mode": "normal",
+      "events": [
+        {
+          "event": "joined-intercepted",
+          "at": 137056.7999999998
+        },
+        {
+          "event": "storage-error-delivered",
+          "at": 148058.8999999999
+        }
+      ],
+      "startedAt": 137056.7999999998,
+      "requestId": "1"
+    },
+    "alert": "The session server cannot reach its storage. Please try again shortly."
+  },
+  "retry": {
+    "state": {
+      "scene": "PLANET",
+      "connection": "connected",
+      "roomId": "d7fbcf19-3c0a-4b56-a478-853d62eec0c4",
+      "planet": "PLANET",
+      "initialSyncRoomId": "d7fbcf19-3c0a-4b56-a478-853d62eec0c4",
+      "remoteCount": 0,
+      "alert": null
+    },
+    "frames": [
+      {
+        "direction": "sent",
+        "event": "session:autoJoin",
+        "requestId": "2",
+        "planet": "PLANET"
+      },
+      {
+        "direction": "received",
+        "event": "session:joined",
+        "requestId": "2",
+        "sessionId": "d7fbcf19-3c0a-4b56-a478-853d62eec0c4",
+        "planet": "PLANET"
+      },
+      {
+        "direction": "received",
+        "event": "sync:initial",
+        "sessionId": "d7fbcf19-3c0a-4b56-a478-853d62eec0c4"
+      }
+    ]
+  }
+}

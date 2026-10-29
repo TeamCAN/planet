@@ -1,0 +1,626 @@
+{
+  "capturedAt": "2026-10-29T02:53:01.443Z",
+  "actualGameplay": true,
+  "server": "local isolated RTDB namespace",
+  "backend": "webgl",
+  "viewport": [
+    960,
+    640
+  ],
+  "passed": [],
+  "respawns": [],
+  "cycles": [],
+  "errors": [
+    {
+      "page": 0,
+      "snapshot": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "fb92acf3-8d50-4e69-8b34-ebc8cc3ec63d",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "787be426-6de4-40e0-9fc4-b8f79c4dd6cf",
+        "materials": [
+          "2e32ad4e-72bc-4e82-bdf5-1a4b4e203c6e",
+          "a35d4268-7eb7-4bf5-9e71-7fbf76380c8a",
+          "1237ab68-0df0-4a7b-b11f-5f82adfe58fc",
+          "325baead-b6d7-4795-a763-d0898722bb4f",
+          "4a837c62-1ec6-4064-8ea7-ac2356b1d4b0"
+        ],
+        "position": {
+          "x": 428.21588134765625,
+          "y": -259.3794250488281,
+          "z": 5.490103721618652
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 69,
+        "colliders": 91,
+        "remoteBodies": 2,
+        "remoteCount": 2,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 442635819,
+        "playerId": "lb2ZYaDrK3b4rQQDkfjaz8PrWw52",
+        "terrainGap": 1.0103808695739644,
+        "remotePlayers": {
+          "AFFnOeU1v2MmKkRBf0DesHm3FXm1": {
+            "position": {
+              "x": -257.6051330566406,
+              "y": 168.19488525390625,
+              "z": 398.00830078125
+            },
+            "rotation": {
+              "x": -0.42767953872680664,
+              "y": 0.7892252206802368,
+              "z": 0.38718920946121216,
+              "w": -0.21047170460224152
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          },
+          "6jaCFHcHu9UOfOSV2BR34F38j2g2": {
+            "position": {
+              "x": -402.63702392578125,
+              "y": 165.7747344970703,
+              "z": 245.6192626953125
+            },
+            "rotation": {
+              "x": -0.5382304787635803,
+              "y": 0.803617000579834,
+              "z": 0.21097144484519958,
+              "w": -0.14141727983951569
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          }
+        }
+      },
+      "console": [],
+      "exceptions": []
+    },
+    {
+      "page": 1,
+      "snapshot": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "fb92acf3-8d50-4e69-8b34-ebc8cc3ec63d",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "af9ed21f-6011-459f-abc4-9be79b596276",
+        "materials": [
+          "00f534fb-f8c5-4dab-8c65-922fdccd1167",
+          "abeca033-3d87-4583-9983-f1a2d6a876fe",
+          "87b975f8-21e7-496a-8ad4-46364a9e565a",
+          "aaa475c1-b11d-47d1-8acf-80192a7d1634",
+          "d76d4bec-6bc3-45ca-bc0b-500ad24d9375"
+        ],
+        "position": {
+          "x": -257.6008605957031,
+          "y": 168.1942138671875,
+          "z": 398.0096130371094
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 69,
+        "colliders": 90,
+        "remoteBodies": 2,
+        "remoteCount": 2,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 457480050,
+        "playerId": "AFFnOeU1v2MmKkRBf0DesHm3FXm1",
+        "terrainGap": 1.046166341218509,
+        "remotePlayers": {
+          "lb2ZYaDrK3b4rQQDkfjaz8PrWw52": {
+            "position": {
+              "x": 428.21588134765625,
+              "y": -259.3795166015625,
+              "z": 5.489760398864746
+            },
+            "rotation": {
+              "x": 0.8712186217308044,
+              "y": 0.4908646047115326,
+              "z": 0.0026924738194793463,
+              "w": 0.0047757066786289215
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          },
+          "6jaCFHcHu9UOfOSV2BR34F38j2g2": {
+            "position": {
+              "x": -402.63623046875,
+              "y": 165.77529907226562,
+              "z": 245.62020874023438
+            },
+            "rotation": {
+              "x": -0.538229763507843,
+              "y": 0.8036171793937683,
+              "z": 0.2109721302986145,
+              "w": -0.1414179652929306
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          }
+        }
+      },
+      "console": [],
+      "exceptions": []
+    },
+    {
+      "page": 2,
+      "snapshot": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "fb92acf3-8d50-4e69-8b34-ebc8cc3ec63d",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "19ba6f4d-e83a-4e4b-b013-f1e9cd1ce939",
+        "materials": [
+          "262d5314-36ed-44af-8f5b-67c8651d17fc",
+          "3c1741ff-28de-4c28-b031-ea16c4f6fe79",
+          "5592c7ad-7555-4f3f-8b4d-fb66b8884b9e",
+          "525c57d9-248f-435d-9bf4-e89dda6190ee",
+          "c7b8b86e-67cb-43e8-b777-95e5cfd14bdb"
+        ],
+        "position": {
+          "x": -402.6351013183594,
+          "y": 165.77589416503906,
+          "z": 245.62120056152344
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 69,
+        "colliders": 92,
+        "remoteBodies": 2,
+        "remoteCount": 2,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 459421114,
+        "playerId": "6jaCFHcHu9UOfOSV2BR34F38j2g2",
+        "terrainGap": 1.0119597771677604,
+        "remotePlayers": {
+          "AFFnOeU1v2MmKkRBf0DesHm3FXm1": {
+            "position": {
+              "x": -257.6007995605469,
+              "y": 168.19422912597656,
+              "z": 398.00970458984375
+            },
+            "rotation": {
+              "x": -0.4276770055294037,
+              "y": 0.7892243266105652,
+              "z": 0.3871922791004181,
+              "w": -0.21047437191009521
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          },
+          "lb2ZYaDrK3b4rQQDkfjaz8PrWw52": {
+            "position": {
+              "x": 428.21588134765625,
+              "y": -259.3795166015625,
+              "z": 5.489760398864746
+            },
+            "rotation": {
+              "x": 0.8712186217308044,
+              "y": 0.4908646047115326,
+              "z": 0.0026924738194793463,
+              "w": 0.0047757066786289215
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          }
+        }
+      },
+      "console": [],
+      "exceptions": []
+    },
+    {
+      "page": 3,
+      "snapshot": {
+        "scene": "PLANET_SELECT",
+        "spawn": "idle",
+        "error": null,
+        "revealed": false,
+        "frozen": true,
+        "shaders": "compiling",
+        "preview": false,
+        "selected": 0,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "fb92acf3-8d50-4e69-8b34-ebc8cc3ec63d",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": null,
+        "materials": [],
+        "position": null,
+        "bodyColliderEnabled": null,
+        "controllers": 0,
+        "bodies": 0,
+        "colliders": 0,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": false,
+        "heapBytes": 327095023,
+        "playerId": "mdJtsNIRfDeX5lltd4gzr7MjiwL2",
+        "terrainGap": null,
+        "remotePlayers": {}
+      },
+      "console": [],
+      "exceptions": []
+    }
+  ],
+  "screenshots": [
+    "ember-multiplayer-spawn-webgl-failure-0.png",
+    "ember-multiplayer-spawn-webgl-failure-1.png",
+    "ember-multiplayer-spawn-webgl-failure-2.png",
+    "ember-multiplayer-spawn-webgl-failure-3.png"
+  ],
+  "limitations": [
+    "Development build and headless browser; timings are not a production/device performance baseline.",
+    "Enemies disabled in this isolated server memory to measure spawn positions without combat deaths during multi-tab shader compilation. Surface arc uses reference radius 500, not a terrain pathfinding distance."
+  ],
+  "browser": "Chrome/156.0.8078.49",
+  "test": "Independent guest identities in isolated browser contexts, one tab each, same real dedicated session",
+  "configuration": {
+    "graphics": "low",
+    "rearView": false,
+    "enemyMaxPerPlayer": 0,
+    "apiPort": 18080,
+    "socketPort": 19092,
+    "rtdbNamespace": "dev/donghyeok-ember-spawn-audit",
+    "balanceFirestoreEnabled": false
+  },
+  "entries": [
+    {
+      "player": 1,
+      "entryMs": 71288.99279999999,
+      "sample": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "fb92acf3-8d50-4e69-8b34-ebc8cc3ec63d",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "787be426-6de4-40e0-9fc4-b8f79c4dd6cf",
+        "materials": [
+          "2e32ad4e-72bc-4e82-bdf5-1a4b4e203c6e",
+          "a35d4268-7eb7-4bf5-9e71-7fbf76380c8a",
+          "1237ab68-0df0-4a7b-b11f-5f82adfe58fc",
+          "325baead-b6d7-4795-a763-d0898722bb4f",
+          "4a837c62-1ec6-4064-8ea7-ac2356b1d4b0"
+        ],
+        "position": {
+          "x": 428.4966735839844,
+          "y": -259.388671875,
+          "z": 5.5027241706848145
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 67,
+        "colliders": 89,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 419854295,
+        "playerId": "lb2ZYaDrK3b4rQQDkfjaz8PrWw52",
+        "terrainGap": 1.2522745597274252,
+        "remotePlayers": {}
+      }
+    },
+    {
+      "player": 2,
+      "entryMs": 52773.4838,
+      "sample": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "fb92acf3-8d50-4e69-8b34-ebc8cc3ec63d",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "af9ed21f-6011-459f-abc4-9be79b596276",
+        "materials": [
+          "00f534fb-f8c5-4dab-8c65-922fdccd1167",
+          "abeca033-3d87-4583-9983-f1a2d6a876fe",
+          "87b975f8-21e7-496a-8ad4-46364a9e565a",
+          "aaa475c1-b11d-47d1-8acf-80192a7d1634",
+          "d76d4bec-6bc3-45ca-bc0b-500ad24d9375"
+        ],
+        "position": {
+          "x": -259.8532409667969,
+          "y": 168.87002563476562,
+          "z": 398.1848449707031
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 68,
+        "colliders": 89,
+        "remoteBodies": 1,
+        "remoteCount": 1,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 773675518,
+        "playerId": "AFFnOeU1v2MmKkRBf0DesHm3FXm1",
+        "terrainGap": 1.9840184973839996,
+        "remotePlayers": {
+          "lb2ZYaDrK3b4rQQDkfjaz8PrWw52": {
+            "position": {
+              "x": 428.26678466796875,
+              "y": -259.2985534667969,
+              "z": 5.518171787261963
+            },
+            "rotation": {
+              "x": 0.8711716532707214,
+              "y": 0.4909477233886719,
+              "z": 0.0027059379499405622,
+              "w": 0.00480066891759634
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          }
+        }
+      }
+    },
+    {
+      "player": 3,
+      "entryMs": 70217.26560000001,
+      "sample": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "fb92acf3-8d50-4e69-8b34-ebc8cc3ec63d",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "19ba6f4d-e83a-4e4b-b013-f1e9cd1ce939",
+        "materials": [
+          "262d5314-36ed-44af-8f5b-67c8651d17fc",
+          "3c1741ff-28de-4c28-b031-ea16c4f6fe79",
+          "5592c7ad-7555-4f3f-8b4d-fb66b8884b9e",
+          "525c57d9-248f-435d-9bf4-e89dda6190ee",
+          "c7b8b86e-67cb-43e8-b777-95e5cfd14bdb"
+        ],
+        "position": {
+          "x": -403.3524475097656,
+          "y": 165.86172485351562,
+          "z": 245.71029663085938
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 69,
+        "colliders": 92,
+        "remoteBodies": 2,
+        "remoteCount": 2,
+        "renderer": "webgl2",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": true,
+        "colliderReady": true,
+        "heapBytes": 633189764,
+        "playerId": "6jaCFHcHu9UOfOSV2BR34F38j2g2",
+        "terrainGap": 1.6361339167705182,
+        "remotePlayers": {
+          "AFFnOeU1v2MmKkRBf0DesHm3FXm1": {
+            "position": {
+              "x": -258.84881591796875,
+              "y": 168.40171813964844,
+              "z": 397.6274108886719
+            },
+            "rotation": {
+              "x": -0.42831480503082275,
+              "y": 0.789451003074646,
+              "z": 0.38639509677886963,
+              "w": -0.20979131758213043
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          },
+          "lb2ZYaDrK3b4rQQDkfjaz8PrWw52": {
+            "position": {
+              "x": 428.24639892578125,
+              "y": -259.3302917480469,
+              "z": 5.52379035949707
+            },
+            "rotation": {
+              "x": 0.871190071105957,
+              "y": 0.49091485142707825,
+              "z": 0.0027088855858892202,
+              "w": 0.004805479198694229
+            },
+            "isProne": false,
+            "bodyScale": 1,
+            "appearance": {
+              "height": 1,
+              "hat": "none",
+              "eyes": "classic"
+            },
+            "knockbackAckId": "",
+            "scene": "EMBER_PLANET"
+          }
+        }
+      }
+    }
+  ],
+  "success": false,
+  "failure": "Error: Timed out waiting for online selection: {\"scene\":\"PLANET_SELECT\",\"spawn\":\"idle\",\"error\":null,\"revealed\":false,\"frozen\":true,\"shaders\":\"compiling\",\"preview\":false,\"selected\":0,\"pendingPreview\":null,\"preparedPreviews\":[],\"returnPhase\":\"idle\",\"network\":\"connected\",\"room\":\"fb92acf3-8d50-4e69-8b34-ebc8cc3ec63d\",\"initialSync\":true,\"death\":\"alive\",\"pendingRespawn\":false,\"model\":null,\"materials\":[],\"position\":null,\"bodyColliderEnabled\":null,\"controllers\":0,\"bodies\":0,\"colliders\":0,\"remoteBodies\":0,\"remoteCount\":0,\"renderer\":\"webgl2\",\"visible\":true,\"focused\":true,\"captureMovement\":false,\"forwardInput\":false,\"menuOpen\":false,\"activityAllowed\":true,\"colliderReady\":false,\"heapBytes\":327132046}\n    at wait (file:///C:/Users/KIMDH/Documents/Higashiaka/planet/frontend/scripts/test-ember-multiplayer-spawn-browser.mjs:38:8)\n    at async newPlayer (file:///C:/Users/KIMDH/Documents/Higashiaka/planet/frontend/scripts/test-ember-multiplayer-spawn-browser.mjs:78:2)\n    at async file:///C:/Users/KIMDH/Documents/Higashiaka/planet/frontend/scripts/test-ember-multiplayer-spawn-browser.mjs:159:14"
+}

@@ -1,3 +1,4 @@
+import { getMagazineSize } from "@/features/weapon/weaponAmmo";
 import type { World } from "koota";
 import { useProgressionStore } from '@/features/progression/useProgressionStore';
 import { IsPlayer } from "@/core/traits/IsPlayer";
@@ -52,7 +53,7 @@ export function syncWeaponHudSystem(world: World) {
         kind: "firearm",
         magazineAmmo: ammo.magazineAmmo,
         reserveAmmo: ammo.reserveAmmo,
-        magazineSize: def.magazineSize,
+        magazineSize: getMagazineSize(def, useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier),
       },
       isReloading: weapon.isReloading,
       isAiming: weapon.isAiming,

@@ -91,11 +91,13 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 	}
 
 	private DatabaseReference ref() {
+		firebase.requireDatabaseConnection();
 		return firebase.getDatabase().getReference(paths.sessionsPath());
 	}
 
 	static Map<String, Object> toFirebaseCreateValue(DedicatedSessionRecord record) {
 		Map<String, Object> value = new LinkedHashMap<>();
+		value.put("planet", record.getPlanet());
 		value.put("sessionName", record.getSessionName());
 		value.put("passwordHash", record.getPasswordHash());
 		value.put("maxPlayers", record.getMaxPlayers());
@@ -110,6 +112,7 @@ public class FirebaseDedicatedSessionStore implements DedicatedSessionStore {
 
 	static Map<String, Object> toFirebaseUpdateValue(DedicatedSessionRecord record) {
 		Map<String, Object> value = new LinkedHashMap<>();
+		value.put("planet", record.getPlanet());
 		value.put("sessionName", record.getSessionName());
 		value.put("passwordHash", record.getPasswordHash());
 		value.put("maxPlayers", record.getMaxPlayers());

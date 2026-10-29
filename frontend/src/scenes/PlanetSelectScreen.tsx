@@ -1,3 +1,5 @@
+import { planetEntryErrorMessage } from '@/features/network/sessionEntryError';
+import { preparePlanetAccess } from './entry/planetAccess';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
 import { useCallback, useEffect, useRef, useState } from "react";
 import HtmlButton from "@/features/ui/components/HtmlButton";
@@ -5,7 +7,7 @@ import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import "@/features/ui/styles/planet-select-screen.css";
 import { setEntryPlanetMotionTarget, waitForEntryPlanetMotion } from "@/scenes/entry/entryPlanetTransitionState";
-import { planPlayerSpawn } from "@/features/spawn/playerSpawn";
+import { planEmberSpawn, planPlayerSpawn } from "@/features/spawn/playerSpawn";
 import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers';
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
@@ -52,27 +54,6 @@ const PLANETS: readonly PlanetOption[] = [
   },
 ];
 
-function waitForPlanetAccess(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const cleanup = () => { window.clearTimeout(timeout); unsubscribe(); signal.removeEventListener('abort', abort); };
-    const abort = () => { cleanup(); reject(new Error('Planet entry cancelled')); };
-    const check = () => {
-      const network = useNetworkStore.getState();
-      if (signal.aborted) return abort();
-      if (!network.connectionCheckComplete || network.connectionState === 'connecting') return;
-      if (network.connectionState === 'disconnected'
-        || (network.roomId && network.initialSyncRoomId === network.roomId)) {
-        cleanup();
-        resolve();
-      }
-    };
-    const unsubscribe = useNetworkStore.subscribe(check);
-    const timeout = window.setTimeout(() => { cleanup(); reject(new Error('Session connection timed out')); }, 20000);
-    signal.addEventListener('abort', abort, { once: true });
-    check();
-  });
-}
-
 export default function PlanetSelectScreen({ active = true }: { active?: boolean }) {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const selectedIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
@@ -118,14 +99,15 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
     const network = useNetworkStore.getState();
     if (!useSpawnStore.getState().landingPosition || plannedRoomIdRef.current !== network.roomId
       || plannedSpawnRequestIdRef.current !== network.spawnRequestId) {
-      const planned = planPlayerSpawn(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
+      const planner = selectedPlanet.scene === 'EMBER_PLANET' ? planEmberSpawn : planPlayerSpawn;
+      const planned = planner(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
       useEntryUiStore.getState().setResourcesReady(false);
       useSpawnStore.getState().setLandingPlan(planned);
       markLoading('landing-planned');
       plannedRoomIdRef.current = network.roomId;
       plannedSpawnRequestIdRef.current = network.spawnRequestId;
     }
-  }, []);
+  }, [selectedPlanet.scene]);
   // 미준비 행성은 기존 모델을 유지하고 준비 완료 후 전환
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
@@ -147,18 +129,10 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
       markLoading('select-yielded');
-      await waitForPlanetAccess(controller.signal);
+      await preparePlanetAccess(selectedPlanet.scene, controller.signal);
       markLoading('planet-access-ready', { online: useNetworkStore.getState().connectionState !== 'disconnected' });
-      if (selectedPlanet.scene === 'EMBER_PLANET') {
-        void sound.play('planetEntry', { volume: 0.8 });
-        useSpawnStore.getState().clearLandingPlan();
-        markLoading('gameplay-scene-set');
-        if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
-        launchAbortRef.current = null;
-        return;
-      }
       while (!controller.signal.aborted) {
-        await waitForPlanetAccess(controller.signal);
+        await preparePlanetAccess(selectedPlanet.scene, controller.signal);
         const network = useNetworkStore.getState();
         ensureLandingPlan();
         await waitForLandingResources(controller.signal);
@@ -186,9 +160,7 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
       launchAbortRef.current = null;
       if (!controller.signal.aborted) {
         console.error('행성 입장 준비 실패', error);
-        setLaunchError(error instanceof Error && error.message === 'Session connection timed out'
-          ? 'Could not join a session. Please try again.'
-          : 'Planet entry failed. Please try again.');
+        setLaunchError(planetEntryErrorMessage(error));
         useSpawnStore.getState().clearLandingPlan();
         useEntryUiStore.getState().setResourcesReady(false);
         setEntryPlanetMotionTarget('select');

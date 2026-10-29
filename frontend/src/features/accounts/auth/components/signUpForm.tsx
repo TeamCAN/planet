@@ -21,7 +21,7 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
     setLocalError(null);
 
     if (password !== confirmPassword) {
-      setLocalError("Passwords do not match.");
+      setLocalError("비밀번호가 일치하지 않습니다.");
       return;
     }
 
@@ -39,10 +39,10 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
 
   return (
     <form className="auth-form" onSubmit={handleSubmit}>
-      <h2 className="auth-form__title">Sign Up</h2>
+      <h2 className="auth-form__title">회원가입</h2>
 
       <FormField
-        label="Email"
+        label="이메일"
         type="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
@@ -51,21 +51,21 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
       />
 
       <FormField
-        label="Password"
+        label="비밀번호"
         type="password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        placeholder="At least 6 characters"
+        placeholder="6자 이상 입력"
         required
         minLength={6}
       />
 
       <FormField
-        label="Confirm Password"
+        label="비밀번호 확인"
         type="password"
         value={confirmPassword}
         onChange={(e) => setConfirmPassword(e.target.value)}
-        placeholder="Confirm password"
+        placeholder="비밀번호 다시 입력"
         required
         minLength={6}
       />
@@ -73,13 +73,13 @@ export default function SignUpForm({ onSwitchToLogin, hideSwitch }: SignUpFormPr
       {displayError && <p className="auth-form__error">{displayError}</p>}
 
       <HtmlButton variant="primary" size="md" fullWidth type="submit" disabled={loading} style={{ marginTop: "12px" }}>
-        {loading ? "Loading..." : "Sign Up"}
+        {loading ? "가입 중…" : "회원가입"}
       </HtmlButton>
 
       {!hideSwitch && (
         <p className="auth-form__switch">
           <HtmlButton variant="text" size="sm" type="button" onClick={handleSwitchToLogin}>
-            Login
+            로그인
           </HtmlButton>
         </p>
       )}

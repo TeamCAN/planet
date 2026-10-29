@@ -71,10 +71,9 @@ function DeathScreen({ onMoveToLobby }: PlayerDeathOverlayProps) {
     >
       <div className="player-death-overlay__atmosphere" aria-hidden="true" />
       <div className="player-death-overlay__content">
-        <h2 id="player-death-title" className="player-death-overlay__title">별빛이 잠시<br /><span>희미해졌습니다.</span></h2>
+        <h2 id="player-death-title" className="player-death-overlay__title">사망했습니다.</h2>
         <p className="player-death-overlay__message">{message}</p>
         <div className="player-death-overlay__divider" aria-hidden="true" />
-        <p className="player-death-overlay__reassurance">당신의 여정은 아직 끝나지 않았습니다.</p>
         <div className="player-death-overlay__actions">
           <button type="button" className="player-death-overlay__respawn" onClick={respawnPlayer} disabled={!ready || !canRespawn || respawnPending || isMovingToLobby}>
             {respawnPending ? '리스폰 중...' : '다시 태어나기'} <span aria-hidden="true">↗</span>

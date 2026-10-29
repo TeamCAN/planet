@@ -8,6 +8,8 @@ export function withRearViewCulling(world: World, camera: Camera, render: () => 
   const restore: (() => void)[] = [];
   const roots = new Set<Object3D>();
   world.query(Cullable).updateEach(([target]) => {
+    // 후방 패스에서 갱신하지 않는 그림자 프록시의 검사·복원 생략
+    if (target.kind === 'instanced' && target.viewRole === 'shadow') return;
     roots.add(target.coordinateRoot);
     if (target.kind === 'object') {
       const visible = target.object.visible, frustumCulled = target.object.frustumCulled;
@@ -26,7 +28,7 @@ export function withRearViewCulling(world: World, camera: Camera, render: () => 
     }
   });
   try {
-    for (const root of roots) updateCullingSystem(world, camera, root);
+    for (const root of roots) updateCullingSystem(world, camera, root, true, undefined, false, { includeShadows: false });
     render();
   } finally {
     restore.forEach(operation => operation());
