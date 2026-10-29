@@ -7,7 +7,6 @@ import { usePlayerDeathStore } from '@/features/player/death/stores/usePlayerDea
 import { localEffects, shields } from './skillReactions';
 import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 import './progression.css';
-import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 const resultMessages: Record<string, string> = {
   STALE_STATE: '경험치가 갱신되었습니다. 다시 선택하세요.',
@@ -122,6 +121,7 @@ export function ProgressionHud() {
       {!!s.upgradeRanks.SHIELD && <button onClick={activate} disabled={!alive || !connected || cooldown > 0 || shieldActive}>
         <kbd>Q</kbd> 보호막 {shieldActive ? `${Math.ceil(shield.hp)} / ${shield.max}` : cooldown > 0 ? `${cooldown}초` : '준비됨'}
       </button>}
+      {rushActive && <span className="progression-hud__skill progression-hud__rush">질주 ×{localEffects.rushStacks}</span>}
       </div>
     </section>
     {flash > 0 && <div className="screen-flash" style={{ opacity: flash }} aria-hidden="true" />}
