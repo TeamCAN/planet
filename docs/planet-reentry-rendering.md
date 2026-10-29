@@ -27,3 +27,17 @@ No backend was listening locally. Selection was opened through the development s
 - The temporary zero-controller state during new spawn preparation recovered to one controller. It is not sufficient evidence of a bug.
 
 Exploratory scripts, state snapshots and screenshots are in ignored `backend/build/`. Product source is unchanged at this checkpoint. Next: Ember reentry and transitions between different planets; then online/session-specific reproduction if needed. Do not claim the reported bug fixed or reproduced from the passing Snow case.
+
+## Checkpoint 2: reported Ember path reproduced
+
+The user confirmed the failing path is Ember → selection → Ember.
+
+- Actual WebGPU, offline rendering isolation, same resident Canvas.
+- First Ember entry renders terrain and player.
+- Second Ember entry renders HUD and the rear-view border over the flat light-blue Canvas background, with no terrain or player visible.
+- Both entries report `spawn=ready`, `revealed=true`, `frozen=false`, `shaders=complete` and one controller. No captured console errors or uncaught exceptions.
+- Repeated with a 3.5-second delay after readiness: the second entry still shows the flat background. Named planet transforms return to identity, the gameplay-background group is visible, and the player-visual group is visible.
+- Therefore readiness flags alone cannot detect this regression. A real image/render-output assertion is needed.
+- Offline reproduction establishes that a server connection failure is not required to trigger the symptom. It does not validate online session handling.
+
+Evidence: [first entry](validation/planet-reentry/ember-first-entry.png), [second entry](validation/planet-reentry/ember-second-entry.png), [state report](validation/planet-reentry/ember-webgpu-before.json). Root cause remains under investigation; no production fix has been applied yet.
