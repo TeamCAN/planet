@@ -1,6 +1,7 @@
 package com.example.planet_server.dedicated;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -125,6 +126,10 @@ public class DedicatedRoomRuntime {
 	private static final long SNOWBALL_ATTACKER_HIT_COOLDOWN_MS = 3_000;
 	// A death within this window after a confirmed snowball hit is credited to that attacker.
 	private static final long SNOWBALL_KILL_CREDIT_WINDOW_MS = 5_000;
+	// Crack stacks: confirmed player hits within the window. Reaching the threshold shatters the
+	// snowball (death). Mirrors snowballSettings.crackStackWindow / crackStackThreshold.
+	static final long SNOWBALL_CRACK_WINDOW_MS = 15_000;
+	static final int SNOWBALL_CRACK_THRESHOLD = 5;
 	// Ember 스폰·리스폰 직후 무적 시간. 클라이언트는 남은 시간을 서버에서 받아 쓰므로 이 값만 바꾸면 된다.
 	static final long EMBER_SPAWN_PROTECTION_MS = 3_000;
 
@@ -346,6 +351,8 @@ public class DedicatedRoomRuntime {
 		final Map<String, Map<String, Long>> snowballAttackerCooldownUntil = new HashMap<>();
 		// target -> last confirmed snowball attacker, for server-authoritative kill credit.
 		final Map<String, SnowballHitCredit> lastSnowballHit = new HashMap<>();
+		// target -> confirmed hit times inside the crack window, oldest first.
+		final Map<String, ArrayDeque<Long>> snowballCrackHits = new HashMap<>();
 		final Map<String, JsonNode> pendingPlayers = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> pendingSnowballs = new ConcurrentHashMap<>();
 		final Map<String, JsonNode> nameTags = new ConcurrentHashMap<>();
@@ -1680,6 +1687,7 @@ public class DedicatedRoomRuntime {
 		if (hp == 0) {
             room.playerDeathAt.put(playerId, clock.getAsLong());
             progression(room, playerId).resetOnDeath();
+			room.snowballCrackHits.remove(playerId);
 			room.snowballs.remove(playerId);
 			room.pendingSnowballs.remove(playerId);
         }
@@ -2207,6 +2215,10 @@ public class DedicatedRoomRuntime {
 					.put(attackerId, clock.getAsLong() + SNOWBALL_ATTACKER_HIT_COOLDOWN_MS);
 			room.lastSnowballHit.put(targetId, new SnowballHitCredit(attackerId, clock.getAsLong()));
 			room.snowballInvulnerabilityExpired.remove(targetId);
+			ArrayDeque<Long> crackHits = room.snowballCrackHits.computeIfAbsent(targetId, ignored -> new ArrayDeque<>());
+			while (!crackHits.isEmpty() && clock.getAsLong() - crackHits.peekFirst() >= SNOWBALL_CRACK_WINDOW_MS) crackHits.pollFirst();
+			crackHits.addLast(clock.getAsLong());
+			int crackStacks = crackHits.size();
 			if (room.snowballs.get(targetId) instanceof ObjectNode previousSnowball) {
 				ObjectNode protectedSnowball = previousSnowball.deepCopy();
 				protectedSnowball.put("isInvulnerable", true);
@@ -2226,6 +2238,14 @@ public class DedicatedRoomRuntime {
 			}
 			result.putObject("targetPosition").put("x", intended.x()).put("y", intended.y()).put("z", intended.z());
 			result.put("knockbackAckId", key);
+			result.put("crackStacks", crackStacks);
+			if (crackStacks >= SNOWBALL_CRACK_THRESHOLD) {
+				// Shattered: the server kills the target itself so the victim client cannot ignore it.
+				// lastSnowballHit was just recorded, so the kill is credited to this attacker.
+				room.snowballCrackHits.remove(targetId);
+				room.spawnProtectedUntil.remove(targetId);
+				damagePlayer(room, targetId, room.playerHealth.getOrDefault(targetId, 0.0));
+			}
 			return result;
 		}
 	}
@@ -2392,6 +2412,7 @@ public class DedicatedRoomRuntime {
 			room.snowballAttackerCooldownUntil.remove(playerId);
 			room.snowballAttackerCooldownUntil.values().forEach(byAttacker -> byAttacker.remove(playerId));
 			room.lastSnowballHit.remove(playerId);
+			room.snowballCrackHits.remove(playerId);
 			room.nameTags.remove(playerId);
 			pruneContactCooldowns(room);
 		}
@@ -2415,7 +2436,7 @@ public class DedicatedRoomRuntime {
 			room.projectiles.clear(); room.projectileImpacts.clear(); room.items.clear(); room.itemCreatedAt.clear();
 			room.pendingHits.clear(); room.pendingDeaths.clear(); room.pendingContactDamage.clear(); room.contactCooldowns.clear();
 			room.snowballs.clear(); room.snowballInvulnerableUntil.clear(); room.snowballInvulnerabilityExpired.clear();
-			room.snowballAttackerCooldownUntil.clear(); room.lastSnowballHit.clear();
+			room.snowballAttackerCooldownUntil.clear(); room.lastSnowballHit.clear(); room.snowballCrackHits.clear();
 			room.nameTags.clear(); room.snowHills.clear();
 		}
 	}
