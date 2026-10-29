@@ -132,7 +132,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     if (secondary?.gauge === "heat" && weapon.secondaryOverheated) return;
     // 에너지는 소수로 차오르므로 한 발 분량이 모였는지로 판단한다.
     if (dashDistance === 0 && ammo.magazineAmmo < 1) {
-      if (canReloadAmmo(ammo, def)) {
+      if (canReloadAmmo(ammo, def, useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier)) {
         startReload(weapon, now);
         return;
       }
@@ -160,7 +160,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     weapon.shotSequence += 1;
     const stats = useProgressionStore.getState().snapshot.stats;
     weapon.fireCooldownUntil = now + getFireIntervalMs(def, dashDistance > 0, stats);
-    if (dashDistance === 0 && ammo.magazineAmmo < 1 && canReloadAmmo(ammo, def)) {
+    if (dashDistance === 0 && ammo.magazineAmmo < 1 && canReloadAmmo(ammo, def, useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier)) {
       startReload(weapon, now);
     }
 
