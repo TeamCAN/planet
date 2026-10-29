@@ -27,8 +27,6 @@ Ember player entry and respawn only. Other planets retain their current policy.
 Random selection does not guarantee a minimum distance from another player.
 No push is performed.
 
-## Validation
-
 ## Terrain clearance follow-up
 
 The analytic Ember elevation is sampled at mesh vertices when building terrain.
@@ -42,16 +40,30 @@ Follow-up checkpoints: add an actual Rapier terrain overlap regression, then
 resolve Ember placement against the same triangle geometry and reject slopes
 too steep for standing. Preserve global randomness and water clearance.
 
+The new planner samples the shared surface index for the exact Ember triangle
+position and outward face normal. It rejects slopes above the character's
+configured 50-degree climb limit and divides radial clearance by the normal/up
+dot product, preserving clearance measured perpendicular to the triangle.
+
+The old planner failed the actual-terrain clearance regression at seed
+`ember-clearance-7`. The updated planner passes all 1,024 seeds. The bounding
+sphere encloses the standing capsule regardless of initial orientation; the
+test also covers neighboring triangles through Rapier's shape intersection.
+
+## Validation
+
 - Before the fix, the regression failed at peer independence: the same seed
   selected a point near the peer instead of the solo global point.
 - `npm.cmd run test:ember-spawn`: passed (64 seeds, network and solo plans,
   peer-independent results, water clearance, terrain offset, random variation,
   and fallback after 128 rejected random candidates).
+- `npm.cmd run test:ember-spawn` now also runs the actual Rapier terrain
+  clearance regression (1,024 seeds): passed after the clearance change.
 - `npx.cmd tsx src/scripts/_test-network-spawn.ts`: passed; shared nearby
   spawning and queued snapshot handling retain their existing behavior.
 - `npx.cmd tsx src/scripts/_test-snow-respawn.ts`: passed.
 - `npx.cmd tsc -b`: passed.
-- ESLint on `playerSpawn.ts` and `_test-ember-spawn.ts`: passed.
+- ESLint on `playerSpawn.ts` and both Ember regression scripts: passed.
 - `git diff --check`: passed.
 - No interactive gameplay session was run. Entry and repeated death/respawn
   in a populated Ember room remain the manual gameplay follow-up.
