@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { createWorld } from 'koota';
+import { Vector3 } from 'three';
+import { IsPlayer } from '../core/traits/IsPlayer';
+import { WeaponRef } from '../core/traits/WeaponRef';
+import { initialProgression, useProgressionStore } from '../features/progression/useProgressionStore';
+import { WEAPON_DEFS, SECONDARY_WEAPON_DEFS, setSecondaryWeaponId } from '../features/weapon/weaponDefs';
+import { canReloadAmmo, completeReloadAmmo, getMagazineSize } from '../features/weapon/weaponAmmo';
+import { updateReloadSystem } from '../features/weapon/systems/updateReloadSystem';
+import { syncSecondaryWeaponSystem } from '../features/weapon/systems/syncSecondaryWeaponSystem';
+import { syncWeaponHudSystem } from '../features/weapon/systems/syncWeaponHudSystem';
+import { useWeaponHudStore } from '../features/weapon/stores/useWeaponHudStore';
+import { pendingHits } from '../features/weapon/pendingHits';
+import { pendingHitscanResults } from '../features/network/networkEventQueue';
+import { processHitscanFeedback } from '../features/weapon/systems/processHitscanFeedback';
+
+const world = createWorld();
+const entity = world.spawn(IsPlayer, WeaponRef);
+setSecondaryWeaponId('PISTOL');
+
+// The original full magazine becomes reloadable, without granting free ammo on selection.
+const state = initialProgression();
+useProgressionStore.getState().apply({ result: 'OK', state: {
+  ...state, revision: 1, upgradeRanks: { EXTENDED_MAGAZINE: 1 },
+  stats: { ...state.stats, magazineSizeMultiplier: 1.2 },
+} });
+updateReloadSystem(world);
+assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.RIFLE.magazineAmmo, 24);
+syncWeaponHudSystem(world);
+assert.equal((useWeaponHudStore.getState().ammo as { magazineSize: number }).magazineSize, 29);
+entity.set(WeaponRef, { ...entity.get(WeaponRef)!, reloadPressedThisFrame: true });
+updateReloadSystem(world);
+assert.equal(entity.get(WeaponRef)!.isReloading, true);
+entity.set(WeaponRef, { ...entity.get(WeaponRef)!, reloadPressedThisFrame: false,
+  reloadStartedAt: performance.now() - 10000 });
+updateReloadSystem(world);
+assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.RIFLE.magazineAmmo, 29);
+assert.equal(entity.get(WeaponRef)!.isReloading, false);
+
+// All reloadable weapons round up; energy and melee capacity stays unchanged.
+for (const [def, expected] of [
+  [WEAPON_DEFS.RIFLE, 29], [SECONDARY_WEAPON_DEFS.PISTOL, 15],
+  [SECONDARY_WEAPON_DEFS.GATLING, 180], [SECONDARY_WEAPON_DEFS.RPG, 2],
+  [SECONDARY_WEAPON_DEFS.SNIPER, 6],
+] as const) {
+  assert.equal(getMagazineSize(def, 1.2), expected);
+  assert.equal(getMagazineSize(def, 2), def.magazineSize * 2);
+  const ammo = { magazineAmmo: def.magazineSize, reserveAmmo: 1 };
+  assert.equal(canReloadAmmo(ammo, def, 1.2), true);
+  completeReloadAmmo(ammo, def, 1.2);
+  assert.deepEqual(ammo, { magazineAmmo: expected, reserveAmmo: 0 });
+  assert.equal(canReloadAmmo(ammo, def, 1.2), false);
+  const empty = { magazineAmmo: 0, reserveAmmo: 0 };
+  completeReloadAmmo(empty, def, 2);
+  assert.equal(empty.magazineAmmo, 0);
+}
+for (const def of [SECONDARY_WEAPON_DEFS.LASER, SECONDARY_WEAPON_DEFS.KATANA]) {
+  assert.equal(getMagazineSize(def, 2), def.magazineSize);
+  assert.equal(canReloadAmmo({ magazineAmmo: 0, reserveAmmo: -1 }, def, 2), false);
+}
+
+// Swapping to a capstone starts with an expanded magazine.
+useProgressionStore.getState().apply({ result: 'OK', state: {
+  ...state, revision: 2, stats: { ...state.stats, secondaryWeapon: 'GATLING', magazineSizeMultiplier: 2 },
+} });
+syncSecondaryWeaponSystem(world);
+assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.PISTOL.magazineAmmo, 300);
+
+// A confirmed sniper weak-point kill fills the expanded magazine too.
+useProgressionStore.getState().apply({ result: 'OK', state: {
+  ...state, revision: 3, upgradeRanks: { EXTENDED_MAGAZINE: 5, MASTER_SNIPER_RELOAD: 1 },
+  stats: { ...state.stats, secondaryWeapon: 'SNIPER', magazineSizeMultiplier: 2 },
+} });
+syncSecondaryWeaponSystem(world);
+entity.set(WeaponRef, { ...entity.get(WeaponRef)!, currentWeaponId: 'PISTOL', isReloading: true });
+world.query(WeaponRef).updateEach(([weapon]) => { weapon.ammoByWeaponId.PISTOL.magazineAmmo = 0; });
+pendingHits.add('sniper-kill', { shotId: 'sniper-kill', targetId: 'enemy', targetKind: 'enemy',
+  weaponId: 'PISTOL', hitPosition: new Vector3(), hitDirection: new Vector3(0, 0, -1) }, performance.now());
+pendingHitscanResults.push({ shotId: 'sniper-kill', targetId: 'enemy', weaponId: 'PISTOL',
+  accepted: true, damage: 450, hp: 0, killed: true, weakPoint: true });
+processHitscanFeedback(world);
+assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.PISTOL.magazineAmmo, 10);
+assert.equal(entity.get(WeaponRef)!.isReloading, false);
+
+// Death/reset restores the pistol and default capacity; old servers default to multiplier 1.
+useProgressionStore.getState().reset();
+syncSecondaryWeaponSystem(world);
+assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.PISTOL.magazineAmmo, 12);
+const { magazineSizeMultiplier: _omitted, ...legacyStats } = state.stats;
+useProgressionStore.getState().apply({ result: 'OK', state: {
+  ...state, revision: 3, stats: legacyStats as typeof state.stats,
+} });
+assert.equal(useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier, 1);
+world.destroy();
+useProgressionStore.getState().reset();
+console.log('Magazine capacity, reload, HUD, capstone swap, exclusions and reset passed.');
