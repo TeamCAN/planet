@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useGrenadeFxStore } from '@/features/weapon/stores/useGrenadeFxStore';
+import { useGrenadeFxStore } from '@/features/effects/explosion/useGrenadeFxStore';
 import { clearSkillEffects, drainSkillEffects } from './skillEffectQueue';
 import { dronePositions, noteDroneCast } from './droneRegistry';
 import type { SkillCast } from './types';
+import { FireFieldFxRenderer } from '@/features/effects/fireField/FireFieldFxRenderer';
+import { useFireFieldFxStore } from '@/features/effects/fireField/useFireFieldFxStore';
 
 interface Effect { event: SkillCast; started: number; duration: number }
 const CAPACITY = 64;
 const WAVE_CAPACITY = CAPACITY * 4;
 const EFFECT_MS = 500;
-// 불 장판은 서버가 알려준 지속시간 동안 남지만, 너무 긴 값은 자른다.
-const MAX_INFERNO_MS = 15000;
 const axis = new THREE.Vector3(0, 1, 0);
 const WAVE_COLORS: Record<SkillCast['skillId'], string> = {
   ARC_BOLT: '#8bbcff', PULSE: '#8bbcff', SHIELD: '#7fffcf', ROCKET: '#ffb060', SLASH: '#c8f6ff',
@@ -20,17 +20,16 @@ const WAVE_COLORS: Record<SkillCast['skillId'], string> = {
   GRENADE_FLASH: '#ffffff', GRENADE_FROST: '#9fdcff', GRENADE_BLAST: '#ff9a3c',
 };
 // 구체(ShieldBubbles)나 상태로만 보여주는 이벤트는 퍼지는 고리를 그리지 않는다.
-const NO_WAVE = new Set<SkillCast['skillId']>(['SHIELD_HIT', 'RUSH']);
+const NO_WAVE = new Set<SkillCast['skillId']>(['SHIELD_HIT', 'RUSH', 'ROCKET', 'GRENADE_BLAST']);
 
 function durationOf(event: SkillCast) {
-  if (event.skillId === 'INFERNO') return Math.min(MAX_INFERNO_MS, Math.max(EFFECT_MS, event.targets[0]?.x ?? EFFECT_MS));
   // 광폭 고리는 서버가 250ms마다 새로 보내므로 짧게 겹친다.
   if (event.skillId === 'FRENZY') return 300;
   return EFFECT_MS;
 }
 
 /** Fixed instance pools keep simultaneous skill casts from allocating scene nodes. */
-export function SkillEffects() {
+export function SkillEffects({ terrain }: { terrain?: readonly THREE.BufferGeometry[] }) {
   const beams = useRef<THREE.InstancedMesh>(null);
   const waves = useRef<THREE.InstancedMesh>(null);
   const effects = useRef<Effect[]>([]);
@@ -41,10 +40,14 @@ export function SkillEffects() {
     const now = performance.now();
     effects.current = effects.current.filter(fx => now - fx.started < fx.duration);
     for (const event of drainSkillEffects()) {
+      if (event.skillId === 'INFERNO') {
+        useFireFieldFxStore.getState().addField(event, now);
+        continue;
+      }
       effects.current.push({ event, started: now, duration: durationOf(event) });
       if (event.skillId === 'ARC_BOLT' || event.skillId === 'PULSE') noteDroneCast(event.playerId, now);
-      // 로켓 폭발은 수류탄과 같은 섬광을 함께 쓴다.
-      if (event.skillId === 'ROCKET') useGrenadeFxStore.getState().addExplosion(event.origin);
+      // RPG와 로켓 점프도 같은 절차적 폭발을 반경에 맞춰 표시한다.
+      if (event.skillId === 'ROCKET') useGrenadeFxStore.getState().addExplosion(event.origin, Math.max(.1, event.radius / 7));
     }
     if (effects.current.length > CAPACITY) effects.current.splice(0, effects.current.length - CAPACITY);
     const { dummy, start, end, direction, color } = scratch.current;
@@ -80,13 +83,6 @@ export function SkillEffects() {
           dummy.scale.setScalar(.6 + 1.4 * age);
           putWave('CRIT', 1 - age);
         }
-      } else if (event.skillId === 'INFERNO') {
-        // 지면에 납작하게 깔린 불 장판. 꺼지기 직전에만 흐려진다.
-        dummy.position.copy(start);
-        dummy.quaternion.setFromUnitVectors(axis, direction.copy(start).normalize());
-        const flicker = 1 + Math.sin(now * .02 + started) * .04;
-        dummy.scale.set(event.radius * flicker, .35, event.radius * flicker);
-        putWave('INFERNO', Math.min(1, (1 - age) * 4) * (.8 + Math.sin(now * .03) * .2));
       } else {
         dummy.position.copy(start); dummy.quaternion.identity();
         dummy.scale.setScalar(event.skillId === 'SHIELD' ? 2 * (1 + .2 * age)
@@ -99,6 +95,7 @@ export function SkillEffects() {
     if (waves.current.instanceColor) waves.current.instanceColor.needsUpdate = true;
   });
   return <>
+    <FireFieldFxRenderer terrain={terrain} />
     <instancedMesh ref={beams} args={[undefined, undefined, CAPACITY * 3]} count={0} frustumCulled={false}>
       <cylinderGeometry args={[1, 1, 1, 5]} /><meshBasicMaterial color="#90ebff" transparent opacity={.85} depthWrite={false} toneMapped={false} />
     </instancedMesh>

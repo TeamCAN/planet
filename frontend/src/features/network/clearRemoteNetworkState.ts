@@ -26,7 +26,7 @@ import { useCrackStackStore } from "@/features/snowball/stores/useCrackStackStor
 import { useKillFeedStore } from "@/features/killFeed/stores/useKillFeedStore";
 import { useSnowImpactHillStore } from "@/features/planet/snow";
 import { useBrokenObstacleStore } from "@/features/planet/objects/stores/useBrokenObstacleStore";
-import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
+import { useGrenadeFxStore } from "@/features/effects/explosion/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import {

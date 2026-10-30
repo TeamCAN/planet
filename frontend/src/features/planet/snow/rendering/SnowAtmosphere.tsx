@@ -5,8 +5,8 @@ import { TIME_FOG_COLORS } from '@/features/time/constants';
 import { WeatherType, type WeatherType as WeatherKind } from '@/features/weather/types';
 import { useGroundWeatherStore } from '@/features/weather/useGroundWeatherStore';
 import { getEntryPlanetMotion } from '@/scenes/entry/entryPlanetTransitionState';
-import { TRANSITION_MS } from '@/scenes/stores/useEntryUiStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
+import { createLandingFogState, updateLandingFog } from './landingFog';
 
 interface FogDistance {
   readonly near: number;
@@ -32,9 +32,6 @@ const OVERLAP_VISIBILITY_REDUCTION = 0.18;
 const OVERLAP_SKY_HAZE_INCREASE = 0.12;
 const LANDING_FOG_NEAR = 9;
 const LANDING_FOG_FAR = 22;
-const LANDING_FOG_START = 0.85;
-const LANDING_FOG_PEAK = 0.94;
-const LANDING_FOG_CLEAR_SPEED = 1.15;
 const LOBBY_FOG_DISTANCE: FogDistance = { near: 3100, far: 9200 };
 
 export function SnowAtmosphere({ lobby = false, landingTransition = false }: {
@@ -43,7 +40,7 @@ export function SnowAtmosphere({ lobby = false, landingTransition = false }: {
 }) {
   const fogRef = useRef<THREE.Fog>(null);
   const skyHazeRef = useRef(0);
-  const landingFogRef = useRef(0);
+  const landingFogRef = useRef(createLandingFogState());
   const localWeather = useGroundWeatherStore((state) => state.weather);
   const localIntensity = useGroundWeatherStore((state) => state.intensity);
   const manualWeather = useGroundWeatherStore((state) => state.manualWeather);
@@ -60,21 +57,18 @@ export function SnowAtmosphere({ lobby = false, landingTransition = false }: {
 
   useFrame(({ scene }, delta) => {
     if (!fogRef.current) return;
-    const fadeDelta = Math.min(delta, 0.05);
     const motion = getEntryPlanetMotion();
-    const revealActive = useLoadingStore.getState().isWorldRevealActive;
-    const landingActive = landingTransition && motion.target === 2 && !revealActive;
-    if (landingActive) {
-      const progress = THREE.MathUtils.clamp(
-        (performance.now() - motion.startedAt) / TRANSITION_MS.planetLaunch, 0, 1,
-      );
-      landingFogRef.current = THREE.MathUtils.smoothstep(progress, LANDING_FOG_START, LANDING_FOG_PEAK);
-    } else {
-      landingFogRef.current = THREE.MathUtils.damp(
-        landingFogRef.current, 0, LANDING_FOG_CLEAR_SPEED, fadeDelta,
-      );
-    }
-    const landingFog = landingFogRef.current;
+    const loading = useLoadingStore.getState();
+    const landingFog = updateLandingFog(landingFogRef.current, {
+      now: performance.now(),
+      motion,
+      enabled: landingTransition,
+      gameplay: !lobby,
+      revealActive: loading.isWorldRevealActive,
+      transitionComplete: loading.isTransitionComplete,
+    });
+    const landingActive = landingTransition && motion.target === 2
+      && landingFogRef.current.clearStartedAt === null;
     const fogSpeed = landingActive ? 12 : FOG_TRANSITION_SPEED;
     const baseNear = targetDistance.near * visibilityMultiplier;
     const baseFar = targetDistance.far * visibilityMultiplier;
@@ -83,13 +77,13 @@ export function SnowAtmosphere({ lobby = false, landingTransition = false }: {
       fogRef.current.near,
       THREE.MathUtils.lerp(baseNear * (fogFar / baseFar), LANDING_FOG_NEAR, landingFog),
       fogSpeed,
-      landingActive ? delta : fadeDelta,
+      delta,
     );
     fogRef.current.far = THREE.MathUtils.damp(
       fogRef.current.far,
       fogFar,
       fogSpeed,
-      landingActive ? delta : fadeDelta,
+      delta,
     );
     skyHazeRef.current = THREE.MathUtils.damp(
       skyHazeRef.current,

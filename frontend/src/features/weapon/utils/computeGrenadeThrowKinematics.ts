@@ -2,8 +2,6 @@ import * as THREE from "three";
 import type { Character } from "@/core/traits/CharacterRef";
 import { playerSettings } from "@/features/player/constants";
 
-const MIN_FORWARD_UP_DOT = -0.35;
-
 const _planarForward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3();
@@ -33,13 +31,7 @@ export function computeGrenadeThrowKinematics(
     _throwDirection.set(0, 0, -1).projectOnPlane(_up).normalize();
   }
 
-  const upDot = _throwDirection.dot(_up);
-  if (upDot < MIN_FORWARD_UP_DOT) {
-    _planarForward.copy(_throwDirection).projectOnPlane(_up);
-    if (_planarForward.lengthSq() < 0.000001) _planarForward.copy(character.planarForward);
-    _planarForward.normalize();
-    _throwDirection.copy(_planarForward).addScaledVector(_up, MIN_FORWARD_UP_DOT).normalize();
-  }
+  // Preserve camera pitch, including throws directly down toward the feet.
 
   _planarForward.copy(_throwDirection).projectOnPlane(_up);
   if (_planarForward.lengthSq() < 0.000001) _planarForward.copy(character.planarForward);

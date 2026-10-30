@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test:landing-fog": "tsx src/scripts/_test-landing-fog.ts",
+    "test:grenade-bounce": "tsx src/scripts/_test-grenade-bounce.ts",
+    "test:explosion-fx": "tsx src/scripts/_test-explosive-network.ts && node scripts/test-explosion-fx-browser.mjs",
     "test:vfx-sprite-lifecycle": "node scripts/test-vfx-sprite-lifecycle-browser.mjs",
     "test:planet-reentry": "node scripts/test-planet-reentry-browser.mjs",
     "test:character-customization": "tsx src/scripts/_test-character-customization.ts",
