@@ -4,7 +4,7 @@ import { Grenade, GrenadeRef } from "@/core/traits/GrenadeRef";
 import { pendingGrenadeExplosions } from "@/features/network/networkEventQueue";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useProgressionStore } from "@/features/progression/useProgressionStore";
-import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
+import { useGrenadeFxStore } from "@/features/effects/explosion/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
 import { COLLISION_GROUPS } from "@/global/constants";

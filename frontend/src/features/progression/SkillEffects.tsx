@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useGrenadeFxStore } from '@/features/weapon/stores/useGrenadeFxStore';
+import { useGrenadeFxStore } from '@/features/effects/explosion/useGrenadeFxStore';
 import { clearSkillEffects, drainSkillEffects } from './skillEffectQueue';
 import { dronePositions, noteDroneCast } from './droneRegistry';
 import type { SkillCast } from './types';
-import { FireFieldFxRenderer } from './FireFieldFxRenderer';
-import { useFireFieldFxStore } from './useFireFieldFxStore';
+import { FireFieldFxRenderer } from '@/features/effects/fireField/FireFieldFxRenderer';
+import { useFireFieldFxStore } from '@/features/effects/fireField/useFireFieldFxStore';
 
 interface Effect { event: SkillCast; started: number; duration: number }
 const CAPACITY = 64;

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GRENADE_EXPLOSION_FX_LIMIT as CAPACITY, useGrenadeFxStore } from './stores/useGrenadeFxStore';
+import { GRENADE_EXPLOSION_FX_LIMIT as CAPACITY, useGrenadeFxStore } from './useGrenadeFxStore';
 import { createExplosionRockGeometry, EXPLOSION_PARTICLES, explosionEnvelope,
   FIRE_PARTICLES, SMOKE_PARTICLES, SPARK_PARTICLES } from './explosionParticles';
 

@@ -6,9 +6,9 @@ import { queueGrenadeExplode } from '../features/network/networkEventQueue';
 import { useSceneStore } from '../scenes/stores/useSceneStore';
 import { useNetworkStore } from '../features/network/stores/useNetworkStore';
 import { useProgressionStore } from '../features/progression/useProgressionStore';
-import { useGrenadeFxStore } from '../features/weapon/stores/useGrenadeFxStore';
+import { useGrenadeFxStore } from '../features/effects/explosion/useGrenadeFxStore';
 import { updateGrenadeSystem } from '../features/weapon/systems/updateGrenadeSystem';
-import { useFireFieldFxStore } from '../features/progression/useFireFieldFxStore';
+import { useFireFieldFxStore } from '../features/effects/fireField/useFireFieldFxStore';
 import { clearSkillEffects } from '../features/progression/skillEffectQueue';
 import type { SkillCast } from '../features/progression/types';
 

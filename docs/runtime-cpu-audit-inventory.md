@@ -74,7 +74,7 @@
 | [frontend/src/features/ui/components/Panel.tsx](../frontend/src/features/ui/components/Panel.tsx) | frame:36 |
 | [frontend/src/features/ui/components/PlayerCompass.tsx](../frontend/src/features/ui/components/PlayerCompass.tsx) | rAF:53, rAF:116 |
 | [frontend/src/features/ui/components/WeaponHud.tsx](../frontend/src/features/ui/components/WeaponHud.tsx) | rAF:17, rAF:19 |
-| [frontend/src/features/weapon/GrenadeExplosionFxRenderer.tsx](../frontend/src/features/weapon/GrenadeExplosionFxRenderer.tsx) | frame:29 |
+| [frontend/src/features/effects/explosion/GrenadeExplosionFxRenderer.tsx](../frontend/src/features/effects/explosion/GrenadeExplosionFxRenderer.tsx) | frame:29 |
 | [frontend/src/features/weapon/GrenadeRenderer.tsx](../frontend/src/features/weapon/GrenadeRenderer.tsx) | rAF:81, rAF:84 |
 | [frontend/src/features/weapon/PlayerHeldWeaponRenderer.tsx](../frontend/src/features/weapon/PlayerHeldWeaponRenderer.tsx) | frame:31 |
 | [frontend/src/features/weapon/WeaponFireFxRenderer.tsx](../frontend/src/features/weapon/WeaponFireFxRenderer.tsx) | frame:44 |
@@ -678,7 +678,7 @@
 | [frontend/src/features/ui/styles/status-bar.css](../frontend/src/features/ui/styles/status-bar.css) | 41 | 직접 신호 없음 |
 | [frontend/src/features/ui/styles/ui-button.css](../frontend/src/features/ui/styles/ui-button.css) | 136 | 직접 신호 없음 |
 | [frontend/src/features/ui/styles/weapon-hud.css](../frontend/src/features/ui/styles/weapon-hud.css) | 222 | 직접 신호 없음 |
-| [frontend/src/features/weapon/GrenadeExplosionFxRenderer.tsx](../frontend/src/features/weapon/GrenadeExplosionFxRenderer.tsx) | 67 | frame 1, upload 2, matrix 1 |
+| [frontend/src/features/effects/explosion/GrenadeExplosionFxRenderer.tsx](../frontend/src/features/effects/explosion/GrenadeExplosionFxRenderer.tsx) | 67 | frame 1, upload 2, matrix 1 |
 | [frontend/src/features/weapon/GrenadeRenderer.tsx](../frontend/src/features/weapon/GrenadeRenderer.tsx) | 130 | rAF 2 |
 | [frontend/src/features/weapon/HeldWeaponModel.tsx](../frontend/src/features/weapon/HeldWeaponModel.tsx) | 17 | 직접 신호 없음 |
 | [frontend/src/features/weapon/PlayerHeldWeaponRenderer.tsx](../frontend/src/features/weapon/PlayerHeldWeaponRenderer.tsx) | 57 | frame 1, ecs 1 |
@@ -693,7 +693,7 @@
 | [frontend/src/features/weapon/pendingHits.ts](../frontend/src/features/weapon/pendingHits.ts) | 4 | 직접 신호 없음 |
 | [frontend/src/features/weapon/screenAim.ts](../frontend/src/features/weapon/screenAim.ts) | 69 | query 1, matrix 2, ecs 1 |
 | [frontend/src/features/weapon/secondaryWeaponModels.tsx](../frontend/src/features/weapon/secondaryWeaponModels.tsx) | 106 | 직접 신호 없음 |
-| [frontend/src/features/weapon/stores/useGrenadeFxStore.ts](../frontend/src/features/weapon/stores/useGrenadeFxStore.ts) | 33 | 직접 신호 없음 |
+| [frontend/src/features/effects/explosion/useGrenadeFxStore.ts](../frontend/src/features/effects/explosion/useGrenadeFxStore.ts) | 33 | 직접 신호 없음 |
 | [frontend/src/features/weapon/stores/useGrenadeStore.ts](../frontend/src/features/weapon/stores/useGrenadeStore.ts) | 37 | 직접 신호 없음 |
 | [frontend/src/features/weapon/stores/useScreenAimStore.ts](../frontend/src/features/weapon/stores/useScreenAimStore.ts) | 8 | 직접 신호 없음 |
 | [frontend/src/features/weapon/stores/useThrowableHudStore.ts](../frontend/src/features/weapon/stores/useThrowableHudStore.ts) | 34 | 직접 신호 없음 |

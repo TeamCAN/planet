@@ -15,7 +15,7 @@ import { SkillEffects } from '@/features/progression/SkillEffects';
 import { ShieldBubbles } from '@/features/progression/ShieldBubbles';
 import { AutoAttackDrones } from '@/features/progression/AutoAttackDrones';
 import WeaponFireFxRenderer from "@/features/weapon/WeaponFireFxRenderer";
-import { GrenadeExplosionFxRenderer } from "@/features/weapon/GrenadeExplosionFxRenderer";
+import { GrenadeExplosionFxRenderer } from "@/features/effects/explosion/GrenadeExplosionFxRenderer";
 import { GrenadeRenderer } from "@/features/weapon/GrenadeRenderer";
 import { GrenadeTrajectoryPreview } from "@/features/weapon/components/GrenadeTrajectoryPreview";
 import PlayerHeldWeaponRenderer from "@/features/weapon/PlayerHeldWeaponRenderer";

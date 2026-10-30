@@ -5,7 +5,7 @@ import { getSharedTerrainSurfaceIndex } from '@/features/planet/terrainSurfaceIn
 import { FIRE_FIELD_LIMIT, useFireFieldFxStore } from './useFireFieldFxStore';
 import { createFireFieldGeometry, createFireFieldLayout, FIRE_FIELD_EMBERS, FIRE_FIELD_INDICES,
   FIRE_FIELD_RINGS, FIRE_FIELD_SEGMENTS, FIRE_FIELD_VERTICES, FIRE_FIELD_WISPS } from './fireFieldParticles';
-import { createFireFieldMaterials } from './fireFieldMaterial';
+import { createFireFieldMaterials } from '@/features/graphic/shader/tsl/fireFieldShader';
 
 type Layout = ReturnType<typeof createFireFieldLayout>;
 interface FieldSlot { slot: number; layout: Layout; startedAt: number; durationMs: number }

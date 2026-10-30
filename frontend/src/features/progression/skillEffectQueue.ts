@@ -1,6 +1,6 @@
 import type { SkillCast } from './types';
 import { applySkillReaction, clearSkillReactions } from './skillReactions';
-import { useFireFieldFxStore } from './useFireFieldFxStore';
+import { useFireFieldFxStore } from '@/features/effects/fireField/useFireFieldFxStore';
 
 const seen = new Set<string>();
 const pending: SkillCast[] = [];
