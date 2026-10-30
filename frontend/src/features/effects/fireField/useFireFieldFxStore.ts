@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { SkillCast } from './types';
+import type { SkillCast } from '@/features/progression/types';
 
 // Match the server's live field limit; unrelated short skill flashes cannot evict fields.
 export const FIRE_FIELD_LIMIT = 32;

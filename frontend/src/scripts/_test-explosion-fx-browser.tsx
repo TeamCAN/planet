@@ -1,7 +1,7 @@
 import { createRoot, extend } from '@react-three/fiber';
 import * as THREE from 'three/webgpu';
-import { GrenadeExplosionFxRenderer } from '../features/weapon/GrenadeExplosionFxRenderer';
-import { GRENADE_EXPLOSION_FX_LIMIT, useGrenadeFxStore } from '../features/weapon/stores/useGrenadeFxStore';
+import { GrenadeExplosionFxRenderer } from '../features/effects/explosion/GrenadeExplosionFxRenderer';
+import { GRENADE_EXPLOSION_FX_LIMIT, useGrenadeFxStore } from '../features/effects/explosion/useGrenadeFxStore';
 import { getRendererBackendName } from '../features/graphic/renderer/rendererCapabilities';
 
 export async function testExplosionRendering(forceWebGL: boolean) {
@@ -74,8 +74,8 @@ export async function testExplosionRendering(forceWebGL: boolean) {
 export async function testFireFieldRendering(forceWebGL: boolean) {
   const { SkillEffects } = await import('../features/progression/SkillEffects');
   const { queueSkillEffect, clearSkillEffects } = await import('../features/progression/skillEffectQueue');
-  const { useFireFieldFxStore } = await import('../features/progression/useFireFieldFxStore');
-  const { createFireFieldLayout } = await import('../features/progression/fireFieldParticles');
+  const { useFireFieldFxStore } = await import('../features/effects/fireField/useFireFieldFxStore');
+  const { createFireFieldLayout } = await import('../features/effects/fireField/fireFieldParticles');
   const { getSharedTerrainSurfaceIndex } = await import('../features/planet/terrainSurfaceIndex');
   const { localEffects } = await import('../features/progression/skillReactions');
   extend({ Mesh: THREE.Mesh, CircleGeometry: THREE.CircleGeometry, CylinderGeometry: THREE.CylinderGeometry,
