@@ -199,7 +199,6 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
     const recoilMultiplier = (isAiming ? def.adsRecoilMultiplier : 1) * stats.recoilMultiplier;
     addCameraRecoil(
       recoil.recoilPitch * recoilMultiplier,
-      recoil.recoilYaw * recoilMultiplier,
       recoil.recoilRecovery,
     );
 

@@ -217,7 +217,7 @@ const updateSceneBasicCameraPosition = (
   // 고배율 조준 중에는 화면이 확대된 만큼 시점 이동도 느려져야 조준이 가능하다.
   const zoomSensitivity = mode === "tps" ? Three.MathUtils.lerp(1, getHeldWeaponAimFov() / cameraSettings.aimFov, getAimBlend()) : 1;
   const mouse = mouseLook(dx * zoomSensitivity, dy * zoomSensitivity, useSettingsStore.getState().settings.controls);
-  const yawDelta = mouse.yaw + recoil.yaw + shake.x;
+  const yawDelta = mouse.yaw + shake.x;
   const pitchDelta = mouse.pitch + recoil.pitch + shake.y;
 
   if (yawDelta !== 0) {
