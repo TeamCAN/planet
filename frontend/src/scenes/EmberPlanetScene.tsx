@@ -57,7 +57,7 @@ export function EmberPlanetGameplaySystems({ active = true, renderPlanet = true,
       <SphericalGravitySystem gravityStrength={9.81} active={active} />
       <WorldTick active={active} />
       <PhysicsTick active={active} />
-      {active && <><WeaponGameplayTick /><SkillEffects /><ShieldBubbles /><AutoAttackDrones /><EnemyGameplayTick /></>}
+      {active && <><WeaponGameplayTick /><SkillEffects terrain={getEmberTerrainChunks()} /><ShieldBubbles /><AutoAttackDrones /><EnemyGameplayTick /></>}
       <NetworkTick active={active && gameplayRevealed} />
       <NetworkEventDrainer active={active && gameplayRevealed} />
       <RearViewRenderer enabled={active} />

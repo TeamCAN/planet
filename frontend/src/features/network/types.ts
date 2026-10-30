@@ -223,6 +223,8 @@ export interface GrenadeExplodePayload {
     ownerPeerId: string;
     position: { x: number; y: number; z: number };
     explodedAt: number;
+    // Visual radius only; the server still computes all damage from progression.
+    explosionRadius?: number;
 }
 
 // 아이템 획득 알림.
