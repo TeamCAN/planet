@@ -32,7 +32,7 @@ import { syncGrenadeStockSystem } from "@/features/weapon/systems/syncGrenadeSto
 import { processRemoteWeaponFireSystem } from "@/features/weapon/systems/processRemoteWeaponFireSystem";
 import { processRemoteGrenadeSystem } from "@/features/weapon/systems/processRemoteGrenadeSystem";
 import { useWeaponInputListener } from "@/features/weapon/hooks/useWeaponInputListener";
-import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
+import { useGrenadeFxStore } from "@/features/effects/explosion/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";

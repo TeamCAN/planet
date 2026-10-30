@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BallCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import { BallCollider, RigidBody, useBeforePhysicsStep, useAfterPhysicsStep, type RapierRigidBody } from "@react-three/rapier";
 import { useWorld } from "koota/react";
 import * as THREE from "three";
 import { Grenade, GrenadeRef } from "@/core/traits/GrenadeRef";
@@ -10,6 +10,7 @@ import { useGrenadeStore, type GrenadeSpawnRequest } from "@/features/weapon/sto
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
 import { grenadePhysics } from "@/features/weapon/grenadePhysics";
 import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
+import { captureGrenadeIncomingVelocity, createGrenadeBounceState, updateGrenadeGroundBounce } from './utils/grenadeGroundBounce';
 
 const OWNER_COLLISION_IGNORE_MS = 250;
 const GRENADE_SETUP_MAX_ATTEMPTS = 30;
@@ -23,11 +24,23 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
   const rbRef = useRef<RapierRigidBody>(null!);
   const groupRef = useRef<THREE.Group>(null);
   const grenadeRef = useRef<Grenade | null>(null);
+  const bounce = useRef(createGrenadeBounceState());
   const def = THROWABLE_DEFS[request.throwableId];
   const initialCollisionGroups = getInitialCollisionGroups(request);
   const geometry = useMemo(() => new THREE.IcosahedronGeometry(def.radius, 2), [def.radius]);
   // 던진 순간의 계수로 고정한다. 날아가는 도중 leva 값이 바뀌어도 이 수류탄은 그대로다.
   const [physics] = useState(() => ({ ...grenadePhysics }));
+
+  useBeforePhysicsStep(() => {
+    if (rbRef.current && grenadeRef.current && !grenadeRef.current.exploded) {
+      captureGrenadeIncomingVelocity(rbRef.current, bounce.current);
+    }
+  });
+  useAfterPhysicsStep(world => {
+    if (rbRef.current && grenadeRef.current && !grenadeRef.current.exploded) {
+      updateGrenadeGroundBounce(world, rbRef.current, grenadeRef.current.collider, bounce.current);
+    }
+  });
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -46,6 +59,7 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
 
       rbRef.current.setTranslation(request.position, true);
       rbRef.current.setLinvel(request.velocity, true);
+      bounce.current.heading.set(request.velocity.x, request.velocity.y, request.velocity.z).normalize();
       collider.setCollisionGroups(initialCollisionGroups);
 
       const grenade = new Grenade({

@@ -1,0 +1,86 @@
+{
+  "capturedAt": "2026-10-30T04:46:18.129Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "backend": "webgl2",
+      "hotPixels": 11051,
+      "darkPixels": 49044,
+      "scales": [
+        1.0871690529976892,
+        0.6842438432350795,
+        0.12703505950675525
+      ],
+      "passed": [
+        "production renderer",
+        "visible glow and charcoal facets",
+        "progressive shrink",
+        "expiration",
+        "bounded pools",
+        "position snapshot",
+        "stable scene nodes",
+        "idle light"
+      ]
+    },
+    {
+      "backend": "webgl2",
+      "kind": "fire-field-flow",
+      "firePixels": 34422,
+      "changedPixels": 37375,
+      "smallExtent": 4.219952468836765,
+      "largeExtent": 8.500515454181867,
+      "passed": [
+        "blast wireframe removed with gameplay launch preserved",
+        "remote RPG explosion",
+        "remote grenade and RPG fire events",
+        "server radius and duration",
+        "sloped terrain projection",
+        "persistent field isolation",
+        "flowing fire surface",
+        "rim wisp animation",
+        "shrink on expiry",
+        "pool cleanup"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "hotPixels": 10907,
+      "darkPixels": 48992,
+      "scales": [
+        1.0871690529976892,
+        0.6842438432350795,
+        0.12703505950675525
+      ],
+      "passed": [
+        "production renderer",
+        "visible glow and charcoal facets",
+        "progressive shrink",
+        "expiration",
+        "bounded pools",
+        "position snapshot",
+        "stable scene nodes",
+        "idle light"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "kind": "fire-field-flow",
+      "firePixels": 34435,
+      "changedPixels": 37357,
+      "smallExtent": 4.219952468836765,
+      "largeExtent": 8.500515454181867,
+      "passed": [
+        "blast wireframe removed with gameplay launch preserved",
+        "remote RPG explosion",
+        "remote grenade and RPG fire events",
+        "server radius and duration",
+        "sloped terrain projection",
+        "persistent field isolation",
+        "flowing fire surface",
+        "rim wisp animation",
+        "shrink on expiry",
+        "pool cleanup"
+      ]
+    }
+  ]
+}

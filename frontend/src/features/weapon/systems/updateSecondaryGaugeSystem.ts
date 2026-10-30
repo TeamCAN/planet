@@ -3,6 +3,7 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
 import { useProgressionStore } from "@/features/progression/useProgressionStore";
 import { getSecondaryWeaponDef } from "@/features/weapon/weaponDefs";
+import { getMagazineSize } from '@/features/weapon/weaponAmmo';
 
 export const SECONDARY_GAUGE = {
   // 레이저: 쏘기를 멈추고 이 시간이 지나면 초당 이만큼 에너지가 찬다(가득 100).
@@ -29,7 +30,8 @@ export function updateSecondaryGaugeSystem(world: World, delta: number) {
       const ammo = weapon.ammoByWeaponId.PISTOL;
       // 무기 전용 강화와 장전 증강이 충전 속도를 올린다.
       const regen = SECONDARY_GAUGE.energyRegenPerSecond * useProgressionStore.getState().snapshot.stats.energyRegenMultiplier;
-      ammo.magazineAmmo = Math.min(def.magazineSize, ammo.magazineAmmo + regen * delta);
+      const capacity = getMagazineSize(def, useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier);
+      ammo.magazineAmmo = Math.min(capacity, ammo.magazineAmmo + regen * delta);
       return;
     }
     if (idleMs < SECONDARY_GAUGE.heatCoolDelayMs && !weapon.secondaryOverheated) return;
