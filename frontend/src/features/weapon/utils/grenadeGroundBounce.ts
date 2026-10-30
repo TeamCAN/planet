@@ -1,7 +1,7 @@
 import type { Collider, RigidBody, World } from '@dimforge/rapier3d-compat';
 import { Vector3 } from 'three';
 
-export const GRENADE_BOUNCE_RETENTION = .5;
+export const GRENADE_BOUNCE_RETENTION = .4;
 export const GRENADE_MAX_BOUNCES = 3;
 
 /** Angles are relative to the outward ground normal and its tangent plane. */
