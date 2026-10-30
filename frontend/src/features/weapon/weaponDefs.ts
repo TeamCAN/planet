@@ -26,7 +26,6 @@ export interface FirearmWeaponDefinition extends WeaponDefinitionBase {
   reloadTime: number;
   range: number;
   recoilPitch: number;
-  recoilYaw: number;
   recoilRecovery: number;
   hipSpreadDeg: number;
   adsSpreadDeg: number;
@@ -51,7 +50,6 @@ export type WeaponDefinition = FirearmWeaponDefinition | ThrowableWeaponDefiniti
 
 export interface WeaponRecoilSettings {
   recoilPitch: number;
-  recoilYaw: number;
   recoilRecovery: number;
 }
 
@@ -66,7 +64,6 @@ export const WEAPON_DEFS = {
     reloadTime: 1450,
     range: 900,
     recoilPitch: 0.0104,
-    recoilYaw: 0.0028,
     recoilRecovery: 13,
     hipSpreadDeg: 1.8,
     adsSpreadDeg: 0,
@@ -82,7 +79,6 @@ export const WEAPON_DEFS = {
     reloadTime: 1100,
     range: 1200,
     recoilPitch: 0.0272,
-    recoilYaw: 0.0044,
     recoilRecovery: 17,
     hipSpreadDeg: 1.2,
     adsSpreadDeg: 0,
@@ -108,7 +104,7 @@ export const WEAPON_DEFS = {
 let weaponRecoilSettings: Record<WeaponId, WeaponRecoilSettings> = {
   RIFLE: pickWeaponRecoilSettings(WEAPON_DEFS.RIFLE),
   PISTOL: pickWeaponRecoilSettings(WEAPON_DEFS.PISTOL),
-  GRENADE: { recoilPitch: 0, recoilYaw: 0, recoilRecovery: 0 },
+  GRENADE: { recoilPitch: 0, recoilRecovery: 0 },
 };
 
 export function isFirearmWeaponDefinition(def: WeaponDefinition): def is FirearmWeaponDefinition {
@@ -149,7 +145,6 @@ export function updateWeaponRecoilSettings(weaponId: WeaponId, settings: Partial
 function pickWeaponRecoilSettings(def: FirearmWeaponDefinition): WeaponRecoilSettings {
   return {
     recoilPitch: def.recoilPitch,
-    recoilYaw: def.recoilYaw,
     recoilRecovery: def.recoilRecovery,
   };
 }
@@ -188,26 +183,26 @@ export const SECONDARY_WEAPON_DEFS: Record<SecondaryWeaponId, SecondaryWeaponDef
   PISTOL: { ...WEAPON_DEFS.PISTOL, dashDistance: 0, playerDamage: 35, gauge: "none" },
   LASER: {
     ...SECONDARY_BASE, label: "Laser", fireMode: "auto", fireRate: 20, magazineSize: 100, reloadTime: 0, range: 900,
-    recoilPitch: 0, recoilYaw: 0, recoilRecovery: 13, hipSpreadDeg: 0, adsSpreadDeg: 0, adsRecoilMultiplier: 1, playerDamage: 6,
+    recoilPitch: 0, recoilRecovery: 13, hipSpreadDeg: 0, adsSpreadDeg: 0, adsRecoilMultiplier: 1, playerDamage: 6,
     gauge: "energy", beam: true,
   },
   GATLING: {
     ...SECONDARY_BASE, label: "Gatling", fireMode: "auto", fireRate: 18, magazineSize: 150, reloadTime: 3000, range: 900,
-    recoilPitch: 0.0036, recoilYaw: 0.0016, recoilRecovery: 13, hipSpreadDeg: 3, adsSpreadDeg: 1.5, adsRecoilMultiplier: 0.7, playerDamage: 7,
+    recoilPitch: 0.0036, recoilRecovery: 13, hipSpreadDeg: 3, adsSpreadDeg: 1.5, adsRecoilMultiplier: 0.7, playerDamage: 7,
     gauge: "heat",
   },
   RPG: {
     ...SECONDARY_BASE, label: "RPG-7", fireMode: "single", fireRate: 0.9, magazineSize: 1, reloadTime: 2000, range: 600,
-    recoilPitch: 0.04, recoilYaw: 0.004, recoilRecovery: 9, hipSpreadDeg: 1, adsSpreadDeg: 0, adsRecoilMultiplier: 0.8, playerDamage: 60,
+    recoilPitch: 0.04, recoilRecovery: 9, hipSpreadDeg: 1, adsSpreadDeg: 0, adsRecoilMultiplier: 0.8, playerDamage: 60,
   },
   SNIPER: {
     ...SECONDARY_BASE, label: "Sniper", fireMode: "single", fireRate: 1.1, magazineSize: 5, reloadTime: 2200, range: 1500,
-    recoilPitch: 0.056, recoilYaw: 0.004, recoilRecovery: 10, hipSpreadDeg: 4, adsSpreadDeg: 0, adsRecoilMultiplier: 0.6, playerDamage: 80,
+    recoilPitch: 0.056, recoilRecovery: 10, hipSpreadDeg: 4, adsSpreadDeg: 0, adsRecoilMultiplier: 0.6, playerDamage: 80,
     aimFov: 18,
   },
   KATANA: {
     ...SECONDARY_BASE, label: "Katana", fireMode: "single", fireRate: 1, magazineSize: 1, reloadTime: 0, range: 15.4,
-    recoilPitch: 0, recoilYaw: 0, recoilRecovery: 13, hipSpreadDeg: 0, adsSpreadDeg: 0, adsRecoilMultiplier: 1,
+    recoilPitch: 0, recoilRecovery: 13, hipSpreadDeg: 0, adsSpreadDeg: 0, adsRecoilMultiplier: 1,
     dashDistance: 15.4, playerDamage: 70,
   },
 };
