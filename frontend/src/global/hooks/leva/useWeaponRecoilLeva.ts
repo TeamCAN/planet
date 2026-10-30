@@ -11,14 +11,6 @@ export function useWeaponRecoilLeva() {
       step: 0.0001,
       onChange: (value) => updateWeaponRecoilSettings("RIFLE", { recoilPitch: value }),
     },
-    rifleYaw: {
-      label: "Rifle Yaw",
-      value: WEAPON_DEFS.RIFLE.recoilYaw,
-      min: 0,
-      max: 0.08,
-      step: 0.0001,
-      onChange: (value) => updateWeaponRecoilSettings("RIFLE", { recoilYaw: value }),
-    },
     rifleRecovery: {
       label: "Rifle Recovery",
       value: WEAPON_DEFS.RIFLE.recoilRecovery,
@@ -34,14 +26,6 @@ export function useWeaponRecoilLeva() {
       max: 0.12,
       step: 0.0001,
       onChange: (value) => updateWeaponRecoilSettings("PISTOL", { recoilPitch: value }),
-    },
-    pistolYaw: {
-      label: "Pistol Yaw",
-      value: WEAPON_DEFS.PISTOL.recoilYaw,
-      min: 0,
-      max: 0.12,
-      step: 0.0001,
-      onChange: (value) => updateWeaponRecoilSettings("PISTOL", { recoilYaw: value }),
     },
     pistolRecovery: {
       label: "Pistol Recovery",
