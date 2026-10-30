@@ -25,6 +25,7 @@
     "export:combat-terrain": "tsx src/scripts/export-combat-colliders.ts",
     "export:ember-combat-terrain": "tsx src/scripts/export-ember-combat-colliders.ts",
     "test:hitscan-aim": "tsx src/scripts/_test-hitscan-aim.ts",
+    "test:weapon-recoil": "tsx src/scripts/_test-weapon-recoil.ts",
     "test:weapon-fx": "tsx src/scripts/_test-weapon-fx.ts",
     "test:snowball-score": "tsx src/scripts/_test-snowball-score.ts",
     "test:snowball-ground": "tsx src/scripts/_test-snowball-ground.ts",
