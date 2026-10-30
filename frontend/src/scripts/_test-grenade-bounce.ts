@@ -29,7 +29,7 @@ for (const slope of [-25, 0, 25]) {
     const incoming = forward.clone().multiplyScalar(Math.sin(theta) * 10).addScaledVector(normal, -Math.cos(theta) * 10);
     const outgoing = new Vector3();
     near(computeGrenadeBounceVelocity(incoming, normal, outgoing)!, theta);
-    near(outgoing.length(), 5);
+    near(outgoing.length(), 4);
     const elevation = Math.asin(Math.min(1, outgoing.clone().normalize().dot(normal))) * 180 / Math.PI;
     near(elevation, Math.min(degrees, 90 - degrees), 1e-5);
     assert.ok(elevation <= 45 + 1e-5, 'all outgoing elevations must stay at or below 45 degrees');
@@ -44,7 +44,7 @@ for (let i = 0; i < 3; i++) {
   speeds.push(outgoing.length());
   incoming = new Vector3(outgoing.x, -outgoing.y, outgoing.z);
 }
-[5, 2.5, 1.25].forEach((expected, index) => near(speeds[index], expected));
+[4, 1.6, .64].forEach((expected, index) => near(speeds[index], expected));
 assert.equal(computeGrenadeBounceVelocity(new Vector3(1, 1, 0), new Vector3(0, 1, 0), new Vector3()), null, 'departing contacts cannot bounce twice');
 assert.equal(computeGrenadeBounceVelocity(new Vector3(), new Vector3(0, 1, 0), new Vector3()), null);
 
@@ -74,7 +74,7 @@ for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
       near(actual.clone().projectOnPlane(normal).normalize().dot(forward), 1);
     }
     assert.equal(bounces, 1, 'persistent contact and multiple solver manifolds must not multiply damping');
-    results.push({ slope, hz: Math.round(1 / dt), incidenceDegrees: 60, outgoingElevationDegrees: 30, speedRatio: .5, bounces });
+    results.push({ slope, hz: Math.round(1 / dt), incidenceDegrees: 60, outgoingElevationDegrees: 30, speedRatio: .4, bounces });
     world.free();
   }
 }
@@ -96,7 +96,7 @@ for (const hz of [30, 60, 120]) {
     if (exhausted && state.incoming.y < 0) assert.ok(body.linvel().y <= 1e-5, 'a fourth native upward rebound must be suppressed');
     if (!relaunched) continue;
     bounces++;
-    const v = body.linvel(); near(Math.hypot(v.x, v.y, v.z) / state.incoming.length(), .5);
+    const v = body.linvel(); near(Math.hypot(v.x, v.y, v.z) / state.incoming.length(), .4);
     const elevation = Math.asin(Math.min(1, state.outgoing.clone().normalize().dot(state.normal))) * 180 / Math.PI;
     assert.ok(elevation <= 45 + 1e-5, 'every real relaunch must stay below 45 degrees');
   }
@@ -106,4 +106,4 @@ for (const hz of [30, 60, 120]) {
   world.free();
  }
 }
-console.log(JSON.stringify({ passed: ['incidence <= 45 uses incidence; incidence > 45 uses its complement', 'outgoing angle always <= 45 degrees', 'tangent heading preserved on slopes', '10 -> 5 -> 2.5 -> 1.25', 'pre-solver velocity capture', 'exactly three relaunches including tiny persistent contacts', 'no fourth native bounce', '30/60/120 Hz'], results }, null, 2));
+console.log(JSON.stringify({ passed: ['incidence <= 45 uses incidence; incidence > 45 uses its complement', 'outgoing angle always <= 45 degrees', 'tangent heading preserved on slopes', '10 -> 4 -> 1.6 -> 0.64', 'pre-solver velocity capture', 'exactly three relaunches including tiny persistent contacts', 'no fourth native bounce', '30/60/120 Hz'], results }, null, 2));
