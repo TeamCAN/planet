@@ -61,7 +61,7 @@ export function syncWeaponHudSystem(world: World) {
       reloadProgress,
       emptyClickUntil: weapon.emptyClickUntil,
       gauge: cooldownGauge ?? (secondary?.gauge === "energy"
-        ? { kind: "energy", value: ammo.magazineAmmo / def.magazineSize, locked: false }
+        ? { kind: "energy", value: ammo.magazineAmmo / getMagazineSize(def, useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier), locked: false }
         : secondary?.gauge === "heat"
           ? { kind: "heat", value: weapon.secondaryHeat, locked: weapon.secondaryOverheated }
           : null),

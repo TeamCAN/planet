@@ -13,6 +13,7 @@ import { useWeaponHudStore } from '../features/weapon/stores/useWeaponHudStore';
 import { pendingHits } from '../features/weapon/pendingHits';
 import { pendingHitscanResults } from '../features/network/networkEventQueue';
 import { processHitscanFeedback } from '../features/weapon/systems/processHitscanFeedback';
+import { updateSecondaryGaugeSystem } from '../features/weapon/systems/updateSecondaryGaugeSystem';
 
 const world = createWorld();
 const entity = world.spawn(IsPlayer, WeaponRef);
@@ -37,7 +38,7 @@ updateReloadSystem(world);
 assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.RIFLE.magazineAmmo, 29);
 assert.equal(entity.get(WeaponRef)!.isReloading, false);
 
-// All reloadable weapons round up; energy and melee capacity stays unchanged.
+// Every firearm scales from its own base capacity, including laser energy.
 for (const [def, expected] of [
   [WEAPON_DEFS.RIFLE, 29], [SECONDARY_WEAPON_DEFS.PISTOL, 15],
   [SECONDARY_WEAPON_DEFS.GATLING, 180], [SECONDARY_WEAPON_DEFS.RPG, 2],
@@ -55,7 +56,7 @@ for (const [def, expected] of [
   assert.equal(empty.magazineAmmo, 0);
 }
 for (const def of [SECONDARY_WEAPON_DEFS.LASER, SECONDARY_WEAPON_DEFS.KATANA]) {
-  assert.equal(getMagazineSize(def, 2), def.magazineSize);
+  assert.equal(getMagazineSize(def, 2), def.dashDistance > 0 ? def.magazineSize : def.magazineSize * 2);
   assert.equal(canReloadAmmo({ magazineAmmo: 0, reserveAmmo: -1 }, def, 2), false);
 }
 
@@ -91,6 +92,45 @@ useProgressionStore.getState().apply({ result: 'OK', state: {
   ...state, revision: 3, stats: legacyStats as typeof state.stats,
 } });
 assert.equal(useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier, 1);
+
+// Reproduce capstones receiving an older/default multiplier despite upgraded ranks.
+// Exercise the held weapon, actual reload/energy refill, and HUD rather than only arithmetic.
+let revision = 10;
+for (const id of ['RPG', 'GATLING', 'SNIPER', 'LASER'] as const) {
+  useProgressionStore.getState().apply({ result: 'OK', state: {
+    ...state, revision: revision++, stats: { ...state.stats, secondaryWeapon: id },
+  } });
+  syncSecondaryWeaponSystem(world);
+  entity.set(WeaponRef, { ...entity.get(WeaponRef)!, currentWeaponId: 'PISTOL', reloadPressedThisFrame: false });
+  const def = SECONDARY_WEAPON_DEFS[id];
+  assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.PISTOL.magazineAmmo, def.magazineSize);
+  useProgressionStore.getState().apply({ result: 'OK', state: {
+    ...state, revision: revision++, upgradeRanks: { EXTENDED_MAGAZINE: 5 },
+    stats: { ...legacyStats, secondaryWeapon: id } as typeof state.stats,
+  } });
+  assert.equal(useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier, 2);
+  syncSecondaryWeaponSystem(world); syncWeaponHudSystem(world);
+  assert.equal((useWeaponHudStore.getState().ammo as { magazineSize: number }).magazineSize, def.magazineSize * 2);
+  if (id === 'LASER') {
+    world.query(WeaponRef).updateEach(([weapon]) => { weapon.secondaryFiredAt = -10000; });
+    updateSecondaryGaugeSystem(world, 10);
+    assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.PISTOL.magazineAmmo, 200);
+    syncWeaponHudSystem(world);
+    assert.equal(useWeaponHudStore.getState().gauge!.value, 1, 'expanded energy must display as 100%');
+  } else {
+    entity.set(WeaponRef, { ...entity.get(WeaponRef)!, reloadPressedThisFrame: true });
+    updateReloadSystem(world);
+    assert.equal(entity.get(WeaponRef)!.isReloading, true);
+    entity.set(WeaponRef, { ...entity.get(WeaponRef)!, reloadPressedThisFrame: false, reloadStartedAt: -10000 });
+    updateReloadSystem(world);
+    assert.equal(entity.get(WeaponRef)!.ammoByWeaponId.PISTOL.magazineAmmo, def.magazineSize * 2, `${id} must actually load its expanded capacity`);
+  }
+  useProgressionStore.getState().apply({ result: 'OK', state: {
+    ...state, revision: revision++, upgradeRanks: { EXTENDED_MAGAZINE: 1 },
+    stats: { ...state.stats, secondaryWeapon: id, magazineSizeMultiplier: 1 },
+  } });
+  assert.equal(useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier, 1.2, 'default multiplier cannot erase an authoritative rank');
+}
 world.destroy();
 useProgressionStore.getState().reset();
 console.log('Magazine capacity, reload, HUD, capstone swap, exclusions and reset passed.');

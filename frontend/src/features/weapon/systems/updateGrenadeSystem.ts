@@ -8,21 +8,24 @@ import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
 import { COLLISION_GROUPS } from "@/global/constants";
+import type { GrenadeExplodePayload } from '@/features/network/types';
 
 const _explosionPosition = new THREE.Vector3();
 
 // 폭발 피해(적, 다른 플레이어, 던진 본인)는 서버가 판정해 체력 스냅샷으로 내려준다. 여기서는 터뜨리고 알리기만 한다.
-function explodeGrenade(grenade: Grenade, shouldSync: boolean) {
+function explodeGrenade(grenade: Grenade, shouldSync: boolean, remoteExplosion?: GrenadeExplodePayload) {
   if (grenade.exploded) return;
   grenade.exploded = true;
 
-  const translation = grenade.rigidBody.translation();
+  // Remote physics may diverge: draw at the position reported by the thrower.
+  const translation = remoteExplosion?.position ?? grenade.rigidBody.translation();
   _explosionPosition.set(translation.x, translation.y, translation.z);
   const payloadPosition = { x: _explosionPosition.x, y: _explosionPosition.y, z: _explosionPosition.z };
 
-  // 내 수류탄은 강화된 폭발 반경만큼 크게 보인다. 남의 수류탄은 강화 정도를 알 수 없어 기본 크기다.
-  const blastScale = grenade.isRemote ? 1
-    : useProgressionStore.getState().snapshot.stats.grenadeRadius / THROWABLE_DEFS[grenade.throwableId].explosionRadius;
+  const baseRadius = THROWABLE_DEFS[grenade.throwableId].explosionRadius;
+  const radius = grenade.isRemote ? remoteExplosion?.explosionRadius ?? baseRadius
+    : useProgressionStore.getState().snapshot.stats.grenadeRadius;
+  const blastScale = radius / baseRadius;
   useGrenadeFxStore.getState().addExplosion(payloadPosition, blastScale);
 
   if (shouldSync) {
@@ -31,6 +34,7 @@ function explodeGrenade(grenade: Grenade, shouldSync: boolean) {
       ownerPeerId: grenade.ownerPeerId,
       position: payloadPosition,
       explodedAt: Date.now(),
+      explosionRadius: radius,
     });
   }
 
@@ -46,12 +50,13 @@ function consumeRemoteExplosions(world: World) {
     world.query(GrenadeRef).updateEach(([grenade]) => {
       if (matched || grenade.grenadeId !== payload.grenadeId) return;
       matched = true;
-      explodeGrenade(grenade, false);
+      explodeGrenade(grenade, false, payload);
     });
 
     if (!matched) {
       useGrenadeStore.getState().removeGrenade(payload.grenadeId);
-      useGrenadeFxStore.getState().addExplosion(payload.position);
+      useGrenadeFxStore.getState().addExplosion(payload.position,
+        (payload.explosionRadius ?? THROWABLE_DEFS.FRAG_GRENADE.explosionRadius) / THROWABLE_DEFS.FRAG_GRENADE.explosionRadius);
     }
   });
 }
@@ -73,8 +78,10 @@ export function updateGrenadeSystem(world: World) {
       grenade.ownerCollisionRestored = true;
     }
 
-    if (now - grenade.spawnedAt >= grenade.remainingFuseMs) {
-      explodeGrenade(grenade, !grenade.isRemote);
+    // Only the owner detonates on the fuse. Remote copies wait for grenadeExplode
+    // so a late packet cannot create a second, differently-sized explosion.
+    if (!grenade.isRemote && now - grenade.spawnedAt >= grenade.remainingFuseMs) {
+      explodeGrenade(grenade, true);
     }
   });
 }

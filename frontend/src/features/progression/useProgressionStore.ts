@@ -32,8 +32,13 @@ export const useProgressionStore = create<ProgressionStore>((set, get) => ({
   snapshot: initialProgression(), open: false, awaiting: false, result: 'OK', shieldReadyAt: 0, shieldUntil: 0, blinkReadyAt: 0, rocketJumpReadyAt: 0, frenzyUntil: 0, receivedCount: 0,
   apply: ({ state, result }) => {
     if (state.revision < get().snapshot.revision) return;
+    // Older snapshots may omit the multiplier (or send its default). Upgrade
+    // ranks are authoritative too, so those clients must still expand capstones.
+    const magazineSizeMultiplier = Math.max(1,
+      Number.isFinite(state.stats.magazineSizeMultiplier) ? state.stats.magazineSizeMultiplier : 1,
+      1 + .2 * (state.upgradeRanks.EXTENDED_MAGAZINE ?? 0));
     // 서버가 아직 보내지 않는 능력치는 기본값으로 채운다.
-    set({ snapshot: { ...state, stats: { ...initialProgression().stats, ...state.stats } }, awaiting: false, result,
+    set({ snapshot: { ...state, stats: { ...initialProgression().stats, ...state.stats, magazineSizeMultiplier } }, awaiting: false, result,
       receivedCount: get().receivedCount + 1,
       shieldReadyAt: performance.now() + state.shieldCooldownMs,
       shieldUntil: performance.now() + state.shieldRemainingMs,

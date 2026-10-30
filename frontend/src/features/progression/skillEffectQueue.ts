@@ -1,5 +1,6 @@
 import type { SkillCast } from './types';
 import { applySkillReaction, clearSkillReactions } from './skillReactions';
+import { useFireFieldFxStore } from './useFireFieldFxStore';
 
 const seen = new Set<string>();
 const pending: SkillCast[] = [];
@@ -13,4 +14,6 @@ export function queueSkillEffect(event: SkillCast) {
   if (pending.length > 64) pending.shift();
 }
 export function drainSkillEffects() { return pending.splice(0); }
-export function clearSkillEffects() { pending.length = 0; seen.clear(); clearSkillReactions(); }
+export function clearSkillEffects() {
+  pending.length = 0; seen.clear(); clearSkillReactions(); useFireFieldFxStore.getState().clear();
+}
