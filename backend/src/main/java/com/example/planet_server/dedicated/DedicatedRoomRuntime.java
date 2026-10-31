@@ -1681,6 +1681,7 @@ public class DedicatedRoomRuntime {
     private double damagePlayer(RoomState room, String playerId, double damage, Vec3 source, DamageKind kind, String attackerId) {
         PlayerProgression progress = progression(room, playerId);
         long now = clock.getAsLong();
+        if (progress.debugInvulnerable()) return 0;
         if (progress.dashInvulnerableUntil > now) return 0;
 		if (room.spawnProtectedUntil.getOrDefault(playerId, 0L) > now) return 0;
         if (progress.shieldUp(now)) {
@@ -1722,6 +1723,7 @@ public class DedicatedRoomRuntime {
             if (!room.closed && room.playerHealth.containsKey(playerId)) {
                 progression(room, playerId).shieldUntil = 0; progression(room, playerId).shieldHp = 0;
                 progression(room, playerId).dashInvulnerableUntil = 0;
+                progression(room, playerId).debugConfigure(false, 1);
                 room.spawnProtectedUntil.remove(playerId);
                 damagePlayer(room, playerId, room.playerHealth.get(playerId));
             }
@@ -1797,6 +1799,18 @@ public class DedicatedRoomRuntime {
                     if ("OK".equals(result)) healPlayer(room, playerId,
                             "HEAL".equals(data.path("upgradeId").asText()) ? 25 : progress.stats().maxHealth() - previousMax);
                 } else if ("progressionDebugGrant".equals(type)) {
+                    var debug = progress.snapshot(now).debug();
+                    var speed = data.path("moveSpeedMultiplier");
+                    var invulnerable = data.path("invulnerable");
+                    var levels = data.path("levels");
+                    if ((!speed.isMissingNode() && (!speed.isNumber() || !Double.isFinite(speed.asDouble()) || speed.asDouble() < 1 || speed.asDouble() > 10))
+                            || (!invulnerable.isMissingNode() && !invulnerable.isBoolean())
+                            || (!levels.isMissingNode() && (!levels.isIntegralNumber() || !levels.canConvertToInt() || levels.asInt() < 1 || levels.asInt() > 99))) {
+                        return Optional.of(new ProgressionResult(progress.snapshot(now), "INVALID_CHOICE"));
+                    }
+                    if (!speed.isMissingNode() || !invulnerable.isMissingNode())
+                        progress.debugConfigure(invulnerable.asBoolean(debug.invulnerable()), speed.asDouble(debug.moveSpeedMultiplier()));
+                    if (!levels.isMissingNode()) progress.debugAddLevels(levels.asInt());
                     double previousMax = progress.stats().maxHealth();
                     int experience = data.path("experience").asInt(0);
                     if (experience > 0) progress.addExperience(experience);

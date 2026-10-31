@@ -47,7 +47,7 @@ export function SkillEffects({ terrain }: { terrain?: readonly THREE.BufferGeome
       effects.current.push({ event, started: now, duration: durationOf(event) });
       if (event.skillId === 'ARC_BOLT' || event.skillId === 'PULSE') noteDroneCast(event.playerId, now);
       // RPG와 로켓 점프도 같은 절차적 폭발을 반경에 맞춰 표시한다.
-      if (event.skillId === 'ROCKET') useGrenadeFxStore.getState().addExplosion(event.origin, Math.max(.1, event.radius / 7));
+      if (event.skillId === 'ROCKET') useGrenadeFxStore.getState().addExplosion(event.origin, Math.max(.1, event.radius / 7), 'rocketExplosion');
     }
     if (effects.current.length > CAPACITY) effects.current.splice(0, effects.current.length - CAPACITY);
     const { dummy, start, end, direction, color } = scratch.current;

@@ -3,7 +3,6 @@ import { pendingHitscanResults } from "@/features/network/networkEventQueue";
 import type { World } from "koota";
 import { HitscanHit, type HitscanTargetCandidate } from "@/core/events/HitscanHit";
 import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
-import { sound } from "@/features/audio/sound";
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
 import { getMagazineSize } from "@/features/weapon/weaponAmmo";
 import { getSecondaryWeaponDef } from "@/features/weapon/weaponDefs";
@@ -35,9 +34,7 @@ function playHitscanImpactFeedback(hit: HitscanTargetCandidate, predicted = fals
   if (predicted) return;
   // Hit confirmation must not rotate the aim or change zoom. Camera recoil is
   // applied once on fire, where ADS and progression recoil multipliers apply.
-  void sound.play(hit.weaponId === "PISTOL" ? "weaponHitHeavy" : "weaponHitConfirm", {
-    volume: hit.weaponId === "PISTOL" ? 0.75 : 0.55,
-  });
+
 }
 
 function applyTargetDummyHitReaction(world: World, hit: HitscanTargetCandidate, now: number, settings: HitFeelSettings) {
@@ -62,7 +59,6 @@ function refillSecondary(world: World) {
     weapon.ammoByWeaponId.PISTOL.magazineAmmo = magazineSize;
     if (weapon.currentWeaponId === "PISTOL") weapon.isReloading = false;
   });
-  void sound.play("weaponHitConfirm", { volume: 0.4 });
 }
 
 export function processHitscanFeedback(world: World) {

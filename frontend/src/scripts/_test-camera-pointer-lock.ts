@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { requestCameraPointerLock } from '../features/camera/requestCameraPointerLock';
+import { bindCameraPointerLock } from '../features/camera/bindCameraPointerLock';
 import { getActiveCameraCanvas, registerCameraCanvas } from '../features/camera/activeCameraCanvas';
 import { useCameraUiStore } from '../features/camera/cameraPointerLockPolicy';
 import { useLoadingStore } from '../features/ui/stores/useLoadingStore';
@@ -15,7 +16,7 @@ const doc = Object.assign(new EventTarget(), {
 });
 Object.defineProperty(globalThis, 'document', { configurable: true, value: doc });
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: '', maxTouchPoints: 0 } });
-const canvas = { isConnected: true, requestPointerLock: (_options?: object): Promise<void> | void => {} };
+const canvas = Object.assign(new EventTarget(), { isConnected: true, requestPointerLock: (_options?: object): Promise<void> | void => {} });
 const element = canvas as HTMLCanvasElement;
 useLoadingStore.setState({ isTransitionComplete: true, playerSpawnStatus: 'ready' });
 useSceneStore.setState({ currentScene: 'EMBER_PLANET' });
@@ -135,6 +136,44 @@ const beforeTimeoutExits = exits;
 doc.pointerLockElement = canvas;
 doc.dispatchEvent(new Event('pointerlockchange'));
 assert.equal(exits, beforeTimeoutExits + 1, 'late acquisition after timeout is released');
+
+// Windowed gameplay must acquire on press, without waiting for mouseup/click.
+doc.pointerLockElement = null;
+calls = 0;
+canvas.requestPointerLock = () => {
+  calls++;
+  doc.pointerLockElement = canvas;
+  return Promise.resolve();
+};
+const unbind = bindCameraPointerLock(element);
+const press = (pointerType: string, button: number) => {
+  canvas.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType, button }));
+};
+press('touch', 0); press('pen', 0); press('mouse', 1);
+assert.equal(calls, 0, 'touch, pen and middle button do not acquire');
+press('mouse', 0);
+assert.equal(doc.pointerLockElement, canvas, 'left press requests lock before release');
+await new Promise(resolve => setTimeout(resolve, 0));
+assert.equal(calls, 1);
+doc.pointerLockElement = null;
+press('mouse', 2);
+assert.equal(doc.pointerLockElement, canvas, 'right press also acquires for aiming');
+await new Promise(resolve => setTimeout(resolve, 0));
+const contextMenu = new Event('contextmenu', { cancelable: true });
+canvas.dispatchEvent(contextMenu);
+assert.equal(contextMenu.defaultPrevented, true, 'game canvas suppresses native right-click menu');
+useCameraUiStore.setState({ menuOpen: true });
+doc.pointerLockElement = null;
+press('mouse', 0);
+assert.equal(doc.pointerLockElement, null, 'menu prevents recapture');
+const menuContext = new Event('contextmenu', { cancelable: true });
+canvas.dispatchEvent(menuContext);
+assert.equal(menuContext.defaultPrevented, false, 'menu keeps ordinary pointer behavior');
+useCameraUiStore.setState({ menuOpen: false });
+unbind();
+const beforeUnbound = calls;
+press('mouse', 0);
+assert.equal(calls, beforeUnbound, 'cleanup removes acquisition listeners');
 
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'Android', maxTouchPoints: 1 } });
 assert.equal(await requestCameraPointerLock(element), 'skipped', 'touch input needs no lock');

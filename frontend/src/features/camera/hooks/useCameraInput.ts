@@ -4,7 +4,7 @@ import {
   addCameraMouseDelta,
   clearCameraMouseDelta,
 } from "@/features/camera/cameraInputBuffer";
-import { requestCameraPointerLock } from "@/features/camera/requestCameraPointerLock";
+import { bindCameraPointerLock } from "@/features/camera/bindCameraPointerLock";
 import { registerCameraCanvas } from "@/features/camera/activeCameraCanvas";
 import { canCaptureMovementInput } from '@/features/player/movementInput';
 
@@ -21,10 +21,7 @@ export const useCameraInput = (enabled = true) => {
       }
     };
 
-    // Request pointer lock when the user clicks the canvas.
-    const handleCanvasClick = () => {
-      void requestCameraPointerLock(gl.domElement);
-    };
+    const unbindPointerLock = bindCameraPointerLock(gl.domElement);
 
     const handlePointerLockChange = () => {
       if (document.pointerLockElement !== gl.domElement) {
@@ -32,13 +29,12 @@ export const useCameraInput = (enabled = true) => {
       }
     };
 
-    gl.domElement.addEventListener("click", handleCanvasClick);
     gl.domElement.addEventListener("mousemove", handleMouseMove);
     document.addEventListener("pointerlockchange", handlePointerLockChange);
 
     return () => {
       unregisterCanvas();
-      gl.domElement.removeEventListener("click", handleCanvasClick);
+      unbindPointerLock();
       gl.domElement.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("pointerlockchange", handlePointerLockChange);
     };
