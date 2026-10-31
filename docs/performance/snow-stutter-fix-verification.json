@@ -1,0 +1,52 @@
+{
+  "capturedAt": "2026-10-31T08:21:24.092Z",
+  "renderer": "webgpu",
+  "environment": "Headless Chrome, actual Snow session, local Vite development server, 960x640",
+  "entryMs": 25886.5,
+  "firstMovement": {
+    "maxFrameIntervalMs": 16.7,
+    "pipelines": []
+  },
+  "respawn": {
+    "maxFrameIntervalMs": 166.6,
+    "pipelines": [
+      {
+        "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+        "material": "MeshBasicNodeMaterial",
+        "camera": "BasicCamera"
+      },
+      {
+        "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+        "material": "MeshBasicNodeMaterial",
+        "camera": "BasicCamera"
+      },
+      {
+        "path": "Celestial visuals/gameplay-celestials/Group/Group/Mesh",
+        "material": "MeshBasicMaterial",
+        "camera": "BasicCamera"
+      }
+    ]
+  },
+  "verification": {
+    "modelRetained": true,
+    "materialsRetained": true,
+    "trailMeshRetained": true,
+    "trailGeometryRetained": true,
+    "trailMaterialRetained": true,
+    "oldTrailDrawCount": 193536,
+    "newTrailDrawCount": 0,
+    "snowballBodyRetained": true,
+    "newSnowballLife": true,
+    "scoreAfterRespawn": 50,
+    "radiusAfterRespawn": 0.5,
+    "controllerCount": 1,
+    "playerCollisionEnabled": true
+  },
+  "limitations": [
+    "One live random-spawn sample; compare diagnostically rather than as a controlled benchmark.",
+    "Entry, variable dash latency, remote-player startup and lightning paths were not changed.",
+    "Wind/celestial pipelines still occur; this is not a claim of zero intermittent frame gaps.",
+    "Existing startup Canvas null.addEventListener error remains in raw report."
+  ],
+  "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\snow-stutter-investigation\\tps-gameplay-webgpu-snow-stutter-fixed-capture.json"
+}

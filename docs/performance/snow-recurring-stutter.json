@@ -1,0 +1,87 @@
+{
+  "environment": "Actual local Snow, Vite dev, WebGPU, headless Chrome 960x640",
+  "diagnosis": "Full PlateChunk buffers were expanded by React development prop-change recording in IcePlateResidency.",
+  "fix": "Pass only sourceIndex and original bounds; rendering and collision rules unchanged.",
+  "runs": [
+    {
+      "tag": "snow-recurring-baseline",
+      "v8CpuSampling": true,
+      "durationMs": 96403,
+      "maxFrameIntervalMs": 500.1,
+      "frameIntervalsOver50Ms": 3,
+      "recordedResidencyUpdates": 0,
+      "maxResidencyProperties": null,
+      "maxResidencyMeasureMs": null,
+      "browserLongTasks": [
+        {
+          "at": 59402.19999998808,
+          "ms": 138
+        },
+        {
+          "at": 115723.09999999404,
+          "ms": 162
+        },
+        {
+          "at": 116723.59999999404,
+          "ms": 498
+        }
+      ],
+      "entryMs": 26409.9,
+      "allActionMarkersAlive": true,
+      "startupErrors": [
+        "TypeError: Cannot read properties of null (reading 'addEventListener')"
+      ],
+      "rawCapture": "C:/Users/jino9/.codex/visualizations/2026/10/31/01a19019-120f-7863-89c2-630989eb7b2c/snow-stutter-investigation/tps-gameplay-webgpu-snow-recurring-baseline-capture.json"
+    },
+    {
+      "tag": "snow-recurring-react-detail",
+      "v8CpuSampling": false,
+      "durationMs": 73469.8,
+      "maxFrameIntervalMs": 266.6,
+      "frameIntervalsOver50Ms": 2,
+      "recordedResidencyUpdates": 5,
+      "maxResidencyProperties": 876344,
+      "maxResidencyMeasureMs": 144.3,
+      "browserLongTasks": [
+        {
+          "at": 92506.09999999404,
+          "ms": 172
+        },
+        {
+          "at": 102081.29999998212,
+          "ms": 256
+        }
+      ],
+      "entryMs": 26338.4,
+      "allActionMarkersAlive": true,
+      "startupErrors": [
+        "TypeError: Cannot read properties of null (reading 'addEventListener')"
+      ],
+      "rawCapture": "C:/Users/jino9/.codex/visualizations/2026/10/31/01a19019-120f-7863-89c2-630989eb7b2c/snow-stutter-investigation/tps-gameplay-webgpu-snow-recurring-react-detail-capture.json"
+    },
+    {
+      "tag": "snow-recurring-residency-fixed",
+      "v8CpuSampling": false,
+      "durationMs": 73412.7,
+      "maxFrameIntervalMs": 33.2,
+      "frameIntervalsOver50Ms": 0,
+      "recordedResidencyUpdates": 126,
+      "maxResidencyProperties": 84,
+      "maxResidencyMeasureMs": 0.1,
+      "browserLongTasks": [],
+      "entryMs": 26175.1,
+      "allActionMarkersAlive": true,
+      "startupErrors": [
+        "TypeError: Cannot read properties of null (reading 'addEventListener')"
+      ],
+      "rawCapture": "C:/Users/jino9/.codex/visualizations/2026/10/31/01a19019-120f-7863-89c2-630989eb7b2c/snow-stutter-investigation/tps-gameplay-webgpu-snow-recurring-residency-fixed-capture.json"
+    }
+  ],
+  "limitations": [
+    "Random spawn positions: diagnostic samples, not a controlled identical-route benchmark.",
+    "Single-guest samples do not establish absence of all intermittent stutters.",
+    "Early handoff intervals were not targeted.",
+    "Existing startup Canvas exception remains; whole-page success is false.",
+    "Before detail recorder retained only large/slow records; after also retained small residency records, so counts are not directly comparable."
+  ]
+}

@@ -31,7 +31,10 @@ export function SnowballMaterial({ color = '#ffffff', isInvulnerable = false, is
     () => mix(blinkShader.colorNode, crackShader.crackColor, crackShader.amount.mul(0.85)),
     [blinkShader, crackShader],
   );
-  const emissiveNode = rimEmissiveNode.add(blinkShader.emissiveNode).add(crackShader.emissiveNode);
+  const emissiveNode = useMemo(
+    () => rimEmissiveNode.add(blinkShader.emissiveNode).add(crackShader.emissiveNode),
+    [rimEmissiveNode, blinkShader, crackShader],
+  );
 
   useEffect(() => {
     blinkShaderRef.current = blinkShader;

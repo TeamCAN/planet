@@ -70,7 +70,8 @@ try {
   const rearView = process.argv.includes('--rear-view');
   const culling = process.argv.includes('--rear-culling');
   const timing = process.argv.includes('--dissolve-timing');
-  const respawnCollision = process.argv.includes('--respawn-collision');
+  const snowRespawn = process.argv.includes('--snow-respawn');
+  const respawnCollision = snowRespawn || process.argv.includes('--respawn-collision');
   const exportRocks = process.argv.includes('--export-ember-rocks');
   const rockVisual = process.argv.includes('--rock-visual');
   for (const forceWebGL of exportRocks ? [true] : [true, false]) {
@@ -79,7 +80,7 @@ try {
       : exportRocks
       ? `import('/src/scripts/_export-ember-rocks-browser.tsx').then(m => m.exportEmberRocks())`
       : respawnCollision
-      ? `import('/src/scripts/_test-retained-player-collision-browser.tsx').then(m => m.testRetainedPlayerCollision(${forceWebGL}))`
+      ? `import('/src/scripts/_test-retained-player-collision-browser.tsx').then(m => m.testRetainedPlayerCollision(${forceWebGL},${snowRespawn}))`
       : timing
       ? `import('/src/scripts/_test-dissolve-timing-browser.tsx').then(m => m.testDissolveTiming(${forceWebGL}))`
       : culling
@@ -90,7 +91,7 @@ try {
   }
   if (browserErrors.length) throw new Error(browserErrors.join('\n'));
   const report = { capturedAt: new Date().toISOString(), mode: 'Vite development fixture', results };
-  const reportPath = resolve(root, rockVisual ? '../docs/performance/player-rock-visual.json' : exportRocks ? '../backend/src/main/resources/ember-combat-rocks.json.gz' : respawnCollision ? '../docs/performance/retained-player-collision.json' : timing ? '../docs/performance/tps-dissolve-timing.json' : culling ? '../docs/performance/tps-rear-culling.json' : rearView
+  const reportPath = resolve(root, rockVisual ? '../docs/performance/player-rock-visual.json' : exportRocks ? '../backend/src/main/resources/ember-combat-rocks.json.gz' : snowRespawn ? '../docs/performance/snow-retained-player-collision.json' : respawnCollision ? '../docs/performance/retained-player-collision.json' : timing ? '../docs/performance/tps-dissolve-timing.json' : culling ? '../docs/performance/tps-rear-culling.json' : rearView
     ? `../docs/performance/tps-rear-view-${process.argv.includes('--baseline') ? 'before' : 'after'}.json`
     : '../docs/performance/tps-render-preparation.json');
   await mkdir(dirname(reportPath), { recursive: true });

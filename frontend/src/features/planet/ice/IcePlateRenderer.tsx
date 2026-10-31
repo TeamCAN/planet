@@ -170,6 +170,10 @@ export function IcePlateRenderer({
   const sourceIndex = useMemo(() => new StaticSphereIndex(sourceChunks.map((source, index) => ({ ...source, index })), source => source.bounds), [sourceChunks]);
   const nearbySources = useRef<{ index: number; bounds: THREE.Sphere; geometry: THREE.BufferGeometry }[]>([]);
   const [plateChunks, setPlateChunks] = useState<PlateChunk[]>([]);
+  // Residency only needs bounds/IDs. Passing the full collider buffers makes
+  // React's dev prop-change records enumerate hundreds of thousands of values
+  // whenever nearby chunks are added/evicted.
+  const residentChunks = useMemo(() => plateChunks.map(({ sourceIndex, bounds }) => ({ sourceIndex, bounds })), [plateChunks]);
   const [preview, setPreview] = useState<{ geometries: THREE.BufferGeometry[]; ready: boolean }>({ geometries: [], ready: false });
   const previewGeometries = preview.geometries;
   const previewMeshCount = useProgressiveMeshCount(previewGeometries.length);
@@ -385,7 +389,7 @@ export function IcePlateRenderer({
           && requiredColliderIds.every((id) => readyColliderIds.has(id))
         ),
       }}>
-      <IcePlateResidency chunks={plateChunks} pinned={requiredColliderIds} onEvict={evictChunks} />
+      <IcePlateResidency chunks={residentChunks} pinned={requiredColliderIds} onEvict={evictChunks} />
       {plateChunks.map((chunk) => (
         <RigidBody
           key={`${chunk.sourceIndex}-${chunk.geometry.uuid}`}

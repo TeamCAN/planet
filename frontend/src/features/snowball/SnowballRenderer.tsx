@@ -36,7 +36,9 @@ const SNOW_TRAIL_MIN_DISTANCE = 0.08;
 
 // Renders the local player's snowball: physics sensor collider, rolling visual mesh
 // and trail/growth effects, and registers it as a koota entity for other systems.
-export default function SnowballRenderer() {
+export default function SnowballRenderer({ spawnSequence = 0, spawnPending = false }: {
+    spawnSequence?: number; spawnPending?: boolean;
+} = {}) {
     const kootaWorld = useWorld();
     const rbRef = useRef<RapierRigidBody>(null!);
     const snowballRef = useRef<Snowball | null>(null);
@@ -64,7 +66,7 @@ export default function SnowballRenderer() {
 
     // 굴림 애니메이션 (기본 priority — 시스템과 같은 우선순위에서 거리 계산)
     useFrame(() => {
-        if (isDead) {
+        if (isDead || spawnPending) {
             rollingWantedRef.current = false;
             if (rollingAudioRef.current?.isPlaying) rollingAudioRef.current.stop();
             rollingAudioRef.current = null;
@@ -118,7 +120,7 @@ export default function SnowballRenderer() {
 
     // snow trail (RT 갱신 + carve)
     useFrame(({ clock }) => {
-        if (isDead) return;
+        if (isDead || spawnPending) return;
         const snowball = snowballRef.current;
         if (!snowball) return;
         const currentPos = snowball.targetPosition;
@@ -186,7 +188,7 @@ export default function SnowballRenderer() {
 
     // 눈덩이 계산(-2) 이후 비주얼 변환 반영
     useFrame(() => {
-        if (isDead) return;
+        if (isDead || spawnPending) return;
         const snowball = snowballRef.current;
         if (!snowball || !visualRef.current || !meshRef.current) return;
 
@@ -201,7 +203,7 @@ export default function SnowballRenderer() {
         // 작게 인식된다.
         if (!colliderRef.current && rbRef.current) {
             colliderRef.current = rbRef.current.collider(0) ?? null;
-            colliderRef.current?.setEnabled(!isDead && !isInvulnerable);
+            colliderRef.current?.setEnabled(!isDead && !isInvulnerable && !spawnPending);
         }
         if (colliderRef.current && Math.abs(colliderRadiusRef.current - snowball.radius) > 0.001) {
             colliderRadiusRef.current = snowball.radius;
@@ -217,13 +219,14 @@ export default function SnowballRenderer() {
     }, []);
 
     useEffect(() => {
-        rbRef.current?.collider(0)?.setEnabled(!isDead && !isInvulnerable);
-        if (isDead) {
+        rbRef.current?.setEnabled(!spawnPending);
+        rbRef.current?.collider(0)?.setEnabled(!isDead && !isInvulnerable && !spawnPending);
+        if (isDead || spawnPending) {
             rollingWantedRef.current = false;
             lastPosRef.current = null;
             snowLastPosRef.current = null;
         }
-    }, [isDead, isInvulnerable]);
+    }, [isDead, isInvulnerable, spawnPending]);
 
     const noisyGeometry = getSharedNoisySnowballGeometry();
 
@@ -235,6 +238,14 @@ export default function SnowballRenderer() {
 
         const snowball = new Snowball(rbRef.current);
         snowballRef.current = snowball;
+        // Reset life-local state while retaining the prepared mesh/material/buffers.
+        lastPosRef.current = null;
+        snowLastPosRef.current = null;
+        snowLastStampTimeRef.current = 0;
+        rollQuat.current.identity();
+        meshRef.current?.quaternion.identity();
+        colliderRadiusRef.current = snowball.radius;
+        colliderRef.current?.setRadius(snowball.radius);
         if (!visualRef.current) return;
         const entity = kootaWorld.spawn(
           SnowballRef(snowball),
@@ -247,12 +258,12 @@ export default function SnowballRenderer() {
             entity.destroy();
             snowballRef.current = null;
         };
-    }, [kootaWorld]);
+    }, [kootaWorld, spawnSequence]);
 
     return (
         <>
             {new URLSearchParams(window.location.search).get('skidmarks') !== 'off' && (
-                <SnowballSkidMarks snowballRef={snowballRef} enabled={!isDead} />
+                <SnowballSkidMarks snowballRef={snowballRef} enabled={!isDead && !spawnPending} resetKey={spawnSequence} />
             )}
             {/* 물리 바디 — 충돌 감지 전용 */}
             <RigidBody ref={rbRef} type="kinematicPosition" colliders={false}>
@@ -260,7 +271,7 @@ export default function SnowballRenderer() {
             </RigidBody>
 
             {/* 키네마틱 보간 대신 계산된 변환을 비주얼에 직접 반영 */}
-            <group ref={visualRef} visible={!isDead}>
+            <group ref={visualRef} visible={!isDead && !spawnPending}>
                 <mesh
                     ref={(mesh) => {
                         meshRef.current = mesh;

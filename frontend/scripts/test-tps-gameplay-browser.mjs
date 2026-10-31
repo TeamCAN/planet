@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 
 const origin = process.env.AUDIT_ORIGIN ?? 'http://127.0.0.1:3011';
 const backend = process.argv.includes('--webgpu') ? 'webgpu' : 'webgl';
+const snowStutter = process.argv.includes('--snow');
 const respawns = Number(process.env.AUDIT_RESPAWNS ?? (backend === 'webgpu' ? 3 : 20));
 const artifactName = `tps-gameplay-${backend}${process.env.AUDIT_REPORT_TAG ? '-' + process.env.AUDIT_REPORT_TAG : ''}`;
 const artifactDirectory = resolve(process.env.AUDIT_ARTIFACT_DIRECTORY ?? '../docs/performance');
@@ -62,7 +63,7 @@ async function newPlayer(name){
  await page.send('Emulation.setDeviceMetricsOverride',{width:960,height:640,deviceScaleFactor:1,mobile:false});
  await page.send('Emulation.setFocusEmulationEnabled',{enabled:true});
  await page.send('Page.addScriptToEvaluateOnNewDocument',{source:`window.__auditConsole=[];const original=console.error;console.error=(...args)=>{window.__auditConsole.push({expected:!!window.__auditInjectingFailure&&args.some(a=>String(a).includes('[PlayerRenderer] Player collider was not ready')),text:args.map(a=>a?.stack??String(a)).join(' ')});original(...args)};`});
- await page.send('Page.navigate',{url:`${origin}/?renderer=${backend}`});
+ await page.send('Page.navigate',{url:`${origin}/?renderer=${backend}${process.argv.includes('--no-skidmarks')?'&skidmarks=off':''}`});
  await wait(page,`!!document.querySelector('.es__guest button')`,'entry guest button');
  await click(page,'.es__guest button');
  await wait(page,`!!document.querySelector('input[type="text"]')`,'nickname form');
@@ -128,20 +129,38 @@ async function profileStutter(page) {
   profiler.setCpuFrameProfilerActive(true);
   const cleanups=[renderer.installRendererCpuProfiler(state.gl,state.scene,()=>state.get().camera),browser.observeBrowserCpu(),
    fiber.addEffect(()=>profiler.beginCpuFrame()),fiber.addAfterEffect(()=>profiler.finishCpuFrame())];
-  const samples=[],markers=[],slowDraws=[],pipelines=[],gpuFences=[];let previous=performance.now(),running=true;
+  const samples=[],markers=[],slowDraws=[],pipelines=[],gpuFences=[],longFrames=[],longTasks=[],gpuCalls=[],reactMeasures=[];let previous=performance.now(),running=true;
+  const originalMeasure=performance.measure;
+  performance.measure=function(...args){const at=performance.now();try{return originalMeasure.apply(this,args)}finally{
+   const ms=performance.now()-at,detail=args[1]?.detail?.devtools,properties=detail?.properties;
+   if((ms>=2||properties?.length>1000||detail?.tooltipText==='IcePlateResidency')&&reactMeasures.length<2000)reactMeasures.push({at,ms,name:args[0],component:detail?.tooltipText,properties:properties?.length,head:properties?.slice(0,6),tail:properties?.slice(-2)});
+  }};cleanups.push(()=>{performance.measure=originalMeasure});
+  for(const type of ['longtask','long-animation-frame'])if(PerformanceObserver.supportedEntryTypes.includes(type)){
+   const observer=new PerformanceObserver(list=>{for(const entry of list.getEntries()){
+    const target=type==='longtask'?longTasks:longFrames;if(target.length>=10000)continue;
+    target.push({at:entry.startTime,ms:entry.duration,blockingMs:entry.blockingDuration,
+     scripts:entry.scripts?.map(script=>({at:script.startTime,ms:script.duration,invoker:script.invoker,url:script.sourceURL,fn:script.sourceFunctionName,position:script.sourceCharPosition}))});
+   }});observer.observe({type,buffered:false});cleanups.push(()=>observer.disconnect());
+  }
+  const queue=state.gl.backend.device?.queue;
+  if(queue)for(const name of ['writeBuffer','submit']){
+   const original=queue[name];queue[name]=function(...args){const at=performance.now();try{return original.apply(this,args)}finally{
+    const ms=performance.now()-at;if(ms>=2&&gpuCalls.length<10000)gpuCalls.push({at,ms,name,bytes:name==='writeBuffer'?(args[4]??args[2]?.byteLength):undefined});
+   }};cleanups.push(()=>{queue[name]=original});
+  }
   cleanups.push(loading.useLoadingStore.subscribe((state,previous)=>{
    if(state.isWorldRevealActive&&!previous.isWorldRevealActive)markers.push({label:'world reveal started',at:performance.now()});
    if(state.isTransitionComplete&&!previous.isTransitionComplete)markers.push({label:'gameplay visibility released',at:performance.now()});
   }));
   const originalDraw=state.gl.renderObject;
   state.gl.renderObject=function(...args){const at=performance.now();try{return originalDraw.apply(this,args)}finally{
-   const ms=performance.now()-at;if(ms>=3&&slowDraws.length<2000){const [object,,camera,,material]=args;const path=[];for(let node=object;node&&path.length<9;node=node.parent)path.unshift(node.name||node.type);
+   const ms=performance.now()-at;if(ms>=3&&slowDraws.length<10000&&bridge.actions().scene.getState().currentScene!=='PLANET_SELECT'){const [object,,camera,,material]=args;const path=[];for(let node=object;node&&path.length<9;node=node.parent)path.unshift(node.name||node.type);
    slowDraws.push({at,ms,object:path.join('/'),uuid:object.uuid,camera:camera.name||camera.type,material:material.type,materialUuid:material.uuid,version:material.version})}}};
   const backend=state.gl.backend,originalPipeline=backend.createRenderPipeline;
   const identities=new WeakMap();let nextIdentity=0;const identity=object=>{if(!object)return null;if(!identities.has(object))identities.set(object,++nextIdentity);return identities.get(object)};
   const sourceIds=new Map(),shaderSources=[];const shader=code=>{if(!sourceIds.has(code)){sourceIds.set(code,shaderSources.length);shaderSources.push(code)}return sourceIds.get(code)};
   backend.createRenderPipeline=function(draw,...args){const at=performance.now();try{return originalPipeline.call(this,draw,...args)}finally{
-   if(pipelines.length<3000)pipelines.push({at,ms:performance.now()-at,object:draw.object.name||draw.object.type,uuid:draw.object.uuid,camera:draw.camera.name||draw.camera.type,cameraId:draw.camera.id,material:draw.material.type,materialUuid:draw.material.uuid,
+   if(pipelines.length<3000)pipelines.push({at,ms:performance.now()-at,object:draw.object.name||draw.object.type,path:(()=>{const path=[];for(let node=draw.object;node;node=node.parent)path.unshift(node.name||node.type);return path.join('/')})(),uuid:draw.object.uuid,camera:draw.camera.name||draw.camera.type,cameraId:draw.camera.id,material:draw.material.type,materialUuid:draw.material.uuid,
     scenePhase:bridge.actions().scene.getState().currentScene,context:draw.context?.id,fog:identity(draw.scene.fog),environment:draw.scene.environment?.uuid,
     materialKey:draw.getMaterialCacheKey(),dynamicKey:draw.getDynamicCacheKey(),lightsKey:draw.lightsNode.getCacheKey(true),
     fogNode:draw._nodes.getFogNode(draw.scene)?.id,environmentNode:draw._nodes.getEnvironmentNode(draw.scene)?.id,
@@ -149,20 +168,83 @@ async function profileStutter(page) {
     lights:draw.lightsNode.getLights().map(light=>({id:light.id,name:light.name||light.type,shadow:light.castShadow}))})}};
   const fenceTimer=setInterval(()=>{const device=backend.device;if(!device)return;const at=performance.now();device.queue.onSubmittedWorkDone().then(()=>{if(running)gpuFences.push({at,ms:performance.now()-at})})},500);
   function sample(now){samples.push({at:now,deltaMs:now-previous});previous=now;if(running)requestAnimationFrame(sample)}requestAnimationFrame(sample);
-  window.__stutter={mark(label){markers.push({label,at:performance.now(),death:bridge.snapshot().death})},weapon:weapon.useWeaponInputStore,
-   finish(){running=false;clearInterval(fenceTimer);state.gl.renderObject=originalDraw;backend.createRenderPipeline=originalPipeline;const capture=profiler.readCpuProfileCapture({snapshot:bridge.snapshot(),markers});cleanups.forEach(fn=>fn());profiler.setCpuFrameProfilerActive(false);return {capture,samples,markers,slowDraws,pipelines,gpuFences,shaderSources}}};
+  window.__stutter={mark(label){const snapshot=bridge.snapshot();markers.push({label,at:performance.now(),death:snapshot.death,position:snapshot.position})},weapon:weapon.useWeaponInputStore,
+   finish(){running=false;clearInterval(fenceTimer);state.gl.renderObject=originalDraw;backend.createRenderPipeline=originalPipeline;const capture=profiler.readCpuProfileCapture({snapshot:bridge.snapshot(),markers});cleanups.forEach(fn=>fn());profiler.setCpuFrameProfilerActive(false);return {capture,samples,markers,slowDraws,pipelines,gpuFences,shaderSources,longFrames,longTasks,gpuCalls,reactMeasures}}};
  })()`);
- await page.send('Profiler.enable'); await page.send('Profiler.setSamplingInterval',{interval:1000}); await page.send('Profiler.start');
- const first=await enter(page);report.initialEntryMs=first.ms;
+ report.v8CpuProfiler=!process.argv.includes('--no-js-profiler');
+ if(report.v8CpuProfiler){await page.send('Profiler.enable'); await page.send('Profiler.setSamplingInterval',{interval:1000}); await page.send('Profiler.start');}
+ await page.send('Performance.enable');
+ const clockBefore=await page.evaluate('performance.now()');
+ const clockMetrics=await page.send('Performance.getMetrics');
+ const clockAfter=await page.evaluate('performance.now()');
+ report.cpuClockSync={pageBeforeMs:clockBefore,pageAfterMs:clockAfter,monotonicMs:clockMetrics.metrics.find(metric=>metric.name==='Timestamp').value*1000};
+ const first=await enter(page,snowStutter?0:1);report.initialEntryMs=first.ms;
+ report.planet=snowStutter?'Snow':'Ember';
+ if(snowStutter) report.skidmarks=!process.argv.includes('--no-skidmarks');
  await page.evaluate(`window.__stutter.mark('gameplay revealed')`);
- console.log('Stutter profile: live TPS entered; sampling idle and weapon first use');
+ console.log(`Stutter profile: live ${report.planet} entered; sampling first use`);
  await sleep(3500);
  if((await snapshot(page)).death==='dead'){
   await click(page,'.player-death-overlay__respawn');
   await waitState(page,`s.death==='alive'&&s.spawn==='ready'&&!s.frozen`,'live respawn for weapon inputs');
   await page.evaluate(`window.__stutter.mark('respawn ready before weapon inputs')`);
  }
- for(const id of ['GRENADE','RIFLE','GRENADE']) {
+ if(snowStutter&&process.argv.includes('--snow-soak')){
+  const cycles=Number(process.env.AUDIT_SOAK_CYCLES??8);
+  report.scenario='Snow recurring movement/dash/idle; '+cycles+' cycles';
+  await page.evaluate(`import('/src/features/player/stores/useCharacterInputStore.ts').then(m=>{window.__snowInputs=m.useCharacterInputStore})`);
+  for(let cycle=0;cycle<cycles;cycle++){
+   if((await snapshot(page)).death==='dead'){
+    await page.evaluate(`window.__stutter.mark('soak respawn requested')`);await click(page,'.player-death-overlay__respawn');
+    await waitState(page,`s.death==='alive'&&s.spawn==='ready'&&!s.frozen`,'Snow soak respawn');
+    await page.evaluate(`window.__stutter.mark('soak respawn ready')`);
+   }
+   for(const [label,inputs,duration] of [['forward',{forward:true,right:false,boost:false},4000],['dash',{boost:true},350],['strafe',{forward:false,right:true,boost:false},4000],['idle',{forward:false,right:false,boost:false},3000]]){
+    await page.evaluate(`window.__stutter.mark(${JSON.stringify('cycle '+cycle+' '+label)});window.__snowInputs.getState().setInputs(${JSON.stringify(inputs)})`);
+    await sleep(duration);
+   }
+   console.log('Snow soak cycle '+(cycle+1)+'/'+cycles+' completed');
+  }
+ }else if(snowStutter){
+  await page.evaluate(`import('/src/features/player/stores/useCharacterInputStore.ts').then(m=>{window.__snowInputs=m.useCharacterInputStore;window.__stutter.mark('first movement');m.useCharacterInputStore.getState().setInputs({forward:true})})`);
+  await sleep(5000);
+  await page.evaluate(`window.__stutter.mark('first boost');window.__snowInputs.getState().setInputs({boost:true})`);await sleep(1800);
+  await page.evaluate(`window.__stutter.mark('first jump');window.__snowInputs.getState().setInputs({boost:false,up:true})`);await sleep(300);
+  await page.evaluate(`window.__snowInputs.getState().setInputs({forward:false,up:false});window.__stutter.mark('movement stopped')`);
+  report.snowVisuals={beforeRespawn:await invoke(page,'snowVisualSnapshot'),playerBefore:await snapshot(page)};
+  if(process.argv.includes('--snow-weather')){
+   await page.evaluate(`import('/src/features/weather/useGroundWeatherStore.ts').then(m=>{window.__snowWeather=m.useGroundWeatherStore;window.__snowWeatherBefore={...m.useGroundWeatherStore.getState()};window.__stutter.mark('first blizzard');m.useGroundWeatherStore.getState().setControls('blizzard',false,false)})`);
+   await sleep(25000);
+   await page.evaluate(`window.__stutter.mark('weather restored');const before=window.__snowWeatherBefore;window.__snowWeather.getState().setControls(before.manualWeather,before.groundWeather,before.showWeatherAreas)`);
+  }
+  await sleep(15000);
+  await page.evaluate(`window.__stutter.mark('respawn requested')`);await die(page);
+  await click(page,'.player-death-overlay__respawn');
+  await waitState(page,`s.death==='alive'&&s.spawn==='ready'&&!s.frozen`,'Snow respawn');
+  report.snowVisuals.afterRespawn=await invoke(page,'snowVisualSnapshot');
+  report.snowVisuals.playerAfter=await snapshot(page);
+  if(process.argv.includes('--assert-snow-retained')){
+   const {beforeRespawn:before,afterRespawn:after,playerBefore,playerAfter}=report.snowVisuals;
+   assert.equal(playerAfter.model,playerBefore.model,'Snow respawn retains player model');
+   assert.deepEqual(playerAfter.materials,playerBefore.materials,'Snow respawn retains player materials');
+   assert.equal(playerAfter.controllers,1,'Snow respawn has exactly one controller');
+   assert.equal(playerAfter.bodyColliderEnabled,true,'Snow respawn enables player collision');
+   assert.equal(after.snowballs.length,1,'Snow respawn has exactly one local snowball');
+   assert.equal(after.snowballs[0].body,before.snowballs[0].body,'Snow respawn retains snowball rigid body');
+   assert.notEqual(after.snowballs[0].id,before.snowballs[0].id,'Snow respawn starts a new snowball life');
+   assert.equal(after.snowballs[0].enabled,true,'Snow respawn enables snowball body');
+   const initialScore=await page.evaluate(`import('/src/features/snowball/score.ts').then(m=>m.INITIAL_SNOWBALL_SCORE)`);
+   assert.equal(after.snowballs[0].score,initialScore,'Snow respawn resets initial score');
+   if(before.trail){
+    assert.equal(after.trail.mesh,before.trail.mesh,'Snow respawn retains trail mesh');
+    assert.equal(after.trail.geometry,before.trail.geometry,'Snow respawn retains trail buffers');
+    assert.equal(after.trail.material,before.trail.material,'Snow respawn retains trail material');
+    assert.equal(after.trail.count,0,'Snow respawn clears old tracks');
+   }
+  }
+  await page.evaluate(`window.__stutter.mark('respawn ready')`);
+  await sleep(8000);
+ }else for(const id of ['GRENADE','RIFLE','GRENADE']) {
   await page.evaluate(`window.__stutter.mark(${JSON.stringify(id+' selected')});window.__stutter.weapon.getState().requestWeaponSwitch(${JSON.stringify(id)})`);
   await sleep(500);
   await page.evaluate(`window.__stutter.mark('aim down');window.__stutter.weapon.getState().setAimHeld(true)`);await sleep(1000);
@@ -170,8 +252,9 @@ async function profileStutter(page) {
   await page.evaluate(`window.__stutter.weapon.getState().release();window.__stutter.mark('trigger released')`);await sleep(1800);
  }
  await sleep(5000);
- const {profile}=await page.send('Profiler.stop');
+ await page.evaluate(`window.__stutter.mark('gameplay sampling complete')`);
  const capture=await page.evaluate(`window.__stutter.finish()`);
+ const {profile}=report.v8CpuProfiler?await page.send('Profiler.stop'):{profile:null};
  const revealed=capture.markers.find(marker=>marker.label==='gameplay visibility released')?.at
   ??capture.markers.find(marker=>marker.label==='gameplay revealed')?.at??Infinity;
  const frames=capture.capture.frames.filter(frame=>frame.startedAt>=revealed);
@@ -183,7 +266,7 @@ async function profileStutter(page) {
   slowFrames:capture.samples.filter(frame=>frame.at>=revealed&&frame.deltaMs>=50).sort((a,b)=>b.deltaMs-a.deltaMs).slice(0,30),
   slowCpuFrames:frames.sort((a,b)=>b.cpuMs-a.cpuMs).slice(0,15),
   slowTasks:events.filter(event=>event.elapsedMs>=10).sort((a,b)=>b.elapsedMs-a.elapsedMs).slice(0,40)};
- await writeFile(resolve(artifactDirectory,`${artifactName}-cpu.cpuprofile`),JSON.stringify(profile));
+ if(profile)await writeFile(resolve(artifactDirectory,`${artifactName}-cpu.cpuprofile`),JSON.stringify(profile));
  await writeFile(resolve(artifactDirectory,`${artifactName}-capture.json`),JSON.stringify(capture));
  report.errors.push(...page.exceptions.map(text=>({text})));
  report.success=report.errors.length===0;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Snowball } from '@/core/traits/SnowballRef';
@@ -212,9 +212,10 @@ function finishCorner(trail: ReturnType<typeof createTrail>, halfWidth: number) 
     trail.travelled = 0;
 }
 
-export default function SnowballSkidMarks({ snowballRef, enabled }: {
+export default function SnowballSkidMarks({ snowballRef, enabled, resetKey = 0 }: {
     snowballRef: RefObject<Snowball | null>;
     enabled: boolean;
+    resetKey?: number;
 }) {
     const group = useRef<THREE.Group>(null);
     const trailRef = useRef<ReturnType<typeof createTrail> | null>(null);
@@ -232,6 +233,23 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
             trailRef.current = null;
         };
     }, []);
+
+    useLayoutEffect(() => {
+        const trail = trailRef.current;
+        if (!trail) return;
+        // A new life clears the track without allocating/uploading its large buffers again.
+        trail.mesh.visible = false;
+        trail.mesh.geometry.setDrawRange(0, 0);
+        trail.vertexCounts.fill(0);
+        trail.expiresAt.fill(Infinity);
+        trail.dirtyGeometrySlots.clear();
+        trail.dirtyColorSlots.clear();
+        trail.dirtyIndexSlots.clear();
+        trail.cursor = trail.count = trail.activeSegments = trail.connectedSegments = 0;
+        trail.travelled = trail.previousTime = trail.previousStrength = trail.previousHalfWidth = 0;
+        trail.hasPrevious = trail.connected = false;
+        trail.nextExpirationAt = Infinity;
+    }, [resetKey]);
 
     useFrame(({ clock }) => {
         const profiling = isCpuFrameProfilerActive();
@@ -536,5 +554,5 @@ export default function SnowballSkidMarks({ snowballRef, enabled }: {
         if (profiling) recordCpuSection('Skid marks', performance.now() - startedAt);
     });
 
-    return <group ref={group} />;
+    return <group ref={group} name="snowball-skid-marks" userData={{ prepareForGameplay: true }} />;
 }

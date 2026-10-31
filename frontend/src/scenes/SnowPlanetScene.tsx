@@ -34,7 +34,7 @@ export function SnowPlanetGameplaySystems({
   deferWeather?: boolean;
   active?: boolean;
 }) {
-  const { position: localSpawnPosition, key: localSpawnKey } = useLocalPlayerSpawn(active, SNOW_SPAWN_PLANNERS);
+  const { position: localSpawnPosition, retainedPosition, sequence } = useLocalPlayerSpawn(active, SNOW_SPAWN_PLANNERS);
   const [coreActive, setCoreActive] = useState(active);
   const [networkActive, setNetworkActive] = useState(active);
 
@@ -67,9 +67,9 @@ export function SnowPlanetGameplaySystems({
     {coreActive && <SnowGameplayTick />}
     <NetworkTick active={networkActive} />
     <NetworkEventDrainer active={networkActive} />
-    {localSpawnPosition && (
-      <PlayerRenderer key={localSpawnKey} position={localSpawnPosition} active={active}>
-        <SnowballRenderer />
+    {retainedPosition && (
+      <PlayerRenderer position={retainedPosition} active={active} spawnSequence={sequence} spawnPending={!localSpawnPosition}>
+        <SnowballRenderer spawnSequence={sequence} spawnPending={!localSpawnPosition} />
       </PlayerRenderer>
     )}
     {renderPlanet && <SnowyPlanetWorldRenderer physicsAnchor={localSpawnPosition ?? undefined} />}
