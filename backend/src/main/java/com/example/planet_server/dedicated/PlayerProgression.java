@@ -91,7 +91,21 @@ final class PlayerProgression {
                  double pvpDamageTaken, double magazineSizeMultiplier) {}
     record Snapshot(int level, int experience, int experienceToNext, int pendingChoices,
                     Map<String, Integer> upgradeRanks, Offer offer, long revision, Stats stats,
-                    long shieldCooldownMs, long shieldRemainingMs, long rocketJumpCooldownMs) {}
+                    long shieldCooldownMs, long shieldRemainingMs, long rocketJumpCooldownMs, DebugSettings debug) {}
+    record DebugSettings(boolean invulnerable, double moveSpeedMultiplier) {}
+    private boolean debugInvulnerable;
+    private double debugMoveSpeedMultiplier = 1;
+
+    boolean debugInvulnerable() { return debugInvulnerable; }
+    void debugConfigure(boolean invulnerable, double speed) {
+        if (debugInvulnerable == invulnerable && debugMoveSpeedMultiplier == speed) return;
+        debugInvulnerable = invulnerable;
+        debugMoveSpeedMultiplier = speed;
+        revision++;
+    }
+    void debugAddLevels(int count) {
+        for (int i = 0; i < count && level < MAX_LEVEL; i++) addExperience(required() - experience);
+    }
     static final int BASE_GRENADES = 2;
     // Damage upgrades now count against players too, so health grows faster to keep fights from ending in one burst.
     static final int VITALITY_PER_RANK = 40;
@@ -116,6 +130,7 @@ final class PlayerProgression {
     Random random = new Random();
 
     void resetOnDeath() {
+        debugInvulnerable = false; debugMoveSpeedMultiplier = 1;
         level = 1; experience = 0; pendingChoices = 0;
         ranks.clear(); offer = null; revision++;
         grenades = BASE_GRENADES;
@@ -402,7 +417,7 @@ final class PlayerProgression {
                 3.5 * (1 + .2 * rank(Upgrade.MAGNET)), 25 * (1 + .15 * rank(Upgrade.RIFLE_POWER)),
                 secondary.enemyDamage(),
                 1 + .1 * rank(Upgrade.RAPID_FIRE), reloadMultiplier(),
-                1 + .08 * rank(Upgrade.SWIFT), 1 - .08 * rank(Upgrade.SHRINK),
+                (1 + .08 * rank(Upgrade.SWIFT)) * debugMoveSpeedMultiplier, 1 - .08 * rank(Upgrade.SHRINK),
                 blink == 0 ? 0 : 5 + blink, blink == 0 ? 0 : 6500 - 500 * blink,
                 secondary.weapon().name(),
                 250 * (1 + .25 * rank(Upgrade.GRENADE_POWER)), 7 * (1 + .1 * rank(Upgrade.GRENADE_POWER)),
@@ -420,6 +435,7 @@ final class PlayerProgression {
         Map<String, Integer> named = new TreeMap<>();
         ranks.forEach((id, rank) -> named.put(id.name(), rank));
         return new Snapshot(level, experience, required(), pendingChoices, Map.copyOf(named), offer, revision, stats(),
-                Math.max(0, shieldReadyAt - now), Math.max(0, shieldUntil - now), Math.max(0, rocketJumpReadyAt - now));
+                Math.max(0, shieldReadyAt - now), Math.max(0, shieldUntil - now), Math.max(0, rocketJumpReadyAt - now),
+                new DebugSettings(debugInvulnerable, debugMoveSpeedMultiplier));
     }
 }

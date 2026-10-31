@@ -196,6 +196,34 @@ class DedicatedSocketHandlerTest {
 		}
 	}
 
+    @Test void debugGrantPermissionFailureRepliesInsteadOfSilentlyDroppingTheRequest() throws Exception {
+        var fixture = new ActivityFixture();
+        try {
+            fixture.runtime.apply("room", "player", new DedicatedNetworkMessage("transform", CombatAuthorityTest.transform(0, 500, 0), "player"));
+            var admins = mock(com.example.planet_server.auth.AdminAccounts.class);
+            when(admins.useAdmin()).thenReturn(true);
+            when(admins.roleFor("player")).thenReturn("player");
+            fixture.handler.useBalanceEditing(null, admins);
+            fixture.send("progressionDebugGrant", mapper.createObjectNode().put("invulnerable", true), null);
+            verify(fixture.client).sendEvent(eq("progression:state"), org.mockito.ArgumentMatchers.<Object>argThat(value ->
+                    value instanceof Map<?, ?> map && "FORBIDDEN".equals(map.get("result"))));
+            assertThat(fixture.runtime.progressionState("room", "player").orElseThrow().state().debug().invulnerable()).isFalse();
+        } finally { fixture.handler.shutdown(); }
+    }
+
+    @Test void debugGrantSocketPathAppliesLevelsAndAcknowledgesAuthoritativeSettings() throws Exception {
+        var fixture = new ActivityFixture();
+        try {
+            fixture.runtime.apply("room", "player", new DedicatedNetworkMessage("transform", CombatAuthorityTest.transform(0, 500, 0), "player"));
+            fixture.send("progressionDebugGrant", mapper.createObjectNode().put("levels", 1).put("invulnerable", true).put("moveSpeedMultiplier", 3), null);
+            verify(fixture.client).sendEvent(eq("progression:state"), org.mockito.ArgumentMatchers.<Object>argThat(value ->
+                    value instanceof Map<?, ?> map && "OK".equals(map.get("result"))
+                    && map.get("state") instanceof Map<?, ?> state && Integer.valueOf(2).equals(state.get("level"))
+                    && state.get("debug") instanceof Map<?, ?> debug && Boolean.TRUE.equals(debug.get("invulnerable"))));
+            assertThat(fixture.runtime.progressionState("room", "player").orElseThrow().state().stats().moveSpeedMultiplier()).isEqualTo(3);
+        } finally { fixture.handler.shutdown(); }
+    }
+
     @Test void progressionIsPrivateUsesAuthenticatedPlayerAndSurvivesInitialSync() throws Exception {
         var server = mock(SocketIOServer.class);
         var clients = new DedicatedClientRegistry();

@@ -43,11 +43,18 @@ export interface ProgressionSnapshot {
   shieldCooldownMs: number;
   shieldRemainingMs: number;
   rocketJumpCooldownMs: number;
+  debug?: { invulnerable: boolean; moveSpeedMultiplier: number };
 }
 export interface ProgressionResult { state: ProgressionSnapshot; result: string }
 export interface ProgressionSelectRequest { offerId: string; upgradeId: UpgradeId; expectedRevision: number }
 // 개발 모드 전용: 증강 랭크를 직접 정하거나 경험치를 준다.
-export type ProgressionDebugGrant = { ranks: Partial<Record<UpgradeId, number>> } | { experience: number };
+export interface ProgressionDebugGrant {
+  ranks?: Partial<Record<UpgradeId, number>>;
+  experience?: number;
+  levels?: number;
+  invulnerable?: boolean;
+  moveSpeedMultiplier?: number;
+}
 export interface SkillCast {
   id: string;
   playerId: string;

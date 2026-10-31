@@ -170,7 +170,7 @@ export interface SecondaryWeaponDefinition extends FirearmWeaponDefinition {
   gauge: "none" | "energy" | "heat";
   // 조준 시 시야각. 없으면 기본 조준 시야각을 쓴다.
   aimFov?: number;
-  // 끊기지 않는 광선 무기. 초당 수십 번 판정하므로 발사음과 타격 시 화면 흔들림을 내지 않는다.
+  // 끊기지 않는 광선 무기. 발사음은 짧은 에너지 펄스로 연결하며 타격 시 화면 흔들림은 내지 않는다.
   beam?: boolean;
 }
 

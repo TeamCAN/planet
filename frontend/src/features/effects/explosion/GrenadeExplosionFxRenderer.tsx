@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { sound } from '@/features/audio/sound';
 import { GRENADE_EXPLOSION_FX_LIMIT as CAPACITY, useGrenadeFxStore } from './useGrenadeFxStore';
 import { createExplosionRockGeometry, EXPLOSION_PARTICLES, explosionEnvelope,
   FIRE_PARTICLES, SMOKE_PARTICLES, SPARK_PARTICLES } from './explosionParticles';
@@ -23,6 +24,14 @@ function createGlowTexture() {
 
 /** Persistent pools and one light avoid shader recompiles on each detonation. */
 export function GrenadeExplosionFxRenderer() {
+  useEffect(() => useGrenadeFxStore.subscribe((state, previous) => {
+    for (const explosion of state.explosions) {
+      if (previous.explosions.some((item) => item.id === explosion.id)) continue;
+      void sound.play(explosion.soundKind, {
+        position: explosion.position, volume: 0.85, refDistance: 8, maxDistance: 100,
+      });
+    }
+  }), []);
   const smoke = useRef<THREE.InstancedMesh>(null), rims = useRef<THREE.InstancedMesh>(null);
   const fire = useRef<THREE.InstancedMesh>(null), sparks = useRef<THREE.InstancedMesh>(null);
   const glow = useRef<THREE.InstancedMesh>(null), light = useRef<THREE.PointLight>(null);
