@@ -78,7 +78,7 @@ export default function GameCanvas() {
                       />
                     }
                     <ScenePreparationTracker />
-                    <ShaderCompileTracker />
+                    <ShaderCompileTracker prepareGameplay />
                   </PhysicsWrapper>
                 </GraphicsRuntimeBridge>
               </GpuPreparationProvider>

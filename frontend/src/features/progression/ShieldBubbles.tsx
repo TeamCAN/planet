@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
@@ -19,13 +19,18 @@ const HIT = new THREE.Color('#ffffff');
  * 보호막을 켠 플레이어를 감싸고 따라다니는 구체. 남은 흡수량이 줄수록 작아지지 않고 색이 붉어지며,
  * 맞을 때마다 하얗게 번쩍인다. 다른 플레이어의 보호막도 같은 이벤트로 그린다.
  */
-export function ShieldBubbles() {
+export function ShieldBubbles({ active = true }: { active?: boolean }) {
   const shells = useRef<THREE.InstancedMesh>(null);
   const grids = useRef<THREE.InstancedMesh>(null);
   const scratch = useRef({ dummy: new THREE.Object3D(), color: new THREE.Color(), up: new THREE.Vector3() });
+  useLayoutEffect(() => {
+    shells.current?.setColorAt(0, scratch.current.color);
+    grids.current?.setColorAt(0, scratch.current.color);
+  }, []);
 
   useFrame(({ clock }) => {
     if (!shells.current || !grids.current) return;
+    if (!active) { shells.current.count = 0; grids.current.count = 0; return; }
     const now = performance.now();
     const { dummy, color, up } = scratch.current;
     const localId = useNetworkStore.getState().playerId || 'local';

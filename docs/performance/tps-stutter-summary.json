@@ -1,0 +1,529 @@
+{
+  "environment": {
+    "origin": "http://127.0.0.1:3000",
+    "build": "Vite development",
+    "renderer": "WebGPU",
+    "viewport": [
+      960,
+      640
+    ],
+    "browser": "Chrome/156.0.8078.74"
+  },
+  "limitations": [
+    "Live random spawn/room population; samples are diagnostic, not controlled benchmarks.",
+    "Earlier entry markers use CDP polling and can miss handoff stalls. Final run directly subscribes to loading state.",
+    "Frame intervals include Profiler.stop and capture overhead at the end of sampling.",
+    "Existing startup Canvas null.addEventListener exception retained in raw reports; whole-page success is false.",
+    "Short headless samples cannot establish the absence of all intermittent stutters."
+  ],
+  "runs": [
+    {
+      "tag": "stutter-detail",
+      "entryMs": 37782.7,
+      "afterPolledEntry": {
+        "durationMs": 21165.8,
+        "maxFrameIntervalMs": 8616.8,
+        "intervalsOver50Ms": 11,
+        "intervalsOver1000Ms": 1,
+        "createdPipelines": 15
+      },
+      "startupExceptionCount": 1,
+      "weaponMarkers": [],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\stutter-investigation\\tps-gameplay-webgpu-stutter-detail-capture.json"
+    },
+    {
+      "tag": "stutter-final",
+      "entryMs": 32887.1,
+      "afterPolledEntry": {
+        "durationMs": 21046.2,
+        "maxFrameIntervalMs": 1227.8,
+        "intervalsOver50Ms": 10,
+        "intervalsOver1000Ms": 1,
+        "createdPipelines": 16
+      },
+      "startupExceptionCount": 1,
+      "weaponMarkers": [
+        {
+          "label": "gameplay revealed",
+          "at": 0.0,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 3515.3,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 4032.5,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 5036.9,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 5743.7,
+          "death": "alive"
+        },
+        {
+          "label": "RIFLE selected",
+          "at": 7563.3,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 8082.3,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 9087.8,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 9794.7,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 11600.6,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 12106.5,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 13113.7,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 13816.6,
+          "death": "alive"
+        }
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\stutter-investigation\\tps-gameplay-webgpu-stutter-final-capture.json"
+    },
+    {
+      "tag": "stutter-models",
+      "entryMs": 31492.3,
+      "afterPolledEntry": {
+        "durationMs": 20922.6,
+        "maxFrameIntervalMs": 1322.3,
+        "intervalsOver50Ms": 7,
+        "intervalsOver1000Ms": 1,
+        "createdPipelines": 12
+      },
+      "startupExceptionCount": 1,
+      "weaponMarkers": [
+        {
+          "label": "gameplay revealed",
+          "at": 0.0,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 3545.3,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 4056.1,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 5059.0,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 5764.8,
+          "death": "alive"
+        },
+        {
+          "label": "RIFLE selected",
+          "at": 7585.7,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 8095.7,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 9105.2,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 9844.8,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 11657.4,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 12160.8,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 13168.7,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 13879.9,
+          "death": "alive"
+        }
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\stutter-investigation\\tps-gameplay-webgpu-stutter-models-capture.json"
+    },
+    {
+      "tag": "stutter-complete",
+      "entryMs": 34183.4,
+      "afterPolledEntry": {
+        "durationMs": 21101.8,
+        "maxFrameIntervalMs": 677.8,
+        "intervalsOver50Ms": 9,
+        "intervalsOver1000Ms": 0,
+        "createdPipelines": 17
+      },
+      "startupExceptionCount": 1,
+      "weaponMarkers": [
+        {
+          "label": "gameplay revealed",
+          "at": 0.0,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 3549.6,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 4060.7,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 5069.4,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 5788.6,
+          "death": "alive"
+        },
+        {
+          "label": "RIFLE selected",
+          "at": 7595.8,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 8117.1,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 9134.0,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 9842.2,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 11664.5,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 12175.6,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 13186.4,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 13893.5,
+          "death": "alive"
+        }
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\stutter-investigation\\tps-gameplay-webgpu-stutter-complete-capture.json"
+    },
+    {
+      "tag": "stutter-color-uniforms",
+      "entryMs": 33096.8,
+      "afterPolledEntry": {
+        "durationMs": 21099.3,
+        "maxFrameIntervalMs": 511.1,
+        "intervalsOver50Ms": 5,
+        "intervalsOver1000Ms": 0,
+        "createdPipelines": 4
+      },
+      "startupExceptionCount": 1,
+      "weaponMarkers": [
+        {
+          "label": "gameplay revealed",
+          "at": 0.0,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 3549.8,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 4058.9,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 5073.8,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 5778.9,
+          "death": "alive"
+        },
+        {
+          "label": "RIFLE selected",
+          "at": 7585.2,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 8098.3,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 9112.7,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 9830.9,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 11640.6,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 12157.1,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 13174.0,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 13884.7,
+          "death": "alive"
+        }
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\stutter-investigation\\tps-gameplay-webgpu-stutter-color-uniforms-capture.json"
+    },
+    {
+      "tag": "stutter-verified",
+      "entryMs": 33805.0,
+      "afterPolledEntry": {
+        "durationMs": 21080.8,
+        "maxFrameIntervalMs": 133.3,
+        "intervalsOver50Ms": 1,
+        "intervalsOver1000Ms": 0,
+        "createdPipelines": 0
+      },
+      "startupExceptionCount": 1,
+      "weaponMarkers": [
+        {
+          "label": "gameplay revealed",
+          "at": 0.0,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 3537.0,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 4040.8,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 5056.8,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 5764.9,
+          "death": "alive"
+        },
+        {
+          "label": "RIFLE selected",
+          "at": 7573.2,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 8087.2,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 9094.3,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 9805.8,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 11613.8,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 12134.9,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 13152.9,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 13862.5,
+          "death": "alive"
+        }
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\stutter-investigation\\tps-gameplay-webgpu-stutter-verified-capture.json"
+    },
+    {
+      "tag": "stutter-final-validation",
+      "entryMs": 33747.9,
+      "afterPolledEntry": {
+        "durationMs": 21109.3,
+        "maxFrameIntervalMs": 144.4,
+        "intervalsOver50Ms": 1,
+        "intervalsOver1000Ms": 0,
+        "createdPipelines": 0
+      },
+      "startupExceptionCount": 1,
+      "weaponMarkers": [
+        {
+          "label": "gameplay revealed",
+          "at": 1105.9,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 4662.7,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 5170.9,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 6182.9,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 6898.0,
+          "death": "alive"
+        },
+        {
+          "label": "RIFLE selected",
+          "at": 8709.1,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 9226.8,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 10235.7,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 10951.1,
+          "death": "alive"
+        },
+        {
+          "label": "GRENADE selected",
+          "at": 12763.5,
+          "death": "alive"
+        },
+        {
+          "label": "aim down",
+          "at": 13282.9,
+          "death": "alive"
+        },
+        {
+          "label": "trigger down",
+          "at": 14286.6,
+          "death": "alive"
+        },
+        {
+          "label": "trigger released",
+          "at": 14997.4,
+          "death": "alive"
+        }
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\stutter-investigation\\tps-gameplay-webgpu-stutter-final-validation-capture.json",
+      "afterActivation": {
+        "durationMs": 22215.2,
+        "maxFrameIntervalMs": 511,
+        "intervalsOver50Ms": 5,
+        "intervalsOver1000Ms": 0,
+        "createdPipelines": 11
+      },
+      "afterWorldReveal": {
+        "durationMs": 20937.4,
+        "maxFrameIntervalMs": 144.4,
+        "intervalsOver50Ms": 1,
+        "intervalsOver1000Ms": 0,
+        "createdPipelines": 0
+      }
+    }
+  ]
+}

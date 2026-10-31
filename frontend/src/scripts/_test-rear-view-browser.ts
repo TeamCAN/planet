@@ -9,6 +9,10 @@ import { Cullable } from '../core/traits/Cullable';
 import { createGeometryCullingTarget, updateCullingSystem } from '../core/systems/updateCullingSystem';
 import { withRearViewCulling } from '../features/camera/rearView/withRearViewCulling';
 import { getRearViewRect } from '../features/camera/rearView/rearViewLayout';
+import { prepareGameplayObjects } from '../features/graphic/gpuPreparation/gameplayPreparation';
+import { registerSceneViewPreparation } from '../features/graphic/gpuPreparation/sceneViewPreparation';
+import { withGameplayBackground } from '../features/graphic/gpuPreparation/gameplayBackgroundPreparation';
+import { withLandingSceneView } from '../features/graphic/gpuPreparation/landingScenePreparation';
 
 /** Isolated GPU fixture: exercise the actual pass without loading the combat planet. */
 export async function testRearViewBrowser(forceWebGL = false) {
@@ -35,6 +39,12 @@ export async function testRearViewBrowser(forceWebGL = false) {
   const camera = new THREE.PerspectiveCamera(75, 640 / 480, 0.05, 100);
   camera.position.set(0, 1, 0); camera.updateMatrixWorld();
   const pass = new RearViewPass();
+  const idleMaterial = new THREE.MeshBasicNodeMaterial({ color: '#ffaa33' }); materials.push(idleMaterial);
+  const idlePool = new THREE.InstancedMesh(geometry, idleMaterial, 64);
+  idlePool.count = 0; idlePool.frustumCulled = false;
+  const idleGroup = new THREE.Group(); idleGroup.visible = false; idleGroup.userData.prepareForGameplay = true;
+  const idleNested = new THREE.Group(); idleNested.visible = false; idleNested.add(idlePool);
+  idleGroup.add(idleNested); scene.add(idleGroup);
   const output = new THREE.RenderTarget(640, 480);
   const world = createWorld();
   for (const mesh of [red, green]) world.spawn(Cullable(createGeometryCullingTarget(mesh, scene, geometry,
@@ -50,7 +60,37 @@ export async function testRearViewBrowser(forceWebGL = false) {
     renderer.setRenderTarget(output);
     renderer.render(scene, camera);
     updateRearViewCamera(pass.camera, camera, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    const beforePreparation = Array.from(await renderer.readRenderTargetPixelsAsync(output, 320, 240, 1, 1));
+    let compilation: Promise<void> | undefined;
+    const preparationStarted = performance.now();
+    withRearViewCulling(world, pass.camera, () => {
+      compilation = withLandingSceneView(scene, () => pass.render(renderer, scene, -100, undefined, true), true, true);
+    });
+    await compilation;
+    await renderer.readRenderTargetPixelsAsync(pass.target, 0, 0, 1, 1);
+    const preparationMs = performance.now() - preparationStarted;
+    assert(renderer.getRenderTarget() === output && renderer.autoClear, 'preparation must restore renderer state');
+    assert(!red.visible && !green.visible && local.visible && weapon.visible, 'preparation must restore scene visibility');
+    assert(!idleGroup.visible && !idleNested.visible, 'preparation must restore inactive effect groups');
+    const afterPreparation = Array.from(await renderer.readRenderTargetPixelsAsync(output, 320, 240, 1, 1));
+    assert(JSON.stringify(beforePreparation) === JSON.stringify(afterPreparation), 'preparation must not draw over the visible output');
+    const backend = renderer.backend as unknown as { createRenderPipeline: (...args: unknown[]) => void };
+    const createPipeline = backend.createRenderPipeline;
+    let firstWarmPipelines = 0;
+    const firstWarmObjects: string[] = [];
+    backend.createRenderPipeline = function (...args) {
+      firstWarmPipelines++;
+      const draw = args[0] as { object: THREE.Object3D; camera: THREE.Camera; material: THREE.Material; pipeline: { cacheKey: string }; context: unknown };
+      firstWarmObjects.push(`${draw.camera.name || draw.camera.type}:${draw.object.type}:${draw.material.type}:v${draw.material.version}:${draw.pipeline.cacheKey}`);
+      return createPipeline.apply(this, args);
+    };
+    const firstWarmStarted = performance.now();
+    idleGroup.visible = true;
+    idleNested.visible = true;
     renderRear(0);
+    const firstWarmCpuSubmitMs = performance.now() - firstWarmStarted;
+    backend.createRenderPipeline = createPipeline;
+    assert(firstWarmPipelines === 0, `first rear frame created ${firstWarmPipelines} pipelines after preparation: ${firstWarmObjects}`);
     assert(renderer.getRenderTarget() === output && renderer.autoClear, 'render target and autoClear restoration');
     assert(local.visible && weapon.visible, 'local model and weapon visibility restoration');
     const projectedRed = red.position.clone().project(pass.camera);
@@ -136,11 +176,49 @@ export async function testRearViewBrowser(forceWebGL = false) {
     }
     context.putImageData(image, 0, 0);
     document.body.replaceChildren(preview);
-    return { backend: getRendererBackendName(renderer), passed: ['rear targets', 'no mirror flip', 'local model exclusion', 'main preservation', 'GPU composite', '20Hz cache', 'state restoration', 'aim scale and opacity', 'rear hit flash and expiry', 'aim restoration', 'configured layouts and sizes', 'disabled rendering'] };
+    const warmScene = new THREE.Scene();
+    const hiddenGeometry = new THREE.SphereGeometry(0.055, 8, 6);
+    const hiddenMaterial = new THREE.MeshBasicNodeMaterial({ color: '#ffbd7d', transparent: true, opacity: 0.75, depthWrite: false });
+    const hidden = new THREE.InstancedMesh(hiddenGeometry, hiddenMaterial, 80);
+    hidden.visible = false; hidden.userData.prepareForGameplay = true; warmScene.add(hidden);
+    const litMaterial = new THREE.MeshStandardNodeMaterial({ color: '#293136', roughness: 0.55 });
+    const lit = new THREE.Mesh(hiddenGeometry, litMaterial);
+    lit.visible = false; lit.userData.prepareForGameplay = true; warmScene.add(lit);
+    const fill = new THREE.DirectionalLight(0xffffff, 2.2); fill.name = 'planet-select-camera-fill';
+    const moon = new THREE.DirectionalLight(0xaabbff, 0.2); moon.name = 'lobby-moon-light';
+    warmScene.add(fill, moon, new THREE.HemisphereLight(0xffffff, 0x444444, 1));
+    const celestialScene = new THREE.Scene();
+    const gameplayView = <T>(operation: () => T) => withGameplayBackground(warmScene, celestialScene, operation);
+    let hiddenSubmissions = 0;
+    const unregister = registerSceneViewPreparation(warmScene, async () => {}, () => {
+      hiddenSubmissions++; renderer.render(warmScene, camera); return Promise.resolve();
+    });
+    let firstHiddenPipelines = 0;
+    const hiddenStarted = performance.now();
+    try {
+      await prepareGameplayObjects(warmScene, camera, gameplayView, () => false);
+      await renderer.readRenderTargetPixelsAsync(output, 0, 0, 1, 1);
+      assert(!hidden.visible, 'hidden preparation must restore visibility');
+      assert(fill.visible && moon.visible, 'preparation must restore lobby lights');
+      await prepareGameplayObjects(warmScene, camera, gameplayView, () => false);
+      assert(hiddenSubmissions === 1, 'cached hidden preparation must not submit GPU work again');
+      backend.createRenderPipeline = function (...args) { firstHiddenPipelines++; return createPipeline.apply(this, args); };
+      hidden.visible = true; hidden.count = 2; hidden.frustumCulled = false;
+      lit.visible = true; lit.frustumCulled = false;
+      fill.visible = false; moon.visible = false;
+      renderer.render(warmScene, camera);
+      assert(firstHiddenPipelines === 0, 'gameplay reveal must reuse pipelines after lobby lights disappear');
+    } finally {
+      backend.createRenderPipeline = createPipeline; unregister(); hidden.dispose(); hiddenGeometry.dispose(); hiddenMaterial.dispose(); litMaterial.dispose();
+    }
+    const hiddenPreparationMs = performance.now() - hiddenStarted;
+    return { backend: getRendererBackendName(renderer), preparationMs, firstWarmCpuSubmitMs, firstWarmPipelines, hiddenPreparationMs, firstHiddenPipelines,
+      passed: ['offscreen preparation', 'no pipelines on first prepared frame', 'rear targets', 'no mirror flip', 'local model exclusion', 'main preservation', 'GPU composite', '20Hz cache', 'state restoration', 'aim scale and opacity', 'rear hit flash and expiry', 'aim restoration', 'configured layouts and sizes', 'disabled rendering'] };
   } finally {
     renderer.setRenderTarget(null);
     world.destroy();
     pass.dispose(); output.dispose(); geometry.dispose(); materials.forEach(material => material.dispose());
+    idlePool.dispose();
     renderer.dispose();
   }
 }

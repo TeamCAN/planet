@@ -48,6 +48,7 @@ const MAX_REMOTE_ANIMATION_SPEED = 22;
 interface RemotePlayerProps {
     peerId: string;
     initialTransform: NetworkTransform;
+    active?: boolean;
 }
 
 // 보간(interpolation) 속도 조절 상수
@@ -81,7 +82,7 @@ function RemoteSnowballSlot({ peerId }: { peerId: string }) {
 
 // Renders a remote player's kinematic rigid body, smoothly interpolating toward the latest
 // network transform each frame and exposing the interpolated pose via the shared registry.
-export default function RemotePlayerRenderer({ peerId, initialTransform }: RemotePlayerProps) {
+export default function RemotePlayerRenderer({ peerId, initialTransform, active = true }: RemotePlayerProps) {
     const appearance = useRemotePlayerStore(state => state.remotePlayers[peerId]?.appearance ?? initialTransform.appearance);
     const playerColors = useNetworkStore(state => state.playerColors);
     const { position, rotation } = initialTransform;
@@ -115,6 +116,7 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
     usePlanetLightBounceEntity(meshRef);
      // 플레이어 입장 시 dissolve 효과로 등장
     useDissolveEntry(meshRef, {
+      enabled: active,
       duration: 3.0,
       freq: 4.0,
       edgeIntensity: 2.0,

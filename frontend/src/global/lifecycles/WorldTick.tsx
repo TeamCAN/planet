@@ -31,8 +31,11 @@ export default function WorldTick({ active = true }: { active?: boolean }) {
   useInputListener(active && !triplexContext.isTriplex);
 
   useFrame((_, delta) => {
-    if (!active || triplexContext.isTriplex) return;
+    if (triplexContext.isTriplex) return;
+    // Material setup belongs to loading too. Injecting the final graph only
+    // when gameplay activates invalidates the shaders prepared for landing.
     updatePlanetLightBounceSystem(world);
+    if (!active) return;
 
     // Skip the first frame after regaining tab focus to avoid a large delta spike
     if (skipNextFrameRef.current) {

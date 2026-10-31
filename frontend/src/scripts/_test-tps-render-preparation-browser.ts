@@ -58,6 +58,25 @@ export async function testTpsRenderPreparation(forceWebGL: boolean) {
     try { await render(); } finally { console.error = originalError; }
     assert(missingStateErrors.length === 0, 'preparation/override materials without blink state must use neutral values');
 
+    const colored = createInvulnerabilityBlinkShader({ baseColor: '#ffffff', materialState: true, useMaterialColor: true });
+    materials.forEach(material => {
+      material.colorNode = colored.colorNode;
+      material.userData.blink = { enabled: 0, hitFlash: 0 };
+      material.needsUpdate = true;
+    });
+    [left, right] = await render();
+    assert(left[1] > left[0] + 30 && right[0] > right[1] + 30, 'shared graph must retain individual material colors');
+    const backendApi = renderer.backend as unknown as { createRenderPipeline: (...args: unknown[]) => unknown };
+    const originalPipeline = backendApi.createRenderPipeline;
+    let colorPipelines = 0;
+    backendApi.createRenderPipeline = function (...args) { colorPipelines++; return originalPipeline.apply(this, args); };
+    try {
+      materials[0].color.set('#ff0000'); materials[1].color.set('#00ff00');
+      [left, right] = await render();
+      assert(left[0] > left[1] + 30 && right[1] > right[0] + 30, 'new character colors must update through uniforms');
+      assert(colorPipelines === 0, 'character color changes must not compile new pipelines');
+    } finally { backendApi.createRenderPipeline = originalPipeline; }
+
     const graphBuildMs: Record<string, number[]> = { previous: [], shared: [] };
     for (let block = 0; block < 12; block++) {
       for (const mode of block % 2 ? ['shared', 'previous'] : ['previous', 'shared']) {
@@ -82,7 +101,7 @@ export async function testTpsRenderPreparation(forceWebGL: boolean) {
     }
     const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
     return { backend, fixture: { actualGameplay: false, viewport: [128, 64], playersPerBuildBatch: 25, materialsPerPlayer: 5, measuredBatches: 10 },
-      passed: ['shader compile and render', 'independent per-player dissolve uniforms', 'uniform updates after compile', 'shared blink graph with independent material states', 'missing material state uses neutral values'],
+      passed: ['shader compile and render', 'independent per-player dissolve uniforms', 'uniform updates after compile', 'shared blink graph with independent material states', 'missing material state uses neutral values', 'character colors use uniforms without new pipelines'],
       firstCpuSubmitMs: timings[0], warmMedianCpuSubmitMs: median(timings.slice(1)),
       graphBuildMedianMs: { previous: median(graphBuildMs.previous), shared: median(graphBuildMs.shared) } };
   } finally {

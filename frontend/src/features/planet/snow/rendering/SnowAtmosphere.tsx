@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TIME_FOG_COLORS } from '@/features/time/constants';
@@ -39,6 +39,11 @@ export function SnowAtmosphere({ lobby = false, landingTransition = false }: {
   landingTransition?: boolean;
 }) {
   const fogRef = useRef<THREE.Fog>(null);
+  // R3F reconstructs objects when constructor args change. Keep the Fog (and
+  // Three's cached fog shader node) alive while useFrame blends its distances.
+  const [fogArgs] = useState<[THREE.ColorRepresentation, number, number]>(() => [
+    TIME_FOG_COLORS.day, lobby ? LOBBY_FOG_DISTANCE.near : 60, lobby ? LOBBY_FOG_DISTANCE.far : 340,
+  ]);
   const skyHazeRef = useRef(0);
   const landingFogRef = useRef(createLandingFogState());
   const localWeather = useGroundWeatherStore((state) => state.weather);
@@ -100,7 +105,7 @@ export function SnowAtmosphere({ lobby = false, landingTransition = false }: {
     <fog
       ref={fogRef}
       attach="fog"
-      args={[TIME_FOG_COLORS.day, lobby ? LOBBY_FOG_DISTANCE.near : 60, lobby ? LOBBY_FOG_DISTANCE.far : 340]}
+      args={fogArgs}
     />
   );
 }

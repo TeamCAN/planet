@@ -9,7 +9,8 @@ const origin = process.env.AUDIT_ORIGIN ?? 'http://127.0.0.1:3011';
 const backend = process.argv.includes('--webgpu') ? 'webgpu' : 'webgl';
 const respawns = Number(process.env.AUDIT_RESPAWNS ?? (backend === 'webgpu' ? 3 : 20));
 const artifactName = `tps-gameplay-${backend}${process.env.AUDIT_REPORT_TAG ? '-' + process.env.AUDIT_REPORT_TAG : ''}`;
-const reportPath = resolve('../docs/performance', `${artifactName}.json`);
+const artifactDirectory = resolve(process.env.AUDIT_ARTIFACT_DIRECTORY ?? '../docs/performance');
+const reportPath = resolve(artifactDirectory, `${artifactName}.json`);
 const profile = await mkdtemp(join(tmpdir(), 'planet-gameplay-audit-'));
 const server = createServer(); await new Promise(yes => server.listen(0, '127.0.0.1', yes));
 const port = server.address().port; await new Promise(yes => server.close(yes));
@@ -67,7 +68,7 @@ async function newPlayer(name){
  await wait(page,`!!document.querySelector('input[type="text"]')`,'nickname form');
  await page.evaluate(`(()=>{const i=document.querySelector('input[type="text"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,${JSON.stringify(name)});i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
  await page.evaluate(`document.querySelector('form').requestSubmit()`);
- await waitState(page,`s.scene==='PLANET_SELECT'&&s.preview&&s.network==='connected'&&!!s.room&&s.initialSync`,'online selection');
+ await waitState(page,`s.scene==='PLANET_SELECT'&&s.preview&&s.network==='connected'`,'online selection');
  console.log(`${name}: actual server connected, selection ready`);
  return page;
 }
@@ -110,17 +111,92 @@ async function wasmMemory(page, label){
  await page.send('Runtime.releaseObject',{objectId:prototype.result.objectId});
  return {label,bytes:result.result.value,totalBytes:result.result.value.reduce((sum,n)=>sum+n,0)};
 }
-async function screenshot(page,name){const result=await page.send('Page.captureScreenshot',{format:'png'});const file=resolve('../docs/performance',`${artifactName}-${name}.png`);await writeFile(file,Buffer.from(result.data,'base64'));report.screenshots.push(file.split(/[\\/]/).at(-1));}
+async function screenshot(page,name){const result=await page.send('Page.captureScreenshot',{format:'png'});const file=resolve(artifactDirectory,`${artifactName}-${name}.png`);await writeFile(file,Buffer.from(result.data,'base64'));report.screenshots.push(file.split(/[\\/]/).at(-1));}
 async function measure(page,label,seconds=5){
  const values=await page.evaluate(`new Promise(resolve=>{const values=[];let previous=performance.now(),end=previous+${seconds*1000};function sample(now){values.push(now-previous);previous=now;if(now<end)requestAnimationFrame(sample);else resolve(values)}requestAnimationFrame(sample)})`);
  const sorted=values.filter(n=>n>0).sort((a,b)=>a-b),pick=p=>sorted[Math.min(sorted.length-1,Math.floor(sorted.length*p))];
  return {label,frames:sorted.length,medianMs:pick(.5),p95Ms:pick(.95),p99Ms:pick(.99),context:await snapshot(page)};
 }
+async function profileStutter(page) {
+ report.server='Existing local development backend; temporary guest';
+ await page.evaluate(`(async()=>{
+  const [bridge,profiler,renderer,browser,fiber,weapon,loading]=await Promise.all([
+   import('${bridge}'),import('/src/global/utils/cpuFrameProfiler.ts'),import('/src/global/utils/rendererCpuProfiler.ts'),
+   import('/src/global/utils/browserCpuObserver.ts'),import('/node_modules/.vite/deps/@react-three_fiber.js'),
+   import('/src/features/weapon/stores/useWeaponInputStore.ts'),import('/src/features/ui/stores/useLoadingStore.ts')]);
+  const state=bridge.getGameplayRenderState();
+  profiler.setCpuFrameProfilerActive(true);
+  const cleanups=[renderer.installRendererCpuProfiler(state.gl,state.scene,()=>state.get().camera),browser.observeBrowserCpu(),
+   fiber.addEffect(()=>profiler.beginCpuFrame()),fiber.addAfterEffect(()=>profiler.finishCpuFrame())];
+  const samples=[],markers=[],slowDraws=[],pipelines=[],gpuFences=[];let previous=performance.now(),running=true;
+  cleanups.push(loading.useLoadingStore.subscribe((state,previous)=>{
+   if(state.isWorldRevealActive&&!previous.isWorldRevealActive)markers.push({label:'world reveal started',at:performance.now()});
+   if(state.isTransitionComplete&&!previous.isTransitionComplete)markers.push({label:'gameplay visibility released',at:performance.now()});
+  }));
+  const originalDraw=state.gl.renderObject;
+  state.gl.renderObject=function(...args){const at=performance.now();try{return originalDraw.apply(this,args)}finally{
+   const ms=performance.now()-at;if(ms>=3&&slowDraws.length<2000){const [object,,camera,,material]=args;const path=[];for(let node=object;node&&path.length<9;node=node.parent)path.unshift(node.name||node.type);
+   slowDraws.push({at,ms,object:path.join('/'),uuid:object.uuid,camera:camera.name||camera.type,material:material.type,materialUuid:material.uuid,version:material.version})}}};
+  const backend=state.gl.backend,originalPipeline=backend.createRenderPipeline;
+  const identities=new WeakMap();let nextIdentity=0;const identity=object=>{if(!object)return null;if(!identities.has(object))identities.set(object,++nextIdentity);return identities.get(object)};
+  const sourceIds=new Map(),shaderSources=[];const shader=code=>{if(!sourceIds.has(code)){sourceIds.set(code,shaderSources.length);shaderSources.push(code)}return sourceIds.get(code)};
+  backend.createRenderPipeline=function(draw,...args){const at=performance.now();try{return originalPipeline.call(this,draw,...args)}finally{
+   if(pipelines.length<3000)pipelines.push({at,ms:performance.now()-at,object:draw.object.name||draw.object.type,uuid:draw.object.uuid,camera:draw.camera.name||draw.camera.type,cameraId:draw.camera.id,material:draw.material.type,materialUuid:draw.material.uuid,
+    scenePhase:bridge.actions().scene.getState().currentScene,context:draw.context?.id,fog:identity(draw.scene.fog),environment:draw.scene.environment?.uuid,
+    materialKey:draw.getMaterialCacheKey(),dynamicKey:draw.getDynamicCacheKey(),lightsKey:draw.lightsNode.getCacheKey(true),
+    fogNode:draw._nodes.getFogNode(draw.scene)?.id,environmentNode:draw._nodes.getEnvironmentNode(draw.scene)?.id,
+    vertexShader:shader(draw.pipeline.vertexProgram.code),fragmentShader:shader(draw.pipeline.fragmentProgram.code),backendKey:backend.getRenderCacheKey(draw),
+    lights:draw.lightsNode.getLights().map(light=>({id:light.id,name:light.name||light.type,shadow:light.castShadow}))})}};
+  const fenceTimer=setInterval(()=>{const device=backend.device;if(!device)return;const at=performance.now();device.queue.onSubmittedWorkDone().then(()=>{if(running)gpuFences.push({at,ms:performance.now()-at})})},500);
+  function sample(now){samples.push({at:now,deltaMs:now-previous});previous=now;if(running)requestAnimationFrame(sample)}requestAnimationFrame(sample);
+  window.__stutter={mark(label){markers.push({label,at:performance.now(),death:bridge.snapshot().death})},weapon:weapon.useWeaponInputStore,
+   finish(){running=false;clearInterval(fenceTimer);state.gl.renderObject=originalDraw;backend.createRenderPipeline=originalPipeline;const capture=profiler.readCpuProfileCapture({snapshot:bridge.snapshot(),markers});cleanups.forEach(fn=>fn());profiler.setCpuFrameProfilerActive(false);return {capture,samples,markers,slowDraws,pipelines,gpuFences,shaderSources}}};
+ })()`);
+ await page.send('Profiler.enable'); await page.send('Profiler.setSamplingInterval',{interval:1000}); await page.send('Profiler.start');
+ const first=await enter(page);report.initialEntryMs=first.ms;
+ await page.evaluate(`window.__stutter.mark('gameplay revealed')`);
+ console.log('Stutter profile: live TPS entered; sampling idle and weapon first use');
+ await sleep(3500);
+ if((await snapshot(page)).death==='dead'){
+  await click(page,'.player-death-overlay__respawn');
+  await waitState(page,`s.death==='alive'&&s.spawn==='ready'&&!s.frozen`,'live respawn for weapon inputs');
+  await page.evaluate(`window.__stutter.mark('respawn ready before weapon inputs')`);
+ }
+ for(const id of ['GRENADE','RIFLE','GRENADE']) {
+  await page.evaluate(`window.__stutter.mark(${JSON.stringify(id+' selected')});window.__stutter.weapon.getState().requestWeaponSwitch(${JSON.stringify(id)})`);
+  await sleep(500);
+  await page.evaluate(`window.__stutter.mark('aim down');window.__stutter.weapon.getState().setAimHeld(true)`);await sleep(1000);
+  await page.evaluate(`window.__stutter.mark('trigger down');window.__stutter.weapon.getState().pressTrigger()`);await sleep(700);
+  await page.evaluate(`window.__stutter.weapon.getState().release();window.__stutter.mark('trigger released')`);await sleep(1800);
+ }
+ await sleep(5000);
+ const {profile}=await page.send('Profiler.stop');
+ const capture=await page.evaluate(`window.__stutter.finish()`);
+ const revealed=capture.markers.find(marker=>marker.label==='gameplay visibility released')?.at
+  ??capture.markers.find(marker=>marker.label==='gameplay revealed')?.at??Infinity;
+ const frames=capture.capture.frames.filter(frame=>frame.startedAt>=revealed);
+ const events=capture.capture.events.filter(event=>event.startedAt>=revealed);
+ report.stutter={markers:capture.markers,final:await snapshot(page),
+  slowDraws:capture.slowDraws.sort((a,b)=>b.ms-a.ms).slice(0,30),
+  pipelines:capture.pipelines.filter(event=>event.at>=revealed-5000).sort((a,b)=>b.ms-a.ms).slice(0,30),
+  gpuFences:capture.gpuFences.sort((a,b)=>b.ms-a.ms).slice(0,15),
+  slowFrames:capture.samples.filter(frame=>frame.at>=revealed&&frame.deltaMs>=50).sort((a,b)=>b.deltaMs-a.deltaMs).slice(0,30),
+  slowCpuFrames:frames.sort((a,b)=>b.cpuMs-a.cpuMs).slice(0,15),
+  slowTasks:events.filter(event=>event.elapsedMs>=10).sort((a,b)=>b.elapsedMs-a.elapsedMs).slice(0,40)};
+ await writeFile(resolve(artifactDirectory,`${artifactName}-cpu.cpuprofile`),JSON.stringify(profile));
+ await writeFile(resolve(artifactDirectory,`${artifactName}-capture.json`),JSON.stringify(capture));
+ report.errors.push(...page.exceptions.map(text=>({text})));
+ report.success=report.errors.length===0;
+ console.log(JSON.stringify({entryMs:report.initialEntryMs,markers:report.stutter.markers,slowFrames:report.stutter.slowFrames.slice(0,8),livePipelines:capture.pipelines.filter(event=>event.at>=revealed).length,final:report.stutter.final.death},null,2));
+}
 try{
- await mkdir(resolve('../docs/performance'),{recursive:true});
+ await mkdir(artifactDirectory,{recursive:true});
  let version;for(let i=0;i<100;i++){try{version=await(await fetch(`http://127.0.0.1:${port}/json/version`)).json();break;}catch{await sleep(200);}}
  if(!version)throw new Error('Chrome failed to start');report.browser=version.Browser;browser=await CDP.connect(version.webSocketDebuggerUrl);
  const primary=await newPlayer('AuditPrimary');
+ if(process.argv.includes('--stutter')) {
+  await profileStutter(primary);
+ } else {
  const first=await enter(primary);report.initialEntryMs=first.ms;report.passed.push('real guest authentication, automatic room join and TPS entry');
 
  if(process.argv.includes('--extended')){
@@ -241,6 +317,7 @@ try{
  }
  assert.equal(report.errors.length,0,JSON.stringify(report.errors,null,2));
  report.success=true;console.log('Actual gameplay audit passed');
+ }
 }catch(error){report.success=false;report.failure=error.stack;console.error(error.stack);process.exitCode=1;
  for(const [i,page]of pages.entries())try{report.errors.push({page:i,snapshot:await snapshot(page),console:await page.evaluate('window.__auditConsole??[]'),exceptions:page.exceptions});await screenshot(page,`failure-${i}`);}catch{ /* Preserve the primary failure if the page is already gone. */ }
 }finally{

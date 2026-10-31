@@ -9,9 +9,12 @@ import {
 } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
 import { markLoading } from '@/global/utils/loadingMetrics';
+import { prepareLandingScene } from '@/features/graphic/gpuPreparation/landingScenePreparation';
+import { prepareSceneView } from '@/features/graphic/gpuPreparation/sceneViewPreparation';
 
-export default function ShaderCompileTracker({ waitForGameplay = true }: { waitForGameplay?: boolean }) {
+export default function ShaderCompileTracker({ waitForGameplay = true, prepareGameplay = false }: { waitForGameplay?: boolean; prepareGameplay?: boolean }) {
   const renderer = useThree((state) => state.gl);
+  const get = useThree((state) => state.get);
   const preparedTaskIdsRef = useRef(new Set<number>());
   const compileQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lastRequestKeyRef = useRef('');
@@ -46,13 +49,21 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
         loadingStore.setShaderStatus('compiling');
         loadingStore.beginGpuPreparation(customTasks.length);
         try {
-          await enqueueGpuPreparation(renderer, () => prepareRegisteredGpuTasks(
-            preparationTasks,
-            customTasks,
-            preparedTaskIdsRef.current,
-            (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
-            () => disposed,
-          ), () => disposed);
+          await enqueueGpuPreparation(renderer, async () => {
+            await prepareRegisteredGpuTasks(
+              preparationTasks,
+              customTasks,
+              preparedTaskIdsRef.current,
+              (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
+              () => disposed,
+            );
+            // The resident lobby prepares its landing view separately. Dedicated canvases
+            // use their live camera here, before exposing gameplay.
+            if (prepareGameplay && readyForFinalPass && !disposed) {
+              const { scene, camera } = get();
+              await prepareLandingScene(scene, camera, renderer, prepareSceneView, undefined, () => disposed);
+            }
+          }, () => disposed);
         } catch (error: unknown) {
           if (disposed) return;
           useLoadingStore.getState().setShaderStatus('idle');
@@ -71,7 +82,7 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
       cancelStart();
       if (lastRequestKeyRef.current === requestKey) lastRequestKeyRef.current = '';
     };
-  }, [preparationTasks, readyForFinalPass, resourcesReady, total, renderer]);
+  }, [preparationTasks, readyForFinalPass, resourcesReady, total, renderer, get, prepareGameplay]);
 
   return null;
 }

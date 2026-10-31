@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGrenadeFxStore } from '@/features/effects/explosion/useGrenadeFxStore';
@@ -29,14 +29,16 @@ function durationOf(event: SkillCast) {
 }
 
 /** Fixed instance pools keep simultaneous skill casts from allocating scene nodes. */
-export function SkillEffects({ terrain }: { terrain?: readonly THREE.BufferGeometry[] }) {
+export function SkillEffects({ terrain, active = true }: { terrain?: readonly THREE.BufferGeometry[]; active?: boolean }) {
   const beams = useRef<THREE.InstancedMesh>(null);
   const waves = useRef<THREE.InstancedMesh>(null);
   const effects = useRef<Effect[]>([]);
   const scratch = useRef({ dummy: new THREE.Object3D(), start: new THREE.Vector3(), end: new THREE.Vector3(), direction: new THREE.Vector3(), color: new THREE.Color() });
+  useLayoutEffect(() => { waves.current?.setColorAt(0, scratch.current.color); }, []);
   useEffect(() => () => { clearSkillEffects(); }, []);
   useFrame(() => {
     if (!beams.current || !waves.current) return;
+    if (!active) { beams.current.count = 0; waves.current.count = 0; return; }
     const now = performance.now();
     effects.current = effects.current.filter(fx => now - fx.started < fx.duration);
     for (const event of drainSkillEffects()) {

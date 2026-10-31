@@ -9,7 +9,8 @@ import { COLLISION_GROUPS } from "@/global/constants";
 import { useGrenadeStore, type GrenadeSpawnRequest } from "@/features/weapon/stores/useGrenadeStore";
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
 import { grenadePhysics } from "@/features/weapon/grenadePhysics";
-import { StandardNodeMaterial } from "@/features/graphic/materials/StandardNodeMaterial";
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { injectPlanetShader } from '@/features/graphic/modifiers/injectPlanetLightBounceShader';
 import { captureGrenadeIncomingVelocity, createGrenadeBounceState, updateGrenadeGroundBounce } from './utils/grenadeGroundBounce';
 
 const OWNER_COLLISION_IGNORE_MS = 250;
@@ -19,15 +20,19 @@ function getInitialCollisionGroups(request: GrenadeSpawnRequest) {
   return request.isRemote ? COLLISION_GROUPS.GRENADE_IGNORE_REMOTE_PLAYER : COLLISION_GROUPS.GRENADE_IGNORE_PLAYER;
 }
 
-function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
+interface GrenadeVisual {
+  geometry: THREE.IcosahedronGeometry;
+  material: MeshStandardNodeMaterial;
+}
+
+function GrenadeInstance({ request, visual }: { request: GrenadeSpawnRequest; visual: GrenadeVisual }) {
   const kootaWorld = useWorld();
   const rbRef = useRef<RapierRigidBody>(null!);
   const groupRef = useRef<THREE.Group>(null);
   const grenadeRef = useRef<Grenade | null>(null);
   const bounce = useRef(createGrenadeBounceState());
-  const def = THROWABLE_DEFS[request.throwableId];
   const initialCollisionGroups = getInitialCollisionGroups(request);
-  const geometry = useMemo(() => new THREE.IcosahedronGeometry(def.radius, 2), [def.radius]);
+  const def = THROWABLE_DEFS[request.throwableId];
   // 던진 순간의 계수로 고정한다. 날아가는 도중 leva 값이 바뀌어도 이 수류탄은 그대로다.
   const [physics] = useState(() => ({ ...grenadePhysics }));
 
@@ -41,8 +46,6 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
       updateGrenadeGroundBounce(world, rbRef.current, grenadeRef.current.collider, bounce.current);
     }
   });
-
-  useEffect(() => () => geometry.dispose(), [geometry]);
 
   useEffect(() => {
     if (!rbRef.current) return;
@@ -122,9 +125,7 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
         restitution={physics.restitution}
       />
       <group ref={groupRef}>
-        <mesh castShadow receiveShadow geometry={geometry}>
-          <StandardNodeMaterial color="#293136" roughness={0.55} />
-        </mesh>
+        <mesh castShadow receiveShadow geometry={visual.geometry} material={visual.material} dispose={null} />
       </group>
     </RigidBody>
   );
@@ -132,10 +133,20 @@ function GrenadeInstance({ request }: { request: GrenadeSpawnRequest }) {
 
 export function GrenadeRenderer() {
   const grenades = useGrenadeStore((state) => state.grenades);
+  const visual = useMemo<GrenadeVisual>(() => {
+    const material = new MeshStandardNodeMaterial({ color: '#293136', roughness: 0.55 });
+    // Install the final graph before warming it, rather than replacing it after the first throw.
+    injectPlanetShader(material);
+    return { geometry: new THREE.IcosahedronGeometry(THROWABLE_DEFS.FRAG_GRENADE.radius, 2), material };
+  }, []);
+  useEffect(() => () => { visual.geometry.dispose(); visual.material.dispose(); }, [visual]);
   return (
     <>
+      <mesh name="grenade-preparation" visible={false} frustumCulled={false}
+        userData={{ prepareForGameplay: true }} geometry={visual.geometry} material={visual.material}
+        castShadow receiveShadow dispose={null} />
       {Object.values(grenades).map((request) => (
-        <GrenadeInstance key={request.grenadeId} request={request} />
+        <GrenadeInstance key={request.grenadeId} request={request} visual={visual} />
       ))}
     </>
   );
