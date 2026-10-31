@@ -51,6 +51,76 @@ class CombatAuthorityTest {
         enemies.put(id, new AtomicReference<>(new EnemySnapshot(id, new Position(0, 510, 0), Rotation.IDENTITY, hp, hp, false, 3.2)));
     }
 
+    @SuppressWarnings("unchecked")
+    static Map<String, Integer> playerKills(Map<String, Object> payload) {
+        return (Map<String, Integer>) payload.get("playerKills");
+    }
+
+    ObjectNode lethalPlayerShot(String attacker, String victim, long id) throws Exception {
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS + 1);
+        player("a", attacker);
+        runtime.apply("a", victim, new DedicatedNetworkMessage("transform", transform(0, 510, 0), victim));
+        Map<String, Double> health = field(runtime, "a", "playerHealth");
+        health.put(victim, 1.0);
+        ObjectNode shot = shot(id, victim, "RIFLE").put("targetKind", "player");
+        assertThat(runtime.applyWeaponFire("a", attacker, shot)).isTrue();
+        assertThat(runtime.applyHitscanCandidate("a", attacker, shot).orElseThrow().killed()).isTrue();
+        return shot;
+    }
+
+    @Test void playerKillsAreAuthoritativeAndSyncedForExistingAndJoiningPlayers() throws Exception {
+        runtime.createRoom("a"); runtime.createRoom("b");
+        player("a", "killer"); player("a", "victim"); player("b", "elsewhere");
+        assertThat(playerKills(runtime.drainWorldState("a"))).containsExactlyInAnyOrderEntriesOf(Map.of("killer", 0, "victim", 0));
+        Map<String, Integer> kills = field(runtime, "a", "playerKills");
+        kills.put("victim", 3);
+        ObjectNode shot = lethalPlayerShot("killer", "victim", 1);
+        var events = runtime.drainContactDamage("a");
+        assertThat(events).hasSize(1);
+        assertThat(events.getFirst().killerId()).isEqualTo("killer");
+        assertThat(events.getFirst().playerId()).isEqualTo("victim");
+        assertThat(playerKills(runtime.drainWorldState("a"))).containsExactlyInAnyOrderEntriesOf(Map.of("killer", 1, "victim", 0));
+        assertThat(playerKills(runtime.initialSync("a"))).containsEntry("killer", 1).containsEntry("victim", 0);
+        assertThat(playerKills(runtime.initialSync("b"))).containsExactlyEntriesOf(Map.of("elsewhere", 0));
+        assertThat(runtime.applyHitscanCandidate("a", "killer", shot).orElseThrow().accepted()).isFalse();
+        runtime.requestPlayerDeath("a", "victim");
+        assertThat(runtime.drainContactDamage("a")).isEmpty();
+        assertThat(runtime.drainWorldState("a")).isNull();
+        runtime.requestPlayerDeath("a", "killer");
+        assertThat(playerKills(runtime.drainWorldState("a"))).containsEntry("killer", 0);
+        assertThat(runtime.drainContactDamage("a").getFirst().killerId()).isNull();
+        now.addAndGet(1000);
+        assertThat(runtime.requestPlayerRespawn("a", "killer")).isPresent();
+        assertThat(playerKills(runtime.initialSync("a"))).containsEntry("killer", 0);
+        runtime.removePlayer("a", "victim");
+        assertThat(playerKills(runtime.drainWorldState("a"))).doesNotContainKey("victim");
+        runtime.removeRoom("a"); runtime.createRoom("a");
+        assertThat(playerKills(runtime.initialSync("a"))).isEmpty();
+    }
+
+    @Test void everyPvpDamageKindCreditsOnlyOneLethalTransitionAndSelfKillsDoNotScore() throws Exception {
+        for (DamageKind kind : List.of(DamageKind.HITSCAN, DamageKind.MELEE, DamageKind.EXPLOSION, DamageKind.BLEED)) {
+            runtime.createRoom("a"); player("a", "killer"); player("a", "victim");
+            now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS + 1);
+            Field rooms = DedicatedRoomRuntime.class.getDeclaredField("rooms"); rooms.setAccessible(true);
+            Object room = ((Map<?, ?>) rooms.get(runtime)).get("a");
+            var damage = DedicatedRoomRuntime.class.getDeclaredMethod("damagePlayerByPlayer",
+                    room.getClass(), String.class, String.class, double.class, Vec3.class, DamageKind.class);
+            damage.setAccessible(true);
+            damage.invoke(runtime, room, "killer", "victim", 10000, null, kind);
+            damage.invoke(runtime, room, "killer", "victim", 10000, null, kind);
+            assertThat(playerKills(runtime.initialSync("a"))).containsEntry("killer", 1).containsEntry("victim", 0);
+            assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
+                assertThat(event.killerId()).isEqualTo("killer");
+                assertThat(event.damageKind()).isEqualTo(kind);
+            });
+            damage.invoke(runtime, room, "killer", "killer", 10000, null, kind);
+            assertThat(playerKills(runtime.initialSync("a"))).containsEntry("killer", 0);
+            assertThat(runtime.drainContactDamage("a").getFirst().killerId()).isNull();
+            runtime.removeRoom("a");
+        }
+    }
+
     @Test void closeShoulderCameraHitUsesRecordedRayAndRejectsChangedDirection() throws Exception {
         runtime.createRoom("a"); player("a", "p");
         Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");

@@ -322,6 +322,7 @@ export const useServerNetwork = () => {
     }
     // Replace world entities without discarding accepted one-shot results or receipt deduplication.
     queueWorldReplacement();
+    useNetworkStore.setState({ playerKills: payload.playerKills ?? {} });
     setConnectedPlayers([]);
     useSnowImpactHillStore.getState().clear();
     const mine = auth.currentUser?.uid;
@@ -370,6 +371,7 @@ export const useServerNetwork = () => {
   }, []);
   const handleWorld = useCallback((payload: WorldStateData & SessionEnvelope) => {
     if (!eventGate.current.accept(payload)) return;
+    if (payload.playerKills) useNetworkStore.setState({ playerKills: payload.playerKills });
     const mine = auth.currentUser?.uid;
     Object.entries(payload.transforms ?? {}).forEach(([id, value]) => {
       if (id === mine) return;
