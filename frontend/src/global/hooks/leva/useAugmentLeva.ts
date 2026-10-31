@@ -18,7 +18,6 @@ const OPTIONS = Object.fromEntries(GENERAL.map(id => [`${upgrades[id].name} (${u
 const MASTERY_OF: Partial<Record<SecondaryWeaponId, MasteryUpgradeId>> = {
   LASER: 'MASTER_LASER', GATLING: 'MASTER_GATLING', RPG: 'MASTER_RPG', SNIPER: 'MASTER_SNIPER', KATANA: 'MASTER_KATANA',
 };
-const LEVEL_UP_EXPERIENCE = 100000;
 
 // leva는 입력을 전역 저장소에 경로별로 보관하고, 핫 리로드 뒤에도 예전 선택지와 핸들러를 그대로 쓸 수 있다.
 // 그래서 선택값을 ref나 onChange로 따로 들고 있지 않고 버튼을 누르는 순간 저장소에서 읽는다.
@@ -63,12 +62,6 @@ export const useAugmentLeva = () => {
         .map(id => [id, maxRankOf(id)])))),
       'clear all': button(() => grant(Object.fromEntries(
         Object.keys(useProgressionStore.getState().snapshot.upgradeRanks).map(id => [id, 0])))),
-      // 실제 레벨업과 같은 경로로 증강 선택 카드를 띄운다.
-      '+1 level': button(() => {
-        const { experience, experienceToNext } = useProgressionStore.getState().snapshot;
-        useNetworkStore.getState().grantProgression?.({ experience: Math.max(1, experienceToNext - experience) });
-      }),
-      '+many levels': button(() => useNetworkStore.getState().grantProgression?.({ experience: LEVEL_UP_EXPERIENCE })),
     }, {
       render: (get) => get('Runtime.scene') === 'EMBER_PLANET',
       collapsed: true,

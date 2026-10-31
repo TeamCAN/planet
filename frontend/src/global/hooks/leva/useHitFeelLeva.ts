@@ -124,5 +124,5 @@ export function useHitFeelLeva() {
         updateHitFeelSettings("PISTOL", { fovRecovery: value });
       },
     },
-  }));
+  }), { collapsed: true });
 }

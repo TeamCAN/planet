@@ -23,7 +23,7 @@ import { SECONDARY_GAUGE } from "@/features/weapon/systems/updateSecondaryGaugeS
 import { getSecondaryWeaponDef, getSecondaryWeaponId, getWeaponDef, getWeaponRecoilSettings, isFirearmWeaponDefinition, isFirearmWeaponId } from "@/features/weapon/weaponDefs";
 import { canReloadAmmo } from "@/features/weapon/weaponAmmo";
 import { addCameraRecoil } from "@/features/camera/cameraInputBuffer";
-import { sound } from "@/features/audio/sound";
+import { playWeaponFireSound } from "@/features/weapon/weaponFireSound";
 import { PATH_TUNING, pathRank } from "@/features/progression/catalog";
 import { findLaserFocusTarget } from "@/features/weapon/laserFocus";
 
@@ -156,7 +156,7 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
         weapon.secondaryOverheated = overheated;
       }
     }
-    if (!secondary?.beam) void sound.play('weaponFire', { volume: 0.45 });
+    void playWeaponFireSound(weaponId, getSecondaryWeaponId());
     weapon.shotSequence += 1;
     const stats = useProgressionStore.getState().snapshot.stats;
     weapon.fireCooldownUntil = now + getFireIntervalMs(def, dashDistance > 0, stats);
@@ -247,7 +247,6 @@ export function updateHitscanFireSystem(world: World, rapierWorld: RapierWorld, 
       const position = { x: _hitPosition.x, y: _hitPosition.y, z: _hitPosition.z };
       useWeaponFxStore.getState().addImpact(position, { normal, weaponId, kind: "surface" });
       useWeaponFxStore.getState().addDecal(position, { normal, weaponId });
-      void sound.play("weaponImpactSurface", { volume: 0.35 });
       return;
     }
 

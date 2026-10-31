@@ -339,7 +339,12 @@ public class DedicatedSocketHandler {
 			return;
 		}
         // Same gate as the balance panel: only development-mode users may grant themselves upgrades.
-        if ("progressionDebugGrant".equals(message.type()) && !canEditBalance(state.playerId())) return;
+        if ("progressionDebugGrant".equals(message.type()) && !canEditBalance(state.playerId())) {
+            runtime.progressionState(state.sessionId(), state.playerId()).ifPresent(progress ->
+                    client.sendEvent(DedicatedSocketEvents.PROGRESSION_STATE, wire(state.sessionId(),
+                            new DedicatedRoomRuntime.ProgressionResult(progress.state(), "FORBIDDEN"))));
+            return;
+        }
         if ("progressionSelectRequest".equals(message.type()) || "progressionSyncRequest".equals(message.type())
                 || "activeSkillRequest".equals(message.type()) || "progressionDebugGrant".equals(message.type())) {
             runtime.progressionRequest(state.sessionId(), state.playerId(), message.type(), trusted.data()).ifPresent(result ->
