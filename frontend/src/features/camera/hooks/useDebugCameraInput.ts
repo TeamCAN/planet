@@ -7,7 +7,7 @@ import {
   clearCameraMouseDelta,
   setDebugCameraKeys,
 } from "@/features/camera/cameraInputBuffer";
-import { requestCameraPointerLock } from "@/features/camera/requestCameraPointerLock";
+import { bindCameraPointerLock } from "@/features/camera/bindCameraPointerLock";
 import { registerCameraCanvas } from "@/features/camera/activeCameraCanvas";
 
 // 자유 이동 디버그 카메라의 마우스 및 키보드 입력 수집
@@ -41,10 +41,7 @@ export const useDebugCameraInput = (enabled = true) => {
       });
     });
 
-    // 캔버스 클릭 시 포인터 잠금 요청
-    const handleCanvasClick = () => {
-      void requestCameraPointerLock(gl.domElement);
-    };
+    const unbindPointerLock = bindCameraPointerLock(gl.domElement);
 
     const handlePointerLockChange = () => {
       if (document.pointerLockElement !== gl.domElement) {
@@ -52,13 +49,12 @@ export const useDebugCameraInput = (enabled = true) => {
       }
     };
 
-    gl.domElement.addEventListener("click", handleCanvasClick);
     gl.domElement.addEventListener("mousemove", handleMouseMove);
     document.addEventListener("pointerlockchange", handlePointerLockChange);
 
     return () => {
       unregisterCanvas();
-      gl.domElement.removeEventListener("click", handleCanvasClick);
+      unbindPointerLock();
       gl.domElement.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("pointerlockchange", handlePointerLockChange);
       unsubscribe();

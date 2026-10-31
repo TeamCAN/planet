@@ -568,6 +568,59 @@ class ProgressionAuthorityTest {
         assertThat(runtime.progressionRequest("a", "p", "progressionDebugGrant", JSON.createObjectNode().put("experience", 20))
                 .orElseThrow().state().offer()).isNotNull();
     }
+    @Test void debugLevelsUseRealOffersAndStopAtTheLevelCap() throws Exception {
+        progress("p").addExperience(5);
+        var state = runtime.progressionRequest("a", "p", "progressionDebugGrant", JSON.createObjectNode().put("levels", 1)).orElseThrow().state();
+        assertThat(state.level()).isEqualTo(2);
+        assertThat(state.experience()).isZero();
+        assertThat(state.pendingChoices()).isEqualTo(1);
+        assertThat(state.offer()).isNotNull();
+        state = runtime.progressionRequest("a", "p", "progressionDebugGrant", JSON.createObjectNode().put("levels", 10)).orElseThrow().state();
+        assertThat(state.level()).isEqualTo(12);
+        assertThat(state.pendingChoices()).isEqualTo(11);
+        state = runtime.progressionRequest("a", "p", "progressionDebugGrant", JSON.createObjectNode().put("levels", 99)).orElseThrow().state();
+        assertThat(state.level()).isEqualTo(PlayerProgression.MAX_LEVEL);
+    }
+
+    @Test void debugInvulnerabilityBlocksRealHitsAndSpeedStacksWithoutChangingUpgradeRanks() throws Exception {
+        rival("q", 10);
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
+        progress("q").debugSetRank("SWIFT", 2);
+        var state = runtime.progressionRequest("a", "q", "progressionDebugGrant",
+                JSON.createObjectNode().put("invulnerable", true).put("moveSpeedMultiplier", 3)).orElseThrow().state();
+        assertThat(state.debug().invulnerable()).isTrue();
+        assertThat(state.stats().moveSpeedMultiplier()).isCloseTo(1.16 * 3, org.assertj.core.data.Offset.offset(.00001));
+        var shot = playerShot(1, "q", "RIFLE");
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        runtime.applyHitscanCandidate("a", "p", shot);
+        assertThat(health().get("q")).isEqualTo(100);
+        runtime.progressionRequest("a", "q", "progressionDebugGrant", JSON.createObjectNode().put("invulnerable", false).put("moveSpeedMultiplier", 1));
+        now.addAndGet(200); player("p"); rival("q", 10);
+        shot = playerShot(2, "q", "RIFLE");
+        assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
+        runtime.applyHitscanCandidate("a", "p", shot);
+        assertThat(health().get("q")).isEqualTo(91);
+        assertThat(progress("q").rank(SWIFT)).isEqualTo(2);
+        runtime.progressionRequest("a", "q", "progressionDebugGrant", JSON.createObjectNode().put("invulnerable", true).put("moveSpeedMultiplier", 4));
+        runtime.requestPlayerDeath("a", "q"); // Explicit respawn still works while testing invulnerability.
+        assertThat(health().get("q")).isZero();
+        assertThat(progress("q").snapshot(now.get()).debug()).isEqualTo(new PlayerProgression.DebugSettings(false, 1));
+    }
+
+    @Test void invalidDebugSettingsCannotApplyLevelsOrPartiallyEnableInvulnerability() throws Exception {
+        for (var invalid : List.of(
+                JSON.createObjectNode().put("moveSpeedMultiplier", 11),
+                JSON.createObjectNode().put("moveSpeedMultiplier", Double.NaN),
+                JSON.createObjectNode().put("invulnerable", "yes"),
+                JSON.createObjectNode().put("levels", 1.5),
+                JSON.createObjectNode().put("levels", 100))) {
+            invalid.put("experience", 20);
+            assertThat(runtime.progressionRequest("a", "p", "progressionDebugGrant", invalid).orElseThrow().result()).isEqualTo("INVALID_CHOICE");
+            assertThat(progress("p").snapshot(0).level()).isEqualTo(1);
+            assertThat(progress("p").snapshot(0).debug()).isEqualTo(new PlayerProgression.DebugSettings(false, 1));
+        }
+    }
+
     // ---- Weapon paths ----
     void enemyAt(String id, double hp, double x, double z) throws Exception {
         Map<String, AtomicReference<EnemySnapshot>> enemies = field(runtime, "a", "enemies");

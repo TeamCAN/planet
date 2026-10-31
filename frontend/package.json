@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test:audio": "tsx src/scripts/_test-audio-loading.ts && node scripts/test-audio-browser.mjs",
+    "test:gameplay-leva": "tsx src/scripts/_test-gameplay-teleport.ts && node scripts/test-gameplay-leva-browser.mjs",
+    "test:camera-pointer-lock": "tsx src/scripts/_test-camera-pointer-lock.ts && tsx src/scripts/_test-escape-menu-input.ts && tsx src/scripts/_test-movement-input.ts && node scripts/test-camera-pointer-lock-browser.mjs",
     "test:landing-fog": "tsx src/scripts/_test-landing-fog.ts",
     "test:grenade-bounce": "tsx src/scripts/_test-grenade-bounce.ts",
     "test:explosion-fx": "tsx src/scripts/_test-explosive-network.ts && node scripts/test-explosion-fx-browser.mjs",

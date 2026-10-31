@@ -35,5 +35,5 @@ export function useWeaponRecoilLeva() {
       step: 0.5,
       onChange: (value) => updateWeaponRecoilSettings("PISTOL", { recoilRecovery: value }),
     },
-  }));
+  }), { collapsed: true });
 }
