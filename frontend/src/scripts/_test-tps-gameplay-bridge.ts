@@ -7,6 +7,8 @@ import type { World as RapierWorld, Collider } from '@dimforge/rapier3d-compat';
 import type { World } from 'koota';
 import type { WebGPURenderer } from 'three/webgpu';
 import { IsPlayer } from '@/core/traits/IsPlayer';
+import { SnowballRef } from '@/core/traits/SnowballRef';
+import type { Mesh } from 'three';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
@@ -64,6 +66,18 @@ export function snapshot() {
 
 export function die() { usePlayerDeathStore.getState().triggerDeath('environment'); }
 export function getGameplayRenderState() { return contexts().state; }
+export function snowVisualSnapshot() {
+  const { state, ecs } = contexts();
+  const group = state?.scene.getObjectByName('snowball-skid-marks');
+  const trail = group?.children.find(object => (object as Mesh).isMesh) as Mesh | undefined;
+  const snowballs: { id: string; body: number; enabled: boolean; score: number; radius: number }[] = [];
+  ecs?.query(SnowballRef).updateEach(([ball]) => snowballs.push({
+    id: ball.id, body: ball.rigidBody.handle, enabled: ball.rigidBody.isEnabled(), score: ball.score, radius: ball.radius,
+  }));
+  return { snowballs, trail: trail ? { mesh: trail.uuid, geometry: trail.geometry.uuid,
+    material: (Array.isArray(trail.material) ? trail.material[0] : trail.material).uuid,
+    visible: trail.visible, count: trail.geometry.drawRange.count } : null };
+}
 let restoreCollider: (() => void) | null = null;
 export function failControllerSetup() {
   const { ecs } = contexts();

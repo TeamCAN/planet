@@ -1,0 +1,356 @@
+{
+  "date": "2026-10-31",
+  "environment": {
+    "origin": "http://127.0.0.1:3000",
+    "build": "Vite development",
+    "renderer": "WebGPU",
+    "viewport": [
+      960,
+      640
+    ],
+    "browser": "Chrome/156.0.8078.74"
+  },
+  "scope": "Investigation only; game implementation unchanged. Temporary guest accounts were cleaned up.",
+  "limitations": [
+    "Random spawn and live room conditions; comparisons are diagnostic, not controlled same-location benchmarks.",
+    "Single guest: real remote-player model arrival was not exercised.",
+    "Blizzard forced only in the test guest local state; an actual lightning strike was not confirmed.",
+    "Existing startup Canvas null.addEventListener exception remains; whole-page success is false.",
+    "Sampling stops before CPU profiler stop/serialization."
+  ],
+  "runs": [
+    {
+      "run": "baseline",
+      "entryMs": 24538.3,
+      "afterReveal": {
+        "durationMs": 41118.1,
+        "maxFrameIntervalMs": 644.4,
+        "intervalsOver50Ms": 9,
+        "intervalsOver1000Ms": 0,
+        "pipelines": [
+          {
+            "atMs": 3736.0,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 28000.4,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 29768.4,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 29771.7,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 35538.3,
+            "path": "Celestial visuals/gameplay-celestials/Group/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicMaterial"
+          }
+        ]
+      },
+      "firstMovement": {
+        "durationMs": 5006.7,
+        "maxFrameIntervalMs": 277.8,
+        "intervalsOver50Ms": 2,
+        "intervalsOver1000Ms": 0,
+        "pipelines": [
+          {
+            "atMs": 334.7,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          }
+        ]
+      },
+      "firstBoost": {
+        "durationMs": 1811.0,
+        "maxFrameIntervalMs": 55.4,
+        "intervalsOver50Ms": 1,
+        "intervalsOver1000Ms": 0,
+        "pipelines": []
+      },
+      "respawn": {
+        "durationMs": 15582.2,
+        "maxFrameIntervalMs": 644.4,
+        "intervalsOver50Ms": 5,
+        "intervalsOver1000Ms": 0,
+        "pipelines": [
+          {
+            "atMs": 2464.5,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 4232.5,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 4235.8,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 10002.4,
+            "path": "Celestial visuals/gameplay-celestials/Group/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicMaterial"
+          }
+        ]
+      },
+      "remoteCount": 0,
+      "allActionMarkersAlive": true,
+      "startupErrors": [
+        "TypeError: Cannot read properties of null (reading 'addEventListener')"
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\snow-stutter-investigation\\tps-gameplay-webgpu-snow-stutter-baseline-capture.json"
+    },
+    {
+      "run": "weather",
+      "entryMs": 25283.1,
+      "afterReveal": {
+        "durationMs": 66282.3,
+        "maxFrameIntervalMs": 633.3,
+        "intervalsOver50Ms": 9,
+        "intervalsOver1000Ms": 0,
+        "pipelines": [
+          {
+            "atMs": 3709.5,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 53079.3,
+            "path": "Scene/local-player-visual/local-player-dissolve/Object3D/Group/Group/Group/player-hit-reaction/Group/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 53178.4,
+            "path": "Scene/local-player-visual/local-player-dissolve/Object3D/Group/Group/Group/player-hit-reaction/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 53205.4,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 54250.1,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 54253.3,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 55037.3,
+            "path": "Celestial visuals/gameplay-celestials/Group/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicMaterial"
+          }
+        ]
+      },
+      "firstMovement": {
+        "durationMs": 5016.5,
+        "maxFrameIntervalMs": 277.6,
+        "intervalsOver50Ms": 3,
+        "intervalsOver1000Ms": 0,
+        "pipelines": [
+          {
+            "atMs": 334.7,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          }
+        ]
+      },
+      "firstBoost": {
+        "durationMs": 1813.4,
+        "maxFrameIntervalMs": 627.8,
+        "intervalsOver50Ms": 1,
+        "intervalsOver1000Ms": 0,
+        "pipelines": []
+      },
+      "respawn": {
+        "durationMs": 15716.8,
+        "maxFrameIntervalMs": 633.3,
+        "intervalsOver50Ms": 4,
+        "intervalsOver1000Ms": 0,
+        "pipelines": [
+          {
+            "atMs": 2513.8,
+            "path": "Scene/local-player-visual/local-player-dissolve/Object3D/Group/Group/Group/player-hit-reaction/Group/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 2612.9,
+            "path": "Scene/local-player-visual/local-player-dissolve/Object3D/Group/Group/Group/player-hit-reaction/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 2639.9,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 3684.6,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 3687.8,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 4471.8,
+            "path": "Celestial visuals/gameplay-celestials/Group/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicMaterial"
+          }
+        ]
+      },
+      "remoteCount": 0,
+      "allActionMarkersAlive": true,
+      "startupErrors": [
+        "TypeError: Cannot read properties of null (reading 'addEventListener')"
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\snow-stutter-investigation\\tps-gameplay-webgpu-snow-stutter-weather-capture.json",
+      "blizzard": {
+        "durationMs": 25012.9,
+        "maxFrameIntervalMs": 44.5,
+        "intervalsOver50Ms": 0,
+        "intervalsOver1000Ms": 0,
+        "pipelines": []
+      }
+    },
+    {
+      "run": "no-skidmarks",
+      "entryMs": 25703.0,
+      "afterReveal": {
+        "durationMs": 41243.5,
+        "maxFrameIntervalMs": 677.8,
+        "intervalsOver50Ms": 6,
+        "intervalsOver1000Ms": 0,
+        "pipelines": [
+          {
+            "atMs": 27856.7,
+            "path": "Scene/local-player-visual/local-player-dissolve/Object3D/Group/Group/Group/player-hit-reaction/Group/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 27950.4,
+            "path": "Scene/local-player-visual/local-player-dissolve/Object3D/Group/Group/Group/player-hit-reaction/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 27984.1,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 28838.8,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 28842.8,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          }
+        ]
+      },
+      "firstMovement": {
+        "durationMs": 5003.9,
+        "maxFrameIntervalMs": 16.7,
+        "intervalsOver50Ms": 0,
+        "intervalsOver1000Ms": 0,
+        "pipelines": []
+      },
+      "firstBoost": {
+        "durationMs": 1807.0,
+        "maxFrameIntervalMs": 327.8,
+        "intervalsOver50Ms": 1,
+        "intervalsOver1000Ms": 0,
+        "pipelines": []
+      },
+      "respawn": {
+        "durationMs": 15668.4,
+        "maxFrameIntervalMs": 677.8,
+        "intervalsOver50Ms": 4,
+        "intervalsOver1000Ms": 0,
+        "pipelines": [
+          {
+            "atMs": 2281.6,
+            "path": "Scene/local-player-visual/local-player-dissolve/Object3D/Group/Group/Group/player-hit-reaction/Group/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 2375.3,
+            "path": "Scene/local-player-visual/local-player-dissolve/Object3D/Group/Group/Group/player-hit-reaction/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 2409.0,
+            "path": "Scene/local-player-visual/local-player-dissolve/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshStandardNodeMaterial"
+          },
+          {
+            "atMs": 3263.7,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          },
+          {
+            "atMs": 3267.7,
+            "path": "Scene/local-player-visual/local-player-dissolve/player-wind/Group/Mesh",
+            "camera": "BasicCamera",
+            "material": "MeshBasicNodeMaterial"
+          }
+        ]
+      },
+      "remoteCount": 0,
+      "allActionMarkersAlive": true,
+      "startupErrors": [
+        "TypeError: Cannot read properties of null (reading 'addEventListener')"
+      ],
+      "rawCapture": "C:\\Users\\jino9\\.codex\\visualizations\\2026\\10\\31\\01a19019-120f-7863-89c2-630989eb7b2c\\snow-stutter-investigation\\tps-gameplay-webgpu-snow-stutter-no-skidmarks-capture.json"
+    }
+  ]
+}
