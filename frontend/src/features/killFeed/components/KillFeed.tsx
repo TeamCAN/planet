@@ -22,13 +22,19 @@ export default function KillFeed() {
         <ol className="kill-feed" aria-label="킬 로그" style={{ '--kill-feed-life': `${KILL_FEED_ENTRY_MS}ms` } as CSSProperties}>
             {entries.map(({ id, killerId, victimId }) => {
                 const involvesMe = killerId === localPlayerId || victimId === localPlayerId;
+                const killerName = nameOf(killerId);
+                const victimName = nameOf(victimId);
                 return (
-                    <li key={id} className={`kill-feed__row${involvesMe ? ' kill-feed__row--mine' : ''}`}>
-                        <Player name={nameOf(killerId)} color={colorOf(killerId)} />
-                        <svg className="kill-feed__icon" viewBox="0 0 16 16" aria-label="처치">
-                            <circle cx="8" cy="8" r="6" />
-                        </svg>
-                        <Player name={nameOf(victimId)} color={colorOf(victimId)} />
+                    <li key={id} className={`kill-feed__row${involvesMe ? ' kill-feed__row--mine' : ''}`}
+                        aria-label={`${killerName}님이 ${victimName}님을 처치`}>
+                        <Player name={killerName} color={colorOf(killerId)} />
+                        <span className="kill-feed__action" aria-hidden="true">
+                            <svg className="kill-feed__icon" viewBox="0 0 16 16">
+                                <path d="M2 8h12M9 3l5 5-5 5" />
+                            </svg>
+                            처치
+                        </span>
+                        <Player name={victimName} color={colorOf(victimId)} />
                     </li>
                 );
             })}
@@ -38,9 +44,9 @@ export default function KillFeed() {
 
 function Player({ name, color }: { name: string; color: string }) {
     return (
-        <span className="kill-feed__player" style={{ '--player-color': color } as CSSProperties}>
+        <span className="kill-feed__player" title={name} style={{ '--player-color': color } as CSSProperties}>
             <i className="kill-feed__color" aria-hidden="true" />
-            {name}
+            <span className="kill-feed__name">{name}</span>
         </span>
     );
 }

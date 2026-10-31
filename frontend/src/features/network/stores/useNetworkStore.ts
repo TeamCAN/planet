@@ -23,6 +23,7 @@ export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 export const useNetworkStore = create<{
   playerId: string; roomId: string; roomPlanet: string; connectionState: ConnectionState; connectionCheckComplete: boolean; spawnRequestId: number; initialSyncRoomId: string;
   playerColors: Record<string, string>;
+  playerKills: Record<string, number>;
   pendingLocalRecovery: { transform: NetworkTransform; snowball?: SnowballSyncPayload; preserveHeading?: boolean } | null;
   pendingKnockback: { position: NetworkTransform['position']; ackId: string } | null;
   lastKnockbackAckId: string;
@@ -54,7 +55,7 @@ export const useNetworkStore = create<{
   requestBalanceSync: (() => void) | null;
   // null resets the server balance to its built-in defaults.
   saveBalance: ((enemy: Record<string, unknown> | null) => void) | null;
-}>(() => ({ playerId: '', roomId: '', roomPlanet: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '', playerColors: {},
+}>(() => ({ playerId: '', roomId: '', roomPlanet: '', connectionState: 'disconnected', connectionCheckComplete: false, spawnRequestId: 0, initialSyncRoomId: '', playerColors: {}, playerKills: {},
   pendingLocalRecovery: null, pendingKnockback: null, lastKnockbackAckId: '',
   requestPlanetSession: null,
   canSendActivity: null,

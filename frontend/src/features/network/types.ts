@@ -198,7 +198,7 @@ export interface PlayerDamagePayload {
     initialSync?: boolean;
     hp: number;
     damage: number;
-    // 사망(hp 0) 이벤트일 때 서버가 판정한 킬러(최근 5초 안의 마지막 확정 눈덩이 가격자)
+    // 사망 시 서버가 판정한 처치자 (Ember: 치명타 공격자, Snow: 최근 눈덩이 가격자)
     killerId?: string | null;
 }
 
@@ -250,6 +250,7 @@ export interface ItemDebugSpawnPayload {
 
 // 신규 클라이언트에게 전송되는 전체 게임 상태 스냅샷
 export interface InitialSyncPayload {
+    playerKills?: Record<string, number>;
     knockbackAcks?: Record<string, string>;
     inactivePlayerIds?: string[];
     snowAlgorithmVersion?: number;
@@ -269,6 +270,7 @@ export interface InitialSyncPayload {
 
 // 호스트가 매 틱 브로드캐스트하는 배치 상태 (transform + snowball 통합)
 export interface WorldStateData {
+    playerKills?: Record<string, number>;
     transforms: Record<string, NetworkTransform>;
     snowballs: Record<string, SnowballSyncPayload>;
     // 이번 틱에 새로 부여된 스폰 무적의 남은 시간(ms)

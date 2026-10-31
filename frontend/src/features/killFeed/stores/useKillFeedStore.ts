@@ -20,8 +20,8 @@ let nextId = 0;
 const expiryTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
 /**
- * 눈덩이 킬 로그. 킬러는 서버가 판정한다 — 사망 이벤트(player:damage, hp 0)에 서버가
- * 최근 5초 안의 마지막 확정 가격자를 killerId로 실어 방 전체에 보낸다.
+ * 플레이어 킬 로그. 킬러는 서버가 판정한다 — 사망 이벤트(player:damage, hp 0)에 서버가
+ * Ember의 치명타 공격자 또는 Snow의 최근 확정 가격자를 killerId로 실어 방 전체에 보낸다.
  */
 export const useKillFeedStore = create<KillFeedState>((set) => ({
     entries: [],

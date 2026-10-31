@@ -26,8 +26,9 @@ export function processPlayerDamageSystem(world?: World) {
   const events = pendingPlayerDamages.splice(0);
   for (const { playerId, hp, damage, initialSync, maxHealth = 100, healthRevision, killerId, sourcePosition, damageKind } of events) {
     // 스냅샷으로 들어온 사망 상태는 방금 일어난 킬이 아니다.
-    const reportKill = () => {
-      if (hp === 0 && !initialSync && playerId && typeof killerId === "string") {
+    const reportKill = (previousRevision: number) => {
+      if (hp === 0 && !initialSync && playerId && typeof killerId === "string"
+        && (healthRevision === undefined || healthRevision < 0 || healthRevision > previousRevision)) {
         useKillFeedStore.getState().push(killerId, playerId);
       }
     };
@@ -47,7 +48,7 @@ export function processPlayerDamageSystem(world?: World) {
           hitStore.push(playerId, direction, damage);
         }
       }
-      reportKill();
+      reportKill(previousRevision);
       if (hp === 0) {
         useCrackStackStore.getState().clear(playerId);
         useRemoteSnowballStore.getState().removeSnowball(playerId);
@@ -61,7 +62,7 @@ export function processPlayerDamageSystem(world?: World) {
     if (healthRevision !== undefined && healthRevision >= 0 && healthRevision < previousRevision) continue;
     usePlayerStatsStore.setState({ health: hp, maxHealth,
       serverHealthRevision: healthRevision !== undefined && healthRevision >= 0 ? healthRevision : previousRevision });
-    reportKill();
+    reportKill(previousRevision);
     if (hp === 0 || initialSync || (damage === 0 && hp === maxHealth)) {
       useDamageFeedbackStore.getState().clear();
       usePlayerHitStore.getState().remove(playerId ?? useNetworkStore.getState().playerId ?? "local");
