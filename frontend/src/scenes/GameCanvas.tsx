@@ -1,3 +1,4 @@
+import EmberScoreboard from "@/features/ui/components/EmberScoreboard";
 import { Canvas } from "@react-three/fiber"
 import { Suspense, useLayoutEffect } from "react"
 import { renderSettings, keyboardControlMap } from "@/global/constants";
@@ -88,9 +89,10 @@ export default function GameCanvas() {
       </div>
       <div className={`game-hud-reveal${isTransitionComplete ? ' game-hud-reveal--active' : ''}`}>
         {currentScene === "PLANET" && <SnowballScoreboard />}
+        {currentScene === "EMBER_PLANET" && <EmberScoreboard />}
         {(currentScene === "PLANET" || currentScene === "EMBER_PLANET") && <PlayerCompass />}
         {currentScene === "PLANET" && <SnowHud />}
-        {currentScene === "PLANET" && <KillFeed />}
+        {(currentScene === "PLANET" || currentScene === "EMBER_PLANET") && <KillFeed />}
         {currentScene === "PLANET" && <PlanetControlsHint />}
         <PlanetUiModeSwitch />
         {currentScene === "PLANET" && <WeatherScreenOverlay />}

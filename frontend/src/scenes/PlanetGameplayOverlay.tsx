@@ -1,3 +1,4 @@
+import EmberScoreboard from "@/features/ui/components/EmberScoreboard";
 import { useEffect, useState } from "react"
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { useProgress } from "@react-three/drei";
@@ -61,9 +62,10 @@ export default function PlanetGameplayOverlay() {
       {needsLoading && <LoadingScreen worldReady={resourcesReady} waitForPlayer />}
       <div className={`game-hud-reveal${showHud ? ' game-hud-reveal--active' : ''}`} inert={!showHud} aria-hidden={!showHud}>
         {isSnow && <SnowballScoreboard />}
+        {currentScene === "EMBER_PLANET" && <EmberScoreboard />}
         <PlayerCompass />
         {isSnow && <SnowHud />}
-        {isSnow && <KillFeed />}
+        {(isSnow || currentScene === "EMBER_PLANET") && <KillFeed />}
         {isSnow && <PlanetControlsHint />}
         <PlanetUiModeSwitch />
         {isSnow && <WeatherScreenOverlay />}
