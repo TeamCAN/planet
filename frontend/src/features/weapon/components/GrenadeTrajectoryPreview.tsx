@@ -135,12 +135,14 @@ export function GrenadeTrajectoryPreview() {
     <>
       <instancedMesh
         ref={pointsRef}
+        userData={{ prepareForGameplay: true }}
         args={[pointGeometry, pointMaterial, MAX_PREVIEW_POINTS]}
         visible={false}
         frustumCulled={false}
       />
       <instancedMesh
         ref={impactRingRef}
+        userData={{ prepareForGameplay: true }}
         args={[impactRingGeometry, impactRingMaterial, IMPACT_RING_POINTS]}
         visible={false}
         frustumCulled={false}

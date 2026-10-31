@@ -26,17 +26,20 @@ import { usePlanetReturnStore } from '../scenes/stores/usePlanetReturnStore';
 import { useCameraStore } from '../features/camera/stores/useCameraStore';
 import { useDamageFeedbackStore } from '../features/player/damage/useDamageFeedbackStore';
 import { pendingPlayerDamages, queuePlayerDamage } from '../features/network/networkEventQueue';
+import { prepareGameplayViews } from '../features/graphic/gpuPreparation/gameplayPreparation';
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 const frames = () => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 function check(value: unknown, message: string) { if (!value) throw new Error(message); }
 type Advance = (time: number) => void;
 
-function Driver({ ready }: { ready: (advance: Advance) => void }) {
+function Driver({ ready }: { ready: (advance: Advance, scene: THREE.Scene) => void }) {
   const advance = useThree(state => state.advance);
-  useLayoutEffect(() => ready(advance), [ready, advance]);
+  const scene = useThree(state => state.scene);
+  const active = useLoadingStore(state => state.isTransitionComplete);
+  useLayoutEffect(() => ready(advance, scene), [ready, advance, scene]);
   useFrame(({ gl, scene, camera }) => gl.render(scene, camera), 1);
-  return createElement(Fragment, null, createElement(NetworkEventDrainer), createElement(RearViewRenderer));
+  return createElement(Fragment, null, createElement(NetworkEventDrainer), createElement(RearViewRenderer, { enabled: active }));
 }
 
 /** Real ECS -> network drainer -> HUD and R3F render-component path, with a small local scene. */
@@ -83,15 +86,24 @@ export async function testRearViewIntegrationBrowser(forceWebGL: boolean) {
   usePlanetReturnStore.setState({ phase: 'idle' });
   useCameraStore.setState({ basicCameraRef: camera, isDebugCamera: false });
   const hudRoot = createDomRoot(hud);
-  let resolveReady!: (advance: Advance) => void;
-  const ready = new Promise<Advance>(resolve => { resolveReady = resolve; });
+  let resolveReady!: (advance: Advance, scene: THREE.Scene) => void;
+  const ready = new Promise<{ advance: Advance; scene: THREE.Scene }>(resolve => {
+    resolveReady = (advance, scene) => resolve({ advance, scene });
+  });
   root.render(createElement(WorldProvider, { world, children: createElement(GraphicsRuntimeContext.Provider, { value: runtime }, createElement(Driver, { ready: resolveReady })) }));
   hudRoot.render(createElement(DamageIndicator));
   const hiddenDescriptor = Object.getOwnPropertyDescriptor(document, 'hidden');
   try {
-    const advance = await ready; await frames();
+    const { advance, scene } = await ready; await frames();
     const tick = () => advance(performance.now() / 1000);
-    tick(); check(rearRenders === 1, 'live component must render a rear view');
+    useLoadingStore.setState({ isTransitionComplete: false }); await frames();
+    tick(); check(rearRenders === 0, 'inactive landing must not render the rear view');
+    await prepareGameplayViews(scene, camera, operation => operation(), () => false);
+    check(rearRenders === 1, 'the mounted inactive component must prepare its rear pass before reveal');
+    await prepareGameplayViews(scene, camera, operation => operation(), () => false);
+    check(rearRenders === 1, 'repeated readiness checks must reuse the prepared rear pass');
+    useLoadingStore.setState({ isTransitionComplete: true }); await frames();
+    tick(); check(rearRenders === 2 && targets.size === 1, 'landing must retain the prepared rear camera and target');
     const hit = { playerId: 'integration-local', hp: 290, maxHealth: 300, damage: 10, healthRevision: 1,
       sourcePosition: { x: 0, y: 500, z: 10 }, damageKind: 'HITSCAN' as const };
     queuePlayerDamage(hit); tick(); await frames();
@@ -132,6 +144,6 @@ export async function testRearViewIntegrationBrowser(forceWebGL: boolean) {
     useCameraStore.setState({ basicCameraRef: null }); useDamageFeedbackStore.getState().clear(); pendingPlayerDamages.length = 0;
   }
   check(disposals === 2, 'unmount must dispose the replacement target');
-  return { backend, passed: ['ECS damage to HUD', '300 HP feedback', 'camera-relative live arcs', 'replay suppression', 'live settings toggle',
+  return { backend, passed: ['inactive landing preparation and reuse', 'retained prepared pass on reveal', 'ECS damage to HUD', '300 HP feedback', 'camera-relative live arcs', 'replay suppression', 'live settings toggle',
     'target recreation/disposal', 'death/respawn', 'tab visibility', 'spawn loading', 'scene transitions', 'GPU validation'] };
 }

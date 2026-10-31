@@ -55,6 +55,7 @@ const items = new Group();
 items.name = 'item-field';
 items.visible = false;
 scene.add(items);
+const dormant = new Group(); dormant.visible = false; dormant.userData.prepareForGameplay = true; scene.add(dormant);
 const light = new DirectionalLight();
 light.castShadow = true;
 light.shadow.intensity = 0.25;
@@ -76,6 +77,7 @@ const assertRestored = () => {
   });
   assert.equal(player.visible, false);
   assert.equal(items.visible, false);
+  assert.equal(dormant.visible, false);
   assert.equal(mesh.visible, false);
   assert.equal(mesh.frustumCulled, true);
   assert.equal(light.shadow.intensity, 0.25);
@@ -90,6 +92,7 @@ const unregister = registerSceneViewPreparation(scene, () => {
   assert.ok(frames.every((frame) => frame.position.lengthSq() === 0 && frame.scale.x === 1));
   assert.equal(player.visible, true);
   assert.equal(items.visible, true, 'Item batches must be included in landing preparation');
+  assert.equal(dormant.visible, true, 'Final main and rear views must include dormant gameplay pools');
   assert.equal(mesh.visible, true, 'Hidden snow LOD must be rendered during landing preparation');
   assert.equal(mesh.frustumCulled, true, 'Landing preparation must retain camera frustum culling');
   assert.equal(light.shadow.intensity, 1);

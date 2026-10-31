@@ -142,7 +142,7 @@ function createWindRibbonVisual() {
   };
 }
 
-export default function PlayerWindEffect() {
+export default function PlayerWindEffect({ active = true }: { active?: boolean }) {
   const world = useWorld();
   const gustRefs = useRef<(THREE.Group | null)[]>([]);
   const gustStatesRef = useRef<GustSlotState[]>(
@@ -163,6 +163,15 @@ export default function PlayerWindEffect() {
   }, [geometry, gustVisuals]);
 
   useFrame((_, delta) => {
+    if (!active) {
+      windEffectActiveRef.current = false;
+      gustStatesRef.current.forEach((slot, index) => {
+        slot.duration = 0;
+        const gust = gustRefs.current[index];
+        if (gust) gust.visible = false;
+      });
+      return;
+    }
     const elapsed = elapsedRef.current + Math.min(delta, 0.1);
     elapsedRef.current = elapsed;
     let hasPlayer = false;
@@ -255,7 +264,7 @@ export default function PlayerWindEffect() {
   });
 
   return (
-    <group>
+    <group name="player-wind" visible={active} userData={{ prepareForGameplay: true }}>
       {Array.from({ length: GUST_SLOT_COUNT }, (_, index) => (
         <group
           key={`wind-gust-${index}`}

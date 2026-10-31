@@ -5,7 +5,9 @@ import { useItemEffectStore } from '../features/items/stores/useItemEffectStore'
 import { isGameplayPlanet, keepsSession, sessionPlanet } from '../features/network/sessionPlanet';
 import { SessionEventGate } from '../features/network/combatProtocol';
 import { pendingItemPickups, pendingItemDebugSpawns, queueItemPickup, queueItemDebugSpawn,
-  resetServerSnapshots } from '../features/network/networkEventQueue';
+  pendingRemoteTransforms, pendingPeerRemovals, resetServerSnapshots } from '../features/network/networkEventQueue';
+import { prepareRemotePlayerVisuals } from '../features/player/prepareRemotePlayerVisuals';
+import { useRemotePlayerStore } from '../features/player/stores/useRemotePlayerStore';
 
 for (const scene of ['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']) {
   assert.equal(isGameplayPlanet(scene), false, `${scene} must not start auto-match`);
@@ -38,6 +40,17 @@ queueItemDebugSpawn({ slotId: 'old-debug', itemType: 'SPEED_BOOST', position: { 
 resetServerSnapshots();
 assert.equal(pendingItemPickups.length, 0);
 assert.equal(pendingItemDebugSpawns.length, 0);
+const staged = { position: { x: 0, y: 500, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scene: 'EMBER_PLANET' };
+pendingRemoteTransforms.set('prepare-peer', staged);
+pendingRemoteTransforms.set('departed-peer', staged);
+pendingPeerRemovals.add('departed-peer');
+useRemotePlayerStore.getState().updateRemotePlayer('departed-peer', staged);
+prepareRemotePlayerVisuals();
+assert.equal(useRemotePlayerStore.getState().remotePlayers['prepare-peer'], staged);
+assert.equal(useRemotePlayerStore.getState().remotePlayers['departed-peer'], undefined);
+assert.equal(pendingRemoteTransforms.size, 2, 'visual preparation must preserve the gameplay queue');
+assert.ok(pendingPeerRemovals.has('departed-peer'), 'visual preparation must not consume departures');
+pendingRemoteTransforms.clear(); pendingPeerRemovals.clear();
 useChatStore.getState().addMessage({ id: 'old-chat', senderId: 'old-player', senderName: 'Old',
   channel: 'global', content: 'Previous session', timestamp: 1 });
 useItemEffectStore.getState().applyEffect('SPEED_BOOST');

@@ -53,11 +53,18 @@ export function EmberPlanetGameplaySystems({ active = true, renderPlanet = true,
   return (
     <>
       {renderBackground && <><color attach="background" args={["#29313b"]} /><fog attach="fog" args={["#c0b398", 70, 380]} /></>}
-      {active && <><EmberWind /><EmberLeafWeather /></>}
+      {active && <EmberWind />}
+      <EmberLeafWeather active={active} />
       <SphericalGravitySystem gravityStrength={9.81} active={active} />
       <WorldTick active={active} />
       <PhysicsTick active={active} />
-      {active && <><WeaponGameplayTick /><SkillEffects terrain={getEmberTerrainChunks()} /><ShieldBubbles /><AutoAttackDrones /><EnemyGameplayTick /></>}
+      {active && <WeaponGameplayTick />}
+      <EnemyGameplayTick />
+      <group visible={active} userData={{ prepareForGameplay: true }}>
+        <SkillEffects active={active} terrain={getEmberTerrainChunks()} />
+        <ShieldBubbles active={active} />
+        <AutoAttackDrones active={active} />
+      </group>
       <NetworkTick active={active && gameplayRevealed} />
       <NetworkEventDrainer active={active && gameplayRevealed} />
       <RearViewRenderer enabled={active} />
@@ -65,7 +72,7 @@ export function EmberPlanetGameplaySystems({ active = true, renderPlanet = true,
       {renderPlanet && <EmberPlanetWorldRenderer />}
       {renderBackground && <CloudField radius={planetSettings.radius + 680} opacity={0.23} />}
       {active && <PlayerBiomeTracker terrain={getEmberTerrainChunks()} />}
-      {active && <EnemySpawner />}
+      <EnemySpawner active={active} />
       <EnemyProjectileRenderer />
       <EnemyWeakPointMarkers />
       {active && <EnemyDropItemBridge />}
@@ -76,7 +83,7 @@ export function EmberPlanetGameplaySystems({ active = true, renderPlanet = true,
       <GrenadeTrajectoryPreview />
       <GrenadeRenderer />
       <GrenadeExplosionFxRenderer />
-      <RemotePlayersRenderer />
+      <RemotePlayersRenderer gameplayScene="EMBER_PLANET" active={active} />
     </>
   );
 }

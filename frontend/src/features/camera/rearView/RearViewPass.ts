@@ -40,6 +40,8 @@ export class RearViewPass {
     this.overlayCamera.position.z = 1;
     this.frame.renderOrder = 0;
     this.image.renderOrder = 1;
+    this.image.frustumCulled = false;
+    this.frameEdges.forEach(edge => { edge.frustumCulled = false; });
     this.frame.add(...this.frameEdges);
     this.overlay.add(this.frame, this.image);
   }
@@ -53,7 +55,7 @@ export class RearViewPass {
   }
 
   /** The caller submits this after the main scene. Renderer and scene changes are scoped to this call. */
-  render(renderer: WebGPURenderer, scene: Scene, now: number, presentation?: RearViewPresentation): void {
+  render(renderer: WebGPURenderer, scene: Scene, now: number, presentation?: RearViewPresentation, prepareOnly = false): Promise<void> | undefined {
     if (this.disposed) return;
     if (presentation?.settings?.enabled === false) { this.invalidate(); return; }
     const target = renderer.getRenderTarget();
@@ -141,6 +143,12 @@ export class RearViewPass {
       this.frameEdges[1].scale.set(rect.width + 2, 1, 1);
       this.frameEdges[2].scale.set(1, rect.height, 1);
       this.frameEdges[3].scale.set(1, rect.height, 1);
+      // Prepare against the real output format without drawing over the lobby canvas.
+      if (prepareOnly) {
+        this.overlay.updateMatrixWorld(true);
+        this.overlayCamera.updateMatrixWorld(true);
+        return renderer.compileAsync(this.overlay, this.overlayCamera);
+      }
       renderer.render(this.overlay, this.overlayCamera);
     } finally {
       renderer.autoClear = autoClear;

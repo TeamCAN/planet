@@ -20,7 +20,7 @@ const _reference = new THREE.Vector3();
  * 내 드론은 보유 증강으로, 남의 드론은 최근에 관측된 자동 공격으로 띄운다.
  * 고정 인스턴스 풀이라 드론이 생기거나 사라져도 씬 노드가 바뀌지 않는다.
  */
-export function AutoAttackDrones() {
+export function AutoAttackDrones({ active = true }: { active?: boolean }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
   const eyes = useRef<THREE.InstancedMesh>(null);
   const scratch = useRef({
@@ -32,6 +32,7 @@ export function AutoAttackDrones() {
 
   useFrame(({ clock }) => {
     if (!bodies.current || !eyes.current) return;
+    if (!active) { bodies.current.count = 0; eyes.current.count = 0; return; }
     const now = performance.now();
     const time = clock.elapsedTime;
     const { dummy, base, up, side, forward } = scratch.current;

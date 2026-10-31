@@ -65,16 +65,27 @@ try {
     runtime.injectIntoGlobalHook(window); window.$RefreshReg$ = () => {}; window.$RefreshSig$ = () => type => type;
     window.__vite_plugin_react_preamble_installed__ = true;
   })()`);
-  const report = { capturedAt: new Date().toISOString(), rendering: [], canvas: [], integration: [], performance: [], settings: null, mobile: null };
+  const report = { capturedAt: new Date().toISOString(), actualGameplay: false, mode: 'Local browser fixtures', rendering: [], canvas: [], integration: [], performance: [], settings: null, mobile: null };
   for (const forceWebGL of process.argv.includes('--settings-only') ? [] : [true, false]) {
     report.rendering.push(await evaluate(`import('/src/scripts/_test-rear-view-browser.ts').then(m => m.testRearViewBrowser(${forceWebGL}))`));
     report.canvas.push(await evaluate(`import('/src/scripts/_test-rear-view-canvas-browser.ts').then(m => m.testRearViewCanvasBrowser(${forceWebGL}))`));
     report.integration.push(await evaluate(`import('/src/scripts/_test-rear-view-integration-browser.ts').then(m => m.testRearViewIntegrationBrowser(${forceWebGL}))`));
+    report.atmosphere ??= [];
+    report.atmosphere.push(await evaluate(`import('/src/scripts/_test-atmosphere-lifecycle-browser.ts').then(m => m.testAtmosphereLifecycleBrowser(${forceWebGL}))`));
     report.performance.push(await evaluate(`import('/src/scripts/_measure-rear-view-browser.ts').then(m => m.measureRearViewBrowser(${forceWebGL}))`));
     if (!forceWebGL && [report.rendering.at(-1), report.canvas.at(-1), report.integration.at(-1), report.performance.at(-1)].some(value => value.backend !== 'webgpu'))
       throw new Error('WebGPU validation requires an actual WebGPU backend; WebGL fallback is not sufficient.');
     console.log(`Rear view rendering, integration and measurement completed: ${forceWebGL ? 'WebGL' : 'WebGPU'}`);
   }
+  if (process.argv.includes('--rendering-only')) {
+    if (browserErrors.length) throw new Error(browserErrors.join('\n'));
+    const reportPath = resolve(root, '../docs/performance/tps-first-use-preparation.json');
+    await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
+    console.log(JSON.stringify(report.rendering, null, 2));
+    console.log(`Report: ${reportPath}`);
+    await send('Browser.close').catch(() => undefined);
+    process.exitCode = 0;
+  } else {
   report.settings = await evaluate("import('/src/scripts/_test-rear-view-settings-browser.ts').then(m => m.testRearViewSettingsBrowser())");
   const artifacts = resolve(root, '../backend/build'); await mkdir(artifacts, { recursive: true });
   const captureEditor = async (label, touch) => {
@@ -111,4 +122,5 @@ try {
   if (report.rendering.length) { console.log(JSON.stringify(report.performance, null, 2)); console.log(`Report: ${reportPath}`); }
   else console.log('Rear view settings, native mouse and touch dragging passed.');
   await send('Browser.close').catch(() => undefined);
+  }
 } finally { socket?.close(); chrome.kill(); vite.kill(); }

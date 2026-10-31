@@ -5,23 +5,27 @@ import RemotePlayerRenderer from '@/features/player/RemotePlayerRenderer';
 import { StunParticleSystems } from '@/features/graphic/effects/StunParticleSystems';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { visibleRemotePeerIds } from './remotePlayerVisibility';
+import { useFrame } from '@react-three/fiber';
+import { prepareRemotePlayerVisuals } from './prepareRemotePlayerVisuals';
 
-function RemotePlayerEntry({ peerId }: { peerId: string }) {
+function RemotePlayerEntry({ peerId, active }: { peerId: string; active: boolean }) {
   const transform = useRemotePlayerStore.getState().remotePlayers[peerId];
   if (!transform) return null;
 
-  return <RemotePlayerRenderer peerId={peerId} initialTransform={transform} />;
+  return <RemotePlayerRenderer peerId={peerId} initialTransform={transform} active={active} />;
 }
 
-export default function RemotePlayersRenderer() {
+export default function RemotePlayersRenderer({ gameplayScene, active = true }: { gameplayScene?: string; active?: boolean } = {}) {
   const myPeerId = useNetworkStore((state) => state.playerId);
   const currentScene = useSceneStore(state => state.currentScene);
+  const targetScene = gameplayScene ?? currentScene;
+  useFrame(() => { if (!active && gameplayScene) prepareRemotePlayerVisuals(); }, 1);
   const remotePeerIds = useRemotePlayerStore(useShallow((state) => (
-    visibleRemotePeerIds(state.remotePlayers, currentScene, myPeerId)
+    visibleRemotePeerIds(state.remotePlayers, targetScene, myPeerId)
   )));
 
-  return <>
+  return <group name="remote-player-visuals" visible={active} userData={{ prepareForGameplay: Boolean(gameplayScene) }}>
     <StunParticleSystems />
-    {remotePeerIds.map((peerId) => <RemotePlayerEntry key={peerId} peerId={peerId} />)}
-  </>;
+    {remotePeerIds.map((peerId) => <RemotePlayerEntry key={peerId} peerId={peerId} active={active} />)}
+  </group>;
 }

@@ -1036,7 +1036,7 @@ function LobbyReadySignal({
       if (gameplayActive) {
         // Direct restoration has no selection/landing plan. Prepare the live
         // player camera and shadows before allowing the loading screen to fade.
-        await prepareLandingScene(scene, camera, gl, prepareSceneView);
+        await prepareLandingScene(scene, camera, gl, prepareSceneView, undefined, () => cancelled);
         return;
       }
       const position = useSpawnStore.getState().landingPosition;
@@ -1067,7 +1067,7 @@ function LobbyReadySignal({
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (cancelled) return;
-      await targetView(() => prepareLandingScene(scene, gameplayCamera, gl, prepareSceneView));
+      await prepareLandingScene(scene, gameplayCamera, gl, prepareSceneView, targetView, () => cancelled);
     };
     void enqueueGpuPreparation(gl, prepare, () => cancelled).then(async () => {
       if (cancelled) return;

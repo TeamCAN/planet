@@ -13,6 +13,9 @@ export function withGameplayBackground<T>(scene: Scene, celestialScene: Scene, o
   set(gameplay, true);
   set(lobby, false);
   set(scene.getObjectByName('lobby-moon-light'), false);
+  // Light IDs are part of Three's shader cache key. This fill light disappears
+  // on entry; leaving it in prewarm invalidates every prepared world material.
+  set(scene.getObjectByName('planet-select-camera-fill'), false);
   set(celestial, true);
   celestial?.children.forEach((object) => set(object, true));
   try { return operation(); }

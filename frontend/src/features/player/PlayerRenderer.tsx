@@ -424,7 +424,7 @@ const Player = ({
         <group ref={groupRef} name="local-player-dissolve" visible={spawnRevealReady}>
           <PlayerBiomeTracker />
           {spawnRevealReady && <PlayerMovementVFX enabled={active && !isDead} />}
-          {spawnRevealReady && active && !isDead && <PlayerWindEffect />}
+          {spawnRevealReady && <PlayerWindEffect active={active && !isDead} />}
           <RigidBody
             ref={rbRef}
             type="kinematicPosition"

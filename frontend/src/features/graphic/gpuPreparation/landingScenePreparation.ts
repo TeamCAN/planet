@@ -1,20 +1,27 @@
 import { Camera, Object3D, Scene, type LightShadow } from 'three';
+import { prepareGameplayObjects, prepareGameplayViews, type PreparationView } from './gameplayPreparation';
 
 export const LANDING_FRAME_NAMES = ['landing-planet-placement', 'landing-planet-spin', 'landing-planet-content'];
 
 /** All mutations are restored synchronously, even when the GPU fence is async. */
-export function withLandingSceneView<T>(scene: Scene, render: () => T, revealObjects = true): T {
+export function withLandingSceneView<T>(scene: Scene, render: () => T, revealObjects = true, revealGameplayObjects = false): T {
   const frames = LANDING_FRAME_NAMES.map((name) => scene.getObjectByName(name))
     .filter((object): object is Object3D => Boolean(object));
   const transforms = frames.map((object) => ({
     object, position: object.position.clone(), quaternion: object.quaternion.clone(), scale: object.scale.clone(),
   }));
-  const visibility: { object: Object3D; visible: boolean }[] = [];
+  const visibility: { object: Object3D; visible: boolean; frustumCulled: boolean }[] = [];
+  const gameplayObjects = new Set<Object3D>();
   const shadows: { shadow: LightShadow; intensity: number }[] = [];
   scene.traverse((object) => {
-    if (revealObjects && (object.name === 'local-player-visual' || object.name === 'local-player-dissolve' || object.name === 'item-field' || object.userData.snowShellSubchunk !== undefined)) {
-      visibility.push({ object, visible: object.visible });
+    const gameplayObject = revealGameplayObjects && (object.userData.prepareForGameplay === true
+      || (object.parent !== null && gameplayObjects.has(object.parent)));
+    if (gameplayObject) gameplayObjects.add(object);
+    if (revealObjects && (object.name === 'local-player-visual' || object.name === 'local-player-dissolve' || object.name === 'item-field' || object.userData.snowShellSubchunk !== undefined
+      || (gameplayObject && !(object as Object3D & { isLight?: boolean }).isLight))) {
+      visibility.push({ object, visible: object.visible, frustumCulled: object.frustumCulled });
       object.visible = true;
+      if (gameplayObject && 'geometry' in object) object.frustumCulled = false;
     }
     const shadow = (object as Object3D & { shadow?: LightShadow }).shadow;
     if (object.castShadow && shadow) {
@@ -37,7 +44,10 @@ export function withLandingSceneView<T>(scene: Scene, render: () => T, revealObj
       object.quaternion.copy(quaternion);
       object.scale.copy(scale);
     }
-    for (const { object, visible } of visibility) object.visible = visible;
+    for (const { object, visible, frustumCulled } of visibility) {
+      object.visible = visible;
+      object.frustumCulled = frustumCulled;
+    }
     for (const { shadow, intensity } of shadows) {
       shadow.intensity = intensity;
       shadow.needsUpdate = true;
@@ -76,7 +86,14 @@ export async function prepareLandingScene(
   camera: Camera,
   renderer: LandingPreparationRenderer,
   renderView: (scene: Scene, camera: Camera) => Promise<void>,
+  withView: PreparationView = operation => operation(),
+  isCancelled: () => boolean = () => false,
 ): Promise<void> {
+  // Include dormant pools in the final main/rear views, after their bounded
+  // object preparation. Ordinary terrain batches keep their existing scope.
+  const gameplayView: PreparationView = operation => withView(() => withLandingSceneView(scene, operation, true, true));
+  await prepareGameplayObjects(scene, camera, gameplayView, isCancelled);
+  if (isCancelled()) return;
   type CsmFrame = {
     camera: Camera | null;
     updateFrustums: () => void;
@@ -108,12 +125,13 @@ export async function prepareLandingScene(
         shadowStates.push({ shadow, needsUpdate: shadow.needsUpdate });
         shadow.needsUpdate = true;
       }
-      fence = withLandingSceneView(scene, () => renderView(scene, camera));
+      fence = gameplayView(() => renderView(scene, camera));
     } finally {
       for (const { shadow, needsUpdate } of shadowStates) shadow.needsUpdate = needsUpdate;
       for (const { node, camera: originalCamera } of csmFrames) { node.camera = originalCamera; node.updateFrustums(); }
     }
     await fence;
+    if (!isCancelled()) await prepareGameplayViews(scene, camera, gameplayView, isCancelled);
   } finally {
     // The next normal frame must restore the preview's shadow map.
     renderer.shadowMap.needsUpdate = true;

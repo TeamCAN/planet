@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { HeldWeaponModel } from "@/features/weapon/HeldWeaponModel";
+import { WEAPON_ORDER } from './weaponDefs';
 import { useProgressionStore } from "@/features/progression/useProgressionStore";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
 import {
@@ -53,7 +54,9 @@ export default function PlayerHeldWeaponRenderer() {
 
   return (
     <group ref={groupRef} userData={{ excludeFromRearView: true }}>
-      <HeldWeaponModel weaponId={weaponId} secondaryWeaponId={secondaryWeaponId} />
+      {WEAPON_ORDER.map(id => <group key={id} visible={id === weaponId} userData={{ prepareForGameplay: true }}>
+        <HeldWeaponModel weaponId={id} secondaryWeaponId={secondaryWeaponId} />
+      </group>)}
     </group>
   );
 }

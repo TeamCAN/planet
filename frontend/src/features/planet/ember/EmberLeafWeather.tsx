@@ -30,7 +30,7 @@ const emissionDirection = new THREE.Vector3();
 const previousVelocity = new THREE.Vector3();
 const acceleration = new THREE.Vector3();
 
-export default function EmberLeafWeather() {
+export default function EmberLeafWeather({ active = true }: { active?: boolean }) {
   const world = useWorld();
   const geometry = useMemo(() => createWatercolorLeafGeometry(), []);
   const density = useGraphicsRuntime().effective.values.particles.density;
@@ -40,6 +40,7 @@ export default function EmberLeafWeather() {
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   useFrame(({ camera }, delta) => {
+    if (!active) { emissionBudget.current = 0; hadVelocity.current = false; return; }
     observer.copy(camera.position);
     world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
       observer.copy(character.visualPosition);

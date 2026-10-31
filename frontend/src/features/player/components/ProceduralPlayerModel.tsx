@@ -33,24 +33,10 @@ type ProceduralPlayerModelProps = {
 };
 
 type BlinkShader = ReturnType<typeof createInvulnerabilityBlinkShader>;
-const sharedBlinkShaders = new Map<string, BlinkShader>();
-
-function getSharedBlinkShader(baseColor: THREE.ColorRepresentation): BlinkShader {
-  const key = new THREE.Color(baseColor).getHexString();
-  let shader = sharedBlinkShaders.get(key);
-  if (!shader) {
-    shader = createInvulnerabilityBlinkShader({ baseColor, materialState: true });
-    sharedBlinkShaders.set(key, shader);
-  }
-  return shader;
-}
-
-function useBlinkShader(baseColor: THREE.ColorRepresentation): BlinkShader {
-  return useMemo(
-    () => getSharedBlinkShader(baseColor),
-    [baseColor],
-  );
-}
+// Color is a material uniform: new enemy/player colors reuse the prepared graph.
+const sharedBlinkShader: BlinkShader = createInvulnerabilityBlinkShader({
+  baseColor: '#ffffff', materialState: true, useMaterialColor: true,
+});
 
 const EYE_COLOR = '#202a44';
 const EYE_HIGHLIGHT_COLOR = '#f8fbfc';
@@ -87,9 +73,9 @@ export function ProceduralPlayerModel({
   const inverseRotation = useMemo(() => new THREE.Quaternion(), []);
   const slimeRef = useRef<THREE.Group>(null);
   const faceRef = useRef<THREE.Group>(null);
-  const bodyBlinkShader = useBlinkShader(bodyColor);
-  const eyeBlinkShader = useBlinkShader(EYE_COLOR);
-  const highlightBlinkShader = useBlinkShader(EYE_HIGHLIGHT_COLOR);
+  const bodyBlinkShader = sharedBlinkShader;
+  const eyeBlinkShader = sharedBlinkShader;
+  const highlightBlinkShader = sharedBlinkShader;
 
   // Each material refers to this model's state, while all models reuse color graphs.
   const blinkState = useMemo(() => new BlinkMaterialState(), []);
@@ -155,6 +141,7 @@ export function ProceduralPlayerModel({
               receiveShadow
             >
               <StandardNodeMaterial
+                color={bodyColor}
                 userData={{ blink: blinkState }}
                 ref={primaryMaterialRef}
                 colorNode={bodyBlinkShader.colorNode}
@@ -165,8 +152,8 @@ export function ProceduralPlayerModel({
             </RoundedBox>
             <group ref={faceRef} position={[0, 0, BODY_HALF_HEIGHT + 0.006]}>
               <CharacterEyes preset={look.eyes}
-                material={<StandardNodeMaterial userData={{ blink: blinkState }} colorNode={eyeBlinkShader.colorNode} roughness={0.72} />}
-                highlight={<StandardNodeMaterial userData={{ blink: blinkState }} colorNode={highlightBlinkShader.colorNode} emissive={EYE_HIGHLIGHT_COLOR} emissiveIntensity={0.08} roughness={0.72} />}
+                material={<StandardNodeMaterial color={EYE_COLOR} userData={{ blink: blinkState }} colorNode={eyeBlinkShader.colorNode} roughness={0.72} />}
+                highlight={<StandardNodeMaterial color={EYE_HIGHLIGHT_COLOR} userData={{ blink: blinkState }} colorNode={highlightBlinkShader.colorNode} emissive={EYE_HIGHLIGHT_COLOR} emissiveIntensity={0.08} roughness={0.72} />}
               />
             </group>
             <group position={[0, BODY_HALF_HEIGHT, 0]}><CharacterHat preset={look.hat} /></group>
