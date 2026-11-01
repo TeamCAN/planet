@@ -201,7 +201,7 @@ export const SECONDARY_WEAPON_DEFS: Record<SecondaryWeaponId, SecondaryWeaponDef
     aimFov: 18,
   },
   KATANA: {
-    ...SECONDARY_BASE, label: "Katana", fireMode: "single", fireRate: 1, magazineSize: 1, reloadTime: 0, range: 15.4,
+    ...SECONDARY_BASE, label: "Katana", fireMode: "single", fireRate: 1 / 1.5, magazineSize: 1, reloadTime: 0, range: 15.4,
     recoilPitch: 0, recoilRecovery: 13, hipSpreadDeg: 0, adsSpreadDeg: 0, adsRecoilMultiplier: 1,
     dashDistance: 15.4, playerDamage: 70,
   },
