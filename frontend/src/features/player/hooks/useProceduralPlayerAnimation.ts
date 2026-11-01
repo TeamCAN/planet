@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { createSurfaceQueryContext, PhysicsService } from '@/global/utils/PhysicsService';
 import { visualAnimationInterval } from '../visualAnimationLod';
+import type { RemoteAvatarVisualState } from '../remoteAvatarCulling';
 
 type CurveKey = readonly [phase: number, value: number];
 
@@ -20,6 +21,7 @@ type ProceduralPlayerAnimationOptions = {
   resetKey?: string | number;
   sampleGround?: boolean;
   visualLod?: boolean;
+  visualStateRef?: RefObject<RemoteAvatarVisualState>;
 };
 
 const HOP_HEIGHT = 0.4;
@@ -96,6 +98,7 @@ export function useProceduralPlayerAnimation({
   resetKey = 0,
   sampleGround = true,
   visualLod = false,
+  visualStateRef,
 }: ProceduralPlayerAnimationOptions) {
   const { world: rapierWorld } = useRapier();
   const phaseRef = useRef(0);
@@ -141,7 +144,8 @@ export function useProceduralPlayerAnimation({
       visualElapsed.current += delta;
       const model = root.matrixWorld.elements, camera = state.camera.matrixWorld.elements;
       const dx = model[12] - camera[12], dy = model[13] - camera[13], dz = model[14] - camera[14];
-      if (visualElapsed.current < visualAnimationInterval(dx * dx + dy * dy + dz * dz)) return;
+      const interval = Math.max(visualAnimationInterval(dx * dx + dy * dy + dz * dz), visualStateRef?.current.animationInterval ?? 0);
+      if (visualElapsed.current < interval) return;
       delta = Math.min(visualElapsed.current, 0.1);
       visualElapsed.current = 0;
     } else visualElapsed.current = 0;

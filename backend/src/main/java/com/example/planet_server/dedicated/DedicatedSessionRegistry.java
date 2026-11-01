@@ -23,7 +23,7 @@ import com.example.planet_server.dedicated.rtdb.DedicatedSessionStore;
 @Component
 public class DedicatedSessionRegistry implements InitializingBean {
 	private static final Logger log = LoggerFactory.getLogger(DedicatedSessionRegistry.class);
-	private static final int DEFAULT_MAX_PLAYERS = 8;
+	private static final int DEFAULT_MAX_PLAYERS = 20;
 	private static final String DEFAULT_AUTO_SESSION_NAME = "자동 세션";
 
 	private final DedicatedSessionStore store;

@@ -7,6 +7,9 @@ import { useSceneStore } from '@/scenes/stores/useSceneStore';
 import { visibleRemotePeerIds } from './remotePlayerVisibility';
 import { useFrame } from '@react-three/fiber';
 import { prepareRemotePlayerVisuals } from './prepareRemotePlayerVisuals';
+import { updateRemoteAvatarCulling } from './remoteAvatarCulling';
+import { FRAME_PRIORITY } from '@/global/framePriorities';
+import { beginCpuSection, endCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 function RemotePlayerEntry({ peerId, active }: { peerId: string; active: boolean }) {
   const transform = useRemotePlayerStore.getState().remotePlayers[peerId];
@@ -20,6 +23,12 @@ export default function RemotePlayersRenderer({ gameplayScene, active = true }: 
   const currentScene = useSceneStore(state => state.currentScene);
   const targetScene = gameplayScene ?? currentScene;
   useFrame(() => { if (!active && gameplayScene) prepareRemotePlayerVisuals(); }, 1);
+  useFrame(({ camera }) => {
+    if (!active) return;
+    const scope = beginCpuSection('Remote avatar culling');
+    try { updateRemoteAvatarCulling(camera); }
+    finally { endCpuSection(scope); }
+  }, FRAME_PRIORITY.remoteAvatarCulling);
   const remotePeerIds = useRemotePlayerStore(useShallow((state) => (
     visibleRemotePeerIds(state.remotePlayers, targetScene, myPeerId)
   )));

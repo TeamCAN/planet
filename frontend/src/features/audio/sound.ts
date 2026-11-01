@@ -26,6 +26,8 @@ export interface PlaySoundOptions {
   maxDistance?: number;
   rolloffFactor?: number;
   distanceCurve?: "quadratic";
+  /** Discard stationary one-shot requests outside their audible radius, before loading or allocating nodes. */
+  cullOutsideRange?: boolean;
   signal?: AbortSignal;
 }
 
@@ -39,6 +41,18 @@ class SoundService {
   private musicVolume = 1;
   private sourcePosition = new THREE.Vector3();
   private listenerPosition = new THREE.Vector3();
+
+  private outsideAudibleRange(listener: THREE.AudioListener, options: PlaySoundOptions) {
+    // Moving/looping sources may become audible later. Local non-spatial feedback must also remain intact.
+    if (!options.cullOutsideRange || options.loop || options.parent || !options.position) return false;
+    const distance = options.maxDistance ?? 100;
+    if (!Number.isFinite(distance) || distance <= 0) return false;
+    listener.getWorldPosition(this.listenerPosition);
+    const dx = options.position.x - this.listenerPosition.x;
+    const dy = options.position.y - this.listenerPosition.y;
+    const dz = options.position.z - this.listenerPosition.z;
+    return dx * dx + dy * dy + dz * dz >= distance * distance;
+  }
 
   private applyVolume(item: ActiveSound) {
     const { audio } = item;
@@ -107,8 +121,11 @@ class SoundService {
     const entry = soundCatalog[name];
     const revision = this.playbackRevision;
     try {
+      if (options.signal?.aborted || this.outsideAudibleRange(listener, options)) return null;
       const buffer = await this.load(entry.url);
       if (this.listener !== listener || revision !== this.playbackRevision || options.signal?.aborted) return null;
+      // The listener can move while a cold asset is loading.
+      if (this.outsideAudibleRange(listener, options)) return null;
       const audio: THREE.Audio<GainNode | PannerNode> = options.position || options.parent ? new THREE.PositionalAudio(listener) : new THREE.Audio(listener);
       if (audio instanceof THREE.PositionalAudio) {
         // Linear reaches silence at maxDistance; inverse never reaches silence.

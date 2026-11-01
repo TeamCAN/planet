@@ -37,11 +37,16 @@ try {
   assert.equal(teleportToPlayer(ecs, 'target'), '대상 플레이어가 없거나 이동할 수 없는 상태입니다');
   useRemotePlayerStore.getState().updateRemoteHealth('target', 100, 2);
   usePlayerDeathStore.setState({ status: 'dead' });
-  assert.equal(teleportToPlayer(ecs, 'target'), 'TPS에서 생존 중일 때만 이동할 수 있습니다');
+  assert.equal(teleportToPlayer(ecs, 'target'), '행성에서 생존 중일 때만 이동할 수 있습니다');
   usePlayerDeathStore.setState({ status: 'alive' });
+  useSceneStore.setState({ currentScene: 'PLANET' });
+  assert.equal(teleportToPlayer(ecs, 'target'), '대상 플레이어가 없거나 이동할 수 없는 상태입니다', 'cross-planet target rejected');
+  useRemotePlayerStore.getState().updateRemotePlayer('target', { scene: 'PLANET', position: { x: 0, y: 500, z: 10 }, rotation: { x: 0, y: 0, z: 0, w: 1 } });
+  assert.equal(teleportToPlayer(ecs, 'target'), '대상 플레이어 옆으로 이동했습니다', 'Snow teleport supported');
+  assert.equal(sent, 2);
   physics.createCollider(RAPIER.ColliderDesc.ball(20).setTranslation(0, 500, 10));
   physics.step();
   assert.equal(teleportToPlayer(ecs, 'target'), '대상 주변에 이동할 빈 공간이 없습니다');
-  assert.equal(sent, 1, 'failed teleports never publish a transform');
+  assert.equal(sent, 2, 'failed teleports never publish a transform');
   console.log('Player teleport: nearby placement, velocity reset, network sync, missing/dead target and occupied-space rejection passed');
 } finally { character.dispose(); ecs.destroy(); physics.free(); }

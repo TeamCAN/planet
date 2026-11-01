@@ -1,0 +1,14 @@
+{
+  "passed": [
+    "real full/near/full/near cascade cadence",
+    "frozen far cascade transforms",
+    "near character map updated every frame",
+    "fresh maps after teleport"
+  ],
+  "shadowDraws": [
+    28,
+    17,
+    28,
+    17
+  ]
+}

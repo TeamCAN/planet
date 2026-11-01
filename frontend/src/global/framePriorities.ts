@@ -6,6 +6,7 @@ export const FRAME_PRIORITY = {
   weaponSimulation: -2,
   hitscan: 0.5,
   heldWeapon: 0.75,
+  remoteAvatarCulling: 0.9,
   render: 1,
   rearView: 1.1,
 } as const;

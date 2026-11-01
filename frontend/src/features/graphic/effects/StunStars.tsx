@@ -1,6 +1,7 @@
 import { Billboard } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type RefObject } from "react";
+import type { RemoteAvatarVisualState } from '@/features/player/remoteAvatarCulling';
 import * as THREE from "three";
 import { useVFXStore } from "r3f-vfx";
 import { getPlayerStunRemainingMs } from "@/features/player/playerStun";
@@ -70,7 +71,7 @@ function OrbitStar({ geometry, index, playerId }: { geometry: THREE.ExtrudeGeome
   );
 }
 
-export function StunStars({ playerId }: { playerId: string }) {
+export function StunStars({ playerId, visualStateRef }: { playerId: string; visualStateRef?: RefObject<RemoteAvatarVisualState> }) {
   const rootRef = useRef<THREE.Group>(null);
   const orbitRef = useRef<THREE.Group>(null);
   const appearRef = useRef(0);
@@ -84,6 +85,13 @@ export function StunStars({ playerId }: { playerId: string }) {
   const ringHighlight = useMemo(() => createOrbitTube(0.68, 0.34, 0.014, 0.16, 1.55), []);
 
   useFrame(({ clock }, delta) => {
+    if (visualStateRef && !visualStateRef.current.visible) {
+      if (rootRef.current) rootRef.current.visible = false;
+      wasActiveRef.current = false;
+      appearRef.current = 0;
+      trailTimerRef.current = 0;
+      return;
+    }
     const remaining = getPlayerStunRemainingMs(playerId);
     const active = remaining > 0;
     if (!active && appearRef.current === 0 && !wasActiveRef.current) return;

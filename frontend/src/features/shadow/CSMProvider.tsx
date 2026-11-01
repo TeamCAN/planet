@@ -5,6 +5,10 @@ import { useGraphicsRuntime } from '@/features/graphic/settings/GraphicsRuntimeC
 import { NEAR_SHADOW_ONLY_LAYER, SHADOW_ONLY_LAYER } from './shadowLayers';
 import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
 import { GraphicsCSMShadowNode } from './GraphicsCSMShadowNode';
+import { useSceneStore } from '@/scenes/stores/useSceneStore';
+import { ShadowUpdateSchedule } from './shadowUpdateSchedule';
+import { markShadowFrameWork } from './shadowFrameWork';
+import { recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 
 type Props = {
   shadowsActive?: boolean;
@@ -39,6 +43,7 @@ export function CSMProvider({
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
   const csmRef = useRef<GraphicsCSMShadowNode | null>(null);
   const cameraProjectionKeyRef = useRef('');
+  const shadowSchedule = useRef(new ShadowUpdateSchedule());
 
   useLayoutEffect(() => {
     const light = new THREE.DirectionalLight(lightColor, lightIntensity);
@@ -90,19 +95,33 @@ export function CSMProvider({
     csmRef.current?.setShadowUpdatesActive(shadowsActive);
   }, [settings, shadowsActive, runtime]);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, gl, clock }) => {
     runtime.run(() => {
       const light = lightRef.current;
       if (!light) return;
+      const csm = csmRef.current;
+      // Snow's growing ball and dash camera can reach any cascade. Keeping only
+      // cascade zero fresh is insufficient for its moving/rolling self-shadow.
+      const scene = useSceneStore.getState().currentScene;
+      const continuous = scene === 'PLANET' || scene === 'SNOW';
+      // Ember retains distant-map reuse; near character shadows stay fresh.
+      const updateShadows = csm ? shadowSchedule.current.requested(camera, shadowsActive,
+        continuous || gl.shadowMap.autoUpdate, gl.shadowMap.needsUpdate || !csm.mainFrustum) : shadowsActive;
+      markShadowFrameWork(gl, clock.elapsedTime, Boolean(csm && updateShadows));
+      if (csm && shadowsActive) recordCpuCounter(updateShadows ? 'Shadow full refresh' : 'Shadow near-only refresh', 1);
+      if (csm) {
+        csm.setShadowUpdatesActive(shadowsActive, updateShadows);
+        gl.shadowMap.needsUpdate = false;
+      }
       // WebGPU는 renderer 대신 개별 shadow의 갱신 플래그 참조
       light.shadow.autoUpdate = false;
       light.shadow.needsUpdate = shadowsActive;
       // 움직이는 태양과 그림자 카메라에 맞춘 캐스케이드 갱신
-      csmRef.current?.lights.forEach((cascadeLight) => {
+      csmRef.current?.lights.forEach((cascadeLight, index) => {
         const shadow = cascadeLight.shadow;
         if (!shadow) return;
         shadow.autoUpdate = false;
-        shadow.needsUpdate = shadowsActive;
+        shadow.needsUpdate = shadowsActive && (index === 0 || updateShadows);
       });
       const state = getLightState?.();
       if (state) {
@@ -117,7 +136,7 @@ export function CSMProvider({
           if (cascadeLight.shadow) cascadeLight.shadow.intensity = shadowIntensity;
         });
       }
-      const csm = csmRef.current;
+      csm?.setVegetationShadowCascades(scene === 'EMBER_PLANET' ? 2 : Infinity);
       if (!csm) {
         if (!settings.enabled) return;
         fallbackLightDirection.subVectors(light.position, light.target.position).normalize();

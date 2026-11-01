@@ -11,6 +11,7 @@ import {
 import { getRearViewPresentation, type RearViewPresentation } from './rearViewPresentation';
 import { RearViewSceneRegistry } from './RearViewSceneRegistry';
 import { WaterNodeMaterial } from '@/features/graphic/materials/WaterMaterial';
+import { RearViewUpdateSchedule } from './rearViewUpdateSchedule';
 
 const FRAME_COLOR = new Color('#a9b6bf');
 const HIT_COLOR = new Color('#ff5148');
@@ -31,7 +32,7 @@ export class RearViewPass {
   private readonly viewport = new Vector4();
   private readonly scissor = new Vector4();
   private readonly registry = new RearViewSceneRegistry();
-  private lastUpdatedAt = -Infinity;
+  private readonly updateSchedule = new RearViewUpdateSchedule(REAR_VIEW_INTERVAL_MS);
   private disposed = false;
   private outputTransform: string | null = null;
 
@@ -47,15 +48,19 @@ export class RearViewPass {
   }
 
   needsUpdate(now: number): boolean {
-    return !this.disposed && now - this.lastUpdatedAt >= REAR_VIEW_INTERVAL_MS;
+    return !this.disposed && this.updateSchedule.needsUpdate(now);
+  }
+
+  shouldUpdate(now: number, busy: boolean): boolean {
+    return !this.disposed && this.updateSchedule.shouldUpdate(now, busy);
   }
 
   invalidate(): void {
-    this.lastUpdatedAt = -Infinity;
+    this.updateSchedule.invalidate();
   }
 
   /** The caller submits this after the main scene. Renderer and scene changes are scoped to this call. */
-  render(renderer: WebGPURenderer, scene: Scene, now: number, presentation?: RearViewPresentation, prepareOnly = false): Promise<void> | undefined {
+  render(renderer: WebGPURenderer, scene: Scene, now: number, presentation?: RearViewPresentation, prepareOnly = false, deferSceneUpdate = false): Promise<void> | undefined {
     if (this.disposed) return;
     if (presentation?.settings?.enabled === false) { this.invalidate(); return; }
     const target = renderer.getRenderTarget();
@@ -71,7 +76,7 @@ export class RearViewPass {
     try {
       renderer.setMRT(null);
       renderer.setScissorTest(false);
-      if (this.needsUpdate(now)) {
+      if (this.needsUpdate(now) && !deferSceneUpdate) {
         const hidden: { object: Object3D; visible: boolean }[] = [];
         const shadows: { shadow: LightShadow; autoUpdate: boolean; needsUpdate: boolean }[] = [];
         const waterDepth = new Map<WaterNodeMaterial, number>();
@@ -96,7 +101,7 @@ export class RearViewPass {
           renderer.outputColorSpace = ColorManagement.workingColorSpace;
           renderer.setRenderTarget(this.target);
           renderer.render(scene, this.camera);
-          this.lastUpdatedAt = now;
+          this.updateSchedule.didUpdate(now);
         } finally {
           hidden.forEach(({ object, visible }) => { object.visible = visible; });
           shadows.forEach(({ shadow, autoUpdate: update, needsUpdate }) => {

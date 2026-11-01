@@ -14,5 +14,6 @@ export function playWeaponFireSound(
     position,
     maxDistance: 250,
     distanceCurve: 'quadratic',
+    cullOutsideRange: true,
   });
 }

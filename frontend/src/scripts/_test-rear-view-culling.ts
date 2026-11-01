@@ -20,10 +20,19 @@ updateCullingSystem(world, main, root);
 assert.equal(front.visible, true); assert.equal(rear.visible, false);
 assert.deepEqual(target.visibleIndices, [0]);
 const savedPosition = target.lastCameraPosition.clone(), savedProjection = target.lastProjectionView.clone();
+// A resident planet can be hidden by a parent while retaining its individual flags.
+const inactivePlanet = new Group(); inactivePlanet.visible = false;
+const inactiveRoot = new Group(); inactivePlanet.add(inactiveRoot);
+const inactiveInstances = new InstancedMesh(geometry, undefined, 2); inactiveRoot.add(inactiveInstances);
+const inactiveTarget = createInstancedCullingTarget([inactiveInstances], inactiveRoot, matrices, { ...options, viewRole: 'main' });
+world.spawn(Cullable(inactiveTarget));
+const inactivePosition = inactiveTarget.lastCameraPosition.clone();
 for (const fails of [false, true]) {
   const render = () => withRearViewCulling(world, back, () => {
     assert.equal(front.visible, false); assert.equal(rear.visible, true, 'behind-main terrain must appear in rear view');
     assert.deepEqual(target.visibleIndices, [1], 'rear-only instances must be uploaded');
+    assert.deepEqual(inactiveTarget.visibleIndices, [0, 1], 'rear view must not compact a hidden resident planet');
+    assert.deepEqual(inactiveTarget.lastCameraPosition, inactivePosition, 'hidden planet caches stay untouched');
     if (fails) throw new Error('render failed');
   });
   if (fails) assert.throws(render, /render failed/); else render();

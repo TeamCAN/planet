@@ -4,8 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test:session-bots": "node scripts/local-session-bots.mjs",
+    "measure:session-client": "node scripts/measure-session-client.mjs",
+    "test:remote-culling": "tsx src/scripts/_test-remote-avatar-culling.ts && tsx src/scripts/_test-rear-view-culling.ts",
     "test:audio": "tsx src/scripts/_test-audio-loading.ts && node scripts/test-audio-browser.mjs",
-    "test:gameplay-leva": "tsx src/scripts/_test-gameplay-teleport.ts && node scripts/test-gameplay-leva-browser.mjs",
+    "test:gameplay-leva": "tsx src/scripts/_test-gameplay-teleport.ts && tsx src/scripts/_test-session-bots.ts && node scripts/test-gameplay-leva-browser.mjs",
     "test:camera-pointer-lock": "tsx src/scripts/_test-camera-pointer-lock.ts && tsx src/scripts/_test-escape-menu-input.ts && tsx src/scripts/_test-movement-input.ts && node scripts/test-camera-pointer-lock-browser.mjs",
     "test:landing-fog": "tsx src/scripts/_test-landing-fog.ts",
     "test:grenade-bounce": "tsx src/scripts/_test-grenade-bounce.ts",

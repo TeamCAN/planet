@@ -1,5 +1,6 @@
 import { Mesh, type Object3D, type LightShadow, type Material, type Scene } from 'three';
 import { WaterNodeMaterial } from '@/features/graphic/materials/WaterMaterial';
+import { beginCpuSection, endCpuSection, recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 
 /** Rebuild candidate lists only when the scene hierarchy changes. */
 export class RearViewSceneRegistry {
@@ -13,19 +14,23 @@ export class RearViewSceneRegistry {
 
   refresh(scene: Scene): void {
     if (this.scene === scene && !this.dirty) return;
-    this.dispose();
-    this.scene = scene;
-    scene.traverse(object => {
-      this.watched.push(object);
-      object.addEventListener('childadded', this.invalidate);
-      object.addEventListener('childremoved', this.invalidate);
-      if (object.userData.excludeFromRearView) this.excluded.push(object);
-      const shadow = (object as Object3D & { shadow?: LightShadow }).shadow;
-      if (shadow) this.shadows.push(shadow);
-      const mesh = object as Mesh;
-      if (mesh.isMesh && this.materials(mesh).some(material => material instanceof WaterNodeMaterial)) this.waterMeshes.push(mesh);
-    });
-    this.dirty = false;
+    const scope = beginCpuSection('Rear registry rebuild');
+    try {
+      this.dispose();
+      this.scene = scene;
+      scene.traverse(object => {
+        this.watched.push(object);
+        object.addEventListener('childadded', this.invalidate);
+        object.addEventListener('childremoved', this.invalidate);
+        if (object.userData.excludeFromRearView) this.excluded.push(object);
+        const shadow = (object as Object3D & { shadow?: LightShadow }).shadow;
+        if (shadow) this.shadows.push(shadow);
+        const mesh = object as Mesh;
+        if (mesh.isMesh && this.materials(mesh).some(material => material instanceof WaterNodeMaterial)) this.waterMeshes.push(mesh);
+      });
+      this.dirty = false;
+      recordCpuCounter('Rear registry objects rebuilt', this.watched.length);
+    } finally { endCpuSection(scope); }
   }
 
   waterMaterials(): Set<WaterNodeMaterial> {

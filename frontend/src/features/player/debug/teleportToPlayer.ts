@@ -5,6 +5,7 @@ import { IsPlayer } from '@/core/traits/IsPlayer';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { resetBasicCameraState } from '@/core/systems/updateBasicCameraPosition';
 import { resetTpsPlayerMovementState } from '@/core/systems/updateTpsPlayerMovement';
+import { resetSnowPlayerMovementState } from '@/core/systems/updateSnowPlayerMovement';
 import { useRemotePlayerStore } from '../stores/useRemotePlayerStore';
 import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import { usePlayerDeathStore } from '../death/stores/usePlayerDeathStore';
@@ -15,11 +16,12 @@ export function teleportToPlayer(world: World, targetId: string): string {
   const network = useNetworkStore.getState();
   if (!network.roomId || network.connectionState !== 'connected' || network.initialSyncRoomId !== network.roomId
     || network.pendingLocalRecovery || network.pendingKnockback) return '세션 연결이 준비되지 않았습니다';
-  if (useSceneStore.getState().currentScene !== 'EMBER_PLANET' || usePlayerDeathStore.getState().status !== 'alive'
-    || useLoadingStore.getState().playerSpawnStatus !== 'ready') return 'TPS에서 생존 중일 때만 이동할 수 있습니다';
+  const scene = useSceneStore.getState().currentScene;
+  if (!['PLANET', 'EMBER_PLANET'].includes(scene) || usePlayerDeathStore.getState().status !== 'alive'
+    || useLoadingStore.getState().playerSpawnStatus !== 'ready') return '행성에서 생존 중일 때만 이동할 수 있습니다';
   const remote = useRemotePlayerStore.getState();
   const target = remote.remotePlayers[targetId];
-  if (!targetId || targetId === network.playerId || !target || target.scene !== 'EMBER_PLANET'
+  if (!targetId || targetId === network.playerId || !target || target.scene !== scene
     || remote.remoteHealth[targetId]?.hp === 0) return '대상 플레이어가 없거나 이동할 수 없는 상태입니다';
   if (![...Object.values(target.position), ...Object.values(target.rotation)].every(Number.isFinite)) return '대상 위치가 올바르지 않습니다';
   const origin = new THREE.Vector3().copy(target.position);
@@ -56,7 +58,7 @@ export function teleportToPlayer(world: World, targetId: string): string {
       controller.planarForward.set(0, 0, -1).applyQuaternion(rotation).projectOnPlane(up).normalize();
       controller.aimForward.copy(controller.planarForward);
       controller.world.propagateModifiedBodyPositionsToColliders();
-      resetTpsPlayerMovementState(); resetBasicCameraState();
+      resetTpsPlayerMovementState(); resetSnowPlayerMovementState(); resetBasicCameraState();
       network.syncTransform?.(controller.targetTranslation, rotation, controller.isProne);
       result = '대상 플레이어 옆으로 이동했습니다';
       return;

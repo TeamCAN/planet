@@ -66,6 +66,7 @@ export function snapshot() {
 
 export function die() { usePlayerDeathStore.getState().triggerDeath('environment'); }
 export function getGameplayRenderState() { return contexts().state; }
+export function getGameplayTestContexts() { return contexts(); }
 export function snowVisualSnapshot() {
   const { state, ecs } = contexts();
   const group = state?.scene.getObjectByName('snowball-skid-marks');

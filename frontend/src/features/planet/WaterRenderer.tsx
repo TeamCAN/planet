@@ -1,5 +1,6 @@
 import { WaterNodeMaterial } from '@/features/graphic/materials/WaterMaterial';
 import { useFrame, useThree } from '@react-three/fiber';
+import { isObjectHierarchyVisible } from '@/global/utils/objectHierarchyVisible';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
@@ -209,6 +210,10 @@ function Water({
   }, [depthEnabled, renderTarget, registerGpuPreparation, get, gl, scene, depthScene, syncDepthTransform, depthCache]);
 
   useFrame((state) => {
+    if (!rootRef.current || !isObjectHierarchyVisible(rootRef.current)) {
+      depthCache.invalidate();
+      return;
+    }
     const renderer = gl as unknown as WebGPURenderer;
     const camera = state.camera;
     camera.layers.enable(WATER_RENDER_LAYER);

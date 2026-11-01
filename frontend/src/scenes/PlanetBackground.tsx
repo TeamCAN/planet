@@ -1184,7 +1184,7 @@ function Scene() {
       {isGameplay && <TimeSystem sharedLights />}
       <pointLight name="resident-player-night-light" position={[0, 3, 0]} color="#aebcff" intensity={0} distance={36} decay={2} />
       <CSMProvider
-        shadowsActive={isGameplay && lobbyPhase === 'idle'}
+        shadowsActive={currentScene === 'SNOW' || (isGameplay && lobbyPhase === 'idle')}
         lightIntensity={2.1}
         lightColor={TIME_LIGHT_COLORS.day}
         getLightState={isGameplay ? getTimeLightState : getLobbySunLightState}

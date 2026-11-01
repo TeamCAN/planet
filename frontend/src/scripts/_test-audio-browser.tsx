@@ -12,7 +12,14 @@ import { playWeaponFireSound } from '../features/weapon/weaponFireSound';
 function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);
 }
-const tick = () => new Promise(resolve => setTimeout(resolve, 30));
+const tick = async () => {
+  const context = THREE.AudioContext.getContext(), audioAt = context.currentTime, started = performance.now();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  // Headless device startup can lag wall time; scheduled gain changes need an actual audio quantum.
+  while (context.state === 'running' && context.currentTime <= audioAt && performance.now() - started < 1500) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+};
 type Voice = { audio: THREE.Audio<GainNode | PannerNode> };
 
 export async function testAudio() {
@@ -111,6 +118,60 @@ export async function testAudio() {
     check(specialVoices.every(v => v.buffer !== remote.buffer), 'special attacks must not use ballistic gunshots');
     sound.stopAll();
     results.push('Remote fire uses muzzle location, 250m quadratic attenuation, SFX and safe node cleanup');
+
+    // Out-of-range gunfire must avoid both buffer lookup/loading and all Web Audio node creation.
+    const originalLoad = sound.load.bind(sound);
+    const nodeCalls: Record<string, number> = {};
+    const nodeRestores: (() => void)[] = [];
+    let loads = 0;
+    for (const name of ['createPanner', 'createGain', 'createBufferSource'] as const) {
+      const context = listener.context as unknown as Record<string, () => AudioNode>;
+      const original = context[name].bind(listener.context);
+      context[name] = () => { nodeCalls[name] = (nodeCalls[name] ?? 0) + 1; return original(); };
+      nodeRestores.push(() => { context[name] = original; });
+    }
+    sound.load = url => { loads++; return originalLoad(url); };
+    const listenerParent = new THREE.Group();
+    try {
+      for (const distance of [250, 300, 1000]) {
+        check(await playWeaponFireSound('RIFLE', undefined, { x: distance, y: 0, z: 0 }) === null,
+          `${distance}m gunfire must be discarded`);
+      }
+      check(loads === 0 && Object.values(nodeCalls).every(value => value === 0) && active().length === 0,
+        'inaudible shots must not load assets or create gain, panner or source nodes');
+      const nearShot = await playWeaponFireSound('RIFLE', undefined, { x: 249, y: 0, z: 0 });
+      check(nearShot instanceof THREE.PositionalAudio, 'shots inside 250m still play spatially');
+      sound.stopAll();
+      listenerParent.position.x = 1000; listenerParent.add(listener);
+      const movedNear = await playWeaponFireSound('RIFLE', undefined, { x: 1005, y: 0, z: 0 });
+      check(movedNear instanceof THREE.PositionalAudio, 'range must use listener world position');
+      sound.stopAll();
+      check(await playWeaponFireSound('RIFLE', undefined, { x: 0, y: 0, z: 0 }) === null,
+        'listener movement changes which world positions are audible');
+      listenerParent.remove(listener); listener.position.set(0, 0, 0);
+      const farLoop = await sound.play('weaponFire', { position: { x: 500, y: 0, z: 0 }, maxDistance: 250,
+        distanceCurve: 'quadratic', loop: true, cullOutsideRange: true });
+      check(farLoop instanceof THREE.PositionalAudio, 'looping sources survive for later approach');
+      sound.stopAll();
+      const attached = new THREE.Group(); attached.position.x = 500;
+      const attachedShot = await sound.play('weaponFire', { parent: attached, position: { x: 0, y: 0, z: 0 },
+        maxDistance: 250, distanceCurve: 'quadratic', cullOutsideRange: true });
+      check(attachedShot instanceof THREE.PositionalAudio, 'moving attached sources must not be culled at creation');
+      sound.stopAll();
+      const buffer = await originalLoad(soundCatalog.weaponFire.url);
+      let release: (() => void) | undefined;
+      sound.load = () => new Promise<AudioBuffer>(resolve => { release = () => resolve(buffer); });
+      const pannersBefore = nodeCalls.createPanner ?? 0;
+      const pending = playWeaponFireSound('RIFLE', undefined, { x: 10, y: 0, z: 0 });
+      check(release, 'near request must start the asset load');
+      listener.position.x = 1000; release();
+      check(await pending === null && (nodeCalls.createPanner ?? 0) === pannersBefore,
+        'recheck range after asynchronous loading before allocating audio nodes');
+      results.push('250m gunfire culling skips asset/node allocation; near/local, moving/looping sounds and listener movement preserved');
+    } finally {
+      sound.stopAll(); sound.load = originalLoad; nodeRestores.forEach(restore => restore());
+      listener.removeFromParent(); listener.position.set(0, 0, 0);
+    }
 
     const [localLaser, localKatana] = await Promise.all([
       playWeaponFireSound('PISTOL', 'LASER'), playWeaponFireSound('PISTOL', 'KATANA'),

@@ -16,7 +16,7 @@ function EnemyPreparationModel() {
   useLayoutEffect(() => { if (material.current) material.current.emissiveIntensity = 0; }, []);
   return <group name="enemy-preparation" visible={false} userData={{ prepareForGameplay: true }}>
     <ProceduralPlayerModel rootRef={root} primaryMaterialRef={material} motionSpeedRef={speed}
-      bodyColor={ENEMY_BODY_COLOR} sampleGround={false} castShadow={false} sharedShaders />
+      bodyColor={ENEMY_BODY_COLOR} sampleGround={false} castShadow={false} sharedShaders compactEnemy />
   </group>;
 }
 
@@ -40,6 +40,7 @@ export function EnemySpawner({ active = true }: { active?: boolean }) {
           position={enemy.position}
           isElite={enemy.isElite}
           type={enemy.type}
+          active={active}
         />
       ))}
     </group>
