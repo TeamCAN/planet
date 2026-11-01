@@ -19,7 +19,9 @@ export const snowballSettings = {
     // 균열 스택: 이 시간(초) 안에 확정된 유저 간 피격 수. threshold에 닿으면 눈덩이가 깨져 사망한다.
     // 서버 SNOWBALL_CRACK_WINDOW_MS / SNOWBALL_CRACK_THRESHOLD와 같은 값이어야 한다.
     crackStackWindow: 15,
-    crackStackThreshold: 5,
+    crackStackThreshold: 3,
+    // 스택별 균열 셰이더 단계(0~1). [1스택, 2스택, 3스택]이며, threshold 스택은 맞는 순간 깨져서 보이지 않는다.
+    crackStackLevels: [0.25, 0.75, 1],
     minCollisionDamageSpeed: 5,
     attackerSelfDamageRatio: 0.03, // 공격자 현재 점수 기준 자해 비율 (질량비 역수가 곱해진다)
     targetDamageRatio: 0.1, // 피격자 현재 점수 기준 피해 비율 (질량비가 곱해진다)
