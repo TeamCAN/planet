@@ -1,4 +1,5 @@
 import { projectedLodScale, selectSnowLod } from './screenSpaceLod';
+import { isObjectHierarchyVisible } from '@/global/utils/objectHierarchyVisible';
 import * as THREE from 'three';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -220,6 +221,7 @@ function PreparedSnowShell() {
 }
 
 function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
+    const rootRef = useRef<THREE.Group>(null);
     const impactHills = useSnowImpactHillStore((state) => state.hills);
     const loadedSnowTexture = useTexture('/assets/textures/snow/snow-surface.png');
     const snowTexture = useMemo(() => {
@@ -402,6 +404,10 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
 
     const debugLoggedRef = useRef(0);
     useFrame(({ camera, size }) => {
+        if (!rootRef.current || !isObjectHierarchyVisible(rootRef.current)) {
+            lodDirtyRef.current = true;
+            return;
+        }
         const { debugCamera, showCulling } = useLevaRuntimeStore.getState();
         const basicCamera = useCameraStore.getState().basicCameraRef;
         const viewCamera = debugCamera && showCulling && basicCamera ? basicCamera : camera;
@@ -670,7 +676,7 @@ function SnowShellMeshes({ prepareCloseLods }: { prepareCloseLods: boolean }) {
     }, CULLING_PREPARE_FRAME_PRIORITY);
 
     return (
-        <group name="snow-shell-meshes" userData={{ closeLodsPrepared: prepareCloseLods, prepared: meshCount === mainDescriptors.length }}>
+        <group ref={rootRef} name="snow-shell-meshes" userData={{ closeLodsPrepared: prepareCloseLods, prepared: meshCount === mainDescriptors.length }}>
             {faceLodGeometries[faceLodGeometries.length - 1]?.map((geometry, faceIndex) => (
                 <SnowShellFaceMesh
                     key={`face-${faceIndex}`}

@@ -1,0 +1,35 @@
+{
+  "capturedAt": "2026-11-01T09:00:45.202Z",
+  "samples": [
+    {
+      "visible": true,
+      "cpuMeanMs": 0.603264093045311,
+      "cullingMs": 0.38189910922630604,
+      "snowLodMs": 0.08160237671713447,
+      "depthPasses": 367
+    },
+    {
+      "visible": false,
+      "cpuMeanMs": 0.051020410769882424,
+      "cullingMs": 0,
+      "snowLodMs": 0,
+      "depthPasses": 0
+    },
+    {
+      "visible": true,
+      "cpuMeanMs": 0.5397660808953625,
+      "cullingMs": 0.3309941504433838,
+      "snowLodMs": 0.08450292495259068,
+      "depthPasses": 372
+    }
+  ],
+  "passed": [
+    "visible callbacks",
+    "hidden culling/LOD stopped",
+    "hidden water skipped",
+    "callbacks resume after re-entry"
+  ],
+  "limitations": [
+    "Actual production snow/vegetation components, physics disabled, render submission stubbed to isolate callbacks; not gameplay FPS."
+  ]
+}

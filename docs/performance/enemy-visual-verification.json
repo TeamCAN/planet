@@ -1,0 +1,21 @@
+{
+  "appearanceMatched": true,
+  "passed": [
+    "actual WebGPU 5 to 2 model submissions"
+  ],
+  "counts": [
+    5,
+    5,
+    2
+  ],
+  "foreground": 28138,
+  "closeFraction": 1,
+  "maxDiff": 0,
+  "meanDiff": 0,
+  "control": {
+    "foreground": 28138,
+    "closeFraction": 1,
+    "maxDiff": 0,
+    "meanDiff": 0
+  }
+}

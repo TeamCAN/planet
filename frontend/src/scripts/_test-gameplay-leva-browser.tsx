@@ -10,6 +10,8 @@ import { createWorld } from 'koota';
 import { WorldProvider } from 'koota/react';
 import { usePlayerTeleportLeva } from '../global/hooks/leva/usePlayerTeleportLeva';
 import { useRemotePlayerStore } from '../features/player/stores/useRemotePlayerStore';
+import { useSceneStore } from '../scenes/stores/useSceneStore';
+import { useSessionBotsLeva } from '../global/hooks/leva/useSessionBotsLeva';
 
 // Browser fixture intentionally exports a test runner alongside its local component.
 // eslint-disable-next-line react-refresh/only-export-components
@@ -17,6 +19,7 @@ function Controls() {
   useControls(() => ({ Runtime: folder({ scene: 'EMBER_PLANET' }, { collapsed: true }) }));
   useGameplayTestLeva(); useWeaponRecoilLeva(); useHitFeelLeva();
   usePlayerTeleportLeva();
+  useSessionBotsLeva();
   return <Leva collapsed />;
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 60));
@@ -25,11 +28,13 @@ function check(value: unknown, message: string) { if (!value) throw new Error(me
 export async function testGameplayLeva() {
   const requests: ProgressionDebugGrant[] = [];
   useNetworkStore.setState({ connectionState: 'connected', grantProgression: request => requests.push(request) });
+  useSceneStore.setState({ currentScene: 'EMBER_PLANET' });
   useProgressionStore.getState().reset();
   const host = document.createElement('div'); document.body.append(host);
   const world = createWorld();
   const root = createRoot(host); root.render(<WorldProvider world={world}><Controls /></WorldProvider>);
   const path = (key: string) => `Gameplay Test.${key}`;
+  const multiplayerPath = (key: string) => `Multiplayer Test.${key}`;
   const click = (key: string) => {
     const input = levaStore.getData()[path(key)];
     if (!input || !('onClick' in input)) throw new Error(`Missing ${key} button`);
@@ -37,7 +42,7 @@ export async function testGameplayLeva() {
   };
   try {
     await tick(); await tick();
-    for (const folder of ['Gameplay Test', 'Weapon Recoil', 'Hit Feel', 'Runtime']) {
+    for (const folder of ['Gameplay Test', 'Multiplayer Test', 'Weapon Recoil', 'Hit Feel', 'Runtime']) {
       check(levaStore.getFolderSettings(folder).collapsed === true, `${folder} must start collapsed`);
     }
     check(requests.length === 0, 'mount must never grant debug abilities');
@@ -76,15 +81,28 @@ export async function testGameplayLeva() {
     useRemotePlayerStore.getState().updateRemotePlayer('target-player', { scene: 'EMBER_PLANET',
       position: { x: 0, y: 500, z: 10 }, rotation: { x: 0, y: 0, z: 0, w: 1 } });
     await tick(); await tick();
-    const target = levaStore.getInput(path('targetPlayer'));
+    const target = levaStore.getInput(multiplayerPath('targetPlayer'));
     check(JSON.stringify(target?.settings).includes('target-player'), 'teleport dropdown must include current same-scene players');
-    levaStore.set({ [path('targetPlayer')]: 'target-player' }, true);
+    levaStore.set({ [multiplayerPath('targetPlayer')]: 'target-player' }, true);
     useRemotePlayerStore.getState().removeRemotePlayer('target-player');
     await tick(); await tick();
-    check(levaStore.get(path('targetPlayer')) === '', 'departed targets must clear selection');
+    check(levaStore.get(multiplayerPath('targetPlayer')) === '', 'departed targets must clear selection');
+    useRemotePlayerStore.getState().updateRemotePlayer('ember-player', { scene: 'EMBER_PLANET',
+      position: { x: 0, y: 500, z: 10 }, rotation: { x: 0, y: 0, z: 0, w: 1 } });
+    useRemotePlayerStore.getState().updateRemotePlayer('snow-player', { scene: 'PLANET',
+      position: { x: 0, y: 500, z: 10 }, rotation: { x: 0, y: 0, z: 0, w: 1 } });
+    useSceneStore.setState({ currentScene: 'PLANET' });
+    levaStore.set({ 'Runtime.scene': 'PLANET' }, true);
+    await tick(); await tick();
+    const snowOptions = JSON.stringify(levaStore.getInput(multiplayerPath('targetPlayer'))?.settings);
+    check(snowOptions.includes('snow-player') && !snowOptions.includes('ember-player'), 'Snow lists only Snow teleport targets');
+    check(!levaStore.getInput(path('targetPlayer')), 'teleport is separate from Ember gameplay controls');
+    for (const key of ['botCount', '봇 랜덤 소환', '소환한 봇 모두 제거', 'botStatus']) {
+      check(levaStore.getInput(multiplayerPath(key)), `missing shared bot control: ${key}`);
+    }
     return ['Gameplay Test, Weapon Recoil and Hit Feel folders start collapsed',
       'Exact +1/+10 level requests, invulnerability, speed edit commits and reset verified',
       'Pending toggles survive unrelated updates; old servers and refused requests show explicit errors',
-      'Teleport dropdown tracks same-scene players and clears disconnected targets'];
+      'Shared Multiplayer Test contains bot controls and filters teleport targets on both planets'];
   } finally { root.unmount(); world.destroy(); host.remove(); useNetworkStore.setState({ grantProgression: null }); useProgressionStore.getState().reset(); }
 }

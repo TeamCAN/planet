@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useLayoutEffect } from 'react';
 import { RigidBody, RapierRigidBody, CapsuleCollider, type RapierCollider } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
 import { useShallow } from 'zustand/react/shallow';
@@ -27,6 +27,7 @@ import { StunStars } from '@/features/graphic/effects/StunStars';
 import { useRemotePlayerStore } from './stores/useRemotePlayerStore';
 import { useSpawnProtectionStore } from '@/features/spawn/stores/useSpawnProtectionStore';
 import { applyBodyScale, clampBodyScale } from '@/features/player/bodyScale';
+import { registerRemoteAvatar, type RemoteAvatarVisualState } from './remoteAvatarCulling';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -113,6 +114,12 @@ export default function RemotePlayerRenderer({ peerId, initialTransform, active 
     const bodyScaleRef = useRef(clampBodyScale(initialTransform.bodyScale));
 
     const meshRef = useRef<THREE.Group>(null);
+    const avatarRef = useRef<THREE.Group>(null);
+    const visualStateRef = useRef<RemoteAvatarVisualState>({ visible: true, animationInterval: 0 });
+    useLayoutEffect(() => {
+        if (!avatarRef.current) return;
+        return registerRemoteAvatar(avatarRef.current, () => active, visualStateRef.current, () => remoteInterpolatedPositions.get(peerId));
+    }, [active, peerId]);
     usePlanetLightBounceEntity(meshRef);
      // 플레이어 입장 시 dissolve 효과로 등장
     useDissolveEntry(meshRef, {
@@ -264,22 +271,24 @@ export default function RemotePlayerRenderer({ peerId, initialTransform, active 
                     : COLLISION_GROUPS.REMOTE_PLAYER}
             />
 
-            {!isDead && <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
-                <NameTagLabel displayName={displayName} peerId={peerId} />
-            </group>}
-
-            <ProceduralPlayerModel
-                appearance={appearance}
-                hitPlayerId={peerId}
-                rootRef={meshRef}
-                motionSpeedRef={motionSpeedRef}
-                bodyColor={getPlayerColor(peerId, playerColors)}
-                sampleGround={false}
-                visualLod
-                isInvulnerable={isInvulnerable || isSpawnProtected}
-                isDead={isDead}
-            />
-            <StunStars playerId={peerId} />
+            <group ref={avatarRef} name="remote-player-avatar">
+                <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]} userData={{ remoteAvatarLabel: true }}>
+                    {!isDead && <NameTagLabel displayName={displayName} peerId={peerId} />}
+                </group>
+                <ProceduralPlayerModel
+                    appearance={appearance}
+                    hitPlayerId={peerId}
+                    rootRef={meshRef}
+                    motionSpeedRef={motionSpeedRef}
+                    bodyColor={getPlayerColor(peerId, playerColors)}
+                    sampleGround={false}
+                    visualLod
+                    visualStateRef={visualStateRef}
+                    isInvulnerable={isInvulnerable || isSpawnProtected}
+                    isDead={isDead}
+                />
+                <StunStars playerId={peerId} visualStateRef={visualStateRef} />
+            </group>
             {!isDead && <RemoteSnowballSlot peerId={peerId} />}
         </RigidBody>
     );

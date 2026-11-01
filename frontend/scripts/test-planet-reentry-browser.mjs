@@ -13,7 +13,11 @@ const backend = process.argv.includes('--webgl') ? 'webgl' : 'webgpu';
 const planet = process.argv.includes('--snow') ? 0 : 1;
 const scene = planet === 0 ? 'PLANET' : 'EMBER_PLANET';
 const bridge = '/src/scripts/_test-tps-gameplay-bridge.ts';
-const artifact = `planet-reentry-${planet === 0 ? 'snow' : 'ember'}-${backend}`;
+const artifact = `planet-reentry-${planet === 0 ? 'snow' : 'ember'}-${backend}${process.argv.includes('--baseline') ? '-baseline' : ''}${process.argv.includes('--measure') ? '-render-ab' : ''}${process.argv.includes('--monsters') ? '-monsters' : ''}${process.argv.includes('--p95') ? '-p95' : ''}`;
+const monsterAudit = process.argv.includes('--monsters');
+const cycleIndex = process.argv.indexOf('--cycles');
+const cycles = cycleIndex < 0 ? 3 : Number(process.argv[cycleIndex + 1]);
+if (!Number.isInteger(cycles) || cycles < 1 || cycles > 3) throw new Error('--cycles must be 1..3');
 const output = resolve(dirname(fileURLToPath(import.meta.url)), '../../backend/build');
 const profile = await mkdtemp(join(tmpdir(), 'planet-reentry-'));
 const listener = createServer();
@@ -46,6 +50,7 @@ try {
     const message = JSON.parse(event.data);
     if (message.method === 'Runtime.exceptionThrown') report.exceptions.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
     if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') report.consoleErrors.push(message.params.args.map(arg => arg.description ?? arg.value).join(' '));
+    if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'info') console.log(...message.params.args.map(arg => arg.value ?? arg.description));
     const task = pending.get(message.id);
     if (!task) return;
     pending.delete(message.id); clearTimeout(task.timer);
@@ -77,7 +82,9 @@ try {
     await evaluate(`document.querySelector(${literal}).click()`);
   };
   await send('Runtime.enable'); await send('Page.enable');
-  await send('Emulation.setDeviceMetricsOverride', { width: 960, height: 640, deviceScaleFactor: 1, mobile: false });
+  await send('Emulation.setDeviceMetricsOverride', process.argv.includes('--p95')
+    ? { width: 1434, height: 778, deviceScaleFactor: 1.25, mobile: false }
+    : { width: 960, height: 640, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${origin}/?renderer=${backend}` });
   await wait("document.querySelector('#root')?.childElementCount > 0", 'application startup');
   await evaluate("import('/src/scenes/stores/useSceneStore.ts').then(m => m.useSceneStore.getState().setCurrentScene('PLANET_SELECT'))");
@@ -85,7 +92,7 @@ try {
   if (planet === 1) await click('[aria-label="Next planet"]');
   await wait(`${snapshot}.then(s => s.selected === ${planet} && s.pendingPreview === null)`, 'planet preview');
   await evaluate("import('/src/features/network/stores/useNetworkStore.ts').then(m => m.useNetworkStore.setState({ connectionCheckComplete: true, connectionState: 'disconnected' }))");
-  for (let cycle = 0; cycle < 3; cycle++) {
+  for (let cycle = 0; cycle < cycles; cycle++) {
     await click('.ps .ui-btn--primary');
     await wait(`${snapshot}.then(s => s.scene === '${scene}' && s.revealed && !s.frozen && s.spawn === 'ready')`, 'playable planet');
     await sleep(3500);
@@ -115,8 +122,22 @@ try {
     })()`);
     assert(colors >= 12, `World viewport is flat: ${colors} quantized colors`);
     report.cycles.push({ cycle, state, validationError, viewportColors: colors, screenshot: filename });
-    console.log(`${scene} ${backend} entry ${cycle + 1}/3: ${colors} world colors, one controller, no GPU validation error`);
-    if (cycle < 2) {
+    console.log(`${scene} ${backend} entry ${cycle + 1}/${cycles}: ${colors} world colors, one controller, no GPU validation error`);
+    if (process.argv.includes('--measure')) {
+      report.renderAb = await evaluate("import('/src/scripts/_measure-tps-render-ab.ts').then(m => m.measureTpsRenderAb())");
+    }
+    if (monsterAudit) {
+      await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 1000 }); await send('Profiler.start');
+      report.monsters = await evaluate("import('/src/scripts/_measure-tps-monsters.ts').then(m => m.measureTpsMonsters())");
+      const { profile: cpuProfile } = await send('Profiler.stop');
+      await writeFile(join(output, `${artifact}-monsters.cpuprofile`), JSON.stringify(cpuProfile));
+      const nodes = new Map(cpuProfile.nodes.map(node => [node.id, node]));
+      const self = new Map();
+      cpuProfile.samples.forEach((nodeId, index) => self.set(nodeId, (self.get(nodeId) ?? 0) + cpuProfile.timeDeltas[index] / 1000));
+      report.monsterCpuSamples = [...self].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([id, selfMs]) => ({ selfMs, frame: nodes.get(id).callFrame }));
+    }
+    if (process.argv.includes('--p95')) report.p95Ab = await evaluate("import('/src/scripts/_measure-tps-p95.ts').then(m => m.measureTpsP95())");
+    if (cycle < cycles - 1) {
       await evaluate(`import('${bridge}').then(m => m.die())`);
       await click('.player-death-overlay__leave');
       await wait(`${snapshot}.then(s => s.scene === 'PLANET_SELECT' && s.returnPhase === 'idle')`, 'planet return');

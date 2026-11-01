@@ -8,6 +8,7 @@ import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { PlanetCullingContext } from './PlanetCullingContext';
 import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 import { PlanetCullingDebugOverlay } from './PlanetCullingDebugOverlay';
+import { isObjectHierarchyVisible } from '@/global/utils/objectHierarchyVisible';
 
 export const CULLING_PREPARE_FRAME_PRIORITY = -2;
 const CULLING_FRAME_PRIORITY = -1;
@@ -59,6 +60,10 @@ function PlanetCullingTick({ enabled }: { readonly enabled: boolean }) {
   useFrame(({ camera }) => {
     const coordinateRoot = context?.coordinateRoot;
     if (!coordinateRoot) return;
+    if (!isObjectHierarchyVisible(coordinateRoot)) {
+      lastUpdate.current.at = -Infinity;
+      return;
+    }
     const profiling = isCpuFrameProfilerActive();
     const tickStartedAt = profiling ? performance.now() : 0;
 

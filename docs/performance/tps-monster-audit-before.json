@@ -1,0 +1,962 @@
+{
+  "capturedAt": "2026-11-01T09:35:04.421Z",
+  "mode": "offline rendering isolation",
+  "backend": "webgpu",
+  "scene": "EMBER_PLANET",
+  "cycles": [
+    {
+      "cycle": 0,
+      "state": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "disconnected",
+        "room": "",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "73b3542d-7b8d-413c-99f5-844970930dd0",
+        "materials": [
+          "db03ea07-9402-44f4-96be-b3f261caafa8",
+          "26f350b1-66d9-45f8-88e2-03b299764ae6",
+          "d6d3708d-d9f5-4dfd-8b08-148273d1338f",
+          "3614f42b-0fcf-456f-bb52-bc293819c122",
+          "f150bcdd-f9ba-4da3-a5b9-d23ac56cf610"
+        ],
+        "position": {
+          "x": 11.2245454788208,
+          "y": 434.23675537109375,
+          "z": -250.1839141845703
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 67,
+        "colliders": 86,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgpu",
+        "visible": true,
+        "focused": false,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": false,
+        "colliderReady": true,
+        "heapBytes": 806763523
+      },
+      "validationError": null,
+      "viewportColors": 245,
+      "screenshot": "planet-reentry-ember-webgpu-0.png"
+    }
+  ],
+  "exceptions": [],
+  "consoleErrors": [
+    "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+    "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+  ],
+  "monsters": {
+    "initial": {
+      "scene": "EMBER_PLANET",
+      "spawn": "ready",
+      "error": null,
+      "revealed": true,
+      "frozen": false,
+      "shaders": "complete",
+      "preview": true,
+      "selected": 1,
+      "pendingPreview": null,
+      "preparedPreviews": [
+        0,
+        1
+      ],
+      "returnPhase": "idle",
+      "network": "disconnected",
+      "room": "",
+      "initialSync": true,
+      "death": "alive",
+      "pendingRespawn": false,
+      "model": "73b3542d-7b8d-413c-99f5-844970930dd0",
+      "materials": [
+        "db03ea07-9402-44f4-96be-b3f261caafa8",
+        "26f350b1-66d9-45f8-88e2-03b299764ae6",
+        "d6d3708d-d9f5-4dfd-8b08-148273d1338f",
+        "3614f42b-0fcf-456f-bb52-bc293819c122",
+        "f150bcdd-f9ba-4da3-a5b9-d23ac56cf610"
+      ],
+      "position": {
+        "x": 11.225210189819336,
+        "y": 434.2371520996094,
+        "z": -250.18283081054688
+      },
+      "bodyColliderEnabled": true,
+      "controllers": 1,
+      "bodies": 67,
+      "colliders": 86,
+      "remoteBodies": 0,
+      "remoteCount": 0,
+      "renderer": "webgpu",
+      "visible": true,
+      "focused": false,
+      "captureMovement": false,
+      "forwardInput": false,
+      "menuOpen": false,
+      "activityAllowed": false,
+      "colliderReady": true,
+      "heapBytes": 819803785
+    },
+    "results": [
+      {
+        "scenario": "none",
+        "cpuMeanMs": 5.462200956410198,
+        "frameP50": 5.599999999991269,
+        "frameP95": 11.10000000000582,
+        "frameP99": 11.19999999999709,
+        "frameOver16msPct": 0,
+        "rebuilds": 0,
+        "rebuildMs": 0,
+        "watched": 0,
+        "publications": 0,
+        "replacements": 0,
+        "packets": 100,
+        "dispatchMs": 0.3999999165534973,
+        "sections": {
+          "Collider stream": 0.06746411337806847,
+          "Player movement": 0.09641148313951264,
+          "Water depth render inclusive": 0.1379186617985867,
+          "Water depth render": 0.1375598102522809,
+          "Planet culling": 0.30047846917045173,
+          "Planet culling tick": 0.31291866010170805,
+          "Enemy snapshot/death apply": 0.0017942580880160536,
+          "Physics step": 0.036483253873706434,
+          "Physics step window": 0.041866028779431394,
+          "Physics bridge": 0.12846889920782245,
+          "Physics events": 0.0013157895735006013,
+          "Physics total": 0.18397129173769336,
+          "Compute submit CPU": 0.040789474497001134,
+          "VFX compute submit": 0.04198564638931786,
+          "Model hit/blink callbacks (all models)": 0.0019138757691999372,
+          "Model animation callbacks (all models)": 0.04760765487497503,
+          "Remote avatar culling": 0.004784689137810155,
+          "Shadow/aux render inclusive": 1.1467703356982417,
+          "Shadow/aux render": 1.1459330149244464,
+          "planet-csm-shadow-0": 0.6587320574020085,
+          "planet-csm-shadow-1": 0.2946172243955603,
+          "planet-csm-shadow-2": 0.1925837331268776,
+          "Main view render inclusive": 3.480622009868827,
+          "Main view render": 2.3348086120551854,
+          "Celestial render inclusive": 0.05741626787128631,
+          "Celestial render": 0.056698564422187625,
+          "Other render call inclusive": 3.710287080569701,
+          "Other render call": 0.1722488028295873,
+          "Output quad render inclusive": 3.7001196178808167,
+          "Output quad render": 0.08325358940083444,
+          "Render setup": 0.00454545491620114,
+          "Render + post": 3.7058612449745243,
+          "Network apply": 0.0011961720349115618,
+          "Rear view total": 0.4253588512040782,
+          "Rear view render inclusive": 0.26662679415855683,
+          "Rear view render": 0.26674641141195615,
+          "Biome terrain raycast": 0.0017942583019083197
+        }
+      },
+      {
+        "scenario": "near-24-stable",
+        "cpuMeanMs": 9.156370655910388,
+        "frameP50": 11.099999999991269,
+        "frameP95": 16.69999999999709,
+        "frameP99": 16.80000000000291,
+        "frameOver16msPct": 2.8957528957528957,
+        "rebuilds": 0,
+        "rebuildMs": 0,
+        "watched": 0,
+        "publications": 0,
+        "replacements": 0,
+        "packets": 100,
+        "dispatchMs": 1.3000000715255737,
+        "sections": {
+          "Collider stream": 0.07799227794625124,
+          "Player movement": 0.11332046260704866,
+          "Water depth render inclusive": 0.15424710788321772,
+          "Water depth render": 0.1538610074050638,
+          "Planet culling": 0.3604247086756938,
+          "Planet culling tick": 0.3723938209669931,
+          "Enemy snapshot/death apply": 0.0019305019305019305,
+          "Physics step": 0.0598455620318306,
+          "Physics step window": 0.06872587107323311,
+          "Physics bridge": 0.19999999993095988,
+          "Physics events": 0.003088802904696078,
+          "Physics total": 0.29015444075278796,
+          "Compute submit CPU": 0.043629342984969094,
+          "VFX compute submit": 0.043243242391748316,
+          "Model hit/blink callbacks (all models)": 0.020656371093624806,
+          "Model animation callbacks (all models)": 0.10405405492856236,
+          "Remote avatar culling": 0.013320462929235923,
+          "Main view render inclusive": 6.3702702704083505,
+          "Main view render": 4.771428571589665,
+          "Celestial render inclusive": 0.0650579143445004,
+          "Celestial render": 0.06486486410542344,
+          "Other render call inclusive": 6.626061774473853,
+          "Other render call": 0.18996138899482815,
+          "Output quad render inclusive": 6.623745172640532,
+          "Output quad render": 0.09498069415221343,
+          "Render setup": 0.0028957530108197774,
+          "Render + post": 6.62779922685568,
+          "Network apply": 0.0009652509652509653,
+          "Rear view total": 0.7117760619831822,
+          "Shadow/aux render inclusive": 1.5992277990667056,
+          "Shadow/aux render": 1.5984555983405315,
+          "planet-csm-shadow-0": 0.8472972965608693,
+          "planet-csm-shadow-1": 0.4264478769771841,
+          "planet-csm-shadow-2": 0.3247104248024782,
+          "Rear view render inclusive": 0.5028957530108198,
+          "Rear view render": 0.5028957530108198,
+          "Biome terrain raycast": 0.0030888032498967233
+        }
+      },
+      {
+        "scenario": "near-24-hidden",
+        "cpuMeanMs": 6.75968207849588,
+        "frameP50": 5.600000000005821,
+        "frameP95": 11.19999999999709,
+        "frameP99": 16.69999999999709,
+        "frameOver16msPct": 0.5780346820809248,
+        "rebuilds": 0,
+        "rebuildMs": 0,
+        "watched": 0,
+        "publications": 0,
+        "replacements": 0,
+        "packets": 100,
+        "dispatchMs": 0.6999999284744263,
+        "sections": {
+          "Collider stream": 0.07138728285800515,
+          "Player movement": 0.10231213883168436,
+          "Water depth render inclusive": 0.16213872865100817,
+          "Water depth render": 0.16156069408951468,
+          "Planet culling": 0.3286127181066943,
+          "Planet culling tick": 0.3388728328006116,
+          "Enemy snapshot/death apply": 0.0017341037706143595,
+          "Physics step": 0.054335259374855574,
+          "Physics step window": 0.059537571892572964,
+          "Physics bridge": 0.19002890138956852,
+          "Physics events": 0.0014450867913361918,
+          "Physics total": 0.26820809252000266,
+          "Compute submit CPU": 0.041907514106331534,
+          "VFX compute submit": 0.04104046222102435,
+          "Model hit/blink callbacks (all models)": 0.02066474016002148,
+          "Model animation callbacks (all models)": 0.0975433532902271,
+          "Remote avatar culling": 0.012283236994219654,
+          "Shadow/aux render inclusive": 1.4268786141465855,
+          "Shadow/aux render": 1.427023122937693,
+          "planet-csm-shadow-0": 0.7778901746335057,
+          "planet-csm-shadow-1": 0.3760115599873438,
+          "planet-csm-shadow-2": 0.27312138831684357,
+          "Main view render inclusive": 4.28684971012132,
+          "Main view render": 2.8595375697736793,
+          "Celestial render inclusive": 0.06083815135707745,
+          "Celestial render": 0.06083815135707745,
+          "Other render call inclusive": 4.519508670606365,
+          "Other render call": 0.17138728335758166,
+          "Output quad render inclusive": 4.507803468345907,
+          "Output quad render": 0.08453757070392542,
+          "Render setup": 0.0033236996114598535,
+          "Render + post": 4.512427745957595,
+          "Network apply": 0.001445086705202312,
+          "Rear view total": 0.5527456628449391,
+          "Rear view render inclusive": 0.3687861269781355,
+          "Rear view render": 0.3686416182731617,
+          "Biome terrain raycast": 0.0017341036844804798
+        }
+      },
+      {
+        "scenario": "near-24-churn-8ps",
+        "cpuMeanMs": 9.845493563766643,
+        "frameP50": 11.10000000000582,
+        "frameP95": 16.69999999999709,
+        "frameP99": 22.19999999999709,
+        "frameOver16msPct": 4.506437768240343,
+        "rebuilds": 40,
+        "rebuildMs": 30.299999833106995,
+        "watched": 56840,
+        "publications": 82,
+        "replacements": 40,
+        "packets": 100,
+        "dispatchMs": 0.6999998688697815,
+        "sections": {
+          "Collider stream": 0.07446351698539799,
+          "Player movement": 0.11738197563032224,
+          "Water depth render inclusive": 0.16287553591789605,
+          "Water depth render": 0.16266094359205516,
+          "Planet culling": 0.36437768281273575,
+          "Planet culling tick": 0.37746781059600765,
+          "Enemy snapshot/death apply": 0.0060085833328476276,
+          "Physics step": 0.07618025674328784,
+          "Physics step window": 0.08412017100870353,
+          "Physics bridge": 0.22446351885283966,
+          "Physics events": 0.0027896997243038063,
+          "Physics total": 0.33025750965519524,
+          "Compute submit CPU": 0.04420601093717911,
+          "VFX compute submit": 0.04334764163381552,
+          "Model hit/blink callbacks (all models)": 0.006008583460754591,
+          "Model animation callbacks (all models)": 0.07832617872262718,
+          "Remote avatar culling": 0.015665236844525317,
+          "Shadow/aux render inclusive": 1.699570814683202,
+          "Shadow/aux render": 1.6984978531819044,
+          "planet-csm-shadow-0": 0.8965665235028246,
+          "planet-csm-shadow-1": 0.4506437755449647,
+          "planet-csm-shadow-2": 0.3512875541341151,
+          "Main view render inclusive": 6.874248927243277,
+          "Main view render": 5.174892705141731,
+          "Celestial render inclusive": 0.06416308994968561,
+          "Celestial render": 0.06459227434555348,
+          "Other render call inclusive": 7.134763950314133,
+          "Other render call": 0.19570815627155386,
+          "Output quad render inclusive": 7.130042918506098,
+          "Output quad render": 0.10107296142455334,
+          "Render setup": 0.00214592249096719,
+          "Render + post": 7.1324034333229065,
+          "Network apply": 0.001931330293033256,
+          "Rear view total": 0.8444206030327874,
+          "Biome terrain raycast": 0.0017167383509132483,
+          "Rear view render inclusive": 0.558154506616838,
+          "Rear view render": 0.558154506616838
+        }
+      },
+      {
+        "scenario": "near-24-stable-repeat",
+        "cpuMeanMs": 9.478087650945938,
+        "frameP50": 11.099999999991269,
+        "frameP95": 16.69999999999709,
+        "frameP99": 22.19999999999709,
+        "frameOver16msPct": 4.780876494023905,
+        "rebuilds": 0,
+        "rebuildMs": 0,
+        "watched": 0,
+        "publications": 0,
+        "replacements": 0,
+        "packets": 100,
+        "dispatchMs": 0.6000000834465027,
+        "sections": {
+          "Collider stream": 0.0725099626052902,
+          "Player movement": 0.11235059518738097,
+          "Water depth render inclusive": 0.16075697173160386,
+          "Water depth render": 0.16015936178990095,
+          "Planet culling": 0.3633466125484482,
+          "Planet culling tick": 0.3752988034273049,
+          "Enemy snapshot/death apply": 0.0029880479274992924,
+          "Physics step": 0.06414342686474561,
+          "Physics step window": 0.07310756981610302,
+          "Physics bridge": 0.20139442295192247,
+          "Physics events": 0.002589641576744171,
+          "Physics total": 0.2952191236009636,
+          "Compute submit CPU": 0.051792829635133784,
+          "VFX compute submit": 0.049800797881358175,
+          "Model hit/blink callbacks (all models)": 0.01812748961239697,
+          "Model animation callbacks (all models)": 0.10737051704965264,
+          "Remote avatar culling": 0.011952192066200226,
+          "Shadow/aux render inclusive": 1.721713144228278,
+          "Shadow/aux render": 1.7211155348802467,
+          "planet-csm-shadow-0": 0.9125497996569629,
+          "planet-csm-shadow-1": 0.45936255008575927,
+          "planet-csm-shadow-2": 0.3492031851375246,
+          "Main view render inclusive": 6.639043822825193,
+          "Main view render": 4.917529881475456,
+          "Celestial render inclusive": 0.06573705214903174,
+          "Celestial render": 0.06593625538377648,
+          "Other render call inclusive": 6.909561752916807,
+          "Other render call": 0.2041832687132862,
+          "Output quad render inclusive": 6.899402388182295,
+          "Output quad render": 0.09123505824115646,
+          "Render setup": 0.0039840638637542725,
+          "Render + post": 6.90458167097958,
+          "Network apply": 0.0017928285190308712,
+          "Rear view total": 0.7366533864779301,
+          "Rear view render inclusive": 0.5195219121368758,
+          "Rear view render": 0.5189243024326415,
+          "Biome terrain raycast": 0.00298804780876494
+        }
+      },
+      {
+        "scenario": "fx-only-60-hits",
+        "cpuMeanMs": 6.84810495689381,
+        "frameP50": 5.600000000005821,
+        "frameP95": 11.19999999999709,
+        "frameP99": 16.5,
+        "frameOver16msPct": 0.1457725947521866,
+        "rebuilds": 0,
+        "rebuildMs": 0,
+        "watched": 0,
+        "publications": 0,
+        "replacements": 0,
+        "packets": 100,
+        "dispatchMs": 0.8999999761581421,
+        "sections": {
+          "Collider stream": 0.06370262380244085,
+          "Player movement": 0.0962099114937963,
+          "Water depth render inclusive": 0.1472303198308361,
+          "Water depth render": 0.14650145694396238,
+          "Planet culling": 0.3167638486745406,
+          "Planet culling tick": 0.3297376097465048,
+          "Enemy snapshot/death apply": 0.0016034984032544729,
+          "Physics step": 0.039795918037175436,
+          "Physics step window": 0.045626821392826714,
+          "Physics bridge": 0.13819242053754824,
+          "Physics events": 0.0024781340065224873,
+          "Physics total": 0.19883381859901694,
+          "Compute submit CPU": 0.11370262390670553,
+          "VFX compute submit": 0.10262390614946104,
+          "Model hit/blink callbacks (all models)": 0.0020408164655501917,
+          "Model animation callbacks (all models)": 0.04723032101250251,
+          "Remote avatar culling": 0.005539358357298826,
+          "Main view render inclusive": 3.9991253656131533,
+          "Main view render": 2.718950439907024,
+          "Celestial render inclusive": 0.05481049348939612,
+          "Celestial render": 0.0549562661189032,
+          "Other render call inclusive": 4.228862973152722,
+          "Other render call": 0.1737609334485524,
+          "Output quad render inclusive": 4.216180754993817,
+          "Output quad render": 0.08556851162507305,
+          "Render setup": 0.004227405473720228,
+          "Render + post": 4.220699705552777,
+          "Network apply": 0.0016034985770289475,
+          "Rear view total": 0.5154518968162314,
+          "Shadow/aux render inclusive": 1.280320698161862,
+          "Shadow/aux render": 1.280174925619242,
+          "planet-csm-shadow-0": 0.715451894626673,
+          "planet-csm-shadow-1": 0.3256559763809682,
+          "planet-csm-shadow-2": 0.23906705461160088,
+          "Biome terrain raycast": 0.001749270945874317,
+          "Rear view render inclusive": 0.33921282814473525,
+          "Rear view render": 0.33921282814473525
+        }
+      },
+      {
+        "scenario": "near-24-churn-and-fx",
+        "cpuMeanMs": 10.782973619959623,
+        "frameP50": 11.10000000000582,
+        "frameP95": 21,
+        "frameP99": 27.79999999998836,
+        "frameOver16msPct": 9.832134292565947,
+        "rebuilds": 40,
+        "rebuildMs": 27.899999976158142,
+        "watched": 56840,
+        "publications": 82,
+        "replacements": 40,
+        "packets": 99,
+        "dispatchMs": 1.7000001072883606,
+        "sections": {
+          "Collider stream": 0.06906474665772143,
+          "Player movement": 0.11127098358506493,
+          "Water depth render inclusive": 0.15707434209988272,
+          "Water depth render": 0.15659472582151565,
+          "Planet culling": 0.356354915409637,
+          "Planet culling tick": 0.36714628231611185,
+          "Enemy snapshot/death apply": 0.005275779204974644,
+          "Physics step": 0.06786570631914574,
+          "Physics step window": 0.07410071850966493,
+          "Physics bridge": 0.21894484644027637,
+          "Physics events": 0.002877697956076057,
+          "Physics total": 0.3127098330776754,
+          "Compute submit CPU": 0.12350120061307217,
+          "VFX compute submit": 0.10455635540205226,
+          "Model hit/blink callbacks (all models)": 0.009112710146595248,
+          "Model animation callbacks (all models)": 0.06354915967090524,
+          "Remote avatar culling": 0.015827338043734325,
+          "Shadow/aux render inclusive": 1.7458033551700967,
+          "Shadow/aux render": 1.7446043146885841,
+          "planet-csm-shadow-0": 0.9009592314418271,
+          "planet-csm-shadow-1": 0.4736211028316324,
+          "planet-csm-shadow-2": 0.3700239804151247,
+          "Main view render inclusive": 7.094484411269355,
+          "Main view render": 5.350359712859138,
+          "Celestial render inclusive": 0.09952038369304557,
+          "Celestial render": 0.09928057548239362,
+          "Other render call inclusive": 7.3815347729541125,
+          "Other render call": 0.18729017006693413,
+          "Output quad render inclusive": 7.361390887404517,
+          "Output quad render": 0.0865707434624505,
+          "Render setup": 0.00407673858052535,
+          "Render + post": 7.365947242120473,
+          "Network apply": 0.00047961613543027885,
+          "Rear view total": 0.9028776981276002,
+          "Rear view render inclusive": 0.596882494233495,
+          "Rear view render": 0.596882494233495,
+          "Biome terrain raycast": 0.004556355287702821
+        }
+      },
+      {
+        "scenario": "none-repeat",
+        "cpuMeanMs": 6.445718232274714,
+        "frameP50": 5.600000000005821,
+        "frameP95": 11.19999999999709,
+        "frameP99": 16.60000000000582,
+        "frameOver16msPct": 0.2762430939226519,
+        "rebuilds": 0,
+        "rebuildMs": 0,
+        "watched": 0,
+        "publications": 0,
+        "replacements": 0,
+        "packets": 100,
+        "dispatchMs": 0.5000000596046448,
+        "sections": {
+          "Collider stream": 0.06491712575459349,
+          "Player movement": 0.10441989109990346,
+          "Water depth render inclusive": 0.14986187911165352,
+          "Water depth render": 0.1487569066371707,
+          "Planet culling": 0.3237569051388219,
+          "Planet culling tick": 0.3350828720555121,
+          "Enemy snapshot/death apply": 0.0016574586293973976,
+          "Physics step": 0.04005524853645767,
+          "Physics step window": 0.04544198883501864,
+          "Physics bridge": 0.13411602196772454,
+          "Physics events": 0.002209944866638816,
+          "Physics total": 0.1980662983096107,
+          "Compute submit CPU": 0.04102210017199016,
+          "VFX compute submit": 0.03908839846513548,
+          "Model hit/blink callbacks (all models)": 0.0022099447843119584,
+          "Model animation callbacks (all models)": 0.049861878485969416,
+          "Remote avatar culling": 0.006077347951040742,
+          "Shadow/aux render inclusive": 1.38936463920451,
+          "Shadow/aux render": 1.3892265177069447,
+          "planet-csm-shadow-0": 0.7846685075792819,
+          "planet-csm-shadow-1": 0.35193370183857764,
+          "planet-csm-shadow-2": 0.25262430828908533,
+          "Main view render inclusive": 4.111602210372851,
+          "Main view render": 2.72168508517808,
+          "Celestial render inclusive": 0.22845303872342926,
+          "Celestial render": 0.22803867406607992,
+          "Other render call inclusive": 4.511602211476031,
+          "Other render call": 0.17209944820535775,
+          "Output quad render inclusive": 4.5091160210621295,
+          "Output quad render": 0.09074585386732006,
+          "Render setup": 0.004005524993601425,
+          "Render + post": 4.514226518283233,
+          "Network apply": 0.0012430939720480482,
+          "Rear view total": 0.5158839783945136,
+          "Biome terrain raycast": 0.0020718234514004617,
+          "Rear view render inclusive": 0.34516574639971087,
+          "Rear view render": 0.3450276248198188
+        }
+      }
+    ],
+    "limitations": [
+      "Actual offline TPS scene and EnemySpawner/colliders, synthetic 20Hz snapshots and 8 replacements/sec; no server AI/transport.",
+      "Hidden keeps frame callbacks and colliders; FX-only uses synthetic 60 hits/sec.",
+      "Registry and dispatch times include work outside sampled R3F frames; no exact user-FPS prediction."
+    ]
+  },
+  "monsterCpuSamples": [
+    {
+      "selfMs": 3703.314,
+      "frame": {
+        "functionName": "(program)",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 1666.3440000000005,
+      "frame": {
+        "functionName": "_renderObjectDirect",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 30099,
+        "columnNumber": 21
+      }
+    },
+    {
+      "selfMs": 1640.5109999999993,
+      "frame": {
+        "functionName": "writeBuffer",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 1321.6499999999992,
+      "frame": {
+        "functionName": "linearRampToValueAtTime",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 1304.474,
+      "frame": {
+        "functionName": "update",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 30427,
+        "columnNumber": 8
+      }
+    },
+    {
+      "selfMs": 1251.3789999999979,
+      "frame": {
+        "functionName": "writeBuffer",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 777.3729999999998,
+      "frame": {
+        "functionName": "linearRampToValueAtTime",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 777.2970000000001,
+      "frame": {
+        "functionName": "_update",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 15166,
+        "columnNumber": 9
+      }
+    },
+    {
+      "selfMs": 732.5449999999986,
+      "frame": {
+        "functionName": "getKeys",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 13794,
+        "columnNumber": 16
+      }
+    },
+    {
+      "selfMs": 712.016,
+      "frame": {
+        "functionName": "_updateBindings",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 15137,
+        "columnNumber": 17
+      }
+    },
+    {
+      "selfMs": 688.8400000000005,
+      "frame": {
+        "functionName": "updateNode",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 25940,
+        "columnNumber": 12
+      }
+    },
+    {
+      "selfMs": 686.73,
+      "frame": {
+        "functionName": "update",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 6881,
+        "columnNumber": 8
+      }
+    },
+    {
+      "selfMs": 684.0770000000002,
+      "frame": {
+        "functionName": "writeBuffer",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 661.986,
+      "frame": {
+        "functionName": "writeBuffer",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 612.1589999999995,
+      "frame": {
+        "functionName": "writeBuffer",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 604.4640000000003,
+      "frame": {
+        "functionName": "_renderObjectDirect",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 30099,
+        "columnNumber": 21
+      }
+    },
+    {
+      "selfMs": 586.391,
+      "frame": {
+        "functionName": "(idle)",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 584.6199999999994,
+      "frame": {
+        "functionName": "updateEach",
+        "scriptId": "37",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-JWHOOPN3.js?v=d86fbc7d",
+        "lineNumber": 1762,
+        "columnNumber": 14
+      }
+    },
+    {
+      "selfMs": 564.663,
+      "frame": {
+        "functionName": "update",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 30427,
+        "columnNumber": 8
+      }
+    },
+    {
+      "selfMs": 519.4739999999999,
+      "frame": {
+        "functionName": "multiplyMatrices",
+        "scriptId": "296",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-LHVUQBBK.js?v=d86fbc7d",
+        "lineNumber": 6704,
+        "columnNumber": 18
+      }
+    },
+    {
+      "selfMs": 474.58499999999975,
+      "frame": {
+        "functionName": "updateInstancedTarget",
+        "scriptId": "737",
+        "url": "http://127.0.0.1:3000/src/core/systems/updateCullingSystem.ts",
+        "lineNumber": 205,
+        "columnNumber": 30
+      }
+    },
+    {
+      "selfMs": 445.2100000000002,
+      "frame": {
+        "functionName": "updateAttributes",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 14556,
+        "columnNumber": 18
+      }
+    },
+    {
+      "selfMs": 439.37200000000007,
+      "frame": {
+        "functionName": "multiplyMatrices",
+        "scriptId": "296",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-LHVUQBBK.js?v=d86fbc7d",
+        "lineNumber": 6704,
+        "columnNumber": 18
+      }
+    },
+    {
+      "selfMs": 395.06199999999967,
+      "frame": {
+        "functionName": "_getNodeChildren",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 9031,
+        "columnNumber": 18
+      }
+    },
+    {
+      "selfMs": 374.94199999999995,
+      "frame": {
+        "functionName": "updateAttributes",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 14556,
+        "columnNumber": 18
+      }
+    },
+    {
+      "selfMs": 373.789,
+      "frame": {
+        "functionName": "_update",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 15166,
+        "columnNumber": 9
+      }
+    },
+    {
+      "selfMs": 371.3290000000001,
+      "frame": {
+        "functionName": "",
+        "scriptId": "178",
+        "url": "http://127.0.0.1:3000/node_modules/@react-three/rapier/dist/react-three-rapier.esm.js?v=d86fbc7d",
+        "lineNumber": 929,
+        "columnNumber": 28
+      }
+    },
+    {
+      "selfMs": 348.04100000000005,
+      "frame": {
+        "functionName": "lengthSq",
+        "scriptId": "296",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-LHVUQBBK.js?v=d86fbc7d",
+        "lineNumber": 2544,
+        "columnNumber": 10
+      }
+    },
+    {
+      "selfMs": 337.5039999999997,
+      "frame": {
+        "functionName": "updateMatrixWorld",
+        "scriptId": "296",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-LHVUQBBK.js?v=d86fbc7d",
+        "lineNumber": 8388,
+        "columnNumber": 19
+      }
+    },
+    {
+      "selfMs": 327.83200000000016,
+      "frame": {
+        "functionName": "needsRenderUpdate",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 42054,
+        "columnNumber": 19
+      }
+    },
+    {
+      "selfMs": 319.94200000000006,
+      "frame": {
+        "functionName": "(garbage collector)",
+        "scriptId": "0",
+        "url": "",
+        "lineNumber": -1,
+        "columnNumber": -1
+      }
+    },
+    {
+      "selfMs": 319.1659999999998,
+      "frame": {
+        "functionName": "_updateBindings",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 15137,
+        "columnNumber": 17
+      }
+    },
+    {
+      "selfMs": 295.5369999999998,
+      "frame": {
+        "functionName": "update",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 30427,
+        "columnNumber": 8
+      }
+    },
+    {
+      "selfMs": 284.2780000000001,
+      "frame": {
+        "functionName": "updateNumber",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 30459,
+        "columnNumber": 14
+      }
+    },
+    {
+      "selfMs": 276.32000000000005,
+      "frame": {
+        "functionName": "",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 2705,
+        "columnNumber": 26
+      }
+    },
+    {
+      "selfMs": 274.291,
+      "frame": {
+        "functionName": "getMaterialCacheKey",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 14101,
+        "columnNumber": 21
+      }
+    },
+    {
+      "selfMs": 273.3269999999999,
+      "frame": {
+        "functionName": "updateMatrixWorld",
+        "scriptId": "296",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-LHVUQBBK.js?v=d86fbc7d",
+        "lineNumber": 8388,
+        "columnNumber": 19
+      }
+    },
+    {
+      "selfMs": 272.234,
+      "frame": {
+        "functionName": "getForRender",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 14843,
+        "columnNumber": 14
+      }
+    },
+    {
+      "selfMs": 271.76199999999994,
+      "frame": {
+        "functionName": "getCacheKey",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 14220,
+        "columnNumber": 13
+      }
+    },
+    {
+      "selfMs": 263.6699999999999,
+      "frame": {
+        "functionName": "updateNode",
+        "scriptId": "736",
+        "url": "http://127.0.0.1:3000/node_modules/.vite/deps/chunk-PKSEWDXW.js?v=d86fbc7d",
+        "lineNumber": 25940,
+        "columnNumber": 12
+      }
+    }
+  ],
+  "success": false,
+  "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   'THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\\n' +\n+     ' - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\\n',\n+   'THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\\n' +\n+     ' - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\\n'\n+ ]\n- []\n"
+}

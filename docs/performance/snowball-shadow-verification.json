@@ -1,0 +1,132 @@
+{
+  "reproduced": true,
+  "fixed": true,
+  "samples": [
+    {
+      "scene": "PLANET",
+      "depth": 10,
+      "radius": 0.5,
+      "stale": {
+        "bodyPixels": 1326,
+        "changed": 0,
+        "maxDiff": 0
+      },
+      "fresh": {
+        "bodyPixels": 1326,
+        "changed": 0,
+        "maxDiff": 0
+      },
+      "draws": [
+        1,
+        1,
+        1
+      ],
+      "fullRefresh": true
+    },
+    {
+      "scene": "PLANET",
+      "depth": 40,
+      "radius": 3,
+      "stale": {
+        "bodyPixels": 2994,
+        "changed": 473,
+        "maxDiff": 138
+      },
+      "fresh": {
+        "bodyPixels": 2994,
+        "changed": 0,
+        "maxDiff": 0
+      },
+      "draws": [
+        1,
+        1,
+        1
+      ],
+      "fullRefresh": true
+    },
+    {
+      "scene": "PLANET",
+      "depth": 90,
+      "radius": 5,
+      "stale": {
+        "bodyPixels": 1641,
+        "changed": 237,
+        "maxDiff": 88
+      },
+      "fresh": {
+        "bodyPixels": 1641,
+        "changed": 0,
+        "maxDiff": 0
+      },
+      "draws": [
+        0,
+        1,
+        1
+      ],
+      "fullRefresh": true
+    },
+    {
+      "scene": "SNOW",
+      "depth": 10,
+      "radius": 0.5,
+      "stale": {
+        "bodyPixels": 1326,
+        "changed": 0,
+        "maxDiff": 0
+      },
+      "fresh": {
+        "bodyPixels": 1326,
+        "changed": 0,
+        "maxDiff": 0
+      },
+      "draws": [
+        1,
+        1,
+        1
+      ],
+      "fullRefresh": true
+    },
+    {
+      "scene": "SNOW",
+      "depth": 40,
+      "radius": 3,
+      "stale": {
+        "bodyPixels": 2994,
+        "changed": 473,
+        "maxDiff": 138
+      },
+      "fresh": {
+        "bodyPixels": 2994,
+        "changed": 0,
+        "maxDiff": 0
+      },
+      "draws": [
+        1,
+        1,
+        1
+      ],
+      "fullRefresh": true
+    },
+    {
+      "scene": "SNOW",
+      "depth": 90,
+      "radius": 5,
+      "stale": {
+        "bodyPixels": 1641,
+        "changed": 237,
+        "maxDiff": 88
+      },
+      "fresh": {
+        "bodyPixels": 1641,
+        "changed": 0,
+        "maxDiff": 0
+      },
+      "draws": [
+        0,
+        1,
+        1
+      ],
+      "fullRefresh": true
+    }
+  ]
+}

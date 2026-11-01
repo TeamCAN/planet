@@ -1,0 +1,47 @@
+{
+  "samples": [
+    {
+      "compact": false,
+      "cpuMeanMs": 1.1038888884915246,
+      "cpuP95Ms": 1.5,
+      "draws": 120,
+      "colliders": 24
+    },
+    {
+      "compact": true,
+      "cpuMeanMs": 0.6661111121376355,
+      "cpuP95Ms": 1,
+      "draws": 48,
+      "colliders": 24
+    },
+    {
+      "compact": false,
+      "cpuMeanMs": 0.9877777771817313,
+      "cpuP95Ms": 1.300000011920929,
+      "draws": 120,
+      "colliders": 24
+    },
+    {
+      "compact": true,
+      "cpuMeanMs": 0.6388888892200258,
+      "cpuP95Ms": 1,
+      "draws": 48,
+      "colliders": 24
+    },
+    {
+      "compact": false,
+      "cpuMeanMs": 1.0883333335320156,
+      "cpuP95Ms": 1.5,
+      "draws": 120,
+      "colliders": 24
+    }
+  ],
+  "passed": [
+    "24 persistent enemy colliders and state",
+    "120/48 model submissions",
+    "alternating old/new/old/new/old"
+  ],
+  "limitations": [
+    "Real EnemyRenderer with interpolation/animation/physics, static snapshots in an isolated WebGPU scene; not full gameplay FPS."
+  ]
+}

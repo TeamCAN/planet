@@ -14,7 +14,9 @@ import { isRearViewActive, subscribeRearViewInvalidation } from './rearViewLifec
 import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
 import { useRearViewViewport } from './useRearViewViewport';
 import { withRearViewCulling } from './withRearViewCulling';
-import { beginCpuSection, endCpuSection } from '@/global/utils/cpuFrameProfiler';
+import { beginCpuSection, endCpuSection, recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
+import { hasShadowFrameWork } from '@/features/shadow/shadowFrameWork';
+import { rearViewStaggeringEnabled } from './rearViewUpdateSchedule';
 import { registerGameplayPreparation } from '@/features/graphic/gpuPreparation/gameplayPreparation';
 
 export default function RearViewRenderer({ enabled = true }: { enabled?: boolean }) {
@@ -59,7 +61,7 @@ export default function RearViewRenderer({ enabled = true }: { enabled?: boolean
     return () => { unregister(); unsubscribe(); passRef.current = null; pass.dispose(); };
   }, [preferenceEnabled, gl, scene, world]);
 
-  useFrame(({ gl, scene, camera }) => {
+  useFrame(({ gl, scene, camera, clock }) => {
     const pass = passRef.current;
     if (!active || !pass) return;
     if (!isRearViewActive(document.hidden)) { pass.invalidate(); return; }
@@ -67,18 +69,22 @@ export default function RearViewRenderer({ enabled = true }: { enabled?: boolean
     world.query(IsPlayer, CharacterRef).updateEach(([, character]) => { player = character; });
     if (!player) { pass.invalidate(); return; }
     const now = performance.now();
-    if (pass.needsUpdate(now)) {
+    const due = pass.needsUpdate(now);
+    const update = pass.shouldUpdate(now, rearViewStaggeringEnabled() && hasShadowFrameWork(gl, clock.elapsedTime));
+    const deferred = due && !update;
+    if (deferred) recordCpuCounter('Rear scene update deferred', 1);
+    if (update) {
       const eyeHeight = getRearViewEyeHeight(player.world, player.position, player.up, player.isProne ? 0.45 : 1, player.rigidBody);
       updateRearViewCamera(pass.camera, camera, player.position, player.up, eyeHeight);
     }
     const render = () => pass.render(gl as unknown as WebGPURenderer, scene, now, {
       aimBlend: getAimBlend(), rearHitUntil: useDamageFeedbackStore.getState().rearHitUntil,
       settings: useSettingsStore.getState().settings.hud.rearView, insets,
-    });
+    }, false, deferred);
     const scope = beginCpuSection('Rear view total');
     try {
       runtime.run(() => {
-        if (pass.needsUpdate(now)) withRearViewCulling(world, pass.camera, render);
+        if (update) withRearViewCulling(world, pass.camera, render);
         else render();
       }, 'rear view');
     } finally { endCpuSection(scope); }

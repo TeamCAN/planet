@@ -168,6 +168,20 @@ try {
   fail = true;
   assert.throws(() => pass.render(renderer as unknown as WebGPURenderer, scene, 102), /simulated rear render failure/);
   restored(); assert.equal(pass.needsUpdate(102), true, 'failed renders must not delay a retry');
+  fail = false;
+  const deferredPass = new RearViewPass();
+  try {
+    deferredPass.render(renderer as unknown as WebGPURenderer, scene, 0); restored();
+    const previousSceneRenders = rearRenders, previousCompositeRenders = compositeRenders;
+    assert.equal(deferredPass.shouldUpdate(50, true), false);
+    deferredPass.render(renderer as unknown as WebGPURenderer, scene, 50, undefined, false, true); restored();
+    assert.equal(rearRenders, previousSceneRenders, 'deferred update uses the cached rear image');
+    assert.equal(compositeRenders, previousCompositeRenders + 1, 'cached rear image still composites every display frame');
+    assert.equal(deferredPass.shouldUpdate(60, false), true);
+    deferredPass.render(renderer as unknown as WebGPURenderer, scene, 60); restored();
+    assert.equal(rearRenders, previousSceneRenders + 1);
+    assert.equal(deferredPass.needsUpdate(100), true, 'deferral preserves the original cadence deadline');
+  } finally { deferredPass.dispose(); }
 } finally { pass.dispose(); originalTarget.dispose(); waterGeometry.dispose(); waterMaterial.dispose(); }
 const callsAfterDispose = rearRenders + compositeRenders;
 pass.render(renderer as unknown as WebGPURenderer, scene, 200);

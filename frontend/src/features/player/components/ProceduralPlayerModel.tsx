@@ -12,6 +12,9 @@ import { usePlayerHitStore, PLAYER_HIT_DURATION_MS, PLAYER_HIT_FLASH_MS } from '
 import { DEFAULT_PLAYER_COLOR } from '@/features/player/playerColor';
 import { appearanceScale, DEFAULT_APPEARANCE, normalizeAppearance, type CharacterAppearance } from '../customization';
 import { BlinkMaterialState, createInvulnerabilityBlinkShader } from '@/features/graphic/shader/tsl/invulnerabilityBlinkShader';
+import type { RemoteAvatarVisualState } from '../remoteAvatarCulling';
+import { getEnemyBodyGeometry, getEnemyFaceGeometry } from '@/features/enemy/enemyVisualGeometry';
+import { attribute } from 'three/tsl';
 
 type ProceduralPlayerModelProps = {
   appearance?: CharacterAppearance;
@@ -30,6 +33,8 @@ type ProceduralPlayerModelProps = {
   castShadow?: boolean;
   /** Skip per-frame blink state updates for models that never become invulnerable. */
   sharedShaders?: boolean;
+  visualStateRef?: RefObject<RemoteAvatarVisualState>;
+  compactEnemy?: boolean;
 };
 
 type BlinkShader = ReturnType<typeof createInvulnerabilityBlinkShader>;
@@ -40,6 +45,7 @@ const sharedBlinkShader: BlinkShader = createInvulnerabilityBlinkShader({
 
 const EYE_COLOR = '#202a44';
 const EYE_HIGHLIGHT_COLOR = '#f8fbfc';
+const enemyEyeEmission = attribute('enemyEyeEmission', 'vec3');
 const BODY_SIZE = 1.4;
 const BODY_HALF_HEIGHT = BODY_SIZE / 2;
 const COLLIDER_BOTTOM = -1;
@@ -64,6 +70,8 @@ export function ProceduralPlayerModel({
   isInvulnerable = false,
   castShadow = true,
   sharedShaders = false,
+  visualStateRef,
+  compactEnemy = false,
 }: ProceduralPlayerModelProps) {
   const look = normalizeAppearance(appearance);
   const hitRef = useRef<THREE.Group>(null);
@@ -80,6 +88,7 @@ export function ProceduralPlayerModel({
   // Each material refers to this model's state, while all models reuse color graphs.
   const blinkState = useMemo(() => new BlinkMaterialState(), []);
   useFrame(({ clock }) => {
+    if (visualStateRef && !visualStateRef.current.visible) return;
     if (!sharedShaders) blinkState.update(clock.elapsedTime, isInvulnerable);
     const hit = hitPlayerId ? usePlayerHitStore.getState().hits[hitPlayerId] : undefined;
     const age = hit ? Math.max(0, performance.now() - hit.createdAt) : PLAYER_HIT_DURATION_MS;
@@ -118,6 +127,7 @@ export function ProceduralPlayerModel({
     colliderBottom: COLLIDER_BOTTOM,
     sampleGround,
     visualLod,
+    visualStateRef,
   });
 
   useLayoutEffect(() => {
@@ -133,11 +143,15 @@ export function ProceduralPlayerModel({
       <group ref={slimeRef} position={[0, COLLIDER_BOTTOM + BODY_HALF_HEIGHT, 0]}>
         <group scale={appearanceScale(look.height)} position={[0, BODY_HALF_HEIGHT * (look.height - 1), 0]}>
           <group ref={hitRef} name="player-hit-reaction">
-            <RoundedBox
+            {compactEnemy ? <mesh geometry={getEnemyBodyGeometry()} castShadow={castShadow} userData={{ remoteAvatarShadow: castShadow }} receiveShadow>
+              <StandardNodeMaterial color={bodyColor} userData={{ blink: blinkState }} ref={primaryMaterialRef}
+                colorNode={bodyBlinkShader.colorNode} emissiveNode={bodyBlinkShader.hitEmissiveNode} emissiveIntensity={1} roughness={0.78} />
+            </mesh> : <RoundedBox
               args={[BODY_SIZE, BODY_SIZE, BODY_SIZE]}
               radius={0.09}
               smoothness={2}
               castShadow={castShadow}
+              userData={{ remoteAvatarShadow: castShadow }}
               receiveShadow
             >
               <StandardNodeMaterial
@@ -149,14 +163,16 @@ export function ProceduralPlayerModel({
                 emissiveIntensity={1}
                 roughness={0.78}
               />
-            </RoundedBox>
-            <group ref={faceRef} position={[0, 0, BODY_HALF_HEIGHT + 0.006]}>
-              <CharacterEyes preset={look.eyes}
+            </RoundedBox>}
+            <group ref={faceRef} position={[0, 0, BODY_HALF_HEIGHT + 0.006]} userData={{ remoteAvatarDetail: true }}>
+              {compactEnemy && look.eyes === 'classic' ? <mesh geometry={getEnemyFaceGeometry()}>
+                <StandardNodeMaterial color="white" vertexColors emissiveNode={enemyEyeEmission} roughness={0.72} />
+              </mesh> : <CharacterEyes preset={look.eyes}
                 material={<StandardNodeMaterial color={EYE_COLOR} userData={{ blink: blinkState }} colorNode={eyeBlinkShader.colorNode} roughness={0.72} />}
                 highlight={<StandardNodeMaterial color={EYE_HIGHLIGHT_COLOR} userData={{ blink: blinkState }} colorNode={highlightBlinkShader.colorNode} emissive={EYE_HIGHLIGHT_COLOR} emissiveIntensity={0.08} roughness={0.72} />}
-              />
+              />}
             </group>
-            <group position={[0, BODY_HALF_HEIGHT, 0]}><CharacterHat preset={look.hat} /></group>
+            <group position={[0, BODY_HALF_HEIGHT, 0]} userData={{ remoteAvatarDetail: true }}><CharacterHat preset={look.hat} /></group>
           </group>
           <group ref={weaponAnchorRef} position={WEAPON_ANCHOR_POSITION} />
         </group>

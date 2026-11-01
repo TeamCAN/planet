@@ -673,7 +673,7 @@ export const useServerNetwork = () => {
     const joined = await requestSocketSession(socketEvents.createSession, {
       planet: getPlanet(),
       sessionName: name || '새 세션',
-      maxPlayers: 8,
+      maxPlayers: 20,
       autoMatch: Boolean(options.autoMatch),
       inviteOnly: Boolean(options.inviteOnly),
       invitePassword: options.invitePassword,

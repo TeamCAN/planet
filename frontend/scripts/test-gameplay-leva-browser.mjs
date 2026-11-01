@@ -65,7 +65,9 @@ try {
     runtime.injectIntoGlobalHook(window); window.$RefreshReg$ = () => {}; window.$RefreshSig$ = () => type => type;
     window.__vite_plugin_react_preamble_installed__ = true;
   })()`);
-  const results = await evaluate("import('/src/scripts/_test-gameplay-leva-browser.tsx').then(m => m.testGameplayLeva())");
+  const results = await evaluate(process.argv.includes('--live-bots')
+    ? "import('/src/scripts/_test-session-bots-browser.ts').then(m => m.testSessionBotsWorker())"
+    : "import('/src/scripts/_test-gameplay-leva-browser.tsx').then(m => m.testGameplayLeva())");
   if (browserErrors.length) throw new Error(browserErrors.join('\n'));
   console.log(JSON.stringify(results, null, 2));
   await send('Browser.close').catch(() => undefined);

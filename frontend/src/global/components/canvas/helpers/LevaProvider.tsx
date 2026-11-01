@@ -18,6 +18,7 @@ import { useEnemyBalanceLeva } from '@/global/hooks/leva/useEnemyBalanceLeva';
 import { useAugmentLeva } from '@/global/hooks/leva/useAugmentLeva';
 import { useGameplayTestLeva } from '@/global/hooks/leva/useGameplayTestLeva';
 import { usePlayerTeleportLeva } from '@/global/hooks/leva/usePlayerTeleportLeva';
+import { useSessionBotsLeva } from '@/global/hooks/leva/useSessionBotsLeva';
 import { useGrenadeLeva } from '@/global/hooks/leva/useGrenadeLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
@@ -50,6 +51,7 @@ export default function LevaProvider() {
       <EnemyBalanceControls />
       <AugmentControls />
       <GameplayTestControls />
+      <MultiplayerTestControls />
       <Leva hidden={hidden} collapsed />
     </>
   );
@@ -57,7 +59,12 @@ export default function LevaProvider() {
 
 function GameplayTestControls() {
   useGameplayTestLeva();
+  return null;
+}
+
+function MultiplayerTestControls() {
   usePlayerTeleportLeva();
+  useSessionBotsLeva();
   return null;
 }
 
