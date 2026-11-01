@@ -12,11 +12,7 @@ import PlanetGeometryBoundary from "@/features/planet/PlanetGeometryBoundary";
 import { TRANSITION_MS, useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import SnowyPlanetWorldRenderer from "@/features/planet/snow/rendering/SnowyPlanetWorldRenderer";
-import { getEmberTerrainChunks, sampleEmberElevation } from "@/features/planet/ember/emberTerrain";
-import { EmberTerrainPreviewRenderer } from "@/features/planet/ember/EmberPlanetWorldRenderer";
-import EmberVegetation from "@/features/planet/ember/EmberVegetation";
-import EmberGrass from "@/features/planet/ember/EmberGrass";
-import WaterRenderer from "@/features/planet/WaterRenderer";
+import { sampleEmberElevation } from "@/features/planet/ember/emberTerrain";
 import { SnowAtmosphere } from "@/features/planet/snow/rendering/SnowAtmosphere";
 import { planetSettings } from "@/features/planet/constants";
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
@@ -867,7 +863,7 @@ function GamePlanetMiniature({ physicsPrepared, emberPrepared }: { physicsPrepar
           {!isGameplay && <PlanetRevealVeil />}
           </group>
           <group visible={selectedPlanetIndex === 1}>
-            {emberPrepared ? <EmberPlanetWorldRenderer culling={planetCullingActive} /> : <EmberLobbyPlanet visible />}
+            <EmberLobbyPlanet visible physics={emberPrepared} culling={planetCullingActive} />
           </group>
         </group>
         <LockedLobbyPlanet
@@ -879,17 +875,10 @@ function GamePlanetMiniature({ physicsPrepared, emberPrepared }: { physicsPrepar
   );
 }
 
-const EMBER_LOBBY_WATER_PALETTE = { water: '#508b86', deepWater: '#254f61', foam: '#c3bea3' };
-
-function EmberLobbyPlanet({ visible }: { visible: boolean }) {
-  const chunks = useMemo(() => getEmberTerrainChunks(), []);
+function EmberLobbyPlanet({ visible, physics, culling }: { visible: boolean; physics: boolean; culling: boolean }) {
   return (
     <group name="planet-select-ember" visible={visible}>
-      <EmberTerrainPreviewRenderer />
-      <WaterRenderer physics={false} depthEffects animated={false} opacity={0.62} terrainChunks={chunks}
-        palette={EMBER_LOBBY_WATER_PALETTE} />
-      <EmberVegetation colliders={false} />
-      <EmberGrass />
+      <EmberPlanetWorldRenderer physics={physics} culling={culling} />
     </group>
   );
 }

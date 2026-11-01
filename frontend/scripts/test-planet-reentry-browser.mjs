@@ -15,9 +15,11 @@ const scene = planet === 0 ? 'PLANET' : 'EMBER_PLANET';
 const bridge = '/src/scripts/_test-tps-gameplay-bridge.ts';
 const artifact = `planet-reentry-${planet === 0 ? 'snow' : 'ember'}-${backend}${process.argv.includes('--baseline') ? '-baseline' : ''}${process.argv.includes('--measure') ? '-render-ab' : ''}${process.argv.includes('--monsters') ? '-monsters' : ''}${process.argv.includes('--p95') ? '-p95' : ''}`;
 const monsterAudit = process.argv.includes('--monsters');
+const loadingOnly = process.argv.includes('--loading-only');
 const cycleIndex = process.argv.indexOf('--cycles');
-const cycles = cycleIndex < 0 ? 3 : Number(process.argv[cycleIndex + 1]);
+const cycles = cycleIndex < 0 ? (loadingOnly ? 1 : 3) : Number(process.argv[cycleIndex + 1]);
 if (!Number.isInteger(cycles) || cycles < 1 || cycles > 3) throw new Error('--cycles must be 1..3');
+if (loadingOnly && cycles !== 1) throw new Error('--loading-only requires one fresh entry');
 const output = resolve(dirname(fileURLToPath(import.meta.url)), '../../backend/build');
 const profile = await mkdtemp(join(tmpdir(), 'planet-reentry-'));
 const listener = createServer();
@@ -87,14 +89,39 @@ try {
     : { width: 960, height: 640, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: `${origin}/?renderer=${backend}` });
   await wait("document.querySelector('#root')?.childElementCount > 0", 'application startup');
+  // The initial auth callback routes to ENTRY. Let it finish before the test
+  // overrides the scene, so slow cold starts cannot reset PLANET_SELECT.
+  await wait("import('/src/features/accounts/auth/stores/useAuthStore.ts').then(m => !m.useAuthStore.getState().isLoading)", 'initial authentication');
   await evaluate("import('/src/scenes/stores/useSceneStore.ts').then(m => m.useSceneStore.getState().setCurrentScene('PLANET_SELECT'))");
   await wait(`${snapshot}.then(s => s.preview)`, 'selection preview');
   if (planet === 1) await click('[aria-label="Next planet"]');
   await wait(`${snapshot}.then(s => s.selected === ${planet} && s.pendingPreview === null)`, 'planet preview');
   await evaluate("import('/src/features/network/stores/useNetworkStore.ts').then(m => m.useNetworkStore.setState({ connectionCheckComplete: true, connectionState: 'disconnected' }))");
   for (let cycle = 0; cycle < cycles; cycle++) {
+    let preview;
+    if (loadingOnly) await sleep(1000);
+    if (planet === 1 && !loadingOnly) await evaluate(`import('${bridge}').then(m => { window.stopEmberPreviewAudit = m.startEmberPreviewAudit(); })`);
     await click('.ps .ui-btn--primary');
     await wait(`${snapshot}.then(s => s.scene === '${scene}' && s.revealed && !s.frozen && s.spawn === 'ready')`, 'playable planet');
+    if (planet === 1 && !loadingOnly) {
+      preview = await evaluate('window.stopEmberPreviewAudit()');
+      assert(preview.loadingFrames > 0, 'Observe preview frames while landing resources load');
+      assert.deepEqual(preview.failures, [], 'Preview meshes must stay resident and visible during loading');
+      console.log(`Ember preview: ${preview.chunks} chunks retained across ${preview.loadingFrames} loading frames`);
+    }
+    if (loadingOnly) {
+      await wait("window.planetLoadingMetrics?.runs().some(run => run.segment === 'landing')", 'landing metrics');
+      const loading = await evaluate("window.planetLoadingMetrics.runs().findLast(run => run.segment === 'landing')");
+      report.environment = await evaluate(`import('${bridge}').then(m => {
+        const info = m.getGameplayRenderState().gl.backend.device?.adapterInfo;
+        return { userAgent: navigator.userAgent, hardwareConcurrency: navigator.hardwareConcurrency,
+          gpu: info ? { vendor: info.vendor, architecture: info.architecture, device: info.device, description: info.description } : null };
+      })`);
+      assert.equal(loading.hidden, false, 'Measurement tab must remain visible');
+      report.cycles.push({ cycle, loading, state: await evaluate(snapshot) });
+      console.log(`Ember loading: ${loading.totalMs}ms`);
+      continue;
+    }
     await sleep(3500);
     const state = await evaluate(snapshot);
     assert.equal(state.controllers, 1);
@@ -121,7 +148,7 @@ try {
       return colors.size;
     })()`);
     assert(colors >= 12, `World viewport is flat: ${colors} quantized colors`);
-    report.cycles.push({ cycle, state, validationError, viewportColors: colors, screenshot: filename });
+    report.cycles.push({ cycle, state, validationError, viewportColors: colors, screenshot: filename, preview });
     console.log(`${scene} ${backend} entry ${cycle + 1}/${cycles}: ${colors} world colors, one controller, no GPU validation error`);
     if (process.argv.includes('--measure')) {
       report.renderAb = await evaluate("import('/src/scripts/_measure-tps-render-ab.ts').then(m => m.measureTpsRenderAb())");
@@ -143,7 +170,9 @@ try {
       await wait(`${snapshot}.then(s => s.scene === 'PLANET_SELECT' && s.returnPhase === 'idle')`, 'planet return');
     }
   }
-  assert.deepEqual(report.exceptions, []); assert.deepEqual(report.consoleErrors, []);
+  assert.deepEqual(report.exceptions, []);
+  const knownStartupShadowError = error => /^THREE\.Destroyed texture \[Texture "Shadow(?:Map|DepthTexture)"\] used in a submit\./.test(error);
+  assert.deepEqual(loadingOnly ? report.consoleErrors.filter(error => !knownStartupShadowError(error)) : report.consoleErrors, []);
   report.success = true;
 } catch (error) {
   report.success = false; report.failure = String(error); process.exitCode = 1; console.error(error);

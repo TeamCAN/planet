@@ -67,6 +67,29 @@ export function snapshot() {
 export function die() { usePlayerDeathStore.getState().triggerDeath('environment'); }
 export function getGameplayRenderState() { return contexts().state; }
 export function getGameplayTestContexts() { return contexts(); }
+export function startEmberPreviewAudit() {
+  const terrain = () => contexts().state?.scene.getObjectByName('preview-ember-terrain-meshes');
+  const original = terrain()?.children.filter(object => (object as Mesh).isMesh) as Mesh[] | undefined;
+  if (!original?.length) throw new Error('Ember preview terrain is missing');
+  const ids = original.map(mesh => `${mesh.uuid}:${mesh.geometry.uuid}:${(mesh.material as import('three').Material).uuid}`);
+  const result = { frames: 0, loadingFrames: 0, chunks: ids.length, failures: [] as string[] };
+  let stopped = false;
+  const sample = () => {
+    if (stopped) return;
+    if (useSceneStore.getState().currentScene === 'PLANET_SELECT' && useEntryUiStore.getState().phase === 'idle') {
+      result.frames++;
+      if (useSpawnStore.getState().landingPosition) result.loadingFrames++;
+      const meshes = terrain()?.children.filter(object => (object as Mesh).isMesh) as Mesh[] | undefined;
+      const current = meshes?.map(mesh => `${mesh.uuid}:${mesh.geometry.uuid}:${(mesh.material as import('three').Material).uuid}`);
+      if (String(current) !== String(ids) || meshes?.some(mesh => !mesh.visible)) {
+        if (!result.failures.length) result.failures.push(`Preview changed during loading: ${meshes?.length ?? 0}/${ids.length} chunks`);
+      }
+    }
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+  return () => { stopped = true; return result; };
+}
 export function snowVisualSnapshot() {
   const { state, ecs } = contexts();
   const group = state?.scene.getObjectByName('snowball-skid-marks');
