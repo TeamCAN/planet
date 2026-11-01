@@ -29,6 +29,39 @@ assert.ok(renders > 1 && renders < 6);
 assert.ok(frameRequests < batches + renders * 2, 'Budgeted batching removes fixed one/two-frame waits without dropping submissions');
 console.log(`Preparation scheduling: ${batches} compile + ${renders} render batches, ${frameRequests} frame waits (previous policy: ${batches + renders * 2})`);
 assert.deepEqual(meshes.map((mesh) => mesh.visible), initial);
+// Procedural loading reveals a mesh while preparation is waiting on the GPU.
+// Later batches (and cancellation/failure) must not turn it off again.
+for (const stage of ['compile', 'render'] as const) {
+  for (const outcome of ['complete', 'cancel', 'reject'] as const) {
+    meshes.forEach((mesh, index) => { mesh.visible = initial[index]; });
+    let release!: () => void;
+    let reject!: (error: Error) => void;
+    const fence = new Promise<void>((resolve, fail) => { release = resolve; reject = fail; });
+    let submissions = 0;
+    let cancelled = false;
+    const submit = () => ++submissions === 1 ? fence : Promise.resolve();
+    const pending = prepareSceneInBatches(scene, new PerspectiveCamera(),
+      stage === 'compile' ? submit : null, stage === 'render' ? submit : undefined, () => cancelled);
+    assert.equal(submissions, 1);
+    assert.deepEqual(meshes.map(mesh => mesh.visible), initial, 'Restore before waiting for the GPU');
+    meshes[0].visible = false; // A live culling update.
+    meshes[24].visible = true; // A newly loaded preview chunk.
+    const liveVisibility = meshes.map(mesh => mesh.visible);
+    cancelled = outcome === 'cancel';
+    if (outcome === 'reject') {
+      const failure = assert.rejects(pending, /GPU fence failed/);
+      reject(new Error('GPU fence failed'));
+      await failure;
+    } else {
+      release();
+      await pending;
+    }
+    assert.deepEqual(meshes.map(mesh => mesh.visible), liveVisibility,
+      `${stage} ${outcome} must preserve visibility changes from live frames`);
+    if (outcome === 'complete') assert.ok(submissions > 1);
+  }
+}
+meshes.forEach((mesh, index) => { mesh.visible = initial[index]; });
 let releaseFirstCompile: (() => void) | undefined;
 const firstCompilePending = new Promise<void>((resolve) => { releaseFirstCompile = resolve; });
 let activeCompiles = 0;
