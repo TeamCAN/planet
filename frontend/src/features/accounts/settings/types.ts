@@ -7,7 +7,7 @@ export interface AudioSettings { masterVolume: number; sfxVolume: number; musicV
 export interface RearViewSettings {
   enabled: boolean;
   position: 'top-left' | 'top-center' | 'top-right';
-  size: 'small' | 'medium' | 'large';
+  size: 'tiny' | 'small' | 'medium' | 'large';
   horizontalOffset: number;
   topMargin: number;
   customPosition?: { x: number; y: number } | null;
