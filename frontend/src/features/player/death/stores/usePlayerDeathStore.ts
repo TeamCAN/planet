@@ -6,6 +6,7 @@ import type { DeathCause, DeathStatus, RespawnPlayerHandler, TriggerDeathOptions
 interface PlayerDeathState {
   status: DeathStatus;
   respawnPending: boolean;
+  respawnApproved: boolean;
   approveRespawn: () => void;
   cause: DeathCause | null;
   message: string;
@@ -22,6 +23,7 @@ interface PlayerDeathState {
 export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
   status: 'alive',
   respawnPending: false,
+  respawnApproved: false,
   cause: null,
   message: '',
   autoRespawn: false,
@@ -33,6 +35,7 @@ export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
 
     set({
       status: 'dead',
+      respawnApproved: false,
       cause,
       message: pickDeathMessage(cause),
       autoRespawn: options?.autoRespawn ?? false,
@@ -62,15 +65,21 @@ export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
 
   approveRespawn: () => {
     const state = get();
-    if (!state.respawnPending || state.status !== 'dead' || !state.respawnHandler) return;
+    if (!state.respawnPending || state.status !== 'dead') return;
+    if (!state.respawnHandler) {
+      set({ respawnApproved: true });
+      return;
+    }
     if (state.respawnHandler()) state.markAlive();
   },
 
-  setRespawnHandler: (handler) =>
+  setRespawnHandler: (handler) => {
     set({
       canRespawn: !!handler,
       respawnHandler: handler,
-    }),
+    });
+    if (handler && get().respawnApproved) get().approveRespawn();
+  },
 
   clearRespawnHandler: (handler) => {
     if (get().respawnHandler !== handler) return;
@@ -85,6 +94,7 @@ export const usePlayerDeathStore = create<PlayerDeathState>((set, get) => ({
     set({
       status: 'alive',
       respawnPending: false,
+      respawnApproved: false,
       cause: null,
       message: '',
       autoRespawn: false,
