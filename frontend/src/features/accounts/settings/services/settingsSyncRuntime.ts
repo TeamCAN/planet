@@ -8,12 +8,19 @@ import { createDefaultSettings } from '../constants';
 import { browserSettingsStorage } from '../storage/settingsCache';
 import { getMySettings, patchMySettings } from './settingsService';
 import { SettingsSyncController } from './SettingsSyncController';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 export const settingsSync = new SettingsSyncController({
   api: { get: getMySettings, patch: patchMySettings },
   storage: browserSettingsStorage(),
   hydrate: (settings, reset) => {
-    useSettingsStore.getState().hydrate(settings);
+    const useMobileDefault = settings.revision === 0 && typeof navigator !== 'undefined' && typeof window !== 'undefined' && isMobileBrowser()
+      && settings.hud.rearView.size === 'medium';
+    const hud = useMobileDefault
+      ? { rearView: { ...settings.hud.rearView, size: 'tiny' as const } }
+      : settings.hud;
+    useSettingsStore.getState().hydrate({ ...settings, hud });
+    if (useMobileDefault) settingsSync.change({ hud: { rearView: { size: 'tiny' } } });
     useGraphicsSettingsStore.getState().hydratePreferences(settings.graphics, reset);
   },
   status: (status, message, guest, cacheAvailable) => useSettingsSyncStore.setState({ status, message, guest, cacheAvailable }),
