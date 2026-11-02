@@ -129,7 +129,7 @@ public class DedicatedRoomRuntime {
 	// Crack stacks: confirmed player hits within the window. Reaching the threshold shatters the
 	// snowball (death). Mirrors snowballSettings.crackStackWindow / crackStackThreshold.
 	static final long SNOWBALL_CRACK_WINDOW_MS = 15_000;
-	static final int SNOWBALL_CRACK_THRESHOLD = 5;
+	static final int SNOWBALL_CRACK_THRESHOLD = 3;
 	// Ember 스폰·리스폰 직후 무적 시간. 클라이언트는 남은 시간을 서버에서 받아 쓰므로 이 값만 바꾸면 된다.
 	static final long EMBER_SPAWN_PROTECTION_MS = 3_000;
 

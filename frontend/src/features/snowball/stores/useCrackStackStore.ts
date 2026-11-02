@@ -49,8 +49,10 @@ export function getCrackStacks(playerId: string, now = Date.now()): number {
     return count;
 }
 
-/** 균열 정도 0~1. 깨지기 직전 스택(threshold - 1)에서 1이 된다. */
+/** 균열 정도 0~1. 스택별 값은 snowballSettings.crackStackLevels에서 정한다. */
 export function getCrackLevel(playerId: string, now = Date.now()): number {
-    const maxVisible = Math.max(1, snowballSettings.crackStackThreshold - 1);
-    return Math.min(1, getCrackStacks(playerId, now) / maxVisible);
+    const stacks = getCrackStacks(playerId, now);
+    if (stacks <= 0) return 0;
+    const levels = snowballSettings.crackStackLevels;
+    return levels[Math.min(stacks, levels.length) - 1];
 }
