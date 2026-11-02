@@ -4,7 +4,7 @@ import type { LightShadow } from 'three/webgpu';
 import { PCFSoftShadowFilter } from 'three/tsl';
 import { GRAPHICS_PRESET_IDS, GRAPHICS_SNAPSHOTS, cloneGraphics, graphicsEqual } from '@/features/graphic/settings/snapshots';
 import { validateGraphicsSettings, parseGraphicsSnapshots } from '@/features/graphic/settings/validateGraphicsSettings';
-import { resolveGraphicsSettings } from '@/features/graphic/settings/resolveGraphicsSettings';
+import { resolveGraphicsSettings, resizeEffectiveGraphics } from '@/features/graphic/settings/resolveGraphicsSettings';
 import { createGraphicsSettingsStore } from '@/features/graphic/settings/useGraphicsSettingsStore';
 import { loadGraphicsPreset, saveGraphicsPreset } from '@/features/graphic/settings/graphicsPresetStorage';
 import { loadGraphicsSnapshots, saveGraphicsSnapshots, serializeGraphicsSnapshots } from '@/features/graphic/settings/graphicsSnapshotStorage';
@@ -49,6 +49,14 @@ assert.equal(fallback.values.postprocessing.enabled, false);
 assert.equal(fallback.shadowRange, 'fallbackHalfSize');
 assert.equal(GRAPHICS_SNAPSHOTS.high.values.water.depthEnabled, true);
 assert.deepEqual(resolveGraphicsSettings(GRAPHICS_SNAPSHOTS.high.values, { ...environment, maxTextureSize: 512 }).waterSize, [512, 288]);
+
+const resizeBase = resolveGraphicsSettings(GRAPHICS_SNAPSHOTS.high.values, { ...environment, width: 1, height: 1 });
+for (const [width, height] of [[1280, 720], [720, 1280], [16000, 9000]]) {
+  const resized = resizeEffectiveGraphics(resizeBase, width, height, 8192);
+  assert.strictEqual(resized.values, resizeBase.values, 'Resizing must preserve shader and shadow settings identity');
+  assert.deepEqual(resized, resolveGraphicsSettings(GRAPHICS_SNAPSHOTS.high.values, { ...environment, width, height }));
+}
+assert.deepEqual(resizeBase.waterSize, [1, 1], 'Viewport calculations must not mutate the base settings');
 
 const store = createGraphicsSettingsStore();
 const state = store.getState;

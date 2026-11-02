@@ -121,11 +121,11 @@ function Water({
       : [Math.max(1, Math.min(2048, Math.floor(size.width * 0.5))), Math.max(1, Math.min(2048, Math.floor(size.height * 0.5)))]
     : [1, 1];
   const { depthTexture, renderTarget, material } = useMemo(() => {
-    const depthTexture = new THREE.DepthTexture(depthWidth, depthHeight, THREE.UnsignedIntType);
+    const depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
     depthTexture.minFilter = THREE.NearestFilter;
     depthTexture.magFilter = THREE.NearestFilter;
     depthTexture.generateMipmaps = false;
-    const renderTarget = depthEnabled ? new THREE.WebGLRenderTarget(depthWidth, depthHeight, {
+    const renderTarget = depthEnabled ? new THREE.WebGLRenderTarget(1, 1, {
       depthBuffer: true, depthTexture,
     }) : null;
     const material = new WaterNodeMaterial(depthTexture, depthEnabled, terrainChunks !== undefined, opacity);
@@ -138,11 +138,15 @@ function Water({
       material.uniforms.uFoamReach.value = 1.6;
     }
     return { depthTexture, renderTarget, material };
-  }, [depthWidth, depthHeight, depthEnabled, opacity, palette, terrainChunks]);
+  }, [depthEnabled, opacity, palette, terrainChunks]);
   const materialRef = useRef<WaterNodeMaterial | null>(null);
   const depthCache = useMemo(() => new WaterDepthCache(), []);
   const waterVisibility = useMemo(() => new WaterPassVisibility(), []);
-  useLayoutEffect(() => { depthCache.invalidate(); }, [depthCache, depthScene, renderTarget]);
+  useLayoutEffect(() => {
+    // Retain the prepared material graph and depth task when only size changes.
+    renderTarget?.setSize(depthWidth, depthHeight);
+    depthCache.invalidate();
+  }, [depthCache, depthScene, renderTarget, depthWidth, depthHeight]);
   useLayoutEffect(() => {
     materialRef.current = material;
     return () => { materialRef.current = null; };

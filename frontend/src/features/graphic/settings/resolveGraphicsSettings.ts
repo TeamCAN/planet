@@ -32,13 +32,23 @@ export function resolveGraphicsSettings(requested: GraphicsValues, env: Graphics
   if (env.scope === 'menu') reasons.push('메뉴: 해상도만 사용, 게임 효과는 게임 Canvas에서 적용');
   const deviceDpr = Number.isFinite(env.deviceDpr) ? env.deviceDpr : 1;
   const dpr = Math.min(Math.max(deviceDpr, 1), values.resolution.maxDpr) * values.resolution.renderScale;
-  const width = Math.max(1, Math.floor(env.width * values.water.depthScale));
-  const height = Math.max(1, Math.floor(env.height * values.water.depthScale));
+  return resizeEffectiveGraphics({
+    values, backend: env.backend, scope: env.scope, dpr, reasons,
+    shadowRange: env.backend === 'webgpu' ? 'csmMaxFar' : 'fallbackHalfSize',
+    waterSize: [1, 1],
+  }, env.width, env.height, maxTextureSize);
+}
+
+/** Viewport changes resize targets without replacing shader/shadow settings. */
+export function resizeEffectiveGraphics(base: EffectiveGraphics, viewportWidth: number, viewportHeight: number, maxTextureSize: number): EffectiveGraphics {
+  const { values } = base;
+  const reasons = [...base.reasons];
+  const width = Math.max(1, Math.floor(viewportWidth * values.water.depthScale));
+  const height = Math.max(1, Math.floor(viewportHeight * values.water.depthScale));
   const waterLimitScale = Math.min(1, maxTextureSize / Math.max(width, height));
   if (waterLimitScale < 1 && values.water.depthEnabled) reasons.push('물 depth target: 장치 texture 한도로 축소');
   return {
-    values, backend: env.backend, scope: env.scope, dpr, reasons,
-    shadowRange: env.backend === 'webgpu' ? 'csmMaxFar' : 'fallbackHalfSize',
+    ...base, reasons,
     waterSize: values.water.depthEnabled
       ? [Math.max(1, Math.floor(width * waterLimitScale)), Math.max(1, Math.floor(height * waterLimitScale))]
       : [1, 1],
