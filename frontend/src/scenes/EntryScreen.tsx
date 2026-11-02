@@ -23,6 +23,7 @@ import { preloadLobbyModules } from '@/scenes/lobbyModules';
 import { startLobbyPreparation } from '@/scenes/entry/lobbyPreparation';
 import { pauseLoadingTasks, scheduleLoadingTask } from '@/global/utils/loadingScheduler';
 import { beginLoadingSegment, cancelLoadingSegment, endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
+import EntrySettingsDialog from '@/features/ui/components/EntrySettingsDialog';
 
 // .es__planet-stage 너비와 같은 표시 크기. 브라우저가 화면 밀도에 맞는 WebP를 고른다.
 const ENTRY_PLANET_SIZES = "(max-width: 760px) clamp(190px, 52vw, 280px), (max-width: 980px) clamp(230px, 34vw, 340px), clamp(260px, 28vw, 440px)";
@@ -439,6 +440,7 @@ function AuthCard() {
 export default function EntryScreen() {
   const enterAsGuest = useGamePhaseStore((state) => state.enterAsGuest);
   const [guestNicknameOpen, setGuestNicknameOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const isGuest = useGamePhaseStore((state) => state.isGuest);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const uid = useAuthStore((state) => state.user?.uid);
@@ -479,6 +481,8 @@ export default function EntryScreen() {
         {!customizing && <EntryPlanetHero />}
         {/* ── Gradient overlay (readability) ── */}
         <div className="es__vignette" />
+        <button className="es__settings-button" type="button" onClick={() => setSettingsOpen(true)}
+          aria-label="설정 열기" disabled={entering}>설정</button>
 
         {/* ── UI overlay ── */}
         <div className={`es__overlay${customizing ? " es__overlay--customizing" : ""}`}>
@@ -523,6 +527,7 @@ export default function EntryScreen() {
 
         <span className="es__version">v0.1.0 alpha</span>
     </div>
+    {settingsOpen && !entering && <EntrySettingsDialog onClose={() => setSettingsOpen(false)} />}
     {entering && <LoadingOverlay entrance />}
     </>
   );
