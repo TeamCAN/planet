@@ -2,9 +2,10 @@ import { GRAPHICS_SNAPSHOTS } from '@/features/graphic/settings/snapshots';
 import { defaultGraphicsPreset } from '@/features/graphic/settings/defaultGraphicsPreset';
 import type { HudSettings, RearViewSettings, UserSettingsV2 } from './types';
 import { DEFAULT_MOBILE_LAYOUTS } from '@/features/ui/mobileLayout';
+import { isMobileBrowser } from '@/features/ui/isMobileBrowser';
 
 export const createDefaultRearViewSettings = (): RearViewSettings => ({
-  enabled: true, position: 'top-center', size: 'medium', horizontalOffset: 0, topMargin: 0.03,
+  enabled: true, position: 'top-center', size: typeof navigator !== 'undefined' && typeof window !== 'undefined' && isMobileBrowser() ? 'tiny' : 'medium', horizontalOffset: 0, topMargin: 0.03,
 });
 export const createDefaultHudSettings = (): HudSettings => ({ rearView: createDefaultRearViewSettings() });
 
