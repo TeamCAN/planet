@@ -186,12 +186,12 @@ class ProgressionAuthorityTest {
         enemy("front", 1000, 10); enemy("near", 1000, 13); enemy("far", 1000, 30);
         var shot = forwardShot(1, "front");
         assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
-        assertThat(enemyHp("front")).isEqualTo(770);
+        assertThat(enemyHp("front")).isEqualTo(540); // direct 230 + blast 230
         assertThat(enemyHp("near")).isEqualTo(816); // 3 m from the blast: 230 * (1 - .6 * 3 / 9)
         assertThat(enemyHp("far")).isEqualTo(1000);
         assertThat(runtime.drainSkills("a")).singleElement().matches(skill -> skill.skillId().equals("ROCKET"));
-        // The direct hit still goes through the validated candidate path.
-        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().damage()).isEqualTo(230);
+        // The server already judged the direct hit, so a client candidate cannot add it again.
+        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().accepted()).isFalse();
         assertThat(enemyHp("front")).isEqualTo(540);
         // The budget follows the capstone interval, not the pistol: past the shared two-shot burst,
         // a third rocket inside the same window is refused where a third pistol shot would pass.
@@ -312,11 +312,9 @@ class ProgressionAuthorityTest {
         var shot = forwardShot(1, "front");
         assertThat(runtime.applyWeaponFire("a", "p", shot)).isTrue();
         double blast = 230 * 1.15, radius = 9 * 1.3;
-        assertThat(enemyHp("front")).isCloseTo(2000 - blast, org.assertj.core.data.Offset.offset(1e-6));
+        assertThat(enemyHp("front")).isCloseTo(2000 - blast - 230 * 1.15, org.assertj.core.data.Offset.offset(1e-6));
         // 11 m from the blast: outside the base 9 m, inside the mastered 11.7 m.
         assertThat(enemyHp("wide")).isCloseTo(2000 - blast * (1 - .6 * 11 / radius), org.assertj.core.data.Offset.offset(1e-6));
-        assertThat(runtime.applyHitscanCandidate("a", "p", shot).orElseThrow().damage())
-                .isCloseTo(230 * 1.15, org.assertj.core.data.Offset.offset(1e-6));
     }
     @Test void masteredKatanaReachesFartherAndShieldsTheDash() throws Exception {
         grant("ULT_KATANA", 1); grant("MASTER_KATANA", 3); grant("QUICK_RELOAD", 5);
@@ -342,6 +340,42 @@ class ProgressionAuthorityTest {
         shot.withObject("/direction").put("y", 0).put("z", 1);
         shot.withObject("/hitDirection").put("y", 0).put("z", 1);
         return shot;
+    }
+    @Test void sniperDoublesOnAPlayersHeadOnly() throws Exception {
+        rival("q", 10);
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
+        grant("ULT_SNIPER", 1);
+        var body = playerShot(1, "q", "PISTOL");
+        assertThat(runtime.applyWeaponFire("a", "p", body)).isTrue();
+        var bodyHit = runtime.applyHitscanCandidate("a", "p", body).orElseThrow();
+        assertThat(bodyHit.damage()).isEqualTo(50);
+        assertThat(bodyHit.weakPoint()).isFalse();
+        health().put("q", 100.0);
+        now.addAndGet(3000); player("p"); rival("q", 10);
+        var head = playerShot(2, "q", "PISTOL");
+        head.withObject("/origin").put("y", 500.65);
+        assertThat(runtime.applyWeaponFire("a", "p", head)).isTrue();
+        var headHit = runtime.applyHitscanCandidate("a", "p", head).orElseThrow();
+        assertThat(headHit.damage()).isEqualTo(100);
+        assertThat(headHit.killed()).isTrue();
+        assertThat(headHit.weakPoint()).isTrue();
+    }
+    @Test void sniperMasteryPiercesPlayerArmor() throws Exception {
+        rival("q", 10);
+        now.addAndGet(DedicatedRoomRuntime.EMBER_SPAWN_PROTECTION_MS); player("p"); rival("q", 10);
+        progress("q").debugSetRank("ARMOR", 5);
+        grant("ULT_SNIPER", 1);
+        var plain = playerShot(1, "q", "PISTOL");
+        assertThat(runtime.applyWeaponFire("a", "p", plain)).isTrue();
+        assertThat(runtime.applyHitscanCandidate("a", "p", plain).orElseThrow().damage())
+                .isCloseTo(50 * .7, org.assertj.core.data.Offset.offset(1e-9));
+        grant("MASTER_SNIPER", 3);
+        health().put("q", 100.0);
+        now.addAndGet(3000); player("p"); rival("q", 10);
+        var pierced = playerShot(2, "q", "PISTOL");
+        assertThat(runtime.applyWeaponFire("a", "p", pierced)).isTrue();
+        assertThat(runtime.applyHitscanCandidate("a", "p", pierced).orElseThrow().damage())
+                .isCloseTo(50 * 1.3, org.assertj.core.data.Offset.offset(1e-9));
     }
     @Test void hitscanFeedbackUsesTheRecordedShotOriginDespiteLaterMovement() throws Exception {
         rival("q", 10);
@@ -412,7 +446,7 @@ class ProgressionAuthorityTest {
         health().put("q", 300.0);
         assertThat(runtime.applyWeaponFire("a", "p", sniper)).isTrue();
         assertThat(runtime.applyHitscanCandidate("a", "p", sniper).orElseThrow().damage())
-                .isCloseTo(40 * 1.3, org.assertj.core.data.Offset.offset(1e-9));
+                .isCloseTo(50 * 1.3, org.assertj.core.data.Offset.offset(1e-9));
     }
     @Test void katanaCutsBleedEnemiesAndPlayersForFourTicks() throws Exception {
         rival("q", 8);
@@ -500,7 +534,7 @@ class ProgressionAuthorityTest {
         runtime.drainContactDamage("a");
         // The rocket stops on the first player in its path and its blast falls off from there.
         assertThat(runtime.applyWeaponFire("a", "p", forwardShot(2, "none"))).isTrue();
-        assertThat(health().get("q")).isEqualTo(70);  // 30 at the centre of the blast
+        assertThat(health().get("q")).isEqualTo(40);  // 30 direct + 30 blast at the centre
         assertThat(runtime.drainContactDamage("a")).singleElement().satisfies(event -> {
             assertThat(event.sourcePosition()).isEqualTo(new Position(0, 500, 8));
             assertThat(event.damageKind()).isEqualTo(DamageKind.EXPLOSION);
@@ -738,7 +772,8 @@ class ProgressionAuthorityTest {
         var result = runtime.applyHitscanCandidate("a", "p", weak).orElseThrow();
         assertThat(result.killed()).isTrue();
         assertThat(result.weakPoint()).isTrue();
-        assertThat(progress("p").weakPointMultiplier()).isEqualTo(2.5);
+        assertThat(progress("p").weakPointMultiplier()).isEqualTo(3.5);
+        assertThat(progress("p").playerWeakPointMultiplier()).isEqualTo(2.5);
         // Switching to pierce drops the reload path.
         grant("MASTER_SNIPER_PIERCE", 2);
         assertThat(progress("p").rank(MASTER_SNIPER_RELOAD)).isZero();

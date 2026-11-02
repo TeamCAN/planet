@@ -82,9 +82,13 @@ public class DedicatedRoomRuntime {
 	private static final long FIXED_ITEM_RESPAWN_MS = 15_000;
 	static final String HEALTH_PACK = "HEALTH_PACK";
 	// Enemy weak point: a sphere in the upper body (the body spans -1..0.4), in body-scale units. Mirrors ENEMY_WEAK_POINT on the client.
-	static final double WEAK_POINT_HEIGHT = 0.1, WEAK_POINT_RADIUS = 0.3, WEAK_POINT_MULTIPLIER = 2;
+	static final double WEAK_POINT_HEIGHT = 0.1, WEAK_POINT_RADIUS = 0.3, WEAK_POINT_MULTIPLIER = 3;
 	// The client aims at an interpolated pose, so the server sphere is slightly forgiving.
 	private static final double WEAK_POINT_TOLERANCE = 1.1;
+	/** Inside this distance of the rocket's impact a target takes the direct hit on top of the blast. */
+	static final double ROCKET_DIRECT_RADIUS = 2;
+	/** A standing player's head, measured from the body centre of the 2 m tall capsule. */
+	static final double PLAYER_HEAD_HEIGHT = 0.65, PLAYER_HEAD_RADIUS = 0.35;
 	static final double HEALTH_PACK_HEAL = 40;
 	static final long HEALTH_PACK_INTERVAL_MS = 25_000;
 	private static final int HEALTH_PACKS_PER_PLAYER = 2;
@@ -1367,15 +1371,18 @@ public class DedicatedRoomRuntime {
 		if (impact == null) return;
 		Vec3 center = impact;
 		double playerBlast = progression(room, playerId).secondaryPlayerDamage();
+		double playerDirect = playerBlast;
 		for (PlayerPosition player : others) {
 			double distance = player.position().distanceTo(center);
-			if (distance <= weapon.areaRadius()) damagePlayerByPlayer(room, playerId, player.playerId(), playerBlast * (1 - .6 * distance / weapon.areaRadius()), center, DamageKind.EXPLOSION);
+			if (distance <= weapon.areaRadius()) damagePlayerByPlayer(room, playerId, player.playerId(), playerBlast * (1 - .6 * distance / weapon.areaRadius())
+					+ (distance <= ROCKET_DIRECT_RADIUS ? playerDirect : 0), center, DamageKind.EXPLOSION);
 		}
 		for (AtomicReference<EnemySnapshot> ref : List.copyOf(room.enemies.values())) {
 			Vec3 position = Vec3.fromPosition(ref.get().position());
 			double distance = position.distanceTo(center);
 			if (distance > weapon.areaRadius()) continue;
-			strikeEnemy(room, playerId, ref, weapon.areaDamage() * (1 - .6 * distance / weapon.areaRadius()),
+			strikeEnemy(room, playerId, ref, weapon.areaDamage() * (1 - .6 * distance / weapon.areaRadius())
+					+ (distance <= ROCKET_DIRECT_RADIUS ? weapon.enemyDamage() : 0),
 					position.subtract(center).normalizeOrDefault(ray));
 		}
 		room.pendingSkills.add(new SkillEvent(UUID.randomUUID().toString(), playerId, "ROCKET", center.toPosition(), List.of(), weapon.areaRadius()));
@@ -1607,19 +1614,25 @@ public class DedicatedRoomRuntime {
 			boolean secondaryShot = "PISTOL".equals(weapon);
 			// The focus beam already struck its own target when it fired.
 			if (secondaryShot && progress.laserFocusConeDeg() > 0) return Optional.of(rejected);
+			// The rocket's direct hit is judged around its impact when it fired.
+			if (secondaryShot && progress.secondary() == PlayerProgression.Secondary.RPG) return Optional.of(rejected);
 			if ("player".equals(data.path("targetKind").asText())) {
 				Vec3 targetPosition = requesterPosition(room, target);
 				if (!inEnemyScene(room, playerId) || !inEnemyScene(room, target)
 						|| target.equals(playerId) || targetPosition == null || room.playerHealth.getOrDefault(target, 0.0) <= 0
 						|| !isValidHitscanCandidate(room, playerId, new EnemySnapshot(target, targetPosition.toPosition(),
 							Rotation.IDENTITY, 100, 100, false, 0), weapon, data)) return Optional.of(rejected);
-			double applied = damagePlayerByPlayer(room, playerId, target, secondaryShot
+			boolean weakPoint = secondaryShot && progress.secondary().hitsWeakPoints()
+					&& rayHitsPlayerHead(room, target, targetPosition, budget(room, playerId).shot(id), progress.weakPointScale());
+			double raw = (secondaryShot
 					? progress.secondaryPlayerDamage() * progress.laserOverloadFactor(clock.getAsLong()) * progress.incendiaryHitFactor()
-					: progress.riflePlayerDamage(), budget(room, playerId).shot(id).origin(), DamageKind.HITSCAN);
+					: progress.riflePlayerDamage()) * (weakPoint ? progress.playerWeakPointMultiplier() : 1);
+			double applied = damagePlayer(room, target, raw * progression(room, target).pvpDamageTaken(secondaryShot ? progress.armorPenetration() : 0),
+					budget(room, playerId).shot(id).origin(), DamageKind.HITSCAN, playerId);
 			if (secondaryShot && applied > 0) addDot(room, "burn", playerId, target, false,
 					progress.incendiaryBurn() * INCENDIARY_PLAYER_SHARE, INCENDIARY_BURN_TICKS);
 				double hp = room.playerHealth.get(target);
-				return Optional.of(new HitscanResult(id, target, weapon, applied > 0, applied, hp, hp == 0));
+				return Optional.of(new HitscanResult(id, target, weapon, applied > 0, applied, hp, hp == 0, weakPoint));
 			}
 			if (!"enemy".equals(data.path("targetKind").asText())) return Optional.of(rejected);
 			if (!inEnemyScene(room, playerId)) return Optional.of(rejected);
@@ -2107,6 +2120,18 @@ public class DedicatedRoomRuntime {
 		Vec3 offset = center.subtract(shot.origin());
 		double along = offset.dot(shot.direction());
 		double radius = WEAK_POINT_RADIUS * scale * weakPointScale * WEAK_POINT_TOLERANCE;
+		return along > 0 && offset.subtract(shot.direction().scale(along)).lengthSq() <= radius * radius;
+	}
+
+	/** A prone body has no fixed head position on the server, so it takes body damage only. */
+	private boolean rayHitsPlayerHead(RoomState room, String target, Vec3 body, CombatBudget.Shot shot, double weakPointScale) {
+		JsonNode transform = room.players.get(target);
+		if (shot == null || shot.origin() == null || shot.direction() == null || transform == null || transform.path("isProne").asBoolean(false)) return false;
+		double scale = progression(room, target).stats().bodyScale();
+		Vec3 center = body.add(body.normalizeOrDefault(new Vec3(0, 1, 0)).scale(PLAYER_HEAD_HEIGHT * scale));
+		Vec3 offset = center.subtract(shot.origin());
+		double along = offset.dot(shot.direction());
+		double radius = PLAYER_HEAD_RADIUS * scale * weakPointScale * WEAK_POINT_TOLERANCE;
 		return along > 0 && offset.subtract(shot.direction().scale(along)).lengthSq() <= radius * radius;
 	}
 
