@@ -51,7 +51,7 @@ for (const [width, height] of [[1920, 1080], [390, 844], [160, 80]]) {
   }
 }
 for (const position of ['top-left', 'top-center', 'top-right'] as const) {
-  for (const size of ['small', 'medium', 'large'] as const) {
+  for (const size of ['tiny', 'small', 'medium', 'large'] as const) {
     for (const horizontalOffset of [-0.2, 0, 0.2]) {
       for (const topMargin of [0.02, 0.25]) {
         const settings: RearViewSettings = { ...defaults, position, size, horizontalOffset, topMargin };
@@ -70,7 +70,7 @@ for (const position of ['top-left', 'top-center', 'top-right'] as const) {
     }
   }
 }
-for (const [size, expected] of [['small', 240], ['medium', 300], ['large', 360]] as const) {
+for (const [size, expected] of [['tiny', 120], ['small', 240], ['medium', 300], ['large', 360]] as const) {
   near(getRearViewRect(1920, 1080, 1, { ...defaults, size }).width, expected);
 }
 const leftLayout = getRearViewRect(1920, 1080, 1, { ...defaults, position: 'top-left' });

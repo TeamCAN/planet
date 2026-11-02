@@ -50,7 +50,7 @@ export default function RearViewLayoutEditor({ onClose }: { onClose: () => void 
       <div><strong>백미러 배치</strong><p>드래그 또는 방향키로 이동하세요. 저장하면 게임에 반영됩니다.</p></div>
       <label>크기 <select aria-label="편집 백미러 크기" value={draft.size}
         onChange={event => setDraft(current => ({ ...current, size: event.target.value as RearViewSettings['size'] }))}>
-        <option value="small">작게</option><option value="medium">보통</option><option value="large">크게</option>
+        <option value="tiny">매우 작음</option><option value="small">작게</option><option value="medium">보통</option><option value="large">크게</option>
       </select></label>
       <button type="button" onClick={() => setDraft(current => ({ ...createDefaultRearViewSettings(), enabled: current.enabled, customPosition: null }))}>기본 배치</button>
       <button type="button" onClick={onClose}>취소</button>
