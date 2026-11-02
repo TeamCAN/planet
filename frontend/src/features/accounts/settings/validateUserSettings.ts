@@ -46,7 +46,7 @@ export function validateSettingsChanges(value: unknown): asserts value is Settin
       const rear = object(hud.rearView, ['enabled', 'position', 'size', 'horizontalOffset', 'topMargin', 'customPosition'], true);
       if ('enabled' in rear && typeof rear.enabled !== 'boolean') throw new Error('rearView.enabled must be boolean');
       if ('position' in rear && !['top-left', 'top-center', 'top-right'].includes(rear.position as string)) throw new Error('Invalid rear view position');
-      if ('size' in rear && !['small', 'medium', 'large'].includes(rear.size as string)) throw new Error('Invalid rear view size');
+      if ('size' in rear && !['tiny', 'small', 'medium', 'large'].includes(rear.size as string)) throw new Error('Invalid rear view size');
       if ('horizontalOffset' in rear) number(rear.horizontalOffset, -0.2, 0.2);
       if ('topMargin' in rear) number(rear.topMargin, 0.02, 0.25);
       if (rear.customPosition !== undefined && rear.customPosition !== null) {
