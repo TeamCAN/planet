@@ -12,7 +12,7 @@ final class PvpBalance {
     static final double RIFLE_DAMAGE = 18;
     /**
      * Armor against players is a share of the hit, not the flat point it is against enemies:
-     * a flat point would erase a 6-damage laser tick and barely touch an 80-damage sniper round.
+     * a flat point would erase a 6-damage laser tick and barely touch a 100-damage sniper round.
      */
     static final double ARMOR_REDUCTION_PER_RANK = 0.06;
     /** Grenade damage to a player at the centre and at the edge of the blast, before the grenade upgrade. */

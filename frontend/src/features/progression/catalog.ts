@@ -61,7 +61,7 @@ export const upgrades: Record<UpgradeId, UpgradePresentation> = {
   MASTER_LASER: { name: '레이저 증폭', category: '레이저건 전용', maxRank: 3, describe: r => `레이저 피해 +${r * 10}% · 에너지 충전 속도 +${r * 25}%` },
   MASTER_GATLING: { name: '개틀링 개조', category: '개틀링건 전용', maxRank: 3, describe: r => `개틀링 피해 +${r * 10}% · 반동 ${r * 15}% 감소` },
   MASTER_RPG: { name: '탄두 개량', category: 'RPG-7 전용', maxRank: 3, describe: r => `폭발 반경 ${(9 * (1 + .1 * r)).toFixed(1)}m · 피해 +${r * 5}%` },
-  MASTER_SNIPER: { name: '정밀 사격', category: '저격소총 전용', maxRank: 3, describe: r => `저격 피해 +${r * 10}% · 약점 크기 +${r * 20}%` },
+  MASTER_SNIPER: { name: '정밀 사격', category: '저격소총 전용', maxRank: 3, describe: r => `저격 피해 +${r * 10}% · 약점 크기 +${r * 20}% · 방어구 관통 ${Math.round(r / 3 * 100)}%` },
   MASTER_KATANA: { name: '검술 수련', category: '카타나 전용', maxRank: 3, describe: r => `질풍참 피해 +${r * 15}% · 거리 ${(15.4 * (1 + .08 * r)).toFixed(1)}m${r >= 3 ? ' · 돌진 후 0.2초 무적' : ''}` },
   // 갈래 강화: 무기마다 둘 중 하나만 고를 수 있다. 수치는 PlayerProgression의 갈래 계수와 맞춘다.
   MASTER_LASER_OVERLOAD: { name: '과열', category: '레이저건 갈래', maxRank: 3, describe: r => `계속 쏘면 2초에 걸쳐 광선이 굵어지고 피해 최대 +${r * 25}%` },
@@ -70,15 +70,15 @@ export const upgrades: Record<UpgradeId, UpgradePresentation> = {
   MASTER_GATLING_FRENZY: { name: '광폭', category: '개틀링건 갈래', maxRank: 3, describe: r => `과열되면 ${2 + r}초간 이동 속도 +${PATH_TUNING.frenzySpeedBonus(r) * 100}% · 주변 5m 적에게 초당 ${150 + 75 * r} 피해` },
   MASTER_RPG_INFERNO: { name: '열정', category: 'RPG-7 갈래', maxRank: 3, describe: r => `폭발 자리에 ${3 + r}초간 불 장판 · 초당 ${40 + 20 * r} 피해` },
   MASTER_RPG_JUMP: { name: '로켓 점프', category: 'RPG-7 갈래 · Space 연타', maxRank: 3, describe: r => `Space 두 번 연타로 발밑을 터뜨려 높이 도약 · 주변 적에게 최대 ${120 + 60 * r} 피해(자해 없음) · 재사용 ${(8 - 1.5 * r).toFixed(1)}초` },
-  MASTER_SNIPER_RELOAD: { name: '신속 장전', category: '저격소총 갈래', maxRank: 3, describe: r => `약점으로 처치하면 즉시 재장전 · 약점 피해 ${2 + .25 * r}배` },
+  MASTER_SNIPER_RELOAD: { name: '신속 장전', category: '저격소총 갈래', maxRank: 3, describe: r => `약점으로 처치하면 즉시 재장전 · 몬스터 약점 ${3 + .25 * r}배 · 플레이어 머리 ${2 + .25 * r}배` },
   MASTER_SNIPER_PIERCE: { name: '관통', category: '저격소총 갈래', maxRank: 3, describe: r => `탄이 첫 적을 뚫고 뒤의 적 ${r}명까지 ${60 + 10 * r}% 피해` },
   MASTER_KATANA_GAMBLER: { name: '도박꾼', category: '카타나 갈래', maxRank: 3, describe: r => `${15 + 10 * r}% 확률로 치명타 · 치명타는 베기와 출혈 피해 2배` },
   MASTER_KATANA_WAVE: { name: '무공', category: '카타나 갈래', maxRank: 3, describe: r => `질풍참이 끝난 자리에서 반경 ${6 + r}m 검기 · 피해 ${100 + 50 * r}` },
   // 아래 수치는 PlayerProgression.Secondary와 맞춘다.
   ULT_LASER: { name: '레이저건', category: CAPSTONE, maxRank: 1, describe: () => '보조무기 교체 · 광선 초당 20회 피해 21.8 · 탄약 대신 저절로 차는 에너지' },
   ULT_GATLING: { name: '개틀링건', category: CAPSTONE, maxRank: 1, describe: () => '보조무기 교체 · 초당 18발 피해 36 · 탄창 150 · 연사하면 과열' },
-  ULT_RPG: { name: 'RPG-7', category: CAPSTONE, maxRank: 1, describe: () => '보조무기 교체 · 직격 230 + 반경 9m 폭발 최대 230' },
-  ULT_SNIPER: { name: '저격소총', category: CAPSTONE, maxRank: 1, describe: () => '보조무기 교체 · 한 발 피해 450 · 고배율 조준경 · 약점 명중 시 2배' },
+  ULT_RPG: { name: 'RPG-7', category: CAPSTONE, maxRank: 1, describe: () => '보조무기 교체 · 착탄 2m 안 직격 230 + 반경 9m 폭발 최대 230' },
+  ULT_SNIPER: { name: '저격소총', category: CAPSTONE, maxRank: 1, describe: () => '보조무기 교체 · 한 발 피해 450 · 고배율 조준경 · 몬스터 약점 3배 · 플레이어 머리 2배' },
   ULT_KATANA: { name: '카타나', category: CAPSTONE, maxRank: 1, describe: () => '보조무기 교체 · 15.4m 질풍참, 경로의 적 전부에게 피해 320 · 베인 대상은 4초간 초당 15 출혈' },
   HEAL: { name: '응급 회복', category: '반복 보상', describe: () => '체력 25 회복 · 최대 체력에서는 회복량 0' },
 };
