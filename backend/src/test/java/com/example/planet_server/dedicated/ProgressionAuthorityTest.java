@@ -330,8 +330,8 @@ class ProgressionAuthorityTest {
         now.addAndGet(PlayerProgression.KATANA_DASH_MS + PlayerProgression.KATANA_MASTER_INVULNERABLE_MS + 1000); player("p");
         runtime.tickEnemyMovement("a");
         assertThat(health().get("p")).isLessThan(100);
-        // Quick reload shortens the reuse time: 1000 ms * .6, where the base second would still refuse.
-        assertThat(progress("p").secondaryStats().intervalMs()).isCloseTo(600, org.assertj.core.data.Offset.offset(1e-9));
+        // Quick reload shortens the reuse time: 1500 ms * .6, where the base interval would still refuse.
+        assertThat(progress("p").secondaryStats().intervalMs()).isCloseTo(900, org.assertj.core.data.Offset.offset(1e-9));
     }
     /** A second player standing level with the shooter, far enough along +z to be outside melee reach. */
     void rival(String id, double z) {

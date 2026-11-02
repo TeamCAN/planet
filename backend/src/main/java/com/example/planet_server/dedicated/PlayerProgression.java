@@ -45,7 +45,7 @@ final class PlayerProgression {
         GATLING(Upgrade.ULT_GATLING, 36, 7, 18, 900, 0, 0, 0),
         RPG(Upgrade.ULT_RPG, 230, 60, 0.9, 600, 9, 230, 0),
         SNIPER(Upgrade.ULT_SNIPER, 450, 80, 1.1, 1500, 0, 0, 0),
-        KATANA(Upgrade.ULT_KATANA, 0, 70, 1, 0, 3, 320, 15.4);
+        KATANA(Upgrade.ULT_KATANA, 0, 70, 1 / 1.5, 0, 3, 320, 15.4);
         final Upgrade upgrade;
         final double enemyDamage, playerDamage, fireRate, range, areaRadius, areaDamage, dashDistance;
         Secondary(Upgrade upgrade, double enemyDamage, double playerDamage, double fireRate, double range,
