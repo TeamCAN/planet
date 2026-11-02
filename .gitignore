@@ -25,6 +25,8 @@ firebase-service-account*.json
 # AI
 .claude/
 .agents/
+.codex-build/
+outputs/
 
 # Gradle build cache
 backend/.gradle/

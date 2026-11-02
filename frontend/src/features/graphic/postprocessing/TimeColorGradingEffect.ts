@@ -31,7 +31,7 @@ export function updateTimeColorGrading(daylight: number, twilight: number, isRis
     .lerp(autumn ? EMBER_DAY_TINT : DAY_TINT, daylight)
     .lerp(twilightTint, twilight * 0.52);
   timeColorGradingUniforms.tint.value.copy(targetTint);
-  timeColorGradingUniforms.exposure.value = MathUtils.lerp(autumn ? 0.94 : 1.08, autumn ? 0.98 : 1.06, daylight)
+  timeColorGradingUniforms.exposure.value = MathUtils.lerp(1.08, autumn ? 0.98 : 1.06, daylight)
     + twilight * 0.025;
   timeColorGradingUniforms.saturation.value = MathUtils.lerp(1.02, 1.04, daylight)
     + twilight * 0.12;
