@@ -1720,7 +1720,9 @@ public class DedicatedRoomRuntime {
 		RoomState room = rooms.get(sessionId);
 		if (room == null) return;
 		synchronized (room) {
-            if (!room.closed && room.playerHealth.containsKey(playerId)) {
+			if (!room.closed) {
+				// A client can die before its first transform establishes server health.
+				room.playerHealth.putIfAbsent(playerId, progression(room, playerId).stats().maxHealth());
                 progression(room, playerId).shieldUntil = 0; progression(room, playerId).shieldHp = 0;
                 progression(room, playerId).dashInvulnerableUntil = 0;
                 progression(room, playerId).debugConfigure(false, 1);
@@ -1753,7 +1755,7 @@ public class DedicatedRoomRuntime {
 			if (room.closed) return Optional.empty();
 			if (diedAt == null) {
                 double max = progression(room, playerId).stats().maxHealth();
-				return room.playerHealth.getOrDefault(playerId, 0.0) == max
+				return room.playerHealth.getOrDefault(playerId, max) == max
 						? Optional.of(new ContactDamageEvent(playerId, 0, max, max, room.healthRevisions.getOrDefault(playerId, 0L))) : Optional.empty();
 			}
 			if (clock.getAsLong() - diedAt < 1000) return Optional.empty();
