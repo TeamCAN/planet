@@ -45,6 +45,23 @@
     linear-gradient(145deg, #070d24 0%, #0d1737 52%, #101b42 100%);
 }
 
+.es__settings-button {
+  position: absolute;
+  top: max(20px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
+  z-index: 2;
+  padding: 9px 18px;
+  border: 1px solid rgba(255,255,255,.45);
+  border-radius: 999px;
+  background: rgba(9, 24, 51, .65);
+  color: #fff;
+  font: 600 14px 'Manrope', 'Noto Sans KR', sans-serif;
+  cursor: pointer;
+}
+.es__settings-button:hover { background: rgba(35, 96, 132, .8); }
+.es__settings-button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.entry-settings.escape-menu { z-index: 4000; }
+
 /* Entry uses a dedicated key-art layer. Its edge-to-edge cover, atmospheric
    overlays and restrained drift keep the planet embedded in the scene. */
 .es__hero {
