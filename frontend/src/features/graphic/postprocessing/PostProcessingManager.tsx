@@ -51,6 +51,7 @@ export default function PostProcessingManager({
   const { gl, scene, get } = useThree();
   const renderer = gl as unknown as WebGPURenderer;
   const runtime = useGraphicsRuntime();
+  const run = runtime.run;
   const { enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled } = runtime.effective.values.postprocessing;
   const registerGpuPreparation = useGpuPreparationRegistration();
   const pipelineRef = useRef<Pipeline | null>(null);
@@ -99,7 +100,7 @@ export default function PostProcessingManager({
       renderer.setMRT(pipeline.scenePass.getMRT());
       renderer.toneMapping = NoToneMapping;
       renderer.outputColorSpace = ColorManagement.workingColorSpace;
-      if (!runtime.run(() => renderer.render(scene, camera))) {
+      if (!run(() => renderer.render(scene, camera))) {
         throw new Error(`Landing render preparation failed: ${useGraphicsSettingsStore.getState().error || 'runtime unavailable'}`);
       }
     } finally {
@@ -139,11 +140,11 @@ export default function PostProcessingManager({
       renderer.toneMapping = toneMapping;
       renderer.outputColorSpace = outputColorSpace;
     }
-  }), [scene, renderer, runtime]);
+  }), [scene, renderer, run]);
 
   useLayoutEffect(() => {
     let pipeline: Pipeline | null = null;
-    const ready = runtime.run(() => {
+    const ready = run(() => {
       const { scenePass, celestialPass } = passes;
       const source = scenePass.getTextureNode();
       // WebGPU의 transmission 복사 경로를 유지하되 OFF 효과 노드는 생성하지 않음
@@ -193,7 +194,7 @@ export default function PostProcessingManager({
           });
           try {
             // 후처리 그래프의 지연 생성 target·pass 설정을 메시 컴파일보다 먼저 확정
-            if (!runtime.run(() => renderPreparation(preparedPipeline))) throw new Error('후처리 그래프 초기화 실패');
+            if (!run(() => renderPreparation(preparedPipeline))) throw new Error('후처리 그래프 초기화 실패');
           } finally {
             hidden.forEach(({ object, visible }) => { object.visible = visible; });
           }
@@ -202,7 +203,7 @@ export default function PostProcessingManager({
           if (pipelineRef.current !== preparedPipeline) return;
         }
         // 전체 후처리 그래프는 메시 수와 무관하므로 한 번만 준비
-        if (!runtime.run(() => renderPreparation(preparedPipeline))) throw new Error('후처리 준비 실패');
+        if (!run(() => renderPreparation(preparedPipeline))) throw new Error('후처리 준비 실패');
         const preparationOutput = preparationOutputRef.current;
         if (!preparationOutput) throw new Error('후처리 준비 출력이 없습니다');
         await renderer.readRenderTargetPixelsAsync(preparationOutput, 0, 0, 1, 1);
@@ -219,7 +220,7 @@ export default function PostProcessingManager({
       if (pipelineRef.current === pipeline) pipelineRef.current = null;
       if (visiblePipelineRef.current !== pipeline) pipeline?.dispose();
     };
-  }, [passes, antialias, prepareGameplayEffects, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, runtime, renderer, scene, get, registerGpuPreparation, renderPreparation]);
+  }, [passes, antialias, prepareGameplayEffects, enabled, dofEnabled, radialBlurEnabled, speedLinesEnabled, run, renderer, scene, get, registerGpuPreparation, renderPreparation]);
 
   useLayoutEffect(() => () => {
     visiblePipelineRef.current?.dispose();
@@ -243,7 +244,7 @@ export default function PostProcessingManager({
     const scope = beginCpuSection('Render + post');
     let success: boolean;
     try {
-      success = runtime.run(() => {
+      success = run(() => {
         const autoClear = gl.autoClear;
         const target = renderer.getRenderTarget();
         try {

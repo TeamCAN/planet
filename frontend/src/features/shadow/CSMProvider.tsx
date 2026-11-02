@@ -38,6 +38,7 @@ export function CSMProvider({
 }: Props) {
   const scene = useThree((state) => state.scene);
   const runtime = useGraphicsRuntime();
+  const run = runtime.run;
   const settings = runtime.effective.values.shadows;
   const supportsCsm = runtime.effective.backend === 'webgpu';
   const lightRef = useRef<THREE.DirectionalLight | null>(null);
@@ -48,7 +49,7 @@ export function CSMProvider({
   useLayoutEffect(() => {
     const light = new THREE.DirectionalLight(lightColor, lightIntensity);
     let csm: GraphicsCSMShadowNode | null = null;
-    runtime.run(() => {
+    run(() => {
       light.position.set(...lightDirection).normalize().multiplyScalar(-1000);
       light.castShadow = settings.enabled;
       light.shadow.mapSize.set(settings.mapSizes[0], settings.mapSizes[0]);
@@ -83,7 +84,7 @@ export function CSMProvider({
       lightRef.current = null;
       csmRef.current = null;
     };
-  }, [settings, supportsCsm, runtime, scene, lightDirection, lightColor, lightIntensity]);
+  }, [settings, supportsCsm, run, scene, lightDirection, lightColor, lightIntensity]);
 
   useLayoutEffect(() => {
     const light = lightRef.current;
@@ -93,10 +94,10 @@ export function CSMProvider({
     light.shadow.autoUpdate = false;
     light.shadow.needsUpdate = shadowsActive;
     csmRef.current?.setShadowUpdatesActive(shadowsActive);
-  }, [settings, shadowsActive, runtime]);
+  }, [settings, shadowsActive, run]);
 
   useFrame(({ camera, gl, clock }) => {
-    runtime.run(() => {
+    run(() => {
       const light = lightRef.current;
       if (!light) return;
       const csm = csmRef.current;

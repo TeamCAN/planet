@@ -49,6 +49,7 @@
     "test:progression": "tsx src/scripts/_test-progression.ts",
     "test:augments": "tsx src/scripts/_test-augments.ts",
     "test:graphics": "tsx src/scripts/_test-graphics-settings.ts",
+    "test:resize": "node scripts/test-resize-browser.mjs",
     "test:cloud-webgpu": "node scripts/test-cloud-mask-webgpu.mjs",
     "test:settings": "tsx src/scripts/_test-user-settings.ts",
     "test:admin-mode": "tsx src/scripts/_test-admin-mode.ts",
