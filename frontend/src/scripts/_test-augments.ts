@@ -23,7 +23,8 @@ for (const id of Object.keys(SECONDARY_WEAPON_DEFS) as SecondaryWeaponId[]) {
   assert.ok(row, `server Secondary.${id} missing`);
   const [upgrade, , playerDamage, fireRate, range, , , dashDistance] = row[1].split(',').map(value => value.trim());
   const def = SECONDARY_WEAPON_DEFS[id];
-  assert.equal(Number(fireRate), def.fireRate, `${id} fire rate`);
+  // 연사 속도는 쿨타임으로 적기 쉽게 `1 / 1.5`처럼 나눗셈으로 둘 수 있다.
+  assert.ok(Math.abs(fireRate.split('/').map(Number).reduce((a, b) => a / b) - def.fireRate) < 1e-12, `${id} fire rate`);
   assert.equal(Number(playerDamage), def.playerDamage, `${id} player damage`);
   assert.equal(Number(dashDistance), def.dashDistance, `${id} dash distance`);
   // A dash weapon has no bullet on the server; the client range is only its reach.
@@ -180,7 +181,7 @@ console.log('Capstone weapon contract, legacy stats, secondary swap, movement bu
 {
   const { getFireIntervalMs } = await import('../features/weapon/systems/updateHitscanFireSystem');
   const upgraded = { fireRateMultiplier: 1, reloadMultiplier: 0.6 };
-  assert.equal(getFireIntervalMs(SECONDARY_WEAPON_DEFS.KATANA, true, upgraded), 600);
+  assert.equal(getFireIntervalMs(SECONDARY_WEAPON_DEFS.KATANA, true, upgraded), 900);
   assert.equal(getFireIntervalMs(SECONDARY_WEAPON_DEFS.SNIPER, false, upgraded), 1000 / 1.1);
   const regenWorld = createWorld();
   const shooter = regenWorld.spawn(IsPlayer, WeaponRef);
