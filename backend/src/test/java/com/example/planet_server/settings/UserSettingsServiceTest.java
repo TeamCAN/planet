@@ -67,8 +67,8 @@ class UserSettingsServiceTest {
         assertEquals(UserSettingsDefaults.create().get("audio"), saved.get("audio"));
         assertEquals(UserSettingsDefaults.create().get("controls"), saved.get("controls"));
         assertEquals(1L, service.patch("mirror", patch(1, Map.of("hud", Map.of("rearView", Map.of("enabled", false))))).get("revision"));
-        saved = service.patch("mirror", patch(1, Map.of("hud", Map.of("rearView", Map.of("size", "large", "horizontalOffset", -.2, "topMargin", .25)))));
-        expected.put("size", "large"); expected.put("horizontalOffset", -.2); expected.put("topMargin", .25);
+        saved = service.patch("mirror", patch(1, Map.of("hud", Map.of("rearView", Map.of("size", "tiny", "horizontalOffset", -.2, "topMargin", .25)))));
+        expected.put("size", "tiny"); expected.put("horizontalOffset", -.2); expected.put("topMargin", .25);
         assertEquals(Map.of("rearView", expected), saved.get("hud")); assertEquals(2L, saved.get("revision"));
     }
     @Test void savesAndClearsCustomRearViewPosition() {

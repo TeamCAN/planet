@@ -62,7 +62,7 @@ public final class UserSettingsValidator {
         if (rear.containsKey("enabled")) bool(rear.get("enabled"), "hud.rearView.enabled");
         if (rear.containsKey("position") && (!(rear.get("position") instanceof String p) || !Set.of("top-left", "top-center", "top-right").contains(p)))
             throw SettingsApiException.invalid("hud.rearView.position");
-        if (rear.containsKey("size") && (!(rear.get("size") instanceof String s) || !Set.of("small", "medium", "large").contains(s)))
+        if (rear.containsKey("size") && (!(rear.get("size") instanceof String s) || !Set.of("tiny", "small", "medium", "large").contains(s)))
             throw SettingsApiException.invalid("hud.rearView.size");
         if (rear.containsKey("horizontalOffset")) number(rear.get("horizontalOffset"), -.2, .2, "hud.rearView.horizontalOffset");
         if (rear.containsKey("topMargin")) number(rear.get("topMargin"), .02, .25, "hud.rearView.topMargin");

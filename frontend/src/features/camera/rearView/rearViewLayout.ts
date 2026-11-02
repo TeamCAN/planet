@@ -7,7 +7,7 @@ export const REAR_VIEW_ASPECT = REAR_VIEW_TARGET_WIDTH / REAR_VIEW_TARGET_HEIGHT
 export interface RearViewInsets { top: number; right: number; bottom: number; left: number }
 const NO_INSETS: RearViewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const DEFAULT_SETTINGS = createDefaultRearViewSettings();
-const WIDTHS = { small: 240, medium: 300, large: 360 };
+const WIDTHS = { tiny: 120, small: 240, medium: 300, large: 360 };
 
 export function getRearViewRect(
   width: number, height: number, scale = 1, settings: RearViewSettings = DEFAULT_SETTINGS, insets: RearViewInsets = NO_INSETS,
