@@ -281,6 +281,22 @@ class CombatAuthorityTest {
         assertThat(runtime.applyItemPickupRequest("a", "p", pickup)).isPresent();
     }
 
+    @Test void deathBeforeFirstTransformCanRespawnOnEitherPlanet() {
+        for (String planet : List.of("EMBER_PLANET", "SNOW")) {
+            String room = "entry-" + planet;
+            runtime.createRoom(room);
+            runtime.requestPlayerDeath(room, "p");
+            assertThat(runtime.initialSync(room).get("playerHealth")).as(planet)
+                    .isEqualTo(Map.of("p", 0.0));
+            assertThat(runtime.requestPlayerRespawn(room, "p")).isEmpty();
+            now.addAndGet(1000);
+            assertThat(runtime.requestPlayerRespawn(room, "p").orElseThrow().hp()).isEqualTo(100);
+            runtime.apply(room, "p", new DedicatedNetworkMessage("transform",
+                    transform(0, 500, 0).put("scene", planet), "p"));
+            assertThat(runtime.initialSync(room).get("playerHealth")).isEqualTo(Map.of("p", 100.0));
+        }
+    }
+
     @SuppressWarnings("unchecked")
     static Map<String, Long> spawnProtection(Map<String, Object> payload) { return (Map<String, Long>) payload.get("spawnProtection"); }
 
