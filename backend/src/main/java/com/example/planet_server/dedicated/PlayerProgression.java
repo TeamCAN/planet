@@ -44,7 +44,7 @@ final class PlayerProgression {
         LASER(Upgrade.ULT_LASER, 21.8, 6, 20, 900, 0, 0, 0),
         GATLING(Upgrade.ULT_GATLING, 36, 7, 18, 900, 0, 0, 0),
         RPG(Upgrade.ULT_RPG, 230, 60, 0.9, 600, 9, 230, 0),
-        SNIPER(Upgrade.ULT_SNIPER, 450, 80, 1.1, 1500, 0, 0, 0),
+        SNIPER(Upgrade.ULT_SNIPER, 450, 100, 1.1, 1500, 0, 0, 0),
         KATANA(Upgrade.ULT_KATANA, 0, 70, 1 / 1.5, 0, 3, 320, 15.4);
         final Upgrade upgrade;
         final double enemyDamage, playerDamage, fireRate, range, areaRadius, areaDamage, dashDistance;
@@ -264,7 +264,11 @@ final class PlayerProgression {
         rocketJumpReadyAt = now + rocketJumpCooldownMs(jump);
         return true;
     }
-    double weakPointMultiplier() { return 2 + .25 * path(Upgrade.MASTER_SNIPER_RELOAD); }
+    double weakPointMultiplier() { return 3 + .25 * path(Upgrade.MASTER_SNIPER_RELOAD); }
+    /** A player's head stays below the enemy multiplier: base sniper damage already one-shots base health. */
+    double playerWeakPointMultiplier() { return 2 + .25 * path(Upgrade.MASTER_SNIPER_RELOAD); }
+    /** Share of the target's armor the sniper mastery ignores; the full line ignores all of it. */
+    double armorPenetration() { return secondary() == Secondary.SNIPER ? mastery() / (double) Upgrade.MASTER_SNIPER.maxRank : 0; }
     int pierceTargets() { return path(Upgrade.MASTER_SNIPER_PIERCE); }
     double pierceFactor() { return .6 + .1 * path(Upgrade.MASTER_SNIPER_PIERCE); }
     double critChance() { int r = path(Upgrade.MASTER_KATANA_GAMBLER); return r == 0 ? 0 : .15 + .1 * r; }
@@ -325,7 +329,10 @@ final class PlayerProgression {
     /** Damage upgrades count against players in the same proportion as against enemies. */
     double riflePlayerDamage() { return PvpBalance.RIFLE_DAMAGE * (1 + .15 * rank(Upgrade.RIFLE_POWER)); }
     /** Share of another player's hit that still lands on this player after armor. */
-    double pvpDamageTaken() { return PvpBalance.DAMAGE_SCALE * (1 - PvpBalance.ARMOR_REDUCTION_PER_RANK * rank(Upgrade.ARMOR)); }
+    double pvpDamageTaken() { return pvpDamageTaken(0); }
+    double pvpDamageTaken(double armorPenetration) {
+        return PvpBalance.DAMAGE_SCALE * (1 - PvpBalance.ARMOR_REDUCTION_PER_RANK * rank(Upgrade.ARMOR) * (1 - armorPenetration));
+    }
     double secondaryPlayerDamage() {
         Secondary weapon = secondary();
         int m = mastery();
