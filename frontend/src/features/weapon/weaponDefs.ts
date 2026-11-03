@@ -197,7 +197,7 @@ export const SECONDARY_WEAPON_DEFS: Record<SecondaryWeaponId, SecondaryWeaponDef
   },
   SNIPER: {
     ...SECONDARY_BASE, label: "Sniper", fireMode: "single", fireRate: 1.1, magazineSize: 5, reloadTime: 2200, range: 1500,
-    recoilPitch: 0.056, recoilRecovery: 10, hipSpreadDeg: 4, adsSpreadDeg: 0, adsRecoilMultiplier: 0.6, playerDamage: 80,
+    recoilPitch: 0.056, recoilRecovery: 10, hipSpreadDeg: 4, adsSpreadDeg: 0, adsRecoilMultiplier: 0.6, playerDamage: 100,
     aimFov: 18,
   },
   KATANA: {
