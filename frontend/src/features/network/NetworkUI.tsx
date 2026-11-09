@@ -8,6 +8,8 @@ import { useGamePhaseStore } from "@/scenes/stores/useGamePhaseStore";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useAuth } from "@/features/accounts/auth/hooks/useAuth";
 import '@/features/ui/styles/network-dev-panel.css';
+import { getIdToken } from '@/features/accounts/auth/services/authService';
+import { apiBaseUrl } from '@/global/utils/backendOrigin';
 
 // useServerNetwork에서 내려오는 상태/액션을 그대로 받아 UI로 노출하기 위한 props
 interface NetworkUIProps {
@@ -75,6 +77,18 @@ export function NetworkUI({
   const [roomError, setRoomError]         = useState("");
   const [roomLoading, setRoomLoading]     = useState(false);
   const [copiedRoomId, setCopiedRoomId]   = useState(false);
+  const [reportNotice, setReportNotice] = useState('');
+  const submitReport = async (targetUid: string) => {
+    if (!authUser) { setReportNotice('신고하려면 로그인해 주세요.'); return; }
+    const reason = window.prompt('신고 사유를 입력해 주세요. (욕설, 괴롭힘, 부정행위 등)');
+    if (!reason?.trim()) return;
+    const details = window.prompt('상세 내용을 입력해 주세요. (선택)') ?? '';
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/reports`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getIdToken()}` }, body: JSON.stringify({ targetUid, targetName: nameTags[targetUid]?.displayName ?? targetUid, reason: reason.trim(), details }) });
+      if (!response.ok) { const body = await response.json().catch(() => null); throw new Error(body?.message ?? '신고를 접수하지 못했습니다.'); }
+      setReportNotice('신고가 접수되었습니다.');
+    } catch (error) { setReportNotice(error instanceof Error ? error.message : '신고 접수 실패'); }
+  };
 
   // ── 닉네임 변경 ──────────────────────────────────────────────
   const handleSetName = async () => {
@@ -400,6 +414,7 @@ export function NetworkUI({
               return (
                 <li key={id} style={{ color: '#00BCD4', marginBottom: '2px' }}>
                   {name}
+                  {id !== authUser?.uid && <button type="button" style={{ marginLeft: 8 }} onClick={() => void submitReport(id)}>신고</button>}
                   <span style={{ color: '#555', fontSize: '10px', marginLeft: '4px' }}>
                     ({id.slice(0, 6)}…)
                   </span>
@@ -415,6 +430,7 @@ export function NetworkUI({
           렌더링된 원격 플레이어: {remotePlayerCount}명
         </p>
       )}
+      {reportNotice && <p role="status" style={{ color: '#ffcc80', fontSize: 12 }}>{reportNotice}</p>}
 
       {/* ── 연결하기 (세션 ID로 참가하는 디버그용 단축 입력) ── */}
       <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #555' }}>
