@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react"
 import { useAuthStateListener } from "@/features/accounts/auth/hooks/useAuthStateListener";
 import { useSettingsSync } from '@/features/accounts/settings/hooks/useSettingsSync';
 import EntryScreen from "@/scenes/EntryScreen";
@@ -33,8 +33,16 @@ function App() {
   // Entry에서 숨겨지는 UI는 Entry를 처음 벗어날 때 로드
   const hasLeftEntry = useHasLeftEntry();
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
+  const isAdminPage = window.location.pathname === '/admin';
 
-  if (window.location.pathname === '/admin') {
+  useEffect(() => {
+    if (!isAdminPage) return;
+    const html = document.documentElement;
+    html.classList.add('admin-page-open');
+    return () => html.classList.remove('admin-page-open');
+  }, [isAdminPage]);
+
+  if (isAdminPage) {
     const AdminPage = lazy(() => import('@/features/admin/AdminPage'));
     return <Suspense fallback={<LoadingOverlay />}><AdminPage /></Suspense>;
   }
