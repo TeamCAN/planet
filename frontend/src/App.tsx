@@ -34,6 +34,11 @@ function App() {
   const hasLeftEntry = useHasLeftEntry();
   const resourcesReady = useEntryUiStore((state) => state.resourcesReady);
 
+  if (window.location.pathname === '/admin') {
+    const AdminPage = lazy(() => import('@/features/admin/AdminPage'));
+    return <Suspense fallback={<LoadingOverlay />}><AdminPage /></Suspense>;
+  }
+
   useLayoutEffect(() => {
     if (isAuthLoading || !isMobileBrowser() || mobileProfileForScene(storedScene) === null) return;
     const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
