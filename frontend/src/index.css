@@ -61,6 +61,21 @@ body {
   margin: 0;
 }
 
+html.admin-page-open,
+html.admin-page-open body {
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+}
+
+html.admin-page-open #root {
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
 /* Game canvases: block pinch/double-tap zoom and pull-to-refresh that start on the world. */
 .game-touch-surface {
   touch-action: none;

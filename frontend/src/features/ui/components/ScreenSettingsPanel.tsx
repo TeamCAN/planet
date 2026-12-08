@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import GraphicsSettingsPanel from '@/features/graphic/settings/GraphicsSettingsPanel';
 import RearViewSettingsPanel from './RearViewSettingsPanel';
+import MobileFullscreenSetting from './MobileFullscreenSetting';
 
 export default function ScreenSettingsPanel() {
   const [section, setSection] = useState<'quality' | 'rearView'>('quality');
@@ -9,6 +10,6 @@ export default function ScreenSettingsPanel() {
       <button type="button" role="tab" aria-selected={section === 'quality'} onClick={() => setSection('quality')}>화면 품질</button>
       <button type="button" role="tab" aria-selected={section === 'rearView'} onClick={() => setSection('rearView')}>백미러</button>
     </div>
-    {section === 'quality' ? <GraphicsSettingsPanel /> : <RearViewSettingsPanel />}
+    {section === 'quality' ? <><MobileFullscreenSetting /><GraphicsSettingsPanel /></> : <RearViewSettingsPanel />}
   </>;
 }
