@@ -13,14 +13,37 @@ dist-ssr
 *.local
 
 # Environment variables
+/backend/env
 .env
 .env.*
 !.env.example
 !.env.*.example
 
-# Firebase Admin service account credentials
+# Google and Firebase credential downloads
 firebase-service-account*.json
 *-firebase-adminsdk-*.json
+firebase-adminsdk-*.json
+serviceAccountKey*.json
+service-account*.json
+service_account*.json
+application_default_credentials.json
+client_secret*.json
+credentials.json
+
+# Local private keys, signing keystores and credential stores
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+id_ecdsa
+.secrets/
+.aws/credentials
+.netrc
+_netrc
 
 # AI
 .claude/
