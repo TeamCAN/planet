@@ -22,6 +22,9 @@ import { createEscapeMenuInput } from '@/features/ui/escapeMenuInput';
 import { getActiveCameraCanvas } from '@/features/camera/activeCameraCanvas';
 import { useCameraUiStore } from '@/features/camera/cameraPointerLockPolicy';
 import { activateModalFocus } from '@/features/ui/modalFocus';
+import { getIdToken } from '@/features/accounts/auth/services/authService';
+import { apiBaseUrl } from '@/global/utils/backendOrigin';
+import { useNameTagStore } from '@/features/nameTag/stores/useNameTagStore';
 
 const HIDDEN_SCENES = new Set(['ENTRY', 'PLANET_SELECT', 'SESSION_SELECT']);
 
@@ -32,6 +35,9 @@ export default function EscapeMenu() {
   const playerSpawnStatus = useLoadingStore((state) => state.playerSpawnStatus);
   const [openedScene, setOpenedScene] = useState<string | null>(null);
   const user = useAuthStore((state) => state.user);
+  const connectedPlayers = Object.keys(useNameTagStore((state) => state.nameTags));
+  const nameTags = useNameTagStore((state) => state.nameTags);
+  const [reportStatus, setReportStatus] = useState('');
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const settingsSync = useSettingsSyncStore(state => state.status);
   const guestName = useGamePhaseStore(state => state.guestInfo?.guestName);
@@ -113,6 +119,18 @@ export default function EscapeMenu() {
     if (!window.confirm('현재 위치에서 벗어나 리스폰 화면으로 이동할까요?')) return;
     setOpenedScene(null);
     usePlayerDeathStore.getState().triggerDeath('environment');
+  };
+
+  const reportPlayer = async (uid: string) => {
+    if (!isAuthenticated || !user) { setReportStatus('신고하려면 로그인해 주세요.'); return; }
+    const reason = window.prompt('신고 사유를 입력해 주세요.');
+    if (!reason?.trim()) return;
+    const details = window.prompt('상세 내용을 입력해 주세요. (선택)') ?? '';
+    try {
+      const response = await fetch(`${apiBaseUrl}/api/reports`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await getIdToken()}` }, body: JSON.stringify({ targetUid: uid, targetName: nameTags[uid]?.displayName ?? uid, reason: reason.trim(), details }) });
+      if (!response.ok) { const body = await response.json().catch(() => null); throw new Error(body?.message ?? '신고를 접수하지 못했습니다.'); }
+      setReportStatus('신고가 접수되었습니다.');
+    } catch (error) { setReportStatus(error instanceof Error ? error.message : '신고 접수 실패'); }
   };
 
   const moveToEntry = async (mode: 'login' | 'logout') => {
@@ -335,6 +353,8 @@ export default function EscapeMenu() {
                   </button>
                 </div>
                 <SettingsSyncStatus />
+                {connectedPlayers.length > 0 && <section className="account-settings__details"><h3>현재 방 플레이어 신고</h3>{connectedPlayers.filter(uid => uid !== user?.uid).map(uid => <div className="account-settings__detail" key={uid}><span>{nameTags[uid]?.displayName ?? uid.slice(0, 10)}</span><button type="button" disabled={!isAuthenticated} onClick={() => void reportPlayer(uid)}>신고</button></div>)}{reportStatus && <p role="status">{reportStatus}</p>}</section>}
+                {user?.role === 'admin' && <div className="account-settings__actions"><a href="/admin">어드민 페이지 열기 →</a></div>}
               </section>
             )}
           </div>
