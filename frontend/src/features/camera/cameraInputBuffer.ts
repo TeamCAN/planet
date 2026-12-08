@@ -1,5 +1,6 @@
+import { markPoseInput } from '@/global/utils/poseTelemetry';
 const consumedMouseDelta = { dx: 0, dy: 0 };
-const consumedRecoil = { pitch: 0, yaw: 0 };
+const consumedRecoil = { pitch: 0 };
 const consumedShake = { x: 0, y: 0 };
 
 export interface DebugCameraKeys {
@@ -26,10 +27,7 @@ let accumulatedDx = 0;
 let accumulatedDy = 0;
 let absolutePitch = 0;
 let recoilPitchVelocity = 0;
-let recoilYawVelocity = 0;
 let recoilRecovery = 16;
-let recoilHorizontalDirection = 1;
-let recoilHorizontalShotsRemaining = 0;
 let aimBlend = 0;
 let shakeIntensity = 0;
 let shakeUntil = 0;
@@ -38,6 +36,7 @@ let fovPunchRecovery = 18;
 
 export function addCameraMouseDelta(dx: number, dy: number) {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+  if (dx !== 0 || dy !== 0) markPoseInput('look');
   accumulatedDx += dx;
   accumulatedDy += dy;
 }
@@ -55,30 +54,20 @@ export function clearCameraMouseDelta() {
   accumulatedDy = 0;
 }
 
-export function addCameraRecoil(pitch: number, yaw: number, recovery: number) {
-  if (!Number.isFinite(pitch) || !Number.isFinite(yaw) || !Number.isFinite(recovery)) return;
-
-  if (recoilHorizontalShotsRemaining <= 0) {
-    recoilHorizontalDirection = Math.random() < 0.5 ? -1 : 1;
-    recoilHorizontalShotsRemaining = 1 + Math.floor(Math.random() * 3);
-  }
+export function addCameraRecoil(pitch: number, recovery: number) {
+  if (!Number.isFinite(pitch) || !Number.isFinite(recovery)) return;
 
   recoilPitchVelocity += pitch * (0.9 + Math.random() * 0.22);
-  recoilYawVelocity += recoilHorizontalDirection * yaw * (0.65 + Math.random() * 0.7);
   recoilRecovery = Math.max(0.001, recovery);
-  recoilHorizontalShotsRemaining -= 1;
 }
 
 export function consumeCameraRecoil(delta: number) {
   consumedRecoil.pitch = recoilPitchVelocity;
-  consumedRecoil.yaw = recoilYawVelocity;
 
   const damping = Math.exp(-Math.max(0, delta) * recoilRecovery);
   recoilPitchVelocity *= damping;
-  recoilYawVelocity *= damping;
 
   if (Math.abs(recoilPitchVelocity) < 0.00001) recoilPitchVelocity = 0;
-  if (Math.abs(recoilYawVelocity) < 0.00001) recoilYawVelocity = 0;
 
   return consumedRecoil;
 }
@@ -160,10 +149,7 @@ export function resetCameraInput() {
   absolutePitch = 0;
   resetAimBlend();
   recoilPitchVelocity = 0;
-  recoilYawVelocity = 0;
   recoilRecovery = 16;
-  recoilHorizontalDirection = 1;
-  recoilHorizontalShotsRemaining = 0;
   shakeIntensity = 0;
   shakeUntil = 0;
   fovPunchOffset = 0;

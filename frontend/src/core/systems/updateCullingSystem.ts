@@ -1,5 +1,7 @@
 import type { World } from 'koota';
 import * as THREE from 'three';
+import { StaticSphereIndex } from '@/global/utils/staticSphereIndex';
+import { recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 import {
   Cullable,
   type CullingInsideBehavior,
@@ -19,11 +21,25 @@ const _combinedMatrix = new THREE.Matrix4();
 const _box = new THREE.Box3();
 const _corner = new THREE.Vector3();
 const _point = new THREE.Vector3();
+const _frustum = new THREE.Frustum();
+const _projectionView = new THREE.Matrix4();
+const _worldSphere = new THREE.Sphere();
+const _localFrustum = new THREE.Frustum();
+const _localProjectionView = new THREE.Matrix4();
+let clipNear = -1;
+const _inverseLocalProjection = new THREE.Matrix4();
+const _frustumCorner = new THREE.Vector3();
+const CANDIDATE_FRUSTUM_MARGIN = 8;
+interface ViewCandidates { candidates: number[]; candidateFrustum: THREE.Frustum | null }
+interface InstanceIndex { tree: StaticSphereIndex<number>; views: WeakMap<THREE.Camera, ViewCandidates> }
+const instanceIndices = new WeakMap<CullingInstancedTarget, InstanceIndex>();
 
 interface CullingTargetOptions {
   readonly occluderRadius: number;
   readonly insideBehavior: CullingInsideBehavior;
   readonly isEnabled?: () => boolean;
+  readonly frustumCulling?: boolean;
+  readonly viewRole?: 'main' | 'shadow';
 }
 
 export function createGeometryCullingTarget(
@@ -36,6 +52,7 @@ export function createGeometryCullingTarget(
   object.updateWorldMatrix(true, false);
   _rootInverseMatrix.copy(coordinateRoot.matrixWorld).invert();
   _relativeMatrix.multiplyMatrices(_rootInverseMatrix, object.matrixWorld);
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
 
   return {
     kind: 'object',
@@ -49,6 +66,8 @@ export function createGeometryCullingTarget(
       _relativeMatrix,
       options.occluderRadius,
     ),
+    localBoundingSphere: options.frustumCulling && geometry.boundingSphere
+      ? geometry.boundingSphere.clone().applyMatrix4(_relativeMatrix) : undefined,
     isEnabled: options.isEnabled ?? (() => true),
   };
 }
@@ -126,13 +145,17 @@ export function createInstancedCullingTarget(
       occluderRadius: options.occluderRadius,
       insideBehavior: options.insideBehavior,
       instances: [],
+      viewRole: options.viewRole ?? (objects.some((object) => object.castShadow) ? 'shadow' : 'main'),
       isEnabled: options.isEnabled ?? (() => true),
       lastCameraPosition: new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN),
       lastEnabled: undefined,
+      lastDebugMainView: undefined,
+      lastProjectionView: new THREE.Matrix4(),
       visibleIndices: [],
     };
   }
   const bounds = _box.clone();
+  const boundsSphere = bounds.getBoundingSphere(new THREE.Sphere());
 
   coordinateRoot.updateWorldMatrix(true, false);
   objects[0].updateWorldMatrix(true, false);
@@ -145,21 +168,29 @@ export function createInstancedCullingTarget(
     return {
       matrix: matrix.clone(),
       localOccludeePoint: computeOccludeePoint(points, options.occluderRadius),
+      localBoundingSphere: createConservativeInstanceSphere(boundsSphere, _combinedMatrix),
     };
   });
 
-  return {
+  const target: CullingInstancedTarget = {
     kind: 'instanced',
     objects,
     coordinateRoot,
     occluderRadius: options.occluderRadius,
     insideBehavior: options.insideBehavior,
     instances,
+    viewRole: options.viewRole ?? (objects.some((object) => object.castShadow) ? 'shadow' : 'main'),
     isEnabled: options.isEnabled ?? (() => true),
     lastCameraPosition: new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN),
     lastEnabled: undefined,
+    lastDebugMainView: undefined,
+    lastProjectionView: new THREE.Matrix4(),
     visibleIndices: matrices.map((_, index) => index),
   };
+  if (target.viewRole === 'main' && instances.length >= 128) {
+    instanceIndices.set(target, { tree: new StaticSphereIndex(instances.map((_, i) => i), i => instances[i].localBoundingSphere), views: new WeakMap() });
+  }
+  return target;
 }
 
 export function updateCullingSystem(
@@ -167,22 +198,40 @@ export function updateCullingSystem(
   camera: THREE.Camera,
   coordinateRoot: THREE.Object3D,
   enabled = true,
+  cameraLocalPosition?: THREE.Vector3,
+  debugMainView = false,
+  options: { readonly includeShadows?: boolean } = {},
 ): void {
-  coordinateRoot.updateWorldMatrix(true, true);
-  camera.getWorldPosition(_cameraWorldPosition);
-  _cameraLocalPosition.copy(_cameraWorldPosition);
-  coordinateRoot.worldToLocal(_cameraLocalPosition);
+  if (cameraLocalPosition) {
+    _cameraLocalPosition.copy(cameraLocalPosition);
+  } else {
+    coordinateRoot.updateWorldMatrix(true, false);
+    camera.getWorldPosition(_cameraWorldPosition);
+    _cameraLocalPosition.copy(_cameraWorldPosition);
+    coordinateRoot.worldToLocal(_cameraLocalPosition);
+  }
+  clipNear = camera.coordinateSystem === THREE.WebGPUCoordinateSystem ? 0 : -1;
+  camera.updateWorldMatrix(true, false);
+  _projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _frustum.setFromProjectionMatrix(_projectionView, camera.coordinateSystem, camera.reversedDepth);
+  coordinateRoot.updateWorldMatrix(true, false);
 
   world.query(Cullable).updateEach(([target]) => {
     if (target.coordinateRoot !== coordinateRoot) return;
+    if (options.includeShadows === false && target.kind === 'instanced' && target.viewRole === 'shadow') return;
 
     if (!enabled) {
       if (target.kind === 'object') {
+        if (target.localBoundingSphere && 'frustumCulled' in target.object) {
+          (target.object as THREE.Mesh).frustumCulled = true;
+        }
         target.object.visible = target.isEnabled();
       } else if (!target.isEnabled()) {
+        for (const object of target.objects) object.frustumCulled = true;
         applyVisibleInstances(target, []);
         target.lastEnabled = false;
       } else {
+        for (const object of target.objects) object.frustumCulled = true;
         applyVisibleInstances(target, target.instances.map((_, index) => index));
         target.lastEnabled = undefined;
       }
@@ -190,15 +239,18 @@ export function updateCullingSystem(
     }
 
     if (target.kind === 'object') {
-      updateObjectTarget(target, _cameraLocalPosition);
+      updateObjectTarget(target, _cameraLocalPosition, debugMainView);
       return;
     }
 
-    updateInstancedTarget(target, _cameraLocalPosition);
+    updateInstancedTarget(target, _cameraLocalPosition, debugMainView, camera);
   });
 }
 
-function updateObjectTarget(target: CullingObjectTarget, cameraPosition: THREE.Vector3): void {
+function updateObjectTarget(target: CullingObjectTarget, cameraPosition: THREE.Vector3, debugMainView: boolean): void {
+  if (target.localBoundingSphere && 'frustumCulled' in target.object) {
+    (target.object as THREE.Mesh).frustumCulled = !debugMainView;
+  }
   if (!target.isEnabled()) {
     target.object.visible = false;
     return;
@@ -211,13 +263,18 @@ function updateObjectTarget(target: CullingObjectTarget, cameraPosition: THREE.V
     target.localOccludeePoint,
     target.occluderRadius,
     target.insideBehavior,
-  );
+  ) && (!target.localBoundingSphere || _frustum.intersectsSphere(
+    _worldSphere.copy(target.localBoundingSphere).applyMatrix4(target.coordinateRoot.matrixWorld),
+  ));
 }
 
 function updateInstancedTarget(
   target: CullingInstancedTarget,
   cameraPosition: THREE.Vector3,
+  debugMainView: boolean,
+  camera: THREE.Camera,
 ): void {
+  for (const object of target.objects) object.frustumCulled = target.viewRole === 'shadow' || !debugMainView;
   const enabled = target.isEnabled();
   if (!enabled) {
     if (target.lastEnabled !== false) applyVisibleInstances(target, []);
@@ -226,41 +283,106 @@ function updateInstancedTarget(
   }
   if (
     target.lastEnabled === true
+    && target.lastDebugMainView === debugMainView
     && target.lastCameraPosition.distanceToSquared(cameraPosition) <= 1e-8
+    && target.lastProjectionView.equals(_localProjectionView.multiplyMatrices(_projectionView, target.coordinateRoot.matrixWorld))
   ) return;
   target.lastEnabled = true;
+  target.lastDebugMainView = debugMainView;
   target.lastCameraPosition.copy(cameraPosition);
+  target.lastProjectionView.multiplyMatrices(_projectionView, target.coordinateRoot.matrixWorld);
 
   const visibleIndices: number[] = [];
-  for (let index = 0; index < target.instances.length; index += 1) {
+  const applyMainFrustum = target.viewRole === 'main';
+  let candidates: readonly number[] | undefined;
+  if (applyMainFrustum && target.instances.length >= 128) {
+    let indexed = instanceIndices.get(target);
+    if (!indexed) {
+      indexed = { tree: new StaticSphereIndex(target.instances.map((_, i) => i), i => target.instances[i].localBoundingSphere), views: new WeakMap() };
+      instanceIndices.set(target, indexed);
+    }
+    // 메인·후방 카메라가 서로의 후보 영역을 덮어쓰지 않도록 분리
+    let view = indexed.views.get(camera);
+    if (!view) {
+      view = { candidates: [], candidateFrustum: null };
+      indexed.views.set(camera, view);
+    }
+    _rootInverseMatrix.copy(target.coordinateRoot.matrixWorld).invert();
+    _localFrustum.copy(_frustum);
+    _localFrustum.planes.forEach(plane => plane.applyMatrix4(_rootInverseMatrix));
+    let indexVisited = 0;
+    if (!view.candidateFrustum || !containsCurrentFrustum(view.candidateFrustum, target, cameraPosition)) {
+      view.candidateFrustum = _localFrustum.clone();
+      for (const plane of view.candidateFrustum.planes) plane.constant += CANDIDATE_FRUSTUM_MARGIN;
+      indexed.tree.queryFrustum(view.candidateFrustum, view.candidates);
+      indexVisited = indexed.tree.visited;
+      recordCpuCounter('Culling index queries', 1);
+    } else recordCpuCounter('Culling index cache hits', 1);
+    candidates = view.candidates;
+    recordCpuCounter('Culling index visited', indexVisited);
+  }
+  recordCpuCounter('Culling instance candidates', candidates?.length ?? target.instances.length);
+  for (let candidate = 0; candidate < (candidates?.length ?? target.instances.length); candidate += 1) {
+    const index = candidates ? candidates[candidate] : candidate;
     const instance = target.instances[index];
     if (getCullingVisibility(
       cameraPosition,
       instance.localOccludeePoint,
       target.occluderRadius,
       target.insideBehavior,
-    )) {
+    ) && (!applyMainFrustum || _frustum.intersectsSphere(
+      _worldSphere.copy(instance.localBoundingSphere).applyMatrix4(target.coordinateRoot.matrixWorld),
+    ))) {
       visibleIndices.push(index);
     }
   }
   applyVisibleInstances(target, visibleIndices);
 }
 
-function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: number[]): void {
+/** Reuse broad-phase candidates only when their padded volume contains the entire new view. */
+function containsCurrentFrustum(cached: THREE.Frustum, target: CullingInstancedTarget, cameraPosition: THREE.Vector3): boolean {
+  if (!cached.containsPoint(cameraPosition)) return false;
+  _inverseLocalProjection.copy(target.lastProjectionView).invert();
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [clipNear, 1]) {
+    _frustumCorner.set(x, y, z).applyMatrix4(_inverseLocalProjection);
+    if (!Number.isFinite(_frustumCorner.lengthSq()) || !cached.containsPoint(_frustumCorner)) return false;
+  }
+  return true;
+}
+
+export function applyVisibleInstances(target: CullingInstancedTarget, visibleIndices: number[]): void {
   if (arraysEqual(target.visibleIndices, visibleIndices)) return;
 
   for (const object of target.objects) {
+    let firstChanged = -1;
+    let lastChanged = -1;
     for (let visibleIndex = 0; visibleIndex < visibleIndices.length; visibleIndex += 1) {
-      const sourceIndex = visibleIndices[visibleIndex];
-      object.setMatrixAt(visibleIndex, target.instances[sourceIndex].matrix);
+      if (target.visibleIndices[visibleIndex] !== visibleIndices[visibleIndex]) {
+        object.setMatrixAt(visibleIndex, target.instances[visibleIndices[visibleIndex]].matrix);
+        if (firstChanged < 0) firstChanged = visibleIndex;
+        lastChanged = visibleIndex;
+      }
     }
     object.count = visibleIndices.length;
-    object.instanceMatrix.needsUpdate = true;
+    if (firstChanged >= 0) {
+      const attribute = object.instanceMatrix;
+      let start = firstChanged * 16;
+      let end = (lastChanged + 1) * 16;
+      // Three의 내부 인스턴스 버퍼가 원본 범위를 비우지 않으므로 미전송 변경을 한 범위로 병합
+      for (const range of attribute.updateRanges) {
+        start = Math.min(start, range.start);
+        end = Math.max(end, range.start + range.count);
+      }
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(start, end - start);
+      attribute.needsUpdate = true;
+    }
   }
   target.visibleIndices = visibleIndices;
 }
 
 function updateTrackedTransform(target: TransformTrackedCullingObjectTarget): void {
+  target.object.updateWorldMatrix(true, false);
   _rootInverseMatrix.copy(target.coordinateRoot.matrixWorld).invert();
   _relativeMatrix.multiplyMatrices(_rootInverseMatrix, target.object.matrixWorld);
   if (target.lastRelativeMatrix.equals(_relativeMatrix)) return;
@@ -300,6 +422,12 @@ function createBoxCornerPoints(box: THREE.Box3, matrix: THREE.Matrix4): THREE.Ve
     }
   }
   return points;
+}
+
+function createConservativeInstanceSphere(sphere: THREE.Sphere, matrix: THREE.Matrix4): THREE.Sphere {
+  const result = sphere.clone().applyMatrix4(matrix);
+  result.radius += 1.5;
+  return result;
 }
 
 function computeOccludeePoint(points: readonly THREE.Vector3[], radius: number): THREE.Vector3 {

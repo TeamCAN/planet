@@ -20,15 +20,18 @@ public class AuthService {
 
 	private final FirebaseAdminProvider firebaseAdminProvider;
 	private final UserProfileService userProfileService;
+	private final AdminAccounts adminAccounts;
 	private final RestClient identityToolkitClient;
 	private final String firebaseWebApiKey;
 
 	public AuthService(
 			FirebaseAdminProvider firebaseAdminProvider,
 			UserProfileService userProfileService,
+			AdminAccounts adminAccounts,
 			@Value("${firebase.web-api-key}") String firebaseWebApiKey) {
 		this.firebaseAdminProvider = firebaseAdminProvider;
 		this.userProfileService = userProfileService;
+		this.adminAccounts = adminAccounts;
 		this.firebaseWebApiKey = firebaseWebApiKey;
 		this.identityToolkitClient = RestClient.create("https://identitytoolkit.googleapis.com");
 	}
@@ -66,6 +69,7 @@ public class AuthService {
 			}
 
 			UserRecord user = getFirebaseAuth().getUser(loginResponse.localId());
+			requireNotBanned(user.getUid());
 			userProfileService.initializeProfile(user);
 			return createResponse(user);
 		} catch (RestClientResponseException error) {
@@ -92,9 +96,28 @@ public class AuthService {
 
 	public AuthResponse currentUser(String uid) {
 		try {
+			requireNotBanned(uid);
 			return createResponse(getFirebaseAuth().getUser(uid));
 		} catch (FirebaseAuthException error) {
 			throw new AuthApiException(HttpStatus.UNAUTHORIZED, "Unable to load authenticated user.");
+		}
+	}
+
+	private void requireNotBanned(String uid) {
+		try {
+			var snapshot = com.google.firebase.cloud.FirestoreClient.getFirestore().collection("users").document(uid).get().get();
+			if (!snapshot.exists() || !(snapshot.get("moderation") instanceof Map<?, ?> moderation) || !Boolean.TRUE.equals(moderation.get("banned"))) return;
+			Object expires = moderation.get("expiresAt");
+			if (expires instanceof Number number && number.longValue() > 0 && number.longValue() <= System.currentTimeMillis()) {
+				snapshot.getReference().update("moderation", Map.of("banned", false)).get();
+				return;
+			}
+			throw new AuthApiException(HttpStatus.FORBIDDEN, "This account is suspended.");
+		} catch (InterruptedException error) {
+			Thread.currentThread().interrupt();
+			throw new AuthApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to verify account status.");
+		} catch (java.util.concurrent.ExecutionException error) {
+			throw new AuthApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to verify account status.");
 		}
 	}
 
@@ -103,7 +126,8 @@ public class AuthService {
 				user.getUid(),
 				user.getEmail(),
 				user.getDisplayName(),
-				user.getPhotoUrl()));
+				user.getPhotoUrl(),
+				adminAccounts.roleFor(user.getUid())), adminAccounts.useAdmin());
 	}
 
 	private FirebaseAuth getFirebaseAuth() {

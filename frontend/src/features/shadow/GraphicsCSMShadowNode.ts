@@ -1,49 +1,81 @@
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import { BasicShadowFilter } from 'three/tsl';
-import type { DirectionalLight, LightShadow } from 'three/webgpu';
+import { PCFSoftShadowFilter } from 'three/tsl';
+import { Vector3, type DirectionalLight, type LightShadow, type OrthographicCamera, type NodeFrame } from 'three/webgpu';
 import type { GraphicsValues } from '@/features/graphic/settings/types';
-import { VEGETATION_RENDER_LAYER, WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
-import { NEAR_SHADOW_ONLY_LAYER } from './shadowLayers';
+import { applyShadowCasterLayers } from './shadowLayers';
 
 export class GraphicsCSMShadowNode extends CSMShadowNode {
   private disposed = false;
   private readonly settings: GraphicsValues['shadows'];
   private shadowUpdatesActive = true;
+  private refreshAllShadows = true;
+  private readonly retainedCascadePositions: { light: Vector3; target: Vector3 }[] = [];
+  private vegetationCascades = Infinity;
 
-  setShadowUpdatesActive(active: boolean): void {
+  setVegetationShadowCascades(count: number): void {
+    if (count === this.vegetationCascades) return;
+    this.vegetationCascades = count;
+    this.lights.forEach((light, index) => {
+      if (light.shadow) applyShadowCasterLayers(light.shadow.camera, index, count);
+    });
+  }
+
+  setShadowUpdatesActive(active: boolean, refreshAll = active): void {
     this.shadowUpdatesActive = active;
-    this.lights.forEach((light) => {
+    this.refreshAllShadows = refreshAll;
+    this.lights.forEach((light, index) => {
       if (!light.shadow) return;
       light.shadow.autoUpdate = false;
-      light.shadow.needsUpdate = active;
+      light.shadow.needsUpdate = active && (index === 0 || refreshAll);
     });
   }
 
   constructor(light: DirectionalLight, settings: GraphicsValues['shadows']) {
     super(light, { cascades: settings.cascades, maxFar: settings.maxDistance, mode: 'practical' });
     this.settings = settings;
+    // 갱신 시점이 다른 캐스케이드의 그림자 혼합 방지
+    this.fade = false;
+  }
+
+  override updateBefore(frame: NodeFrame): void {
+    // 정지한 map의 좌표와 일치하도록 휴면 중 cascade light와 camera 위치도 유지
+    if (!this.shadowUpdatesActive || frame.camera?.userData.skipShadowUpdates) return;
+    // The near map follows animated characters every frame. Far maps can retain
+    // their previous capture, including the light transforms used for sampling.
+    if (!this.refreshAllShadows) {
+      for (let index = 1; index < this.lights.length; index++) {
+        const pose = this.retainedCascadePositions[index] ??= { light: new Vector3(), target: new Vector3() };
+        pose.light.copy(this.lights[index].position); pose.target.copy(this.lights[index].target.position);
+      }
+    }
+    super.updateBefore(frame);
+    if (!this.refreshAllShadows) {
+      for (let index = 1; index < this.lights.length; index++) {
+        const pose = this.retainedCascadePositions[index];
+        this.lights[index].position.copy(pose.light); this.lights[index].target.position.copy(pose.target);
+      }
+    }
   }
 
   override updateFrustums(): void {
     if (!this.mainFrustum) return;
+    super.updateFrustums();
     // r182 지연 초기화 중 첫 shadow target 생성 전에 cascade 설정 반영
     this.lights.forEach((light, index) => {
       if (!light.shadow) return;
-      const shadow = light.shadow as LightShadow & { filterNode?: typeof BasicShadowFilter };
+      const shadow = light.shadow as LightShadow & { filterNode?: typeof PCFSoftShadowFilter };
+      shadow.camera.name = `planet-csm-shadow-${index}`;
       shadow.autoUpdate = false;
-      shadow.needsUpdate = this.shadowUpdatesActive;
+      shadow.needsUpdate = this.shadowUpdatesActive && (index === 0 || this.refreshAllShadows);
       const size = this.settings.mapSizes[index];
       shadow.mapSize.set(size, size);
-      shadow.bias = this.light.shadow!.bias;
-      shadow.normalBias = this.light.shadow!.normalBias;
-      shadow.camera.layers.enable(WATER_DEPTH_EXCLUDED_LAYER);
-      for (const layer of [VEGETATION_RENDER_LAYER, NEAR_SHADOW_ONLY_LAYER]) {
-        if (index < 2) shadow.camera.layers.enable(layer);
-        else shadow.camera.layers.disable(layer);
-      }
-      if (index > 0) shadow.filterNode = BasicShadowFilter;
+      const camera = shadow.camera as OrthographicCamera;
+      const worldUnitsPerTexel = (camera.right - camera.left) / size;
+      shadow.bias = this.light.shadow!.bias * (index + 1);
+      shadow.normalBias = Math.max(this.light.shadow!.normalBias, worldUnitsPerTexel * 1.5);
+      applyShadowCasterLayers(shadow.camera, index, this.vegetationCascades);
+      shadow.filterNode = PCFSoftShadowFilter;
     });
-    super.updateFrustums();
   }
 
   override dispose(): void {

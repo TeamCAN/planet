@@ -1,0 +1,33 @@
+{
+  "capturedAt": "2026-10-24T05:31:19.590Z",
+  "checks": [
+    "Socket.IO: browser dependency imports, event dispatch and profiling passed",
+    "webgpu: water depth/render/cache/offscreen and VFX sleep/wake passed",
+    "webgpu: celestial pass/MRT pruning with cloud material, pixel equivalence and 20 resource transitions passed",
+    "webgpu: budgeted snow refresh, interleaved brush and recenter/refresh passed",
+    "webgl: water depth/render/cache/offscreen and VFX sleep/wake passed",
+    "webgl: celestial pass/MRT pruning with cloud material, pixel equivalence and 20 resource transitions passed",
+    "webgl: budgeted snow refresh, interleaved brush and recenter/refresh passed",
+    "Worker: exact ice geometry and source ownership passed",
+    "R3F/Rapier: pause/resume, complete profiling, central DOM labels and 20 native terrain mount/unmount cycles passed",
+    "Audio: 20 actual AudioNode stop/replay/end cycles and pending-load cancellation passed"
+  ],
+  "environment": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/155.0.0.0 Safari/537.36",
+    "hardwareConcurrency": 16,
+    "devicePixelRatio": 1,
+    "testResolution": [
+      32,
+      32
+    ],
+    "adapters": [
+      {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": ""
+      }
+    ]
+  },
+  "fullGameplayBaseline": false
+}

@@ -1,0 +1,858 @@
+{
+  "capturedAt": "2026-11-01T03:42:05.220Z",
+  "backend": "webgpu",
+  "size": [
+    960,
+    640
+  ],
+  "drops": [
+    {
+      "scenario": "unmounted",
+      "count": 0,
+      "matrixWrites": 0,
+      "batches": [],
+      "name": "baseline",
+      "frames": 450,
+      "cpuMeanMs": 0.20688888867696126,
+      "cpuP95Ms": 0.30000001192092896,
+      "frameMeanMs": 5.5551111111111116,
+      "frameP95Ms": 5.600000000000364,
+      "drawsPerFrame": {
+        "main:other": 1
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.0002222222089767456,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0028888891140619916,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.01733333388964335,
+          "p95": 0.10000002384185791
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.16133333259158664,
+          "p95": 0.29999998211860657
+        },
+        "Main view render": {
+          "meanMs": 0.1602222216129303,
+          "p95": 0.29999998211860657
+        },
+        "Physics step": {
+          "meanMs": 0.005111111534966363,
+          "p95": 0.09999999403953552
+        }
+      }
+    },
+    {
+      "scenario": "empty-mounted",
+      "count": 0,
+      "matrixWrites": 0,
+      "batches": [
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 165
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 64
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 203
+        }
+      ],
+      "name": "baseline",
+      "frames": 451,
+      "cpuMeanMs": 0.2767184037723457,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.554323725055433,
+      "frameP95Ms": 5.699999999998909,
+      "drawsPerFrame": {
+        "main:other": 6
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.0008869179072242618,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0013303768608363927,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.014412416785360704,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.2419068741296189,
+          "p95": 0.3999999761581421
+        },
+        "Main view render": {
+          "meanMs": 0.24101995609023355,
+          "p95": 0.3999999761581421
+        },
+        "Physics step": {
+          "meanMs": 0.004656319343330062,
+          "p95": 0
+        }
+      }
+    },
+    {
+      "scenario": "near-64",
+      "count": 64,
+      "matrixWrites": 61440,
+      "batches": [
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 165
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 64
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 203
+        }
+      ],
+      "name": "baseline",
+      "frames": 450,
+      "cpuMeanMs": 0.2542222230301963,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.554888888849152,
+      "frameP95Ms": 5.699999999998909,
+      "drawsPerFrame": {
+        "main:other": 6
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.0002222222752041287,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0022222223546769886,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.013333333995607164,
+          "p95": 0.10000002384185791
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.19466666645473904,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.19355555527740054,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.004888889127307468,
+          "p95": 0
+        }
+      }
+    },
+    {
+      "scenario": "far-64",
+      "count": 64,
+      "matrixWrites": 61440,
+      "batches": [
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 165
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 64
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 203
+        }
+      ],
+      "name": "baseline",
+      "frames": 450,
+      "cpuMeanMs": 0.23777777797645994,
+      "cpuP95Ms": 0.30000001192092896,
+      "frameMeanMs": 5.555111111097867,
+      "frameP95Ms": 5.600000000000364,
+      "drawsPerFrame": {
+        "main:other": 6
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.0006666666931576198,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0015555555290646024,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.01155555526415507,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.18711111115084755,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.1857777777645323,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.005333333214124044,
+          "p95": 0.09999999403953552
+        }
+      }
+    },
+    {
+      "scenario": "near-256",
+      "count": 256,
+      "matrixWrites": 245760,
+      "batches": [
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 165
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 64
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 203
+        }
+      ],
+      "name": "baseline",
+      "frames": 450,
+      "cpuMeanMs": 0.3068888886107339,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.554888888862398,
+      "frameP95Ms": 5.699999999998909,
+      "drawsPerFrame": {
+        "main:other": 6
+      },
+      "sections": {
+        "Physics step": {
+          "meanMs": 0.0044444444444444444,
+          "p95": 0
+        },
+        "Physics bridge": {
+          "meanMs": 0.0008888889021343655,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0013333334525426229,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.012000000013245476,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.19311111112435658,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.19200000007947285,
+          "p95": 0.30000001192092896
+        }
+      }
+    },
+    {
+      "scenario": "far-256",
+      "count": 256,
+      "matrixWrites": 245760,
+      "batches": [
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 165
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 64
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 203
+        }
+      ],
+      "name": "baseline",
+      "frames": 450,
+      "cpuMeanMs": 0.303555555873447,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.554888888902132,
+      "frameP95Ms": 5.600000000002183,
+      "drawsPerFrame": {
+        "main:other": 6
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.0004444444179534912,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0022222222222222222,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.014444444444444444,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.19244444423251683,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.19111111091242897,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.0064444442590077715,
+          "p95": 0.09999999403953552
+        }
+      }
+    },
+    {
+      "scenario": "behind-256",
+      "count": 256,
+      "matrixWrites": 245760,
+      "batches": [
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 165
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 64
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 203
+        }
+      ],
+      "name": "baseline",
+      "frames": 450,
+      "cpuMeanMs": 0.29511111107137467,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.554666666666663,
+      "frameP95Ms": 5.600000000002183,
+      "drawsPerFrame": {
+        "main:other": 6
+      },
+      "sections": {
+        "Physics step": {
+          "meanMs": 0.0040000000927183366,
+          "p95": 0
+        },
+        "Physics bridge": {
+          "meanMs": 0.0002222222089767456,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0017777778704961141,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.010444444417953492,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.19088888916704388,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.1902222224076589,
+          "p95": 0.30000001192092896
+        }
+      }
+    },
+    {
+      "scenario": "hidden-256",
+      "count": 256,
+      "matrixWrites": 245760,
+      "batches": [
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 165
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 64
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 203
+        }
+      ],
+      "name": "baseline",
+      "frames": 450,
+      "cpuMeanMs": 0.21400000049008264,
+      "cpuP95Ms": 0.30000001192092896,
+      "frameMeanMs": 5.554888888902132,
+      "frameP95Ms": 5.69999999999709,
+      "drawsPerFrame": {
+        "main:other": 1
+      },
+      "sections": {
+        "Physics step": {
+          "meanMs": 0.005555555423100789,
+          "p95": 0.09999999403953552
+        },
+        "Physics bridge": {
+          "meanMs": 0.0008888888359069824,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0011111111111111111,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.012222222023540072,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.11111111203829448,
+          "p95": 0.20000001788139343
+        },
+        "Main view render": {
+          "meanMs": 0.11088888969686296,
+          "p95": 0.20000001788139343
+        }
+      }
+    },
+    {
+      "scenario": "empty-repeat",
+      "count": 0,
+      "matrixWrites": 512,
+      "batches": [
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 256,
+          "frustumCulled": false,
+          "vertices": 24
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 165
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 64
+        },
+        {
+          "count": 32,
+          "frustumCulled": false,
+          "vertices": 203
+        }
+      ],
+      "name": "baseline",
+      "frames": 450,
+      "cpuMeanMs": 0.21733333342605166,
+      "cpuP95Ms": 0.30000001192092896,
+      "frameMeanMs": 5.55511111111111,
+      "frameP95Ms": 5.69999999999709,
+      "drawsPerFrame": {
+        "main:other": 6
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.00044444448418087427,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.010000000066227383,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.19199999988079072,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.19022222207652198,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.0037777778837415907,
+          "p95": 0
+        }
+      }
+    }
+  ],
+  "fragments": [
+    {
+      "scenario": "idle",
+      "hitsQueued": 0,
+      "requestedParticles": 0,
+      "name": "baseline",
+      "frames": 541,
+      "cpuMeanMs": 0.24861367754707053,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.55452865064695,
+      "frameP95Ms": 5.600000000005821,
+      "drawsPerFrame": {
+        "main:other": 3
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.0005545286175944669,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0007393715452134279,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.010351201412638102,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.20942698631180853,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.2085027718940636,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.004621072143812056,
+          "p95": 0
+        }
+      }
+    },
+    {
+      "scenario": "near-60-hits",
+      "hitsQueued": 197,
+      "requestedParticles": 14928,
+      "name": "baseline",
+      "frames": 540,
+      "cpuMeanMs": 0.298703703891348,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.555000000011043,
+      "frameP95Ms": 5.600000000005821,
+      "drawsPerFrame": {
+        "main:other": 3
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.00037037034829457603,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.00037037034829457603,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.010555555533479762,
+          "p95": 0.09999999403953552
+        },
+        "Compute submit CPU": {
+          "meanMs": 0.06259259233872096,
+          "p95": 0.19999998807907104
+        },
+        "VFX compute submit": {
+          "meanMs": 0.05777777759013353,
+          "p95": 0.19999998807907104
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.18481481555435392,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.18425926003191206,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.004444444400292856,
+          "p95": 0
+        }
+      }
+    },
+    {
+      "scenario": "far-60-hits",
+      "hitsQueued": 197,
+      "requestedParticles": 14928,
+      "name": "baseline",
+      "frames": 540,
+      "cpuMeanMs": 0.2937037036926658,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.554814814803777,
+      "frameP95Ms": 5.600000000005821,
+      "drawsPerFrame": {
+        "main:other": 3
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.00037037034829457603,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.001666666677704564,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.010740740762816534,
+          "p95": 0.09999999403953552
+        },
+        "Compute submit CPU": {
+          "meanMs": 0.058703704123143796,
+          "p95": 0.19999998807907104
+        },
+        "VFX compute submit": {
+          "meanMs": 0.05592592595903962,
+          "p95": 0.10000002384185791
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.1812962965832816,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.18037037076773466,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.005370370546976725,
+          "p95": 0.09999999403953552
+        }
+      }
+    },
+    {
+      "scenario": "far-filtered",
+      "hitsQueued": 197,
+      "requestedParticles": 0,
+      "name": "baseline",
+      "frames": 540,
+      "cpuMeanMs": 0.22851851875031437,
+      "cpuP95Ms": 0.30000001192092896,
+      "frameMeanMs": 5.555000000011043,
+      "frameP95Ms": 5.69999999999709,
+      "drawsPerFrame": {
+        "main:other": 3
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0022222222553359137,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.01740740708730839,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.1888888896063522,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.18759259327694222,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.008148147883238616,
+          "p95": 0.09999999403953552
+        }
+      }
+    },
+    {
+      "scenario": "far-repeat",
+      "hitsQueued": 197,
+      "requestedParticles": 14928,
+      "name": "baseline",
+      "frames": 540,
+      "cpuMeanMs": 0.28222222245401807,
+      "cpuP95Ms": 0.4000000059604645,
+      "frameMeanMs": 5.554814814814812,
+      "frameP95Ms": 5.69999999999709,
+      "drawsPerFrame": {
+        "main:other": 3
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.00037037034829457603,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0020370373019465695,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.013518519368436602,
+          "p95": 0.10000002384185791
+        },
+        "Compute submit CPU": {
+          "meanMs": 0.057407406634754604,
+          "p95": 0.10000002384185791
+        },
+        "VFX compute submit": {
+          "meanMs": 0.04907407346698973,
+          "p95": 0.10000002384185791
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.17722222220014644,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.1762962962742205,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.005555556052260929,
+          "p95": 0.09999999403953552
+        }
+      }
+    },
+    {
+      "scenario": "idle-repeat",
+      "hitsQueued": 0,
+      "requestedParticles": 0,
+      "name": "baseline",
+      "frames": 540,
+      "cpuMeanMs": 0.21925925888397074,
+      "cpuP95Ms": 0.30000001192092896,
+      "frameMeanMs": 5.555185185196226,
+      "frameP95Ms": 5.69999999999709,
+      "drawsPerFrame": {
+        "main:other": 3
+      },
+      "sections": {
+        "Physics bridge": {
+          "meanMs": 0.0007407408069681239,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.001111111100073214,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.011296296230068913,
+          "p95": 0.09999999403953552
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.1877777777336262,
+          "p95": 0.30000001192092896
+        },
+        "Main view render": {
+          "meanMs": 0.18666666657836348,
+          "p95": 0.30000001192092896
+        },
+        "Physics step": {
+          "meanMs": 0.004814814748587431,
+          "p95": 0
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Isolated production components, no accounts/transport/session changes; not full TPS FPS.",
+    "Hit FX use a synthetic 60-hit/sec workload, not a measurement of the user session hit rate.",
+    "Drop matrix counts include short warm-up; samples include normal frame callbacks and empty-scene rendering."
+  ]
+}

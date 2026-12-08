@@ -1,13 +1,16 @@
+import { markPoseInput, markPoseStage } from '@/global/utils/poseTelemetry';
+import { isCpuFrameProfilerActive } from '@/global/utils/cpuFrameProfiler';
+import { isColliderWorldReady } from '@/global/utils/colliderReadiness';
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { WeaponRef } from "@/core/traits/WeaponRef";
-import { getCrosshairNdc } from "@/features/weapon/crosshairScreenPoint";
-import { resolveScreenAim, type ScreenAim } from "@/features/weapon/screenAim";
+import { getCrosshairNdc, observeCrosshairLayout } from "@/features/weapon/crosshairScreenPoint";
+import { beginAimQueryBatch, endAimQueryBatch, resolveScreenAim, type ScreenAim } from "@/features/weapon/screenAim";
 import { publishScreenAim } from "@/features/weapon/stores/useScreenAimStore";
-import { isFirearmWeaponDefinition, WEAPON_DEFS } from "@/features/weapon/weaponDefs";
+import { getWeaponDef, isFirearmWeaponDefinition } from "@/features/weapon/weaponDefs";
 import { FRAME_PRIORITY } from "@/global/framePriorities";
 import { useEffect } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useRapier } from "@react-three/rapier";
 import { useWorld } from "koota/react";
 import { pendingGrenadeExplosions, pendingGrenadeThrows } from "@/features/network/networkEventQueue";
@@ -23,10 +26,13 @@ import { updateHitscanFireSystem } from "@/features/weapon/systems/updateHitscan
 import { updateReloadSystem } from "@/features/weapon/systems/updateReloadSystem";
 import { updateWeaponInputSystem } from "@/features/weapon/systems/updateWeaponInputSystem";
 import { updateWeaponSwitchSystem } from "@/features/weapon/systems/updateWeaponSwitchSystem";
+import { syncSecondaryWeaponSystem } from "@/features/weapon/systems/syncSecondaryWeaponSystem";
+import { updateSecondaryGaugeSystem } from "@/features/weapon/systems/updateSecondaryGaugeSystem";
+import { syncGrenadeStockSystem } from "@/features/weapon/systems/syncGrenadeStockSystem";
 import { processRemoteWeaponFireSystem } from "@/features/weapon/systems/processRemoteWeaponFireSystem";
 import { processRemoteGrenadeSystem } from "@/features/weapon/systems/processRemoteGrenadeSystem";
 import { useWeaponInputListener } from "@/features/weapon/hooks/useWeaponInputListener";
-import { useGrenadeFxStore } from "@/features/weapon/stores/useGrenadeFxStore";
+import { useGrenadeFxStore } from "@/features/effects/explosion/useGrenadeFxStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 import { useWeaponHudStore } from "@/features/weapon/stores/useWeaponHudStore";
@@ -37,8 +43,13 @@ import { useThrowableInputStore } from "@/features/weapon/stores/useThrowableInp
 export default function WeaponGameplayTick() {
   const world = useWorld();
   const { world: rapierWorld } = useRapier();
+  const canvas = useThree(state => state.gl.domElement);
+  useEffect(() => observeCrosshairLayout(canvas), [canvas]);
 
   useWeaponInputListener();
+  useEffect(() => useWeaponInputStore.subscribe((state, previous) => {
+    if (state.triggerHeld !== previous.triggerHeld || state.aimHeld !== previous.aimHeld || state.triggerPressSeq !== previous.triggerPressSeq || state.reloadPressSeq !== previous.reloadPressSeq || state.switchWeaponRequestSeq !== previous.switchWeaponRequestSeq) markPoseInput('weapon');
+  }), []);
 
   useEffect(() => {
     return () => {
@@ -55,8 +66,13 @@ export default function WeaponGameplayTick() {
     };
   }, []);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    if (!isColliderWorldReady(rapierWorld)) return;
+    syncSecondaryWeaponSystem(world);
+    updateSecondaryGaugeSystem(world, delta);
+    syncGrenadeStockSystem(world);
     updateWeaponInputSystem(world);
+    markPoseStage('weapon input', 'weapon');
     updateWeaponSwitchSystem(world);
     routeGrenadeInputSystem(world);
     updateThrowableInputSystem(world);
@@ -65,24 +81,35 @@ export default function WeaponGameplayTick() {
   }, FRAME_PRIORITY.weaponInput);
 
   useFrame(() => {
+    if (!isColliderWorldReady(rapierWorld)) return;
     updateThrowableSystem(world);
-    processRemoteWeaponFireSystem(world, rapierWorld);
+    processRemoteWeaponFireSystem();
     processRemoteGrenadeSystem();
-    updateGrenadeSystem(world, rapierWorld);
+    updateGrenadeSystem(world);
   }, FRAME_PRIORITY.weaponSimulation);
 
   // Default-priority monster animation and Rapier interpolation have completed.
   // Use the live render camera instead of a camera captured by a React render.
   useFrame(({ camera, gl }) => {
-    const ndc = getCrosshairNdc(gl.domElement);
+    if (!isColliderWorldReady(rapierWorld)) return;
+    if (isCpuFrameProfilerActive()) markPoseStage('aim', 'look', [...camera.position.toArray(), ...camera.quaternion.toArray()]);
     let screenAim: ScreenAim | undefined;
-    if (ndc) world.query(IsPlayer, WeaponRef, CharacterRef).updateEach(([, weapon, character]) => {
-      const def = WEAPON_DEFS[weapon.currentWeaponId];
-      if (!weapon.isAiming || !isFirearmWeaponDefinition(def)) return;
-      screenAim = resolveScreenAim(world, rapierWorld, camera, ndc, def.range, character.rigidBody);
-    });
-    publishScreenAim(screenAim?.enemyId ?? null);
-    if (ndc) updateHitscanFireSystem(world, rapierWorld, camera, screenAim);
+    let canFire = false;
+    beginAimQueryBatch();
+    try {
+      world.query(IsPlayer, WeaponRef, CharacterRef).updateEach(([, weapon, character]) => {
+        const def = getWeaponDef(weapon.currentWeaponId);
+        if (!isFirearmWeaponDefinition(def)) return;
+        if (!weapon.isAiming && !weapon.triggerHeld && !weapon.triggerPressedThisFrame) return;
+        const ndc = getCrosshairNdc(gl.domElement, weapon.triggerHeld || weapon.triggerPressedThisFrame);
+        if (!ndc) return;
+        canFire = true;
+        if (!weapon.isAiming) return;
+        screenAim = resolveScreenAim(world, rapierWorld, camera, ndc, def.range, character.rigidBody);
+      });
+      publishScreenAim(screenAim?.enemyId ?? null);
+      if (canFire) updateHitscanFireSystem(world, rapierWorld, camera, screenAim);
+    } finally { endAimQueryBatch(); }
     processHitscanFeedback(world);
     clearWeaponFrameInputSystem(world);
     syncWeaponHudSystem(world);

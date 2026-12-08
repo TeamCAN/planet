@@ -3,16 +3,20 @@ import { pendingHitscanResults } from "@/features/network/networkEventQueue";
 import type { World } from "koota";
 import { HitscanHit, type HitscanTargetCandidate } from "@/core/events/HitscanHit";
 import { TargetDummyRef } from "@/core/traits/TargetDummyRef";
-import { addCameraShake, addFovPunch } from "@/features/camera/cameraInputBuffer";
-import { sound } from "@/features/audio/sound";
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
+import { getMagazineSize } from "@/features/weapon/weaponAmmo";
+import { getSecondaryWeaponDef } from "@/features/weapon/weaponDefs";
+import { WeaponRef } from "@/core/traits/WeaponRef";
+import { IsPlayer } from "@/core/traits/IsPlayer";
+import { pathRank } from "@/features/progression/catalog";
+import { useProgressionStore } from "@/features/progression/useProgressionStore";
 import { useWeaponFxStore } from "@/features/weapon/stores/useWeaponFxStore";
 
 const TARGET_FLASH_MS = 140;
 
 type HitFeelSettings = ReturnType<typeof getHitFeelSettings>;
 
-function playHitscanImpactFeedback(hit: HitscanTargetCandidate, settings: HitFeelSettings, predicted = false, confirmed = false, killed = false) {
+function playHitscanImpactFeedback(hit: HitscanTargetCandidate, predicted = false, confirmed = false, killed = false) {
   const position = { x: hit.hitPosition.x, y: hit.hitPosition.y, z: hit.hitPosition.z };
   const normal = {
     x: -hit.hitDirection.x,
@@ -28,11 +32,9 @@ function playHitscanImpactFeedback(hit: HitscanTargetCandidate, settings: HitFee
     kind: "target",
   });
   if (predicted) return;
-  addCameraShake(settings.shakeIntensity, settings.shakeMs);
-  addFovPunch(settings.fovPunch, settings.fovRecovery);
-  void sound.play(hit.weaponId === "PISTOL" ? "weaponHitHeavy" : "weaponHitConfirm", {
-    volume: hit.weaponId === "PISTOL" ? 0.75 : 0.55,
-  });
+  // Hit confirmation must not rotate the aim or change zoom. Camera recoil is
+  // applied once on fire, where ADS and progression recoil multipliers apply.
+
 }
 
 function applyTargetDummyHitReaction(world: World, hit: HitscanTargetCandidate, now: number, settings: HitFeelSettings) {
@@ -51,25 +53,34 @@ function applyTargetDummyHitReaction(world: World, hit: HitscanTargetCandidate, 
   });
 }
 
+function refillSecondary(world: World) {
+  const magazineSize = getMagazineSize(getSecondaryWeaponDef(), useProgressionStore.getState().snapshot.stats.magazineSizeMultiplier);
+  world.query(IsPlayer, WeaponRef).updateEach(([, weapon]) => {
+    weapon.ammoByWeaponId.PISTOL.magazineAmmo = magazineSize;
+    if (weapon.currentWeaponId === "PISTOL") weapon.isReloading = false;
+  });
+}
+
 export function processHitscanFeedback(world: World) {
   const now = performance.now();
   pendingHits.prune(now);
   for (const result of pendingHitscanResults.splice(0)) {
     const hit = pendingHits.resolve(result, now);
     if (!hit) continue;
-    const settings = getHitFeelSettings(hit.weaponId);
-    playHitscanImpactFeedback(hit, settings, false, true, result.killed);
+    playHitscanImpactFeedback(hit, false, true, result.killed);
+    // 신속 장전 갈래: 약점으로 처치하면 탄창을 바로 채운다.
+    if (result.killed && result.weakPoint && hit.weaponId === "PISTOL"
+      && pathRank(useProgressionStore.getState().snapshot, "MASTER_SNIPER_RELOAD") > 0) refillSecondary(world);
   }
 
   world.query(HitscanHit).updateEach(([hit], hitEntity) => {
     if (!hit.targetProcessed && hit.targetKind === "targetDummy" && hit.targetId) {
       const settings = getHitFeelSettings(hit.weaponId);
       applyTargetDummyHitReaction(world, hit, now, settings);
-      playHitscanImpactFeedback(hit, settings);
+      playHitscanImpactFeedback(hit);
       hit.targetProcessed = true;
-    } else if (!hit.targetProcessed && hit.targetKind === "enemy" && hit.targetId) {
-      const settings = getHitFeelSettings(hit.weaponId);
-      playHitscanImpactFeedback(hit, settings, true);
+    } else if (!hit.targetProcessed && (hit.targetKind === "enemy" || hit.targetKind === "player") && hit.targetId) {
+      playHitscanImpactFeedback(hit, true);
       hit.targetProcessed = true;
     }
 

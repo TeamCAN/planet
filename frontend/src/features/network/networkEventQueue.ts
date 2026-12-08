@@ -6,12 +6,15 @@ import type {
   EnemyServerState,
   EnemyDeathServerEvent,
   GrenadeExplodePayload,
+  ItemDebugSpawnPayload,
+  ItemPickupPayload,
   GrenadeThrowPayload,
   ItemPickupResultServerEvent,
   ItemServerState,
   NetworkTransform,
   PlayerDamagePayload,
   SnowballSyncPayload,
+  SnowballImpactPayload,
   WeaponFirePayload,
 } from '@/features/network/types';
 import type { NameTagSyncPayload } from '@/features/nameTag/types';
@@ -31,10 +34,13 @@ import { useSceneStore } from '@/scenes/stores/useSceneStore';
  */
 export const pendingRemoteTransforms = new Map<string, NetworkTransform>();
 export const pendingRemoteSnowballs = new Map<string, SnowballSyncPayload>();
+export const pendingSnowballImpacts: Array<SnowballImpactPayload & { senderId: string }> = [];
 let pendingWorldReplacement = false;
+export const hasPendingWorldReplacement = () => pendingWorldReplacement;
 export const queueWorldReplacement = () => {
   pendingWorldReplacement = true;
   pendingRemoteTransforms.clear(); pendingRemoteSnowballs.clear();
+  pendingSnowballImpacts.length = 0;
   pendingNameTags.clear(); pendingPeerRemovals.clear();
 };
 export const consumeWorldReplacement = () => {
@@ -62,6 +68,8 @@ export const restoreServerSnapshots = () => {
 };
 export const resetServerSnapshots = () => {
   pendingWorldReplacement = false;
+  pendingItemPickups.length = 0; pendingItemDebugSpawns.length = 0;
+  pendingSnowballImpacts.length = 0;
   latestEnemyHits.clear();
   latestEnemySnapshots.clear(); latestItems = [];
   pendingEnemyServerState = null; pendingItemServerState = null;
@@ -78,7 +86,10 @@ export const pendingGrenadeThrows: GrenadeThrowPayload[] = [];
 export const pendingGrenadeExplosions: GrenadeExplodePayload[] = [];
 export const pendingNameTags = new Map<string, NameTagSyncPayload>();
 export const pendingPeerRemovals = new Set<string>();
+export const pendingItemPickups: ItemPickupPayload[] = [];
+export const pendingItemDebugSpawns: ItemDebugSpawnPayload[] = [];
 
+const MAX_PENDING_ITEM_PICKUPS = 200;
 const MAX_PENDING_WEAPON_FIRES = 200;
 const MAX_PENDING_ENEMY_DEATHS = 200;
 const MAX_PENDING_ITEM_PICKUP_RESULT_EVENTS = 200;
@@ -157,5 +168,19 @@ export const queueGrenadeExplode = (payload: GrenadeExplodePayload) => {
   pendingGrenadeExplosions.push(payload);
   if (pendingGrenadeExplosions.length > MAX_PENDING_GRENADES) {
     pendingGrenadeExplosions.splice(0, pendingGrenadeExplosions.length - MAX_PENDING_GRENADES);
+  }
+};
+
+export const queueItemPickup = (payload: ItemPickupPayload) => {
+  pendingItemPickups.push(payload);
+  if (pendingItemPickups.length > MAX_PENDING_ITEM_PICKUPS) {
+    pendingItemPickups.splice(0, pendingItemPickups.length - MAX_PENDING_ITEM_PICKUPS);
+  }
+};
+
+export const queueItemDebugSpawn = (payload: ItemDebugSpawnPayload) => {
+  pendingItemDebugSpawns.push(payload);
+  if (pendingItemDebugSpawns.length > MAX_PENDING_ITEM_PICKUPS) {
+    pendingItemDebugSpawns.splice(0, pendingItemDebugSpawns.length - MAX_PENDING_ITEM_PICKUPS);
   }
 };

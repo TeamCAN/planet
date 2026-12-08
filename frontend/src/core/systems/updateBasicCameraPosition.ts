@@ -5,7 +5,10 @@ import { IsPlayer } from "@/core/traits/IsPlayer";
 import { SnowballRef } from "@/core/traits/SnowballRef";
 import { WeaponRef } from "@/core/traits/WeaponRef";
 import * as Three from "three";
-import { cameraSettings, debugCameraSettings } from "@/features/camera/constants";
+import { cameraSettings } from "@/features/camera/constants";
+import { useSettingsStore } from '@/features/accounts/settings/stores/useSettingsStore';
+import { mouseLook } from '@/features/camera/mouseLook';
+import { getHeldWeaponAimFov } from '@/features/weapon/heldWeaponAim';
 import type { World } from "koota";
 import { PhysicsService } from "@/global/utils/PhysicsService";
 import { snowballSettings } from "@/features/snowball/constants";
@@ -16,6 +19,7 @@ import {
   consumeCameraRecoil,
   consumeCameraShake,
   consumeFovPunch,
+  getAimBlend,
   getCameraAbsolutePitch,
   resetCameraInput,
   setCameraAbsolutePitch,
@@ -51,6 +55,8 @@ const _handoffStartPosition = new Three.Vector3();
 const _handoffStartQuaternion = new Three.Quaternion();
 const _handoffTargetQuaternion = new Three.Quaternion();
 const _handoffLookAtMatrix = new Three.Matrix4();
+const _followPos = new Three.Vector3();
+let _followPosReady = false;
 let _dashDistanceOffset = 0;
 let _hitShakeIntensity = 0;
 let _wasCollidingForShake = false;
@@ -87,6 +93,7 @@ export const resetBasicCameraState = () => {
   _oldUp.set(0, 1, 0);
   _planarForward.set(0, 0, -1);
   _lookAtPos.set(0, 0, 0);
+  _followPosReady = false;
   _dashDistanceOffset = 0;
   _hitShakeIntensity = 0;
   _wasCollidingForShake = false;
@@ -180,6 +187,19 @@ const updateSceneBasicCameraPosition = (
   }
 
   _playerPos.copy(activePlayer.position);
+  if (mode === "tps") {
+    // Trail the player's translation slightly so strafing reads as camera motion; rotation stays 1:1 with the mouse.
+    const snapDistanceSq = cameraSettings.tpsFollowSnapDistance * cameraSettings.tpsFollowSnapDistance;
+    if (!_followPosReady || _followPos.distanceToSquared(_playerPos) > snapDistanceSq) {
+      _followPos.copy(_playerPos);
+    } else {
+      _followPos.lerp(_playerPos, 1 - Math.exp(-delta * cameraSettings.tpsFollowLerpFactor));
+    }
+    _followPosReady = true;
+    _playerPos.copy(_followPos);
+  } else {
+    _followPosReady = false;
+  }
   _oldUp.copy(_localUp);
   _localUp.copy(activePlayer.up);
 
@@ -194,8 +214,11 @@ const updateSceneBasicCameraPosition = (
   const recoil = consumeCameraRecoil(delta);
   const shake = mode === "tps" ? consumeCameraShake() : { x: 0, y: 0 };
 
-  const yawDelta = (-dx * debugCameraSettings.mouseSensitivity) + recoil.yaw + shake.x;
-  const pitchDelta = (-dy * debugCameraSettings.mouseSensitivity) + recoil.pitch + shake.y;
+  // 고배율 조준 중에는 화면이 확대된 만큼 시점 이동도 느려져야 조준이 가능하다.
+  const zoomSensitivity = mode === "tps" ? Three.MathUtils.lerp(1, getHeldWeaponAimFov() / cameraSettings.aimFov, getAimBlend()) : 1;
+  const mouse = mouseLook(dx * zoomSensitivity, dy * zoomSensitivity, useSettingsStore.getState().settings.controls);
+  const yawDelta = mouse.yaw + shake.x;
+  const pitchDelta = mouse.pitch + recoil.pitch + shake.y;
 
   if (yawDelta !== 0) {
     _planarForward.applyAxisAngle(_localUp, yawDelta).normalize();
@@ -319,7 +342,7 @@ const updateSceneBasicCameraPosition = (
       cam.lookAt(_lookAtPos);
       const fovPunch = mode === "tps" ? consumeFovPunch(delta) : 0;
       const targetFov = mode === "tps"
-        ? Three.MathUtils.lerp(cameraSettings.defaultFov, cameraSettings.aimFov, aimBlend) + fovPunch
+        ? Three.MathUtils.lerp(cameraSettings.defaultFov, getHeldWeaponAimFov(), aimBlend) + fovPunch
         : cameraSettings.defaultFov;
       if (Math.abs(cam.fov - targetFov) > 0.001) {
         cam.fov = Three.MathUtils.damp(cam.fov, targetFov, 16, delta);

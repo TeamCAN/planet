@@ -1,0 +1,139 @@
+{
+  "events": [],
+  "samples": [
+    {
+      "cycle": 0,
+      "state": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "disconnected",
+        "room": "",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "12ac3851-ce7b-4c02-a4c4-159b06f794af",
+        "materials": [
+          "28b484b4-7747-441f-abbe-b98f89a7e0bb",
+          "e2669f76-7603-4513-987c-570d6192b730",
+          "2373c8a3-59fb-434d-939e-36378498bf0e",
+          "4aeae33e-07b6-4fab-8586-4c4f2482479f",
+          "586ce860-d05b-4c66-88df-d48b39c5881d"
+        ],
+        "position": {
+          "x": 63.797298431396484,
+          "y": 346.0291748046875,
+          "z": -356.5527648925781
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 67,
+        "colliders": 96,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgpu",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": false,
+        "colliderReady": true,
+        "heapBytes": 447911580,
+        "camera": {
+          "name": "BasicCamera",
+          "position": [
+            64.21182947488488,
+            350.38241883080696,
+            -353.86952365601445
+          ],
+          "quaternion": [
+            -0.38706635454379384,
+            -4.0661055882362935e-10,
+            -0.06925703369442715,
+            0.9194471711110036
+          ]
+        },
+        "text": ""
+      }
+    },
+    {
+      "cycle": 1,
+      "state": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "disconnected",
+        "room": "",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "55542988-c945-43a1-aaf9-a6f273789d36",
+        "materials": [
+          "4b4c3ac2-64ee-4777-8da0-499bc4f848b6",
+          "1a03c3ad-f16a-435d-abda-7a1d75bc7f41",
+          "280a6147-8687-4b2a-888f-4c354e3981c6",
+          "7f10291e-f0ca-46a6-bb21-b5c4ae6efd36",
+          "69c43e68-652a-4105-a311-287858543fa5"
+        ],
+        "position": {
+          "x": -144.2050323486328,
+          "y": -68.97753143310547,
+          "z": -475.93994140625
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 67,
+        "colliders": 91,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgpu",
+        "visible": true,
+        "focused": true,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": false,
+        "colliderReady": true,
+        "heapBytes": 698565597,
+        "camera": {
+          "name": "BasicCamera",
+          "position": [
+            -146.11354651154878,
+            -64.39572551063455,
+            -477.2388384520549
+          ],
+          "quaternion": [
+            -0.7217170963278959,
+            -3.803612878462436e-9,
+            0.21867306876393555,
+            0.6567393104310064
+          ]
+        },
+        "text": "N\n30\n60\nE\n120\n150\n082\nHP\n100 / 100\nLv. 1\n0 / 20 EXP\nRifle\nRIFLE\n24 / INF"
+      }
+    }
+  ]
+}

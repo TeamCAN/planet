@@ -1,0 +1,60 @@
+{
+  "capturedAt": "2026-10-31T07:30:40.767Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "backend": "webgl2",
+      "fixture": {
+        "actualGameplay": false,
+        "viewport": [
+          128,
+          64
+        ],
+        "playersPerBuildBatch": 25,
+        "materialsPerPlayer": 5,
+        "measuredBatches": 10
+      },
+      "passed": [
+        "shader compile and render",
+        "independent per-player dissolve uniforms",
+        "uniform updates after compile",
+        "shared blink graph with independent material states",
+        "missing material state uses neutral values",
+        "character colors use uniforms without new pipelines"
+      ],
+      "firstCpuSubmitMs": 49.900000005960464,
+      "warmMedianCpuSubmitMs": 0.29999998211860657,
+      "graphBuildMedianMs": {
+        "previous": 12.099999994039536,
+        "shared": 2.9000000059604645
+      }
+    },
+    {
+      "backend": "webgpu",
+      "fixture": {
+        "actualGameplay": false,
+        "viewport": [
+          128,
+          64
+        ],
+        "playersPerBuildBatch": 25,
+        "materialsPerPlayer": 5,
+        "measuredBatches": 10
+      },
+      "passed": [
+        "shader compile and render",
+        "independent per-player dissolve uniforms",
+        "uniform updates after compile",
+        "shared blink graph with independent material states",
+        "missing material state uses neutral values",
+        "character colors use uniforms without new pipelines"
+      ],
+      "firstCpuSubmitMs": 16.80000001192093,
+      "warmMedianCpuSubmitMs": 0.20000001788139343,
+      "graphBuildMedianMs": {
+        "previous": 11.100000023841858,
+        "shared": 2.600000023841858
+      }
+    }
+  ]
+}

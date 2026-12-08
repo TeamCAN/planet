@@ -1,0 +1,563 @@
+{
+  "description": "Production smoke: selected Snow, switched to Ember, returned to Snow and allowed background preparation to finish before entry; not cold entry",
+  "logs": [
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:06.324 restore +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-25T01:18:06.437Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:08.066 restore +1742.8ms (Δ1742.8ms) socket-unavailable",
+      "timestamp": "2026-10-25T01:18:08.067Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:08.628 restore +2304.1ms (Δ561.3ms) geometry-start",
+      "timestamp": "2026-10-25T01:18:08.637Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:08.636 restore +2311.9ms (Δ7.8ms) canvas-created",
+      "timestamp": "2026-10-25T01:18:08.640Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:08.886 restore +2562.0ms (Δ250.1ms) geometry-worker-done",
+      "timestamp": "2026-10-25T01:18:08.886Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:09.137 restore +2813.8ms (Δ251.8ms) geometry-hydrated",
+      "timestamp": "2026-10-25T01:18:09.138Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:11.479 restore +5155.7ms (Δ2341.9ms) shaders-compile-start",
+      "timestamp": "2026-10-25T01:18:11.480Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:13.211 restore +6887.2ms (Δ1731.5ms) close-lods-ready",
+      "timestamp": "2026-10-25T01:18:13.211Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:15.230 restore +8906.2ms (Δ2019.0ms) terrain-colliders-ready",
+      "timestamp": "2026-10-25T01:18:15.277Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:15.620 restore +9296.2ms (Δ390.0ms) player-spawn-ready",
+      "timestamp": "2026-10-25T01:18:15.723Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:16.671 restore +10347.0ms (Δ1050.8ms) shaders-complete",
+      "timestamp": "2026-10-25T01:18:16.680Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:16.672 restore +10348.0ms (Δ1.0ms) landing-cpu-ready",
+      "timestamp": "2026-10-25T01:18:16.680Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:17.007 restore +10683.0ms (Δ335.0ms) snow-depth-ready",
+      "timestamp": "2026-10-25T01:18:17.078Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:17.036 restore +10711.9ms (Δ28.9ms) landing-gpu-ready",
+      "timestamp": "2026-10-25T01:18:17.078Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:17.304 restore +10980.0ms (Δ268.1ms) loader-exit-start",
+      "timestamp": "2026-10-25T01:18:17.304Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:18.407 restore +12083.6ms (Δ1103.6ms) loader-exit-complete",
+      "timestamp": "2026-10-25T01:18:18.407Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:18.409 restore +12085.4ms (Δ1.8ms) END",
+      "timestamp": "2026-10-25T01:18:18.410Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.397 select +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-25T01:18:47.413Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.398 select +0.6ms (Δ0.6ms) entry-launch",
+      "timestamp": "2026-10-25T01:18:47.413Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.402 prewarm +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-25T01:18:47.414Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.403 select +5.2ms (Δ4.6ms) lobby-textures-downloaded",
+      "timestamp": "2026-10-25T01:18:47.414Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.403 prewarm +0.4ms (Δ0.4ms) lobby-textures-downloaded",
+      "timestamp": "2026-10-25T01:18:47.414Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.421 select +24.0ms (Δ18.8ms) lobby-modules-loaded",
+      "timestamp": "2026-10-25T01:18:47.421Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.421 prewarm +19.2ms (Δ18.8ms) lobby-modules-loaded",
+      "timestamp": "2026-10-25T01:18:47.421Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.423 select +25.8ms (Δ1.8ms) lobby-code-downloaded",
+      "timestamp": "2026-10-25T01:18:47.423Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.423 prewarm +21.0ms (Δ1.8ms) lobby-code-downloaded",
+      "timestamp": "2026-10-25T01:18:47.423Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:47.423 prewarm +21.2ms (Δ0.2ms) END",
+      "timestamp": "2026-10-25T01:18:47.423Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:48.501 select +1103.3ms (Δ1077.5ms) select-scene-set",
+      "timestamp": "2026-10-25T01:18:48.501Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:48.527 select +1129.6ms (Δ26.3ms) socket-unavailable",
+      "timestamp": "2026-10-25T01:18:48.548Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:48.537 select +1139.3ms (Δ9.7ms) session-work-start",
+      "timestamp": "2026-10-25T01:18:48.549Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:49.099 select +1701.3ms (Δ562.0ms) canvas-created",
+      "timestamp": "2026-10-25T01:18:49.099Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:49.163 select +1766.1ms (Δ64.8ms) shaders-compile-start",
+      "timestamp": "2026-10-25T01:18:49.164Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:52.339 select +4941.9ms (Δ3175.8ms) shaders-complete",
+      "timestamp": "2026-10-25T01:18:52.342Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:52.342 select +4944.7ms (Δ2.8ms) preview-meshes-mounted",
+      "timestamp": "2026-10-25T01:18:52.343Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:52.416 select +5018.5ms (Δ73.8ms) preview-gpu:landing-planet-content",
+      "timestamp": "2026-10-25T01:18:52.416Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:52.442 select +5045.0ms (Δ26.5ms) preview-gpu-ready",
+      "timestamp": "2026-10-25T01:18:52.443Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:52.702 select +5304.8ms (Δ259.8ms) loader-exit-start",
+      "timestamp": "2026-10-25T01:18:52.702Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 10:18:52.702 select +5304.9ms (Δ0.1ms) END",
+      "timestamp": "2026-10-25T01:18:52.703Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:44.465 landing +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-25T04:50:44.469Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:44.486 landing +21.5ms (Δ21.5ms) select-yielded",
+      "timestamp": "2026-10-25T04:50:44.490Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:44.487 landing +21.9ms (Δ0.4ms) planet-access-ready",
+      "timestamp": "2026-10-25T04:50:44.491Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:44.490 landing +25.3ms (Δ3.4ms) landing-planned",
+      "timestamp": "2026-10-25T04:50:44.491Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:44.700 landing +234.8ms (Δ209.5ms) close-lods-ready",
+      "timestamp": "2026-10-25T04:50:44.701Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:45.040 landing +575.6ms (Δ340.8ms) player-spawn-ready",
+      "timestamp": "2026-10-25T04:50:45.041Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:45.054 landing +588.8ms (Δ13.2ms) shaders-compile-start",
+      "timestamp": "2026-10-25T04:50:45.054Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:45.345 landing +880.7ms (Δ291.9ms) socket-unavailable",
+      "timestamp": "2026-10-25T04:50:45.346Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:50.443 landing +5978.7ms (Δ5098.0ms) terrain-colliders-ready",
+      "timestamp": "2026-10-25T04:50:50.444Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:50.449 landing +5984.2ms (Δ5.5ms) shaders-complete",
+      "timestamp": "2026-10-25T04:50:50.454Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:50.454 landing +5989.2ms (Δ5.0ms) landing-cpu-ready",
+      "timestamp": "2026-10-25T04:50:50.455Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:50.454 landing +5989.4ms (Δ0.2ms) snow-depth-ready",
+      "timestamp": "2026-10-25T04:50:50.455Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:53.982 landing +9517.2ms (Δ3527.8ms) landing-shaders-compiled",
+      "timestamp": "2026-10-25T04:50:53.982Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:56.182 landing +11717.2ms (Δ2200.0ms) landing-gpu-ready",
+      "timestamp": "2026-10-25T04:50:56.183Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:56.316 landing +11850.8ms (Δ133.6ms) flight-start",
+      "timestamp": "2026-10-25T04:50:56.316Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:57.403 landing +12938.4ms (Δ1087.6ms) flight-end",
+      "timestamp": "2026-10-25T04:50:57.552Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:57.403 landing +12938.5ms (Δ0.1ms) gameplay-scene-set",
+      "timestamp": "2026-10-25T04:50:57.558Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:50:57.701 landing +13236.2ms (Δ297.7ms) END",
+      "timestamp": "2026-10-25T04:50:57.756Z",
+      "url": "http://127.0.0.1:3000/assets/index-BCTMeazw.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:02.857 entry +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-25T04:55:03.954Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:03.978 entry +1120.8ms (Δ1120.8ms) entry-mounted",
+      "timestamp": "2026-10-25T04:55:03.979Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:03.985 entry +1128.0ms (Δ7.2ms) entry-images-loaded",
+      "timestamp": "2026-10-25T04:55:03.986Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:04.521 entry +1663.9ms (Δ535.9ms) auth-resolved",
+      "timestamp": "2026-10-25T04:55:04.522Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:04.522 entry +1664.3ms (Δ0.4ms) END",
+      "timestamp": "2026-10-25T04:55:04.522Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.787 prewarm +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-25T04:55:10.787Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.787 prewarm +0.5ms (Δ0.5ms) geometry-start",
+      "timestamp": "2026-10-25T04:55:10.788Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.790 select +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-25T04:55:10.813Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.791 prewarm +4.2ms (Δ3.7ms) entry-launch",
+      "timestamp": "2026-10-25T04:55:10.813Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.791 select +0.7ms (Δ0.7ms) entry-launch",
+      "timestamp": "2026-10-25T04:55:10.813Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.836 prewarm +49.1ms (Δ44.9ms) lobby-textures-downloaded",
+      "timestamp": "2026-10-25T04:55:10.836Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.836 select +45.6ms (Δ44.9ms) lobby-textures-downloaded",
+      "timestamp": "2026-10-25T04:55:10.836Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.904 prewarm +117.2ms (Δ68.1ms) lobby-code-downloaded",
+      "timestamp": "2026-10-25T04:55:10.905Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:10.904 select +113.7ms (Δ68.1ms) lobby-code-downloaded",
+      "timestamp": "2026-10-25T04:55:10.905Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:11.039 prewarm +252.9ms (Δ135.7ms) geometry-worker-done",
+      "timestamp": "2026-10-25T04:55:11.096Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:11.039 select +249.4ms (Δ135.7ms) geometry-worker-done",
+      "timestamp": "2026-10-25T04:55:11.098Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:11.040 prewarm +253.1ms (Δ0.2ms) END",
+      "timestamp": "2026-10-25T04:55:11.098Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:11.146 select +356.4ms (Δ107.0ms) lobby-modules-loaded",
+      "timestamp": "2026-10-25T04:55:11.225Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:11.896 select +1106.1ms (Δ749.7ms) select-scene-set",
+      "timestamp": "2026-10-25T04:55:11.972Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:11.924 select +1133.5ms (Δ27.4ms) session-work-start",
+      "timestamp": "2026-10-25T04:55:11.973Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:12.476 select +1686.2ms (Δ552.7ms) canvas-created",
+      "timestamp": "2026-10-25T04:55:12.477Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:12.730 select +1940.2ms (Δ254.0ms) geometry-hydrated",
+      "timestamp": "2026-10-25T04:55:12.748Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:14.709 select +3919.3ms (Δ1979.1ms) shaders-compile-start",
+      "timestamp": "2026-10-25T04:55:14.950Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:14.719 select +3928.5ms (Δ9.2ms) socket-unavailable",
+      "timestamp": "2026-10-25T04:55:14.951Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:19.831 select +9040.5ms (Δ5112.0ms) shaders-complete",
+      "timestamp": "2026-10-25T04:55:19.894Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:19.835 select +9045.3ms (Δ4.8ms) preview-meshes-mounted",
+      "timestamp": "2026-10-25T04:55:19.898Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:19.896 select +9106.2ms (Δ60.9ms) preview-gpu:landing-planet-content",
+      "timestamp": "2026-10-25T04:55:19.898Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:19.918 select +9128.3ms (Δ22.1ms) preview-gpu-ready",
+      "timestamp": "2026-10-25T04:55:19.919Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:20.182 select +9391.6ms (Δ263.3ms) loader-exit-start",
+      "timestamp": "2026-10-25T04:55:20.182Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:55:20.182 select +9391.9ms (Δ0.3ms) END",
+      "timestamp": "2026-10-25T04:55:20.183Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:56:59.469 landing +0.0ms (Δ0.0ms) START",
+      "timestamp": "2026-10-25T04:56:59.469Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:56:59.524 landing +55.4ms (Δ55.4ms) select-yielded",
+      "timestamp": "2026-10-25T04:56:59.525Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:56:59.524 landing +55.7ms (Δ0.3ms) planet-access-ready",
+      "timestamp": "2026-10-25T04:56:59.525Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:56:59.524 landing +55.8ms (Δ0.1ms) flight-start",
+      "timestamp": "2026-10-25T04:56:59.525Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:57:00.590 landing +1121.9ms (Δ1066.1ms) flight-end",
+      "timestamp": "2026-10-25T04:57:00.591Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:57:00.591 landing +1122.0ms (Δ0.1ms) gameplay-scene-set",
+      "timestamp": "2026-10-25T04:57:00.591Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    },
+    {
+      "level": "info",
+      "message": "[Loading step] 13:57:00.851 landing +1382.1ms (Δ260.1ms) END",
+      "timestamp": "2026-10-25T04:57:00.852Z",
+      "url": "http://127.0.0.1:3000/assets/index-B226pd_r.js"
+    }
+  ]
+}

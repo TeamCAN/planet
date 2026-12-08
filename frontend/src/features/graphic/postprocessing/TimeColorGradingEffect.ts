@@ -1,12 +1,16 @@
 import { Color, MathUtils } from 'three';
 import type Node from 'three/src/nodes/core/Node.js';
 import { dot, Fn, mix, uniform, vec3, vec4 } from 'three/tsl';
-import { snowGlobePalette } from '@/features/graphic/visualPalette';
+import { emberPalette, snowGlobePalette } from '@/features/graphic/visualPalette';
 
 const NIGHT_TINT = new Color(snowGlobePalette.timeGrading.nightTint);
 const DAY_TINT = new Color(snowGlobePalette.timeGrading.dayTint);
 const DAWN_TINT = new Color(snowGlobePalette.timeGrading.dawnTint);
 const DUSK_TINT = new Color(snowGlobePalette.timeGrading.duskTint);
+const EMBER_NIGHT_TINT = new Color(emberPalette.timeGrading.nightTint);
+const EMBER_DAY_TINT = new Color(emberPalette.timeGrading.dayTint);
+const EMBER_DAWN_TINT = new Color(emberPalette.timeGrading.dawnTint);
+const EMBER_DUSK_TINT = new Color(emberPalette.timeGrading.duskTint);
 const targetTint = new Color();
 
 export const timeColorGradingUniforms = {
@@ -18,19 +22,23 @@ export const timeColorGradingUniforms = {
   colorWash: uniform(0),
 };
 
-export function updateTimeColorGrading(daylight: number, twilight: number, isRising: boolean): void {
-  const twilightTint = isRising ? DAWN_TINT : DUSK_TINT;
+export function updateTimeColorGrading(daylight: number, twilight: number, isRising: boolean, autumn = false): void {
+  const twilightTint = isRising
+    ? autumn ? EMBER_DAWN_TINT : DAWN_TINT
+    : autumn ? EMBER_DUSK_TINT : DUSK_TINT;
 
-  targetTint.copy(NIGHT_TINT).lerp(DAY_TINT, daylight).lerp(twilightTint, twilight * 0.28);
+  targetTint.copy(autumn ? EMBER_NIGHT_TINT : NIGHT_TINT)
+    .lerp(autumn ? EMBER_DAY_TINT : DAY_TINT, daylight)
+    .lerp(twilightTint, twilight * 0.52);
   timeColorGradingUniforms.tint.value.copy(targetTint);
-  timeColorGradingUniforms.exposure.value = MathUtils.lerp(1.08, 1.06, daylight)
-    + twilight * 0.08;
+  timeColorGradingUniforms.exposure.value = MathUtils.lerp(1.08, autumn ? 0.98 : 1.06, daylight)
+    + twilight * 0.025;
   timeColorGradingUniforms.saturation.value = MathUtils.lerp(1.02, 1.04, daylight)
-    + twilight * 0.04;
-  timeColorGradingUniforms.contrast.value = 1.04 + twilight * 0.03;
+    + twilight * 0.12;
+  timeColorGradingUniforms.contrast.value = 1.04 + twilight * 0.055;
   timeColorGradingUniforms.shadowTint.value = MathUtils.lerp(0.055, 0.004, daylight)
     + twilight * 0.006;
-  const twilightWash = Math.sqrt(twilight) * 0.1;
+  const twilightWash = Math.sqrt(twilight) * 0.035;
   const nightWash = (1 - daylight) * (1 - twilight) * 0.12;
   const dayWash = daylight * (1 - twilight) * 0.015;
   timeColorGradingUniforms.colorWash.value = Math.max(twilightWash, nightWash, dayWash);

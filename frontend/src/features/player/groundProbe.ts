@@ -1,4 +1,5 @@
 import { Ball, QueryFilterFlags, type Collider, type RigidBody, type World } from '@dimforge/rapier3d-compat';
+import { recordCpuCounter } from '@/global/utils/cpuFrameProfiler';
 import { playerSettings } from './constants';
 
 const shape = new Ball(playerSettings.groundProbe.radius);
@@ -18,6 +19,7 @@ export function hasJumpSupport(world: World, collider: Collider, body: RigidBody
   origin.y = position.y + up.y * offset;
   origin.z = position.z + up.z * offset;
   down.x = -up.x; down.y = -up.y; down.z = -up.z;
+  recordCpuCounter('Jump support casts', 1);
   const hit = world.castShape(origin, identity, down, shape, 0,
     playerSettings.groundProbe.lift + playerSettings.groundProbe.depth, true,
     QueryFilterFlags.EXCLUDE_SENSORS, SUPPORT_GROUPS, collider, body);

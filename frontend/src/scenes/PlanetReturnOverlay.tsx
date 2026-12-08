@@ -7,7 +7,7 @@ import '@/features/ui/styles/planet-return-overlay.css';
 export default function PlanetReturnOverlay() {
   const phase = usePlanetReturnStore(state => state.phase);
   const scene = useSceneStore(state => state.currentScene);
-  const ready = useEntryUiStore(state => state.resourcesReady);
+  const ready = useEntryUiStore(state => state.previewReady);
   useEffect(() => {
     if (phase !== 'covered' || scene !== 'PLANET_SELECT' || !ready) return;
     // Give the prepared selection scene a painted frame before revealing it.

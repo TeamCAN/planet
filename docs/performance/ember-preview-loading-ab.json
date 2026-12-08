@@ -1,0 +1,2943 @@
+{
+  "measuredAt": "2026-11-01T15:38:37.269Z",
+  "baselineBranch": "dev",
+  "baselineRef": "d026fa8b6602b879fcb0c8cb42b34a9e0a435622",
+  "conditions": {
+    "planet": "Ember",
+    "renderer": "WebGPU",
+    "mode": "Vite development",
+    "viewport": "960x640 DPR 1",
+    "network": "offline session bypass",
+    "cache": "fresh Chrome profile for each sample; OS/driver caches uncontrolled",
+    "dwellBeforeSelectMs": 1000,
+    "runsPerVariant": 5,
+    "baseline": "Committed dev application sources, including the original sceneBatchPreparation; neither flicker fix is applied",
+    "after": "Current worktree application sources, with both flicker fixes applied",
+    "order": "before/after, after/before, alternating pairs",
+    "knownErrors": "Previously documented destroyed ShadowMap/ShadowDepthTexture startup errors are recorded, not treated as timing failures"
+  },
+  "sources": {
+    "before": {
+      "src/features/graphic/gpuPreparation/sceneBatchPreparation.ts": "5ec3ce891fe7cc4a74d7c78983d8dffad6d540eab5215081b88bec96729a08eb",
+      "src/features/planet/ember/EmberPlanetWorldRenderer.tsx": "d34bc14d55a9e036c3a95f2b0e744af14adae49936f72fc855887c0cd91489c7",
+      "src/scenes/PlanetBackground.tsx": "e6ed555c5f53e518f52986da65b8d6b255832845621ae65d3d68cb9701ce9f06",
+      "src/scripts/_test-scene-batch-preparation.ts": "99912304320f659a7ab38843c68687a4035dd23a4c4a3f55c126c819bcb299e6",
+      "src/scripts/_test-tps-gameplay-bridge.ts": "bf97daf43dfc933848ea3853dc463a862015f4b83885cd1f5011b9ce71a94182"
+    },
+    "after": {
+      "src/features/graphic/gpuPreparation/sceneBatchPreparation.ts": "a9060567cb952024a5d2a3ef9ed30a191bbfecc3f3ca845bd9be1f0a49e89044",
+      "src/features/planet/ember/EmberPlanetWorldRenderer.tsx": "08fd1ebd45bf013f997871d46984319d7a131ffd0bbf663b1d7021b20653f32c",
+      "src/scenes/PlanetBackground.tsx": "fc596c2bb82122b7d240f2fe47e62afeeedbc59b7b7fe28f3473615b88caa890",
+      "src/scripts/_test-scene-batch-preparation.ts": "2f722ea8c0fac6ec5c07ca403d0638109dbc9ffdbb18b18e3bd386221def28df",
+      "src/scripts/_test-tps-gameplay-bridge.ts": "0407dfd8c3fb348493961595474134223b7176080a45bd653b48fa0a6379e8d0"
+    }
+  },
+  "samples": [
+    {
+      "pair": 1,
+      "variant": "before",
+      "capturedAt": "2026-11-01T15:38:40.658Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793547583529,
+            "totalMs": 37360.4,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 1056,
+                "deltaMs": 1056
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 1056.3,
+                "deltaMs": 0.3
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 1056.9,
+                "deltaMs": 0.6
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 2221.2,
+                "deltaMs": 1164.3
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 3930.1,
+                "deltaMs": 1708.9
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 8618.1,
+                "deltaMs": 4688
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 17746.7,
+                "deltaMs": 9128.6
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 17749.7,
+                "deltaMs": 3
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 17749.9,
+                "deltaMs": 0.2
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 22616.9,
+                "deltaMs": 4867
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 32734,
+                "deltaMs": 10117.1
+              },
+              {
+                "name": "flight-start",
+                "atMs": 32974.4,
+                "deltaMs": 240.4
+              },
+              {
+                "name": "flight-end",
+                "atMs": 36822.6,
+                "deltaMs": 3848.2
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 36822.8,
+                "deltaMs": 0.2
+              }
+            ],
+            "framesOver50Ms": 33,
+            "worstFrameMs": 6011.3,
+            "longFrames": [
+              [
+                1050.1,
+                738.5
+              ],
+              [
+                1788.6,
+                438.1
+              ],
+              [
+                2226.7,
+                3421.6
+              ],
+              [
+                5668.8,
+                2935.7
+              ],
+              [
+                8604.5,
+                397.6
+              ],
+              [
+                9040.9,
+                296.7
+              ],
+              [
+                9369.7,
+                1278
+              ],
+              [
+                10653.3,
+                6011.3
+              ],
+              [
+                17731.4,
+                299.8
+              ],
+              [
+                18048,
+                72.1
+              ],
+              [
+                18125.7,
+                294.4
+              ],
+              [
+                18431.2,
+                339
+              ],
+              [
+                18770.2,
+                788.9
+              ],
+              [
+                19698.1,
+                55.5
+              ],
+              [
+                19753.6,
+                283.2
+              ],
+              [
+                20125.8,
+                55.5
+              ],
+              [
+                20231.3,
+                294.4
+              ],
+              [
+                20525.7,
+                505.6
+              ],
+              [
+                21036.9,
+                1361.2
+              ],
+              [
+                22448,
+                72.3
+              ],
+              [
+                22520.3,
+                83.3
+              ],
+              [
+                22648.1,
+                66.7
+              ],
+              [
+                22759.1,
+                1489
+              ],
+              [
+                24248.1,
+                127.8
+              ],
+              [
+                24375.9,
+                105.5
+              ],
+              [
+                24481.4,
+                72.3
+              ],
+              [
+                24553.7,
+                461
+              ],
+              [
+                25014.7,
+                300.1
+              ],
+              [
+                25314.8,
+                1844.4
+              ],
+              [
+                27176,
+                611.1
+              ],
+              [
+                27792.6,
+                4866.8
+              ],
+              [
+                32726.1,
+                477.8
+              ],
+              [
+                33203.9,
+                288.8
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "alive",
+            "pendingRespawn": false,
+            "model": "4fc4a85f-88e1-4641-95af-183a0b09afb2",
+            "materials": [
+              "13f221f1-ba91-4dd7-9f59-d2eb6123c8fd",
+              "58cd8042-8096-4232-bf8d-b25b8471bfe9",
+              "66ce4702-6ecf-46cb-ae8b-89fc4b211979",
+              "cba59bdb-567e-4a19-ab4e-014820d26763",
+              "06023fc2-e59a-420e-a853-d930940574af"
+            ],
+            "position": {
+              "x": 245.8809814453125,
+              "y": -426.3721618652344,
+              "z": -88.50303649902344
+            },
+            "bodyColliderEnabled": true,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 94,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 658710079
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 1,
+      "variant": "after",
+      "capturedAt": "2026-11-01T15:39:44.761Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793547643807,
+            "totalMs": 36130.5,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 1349.6,
+                "deltaMs": 1349.6
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 1349.9,
+                "deltaMs": 0.3
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 1350.4,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 3227.2,
+                "deltaMs": 1876.8
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 4012.6,
+                "deltaMs": 785.4
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 8109.6,
+                "deltaMs": 4097
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 15204.5,
+                "deltaMs": 7094.9
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 15204.9,
+                "deltaMs": 0.4
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 15205,
+                "deltaMs": 0.1
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 19514.7,
+                "deltaMs": 4309.7
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 31230.8,
+                "deltaMs": 11716.1
+              },
+              {
+                "name": "flight-start",
+                "atMs": 31588.1,
+                "deltaMs": 357.3
+              },
+              {
+                "name": "flight-end",
+                "atMs": 35515.8,
+                "deltaMs": 3927.7
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 35515.9,
+                "deltaMs": 0.1
+              }
+            ],
+            "framesOver50Ms": 32,
+            "worstFrameMs": 6338.9,
+            "longFrames": [
+              [
+                1342.6,
+                577.8
+              ],
+              [
+                1920.4,
+                1305.6
+              ],
+              [
+                3226,
+                4322.3
+              ],
+              [
+                7548.3,
+                550
+              ],
+              [
+                8103.8,
+                339
+              ],
+              [
+                8453.9,
+                255.5
+              ],
+              [
+                8709.4,
+                1244.5
+              ],
+              [
+                9959.5,
+                4477.9
+              ],
+              [
+                15198.5,
+                333.3
+              ],
+              [
+                15537.3,
+                66.8
+              ],
+              [
+                15609.6,
+                350
+              ],
+              [
+                15959.6,
+                788.9
+              ],
+              [
+                16748.5,
+                55.5
+              ],
+              [
+                16804,
+                50.1
+              ],
+              [
+                16904.1,
+                255.5
+              ],
+              [
+                17331.8,
+                283.3
+              ],
+              [
+                17615.1,
+                472.3
+              ],
+              [
+                18093.1,
+                1155.4
+              ],
+              [
+                19248.5,
+                50.1
+              ],
+              [
+                19298.6,
+                116.6
+              ],
+              [
+                19415.2,
+                83.4
+              ],
+              [
+                19537.5,
+                283.3
+              ],
+              [
+                19865.3,
+                1500
+              ],
+              [
+                21365.3,
+                161.1
+              ],
+              [
+                21526.4,
+                122.3
+              ],
+              [
+                21659.8,
+                572.2
+              ],
+              [
+                22232,
+                105.5
+              ],
+              [
+                22337.5,
+                1577.8
+              ],
+              [
+                23915.3,
+                866.8
+              ],
+              [
+                24793.2,
+                6338.9
+              ],
+              [
+                31221.1,
+                644.4
+              ],
+              [
+                31865.5,
+                305.6
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "dead",
+            "pendingRespawn": false,
+            "model": "50b63d68-4cd8-45fc-8698-7e5c9e930868",
+            "materials": [
+              "1ca3aca6-edb7-4dbe-bf44-3287aa20b6bf",
+              "85709c9d-9f98-4108-af01-7ca779f806b1",
+              "26d34cd3-592b-48dd-8d1b-d89e53c8882e",
+              "b4201a60-fb06-4009-81ae-183fe6fb0dc3",
+              "48d7d5e7-84f6-4f75-abf3-b6d649aabc43"
+            ],
+            "position": {
+              "x": -239.56248474121094,
+              "y": 403.1708679199219,
+              "z": 180.11013793945312
+            },
+            "bodyColliderEnabled": false,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 90,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 754226215
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 2,
+      "variant": "after",
+      "capturedAt": "2026-11-01T15:40:45.221Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793547700973,
+            "totalMs": 35505.1,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 1859,
+                "deltaMs": 1859
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 1859.3,
+                "deltaMs": 0.3
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 1859.7,
+                "deltaMs": 0.4
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 4036.4,
+                "deltaMs": 2176.7
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 4798.2,
+                "deltaMs": 761.8
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 8563.4,
+                "deltaMs": 3765.2
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 16981.8,
+                "deltaMs": 8418.4
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 16982.3,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 16982.4,
+                "deltaMs": 0.1
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 21304.2,
+                "deltaMs": 4321.8
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 30956.9,
+                "deltaMs": 9652.7
+              },
+              {
+                "name": "flight-start",
+                "atMs": 31195.1,
+                "deltaMs": 238.2
+              },
+              {
+                "name": "flight-end",
+                "atMs": 35017.9,
+                "deltaMs": 3822.8
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 35018,
+                "deltaMs": 0.1
+              }
+            ],
+            "framesOver50Ms": 30,
+            "worstFrameMs": 5061.5,
+            "longFrames": [
+              [
+                1851,
+                677.7
+              ],
+              [
+                2528.7,
+                1505.6
+              ],
+              [
+                4034.3,
+                4503.2
+              ],
+              [
+                8537.5,
+                595.5
+              ],
+              [
+                9133,
+                360.6
+              ],
+              [
+                9504.4,
+                270.8
+              ],
+              [
+                9814.6,
+                1291
+              ],
+              [
+                11113.7,
+                5061.5
+              ],
+              [
+                16977.2,
+                326
+              ],
+              [
+                17371.3,
+                315.4
+              ],
+              [
+                17686.7,
+                826.2
+              ],
+              [
+                18643.7,
+                297.7
+              ],
+              [
+                19025.6,
+                51.4
+              ],
+              [
+                19124.5,
+                282.7
+              ],
+              [
+                19407.2,
+                483.5
+              ],
+              [
+                19899.8,
+                1286.6
+              ],
+              [
+                21186.4,
+                55.9
+              ],
+              [
+                21291.8,
+                83.1
+              ],
+              [
+                21374.9,
+                91
+              ],
+              [
+                21499.7,
+                1287.7
+              ],
+              [
+                22787.4,
+                136.6
+              ],
+              [
+                22924,
+                112.1
+              ],
+              [
+                23036.1,
+                80.2
+              ],
+              [
+                23121.8,
+                493.8
+              ],
+              [
+                23615.6,
+                100.5
+              ],
+              [
+                23716.1,
+                1481.5
+              ],
+              [
+                25213.6,
+                649.2
+              ],
+              [
+                25879.2,
+                5031.1
+              ],
+              [
+                30952.6,
+                451.5
+              ],
+              [
+                31404.1,
+                250.6
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "dead",
+            "pendingRespawn": false,
+            "model": "73982d94-bd9c-4f8c-80c3-a01a7a4aceec",
+            "materials": [
+              "82091e9f-d3e1-475a-b56c-1c7ed9b6673d",
+              "3611aad0-47f0-4359-8a18-452df94cc278",
+              "e5a36fbf-219a-46ad-ab70-9020075c8d64",
+              "d055264e-6c84-49b9-816b-0b841d198083",
+              "0aa9e72e-cece-413d-b5cf-d1971cff8603"
+            ],
+            "position": {
+              "x": -351.3824157714844,
+              "y": 126.88502502441406,
+              "z": 336.760498046875
+            },
+            "bodyColliderEnabled": false,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 89,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 569225049
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 2,
+      "variant": "before",
+      "capturedAt": "2026-11-01T15:41:42.045Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793547752953,
+            "totalMs": 32181.9,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 923.2,
+                "deltaMs": 923.2
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 923.5,
+                "deltaMs": 0.3
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 924,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 1963.3,
+                "deltaMs": 1039.3
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 2543.9,
+                "deltaMs": 580.6
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 4969.6,
+                "deltaMs": 2425.7
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 14651.8,
+                "deltaMs": 9682.2
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 14652.2,
+                "deltaMs": 0.4
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 14652.3,
+                "deltaMs": 0.1
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 18847.5,
+                "deltaMs": 4195.2
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 27620.7,
+                "deltaMs": 8773.2
+              },
+              {
+                "name": "flight-start",
+                "atMs": 27879.6,
+                "deltaMs": 258.9
+              },
+              {
+                "name": "flight-end",
+                "atMs": 31716.7,
+                "deltaMs": 3837.1
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 31716.9,
+                "deltaMs": 0.2
+              }
+            ],
+            "framesOver50Ms": 31,
+            "worstFrameMs": 4597.6,
+            "longFrames": [
+              [
+                918.4,
+                674.8
+              ],
+              [
+                1593.2,
+                1473.6
+              ],
+              [
+                3066.8,
+                1883.7
+              ],
+              [
+                4950.5,
+                2517.3
+              ],
+              [
+                7467.8,
+                331.3
+              ],
+              [
+                7808.5,
+                242
+              ],
+              [
+                8077.1,
+                1182.9
+              ],
+              [
+                9268.7,
+                4556.3
+              ],
+              [
+                14646.4,
+                299.8
+              ],
+              [
+                14954.7,
+                66.8
+              ],
+              [
+                15031.6,
+                351.1
+              ],
+              [
+                15382.7,
+                787.5
+              ],
+              [
+                16170.2,
+                55.7
+              ],
+              [
+                16315.4,
+                281.8
+              ],
+              [
+                16759.2,
+                248
+              ],
+              [
+                17007.2,
+                426.6
+              ],
+              [
+                17433.8,
+                1150.7
+              ],
+              [
+                18591.8,
+                140.9
+              ],
+              [
+                18732.7,
+                100.6
+              ],
+              [
+                18841.6,
+                233.7
+              ],
+              [
+                19117.6,
+                1155.2
+              ],
+              [
+                20272.8,
+                132.6
+              ],
+              [
+                20405.4,
+                92
+              ],
+              [
+                20497.4,
+                58.7
+              ],
+              [
+                20575.2,
+                413.4
+              ],
+              [
+                20988.6,
+                83.6
+              ],
+              [
+                21072.2,
+                1285.6
+              ],
+              [
+                22357.8,
+                604.2
+              ],
+              [
+                22968.1,
+                4597.6
+              ],
+              [
+                27616.1,
+                498.8
+              ],
+              [
+                28114.9,
+                242.6
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "dead",
+            "pendingRespawn": false,
+            "model": "f0d547f9-d209-4996-9395-689623fe1909",
+            "materials": [
+              "f4e65412-9c29-4c8b-bae0-46f7dd1bcc9d",
+              "4d82e1d3-01c5-4b6a-b235-638070d47c94",
+              "4c4fabd2-f2b3-46da-a176-80aef8a76fbb",
+              "a7734375-eb15-43a9-8b25-fe0fc154b770",
+              "b7a47e30-2276-43c5-a478-93a83be1adf4"
+            ],
+            "position": {
+              "x": -247.63055419921875,
+              "y": 392.0578308105469,
+              "z": 193.79823303222656
+            },
+            "bodyColliderEnabled": false,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 90,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 455569539
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 3,
+      "variant": "before",
+      "capturedAt": "2026-11-01T15:42:34.057Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793547805841,
+            "totalMs": 33467.4,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 1666.2,
+                "deltaMs": 1666.2
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 1666.5,
+                "deltaMs": 0.3
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 1666.9,
+                "deltaMs": 0.4
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 2786.1,
+                "deltaMs": 1119.2
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 4357.4,
+                "deltaMs": 1571.3
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 8388.2,
+                "deltaMs": 4030.8
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 15243.4,
+                "deltaMs": 6855.2
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 15243.8,
+                "deltaMs": 0.4
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 15244,
+                "deltaMs": 0.2
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 19593.8,
+                "deltaMs": 4349.8
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 28955.3,
+                "deltaMs": 9361.5
+              },
+              {
+                "name": "flight-start",
+                "atMs": 29201.4,
+                "deltaMs": 246.1
+              },
+              {
+                "name": "flight-end",
+                "atMs": 33010.2,
+                "deltaMs": 3808.8
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 33010.5,
+                "deltaMs": 0.3
+              }
+            ],
+            "framesOver50Ms": 29,
+            "worstFrameMs": 4763.5,
+            "longFrames": [
+              [
+                1661.5,
+                778
+              ],
+              [
+                2439.5,
+                357.5
+              ],
+              [
+                2797,
+                3006.5
+              ],
+              [
+                5803.5,
+                2576.8
+              ],
+              [
+                8392.8,
+                295.9
+              ],
+              [
+                8707.1,
+                235.3
+              ],
+              [
+                8963.9,
+                1118.4
+              ],
+              [
+                10098.9,
+                4415.9
+              ],
+              [
+                15239.9,
+                224
+              ],
+              [
+                15463.9,
+                58.5
+              ],
+              [
+                15542.9,
+                237.7
+              ],
+              [
+                15789,
+                568.9
+              ],
+              [
+                16357.9,
+                1176.1
+              ],
+              [
+                17575.5,
+                266.1
+              ],
+              [
+                17841.6,
+                456.4
+              ],
+              [
+                18298,
+                1126.1
+              ],
+              [
+                19479.2,
+                101.4
+              ],
+              [
+                19580.6,
+                58.1
+              ],
+              [
+                19715,
+                1146.2
+              ],
+              [
+                20861.2,
+                101.5
+              ],
+              [
+                20962.7,
+                105
+              ],
+              [
+                21067.7,
+                57.9
+              ],
+              [
+                21135.2,
+                498.4
+              ],
+              [
+                21633.6,
+                83.9
+              ],
+              [
+                21717.5,
+                1781.4
+              ],
+              [
+                23498.9,
+                607.5
+              ],
+              [
+                24135.8,
+                4763.5
+              ],
+              [
+                28951,
+                456.9
+              ],
+              [
+                29407.9,
+                258.6
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "alive",
+            "pendingRespawn": false,
+            "model": "e3158951-1f2c-4e63-8f03-ec003b4c0c8d",
+            "materials": [
+              "fcfc1a8a-94f2-4477-91fe-e56f2306d4cd",
+              "10e44645-4bc4-438b-b1ab-bb2ef1846f61",
+              "34c4990f-b50b-404f-a3a8-cbe53a94f76e",
+              "0fc94beb-bd59-4ec4-983b-8c5094c4536b",
+              "e62ee60c-f236-402f-9f77-1a90d158ccc6"
+            ],
+            "position": {
+              "x": -145.98095703125,
+              "y": 447.5596008300781,
+              "z": -168.74058532714844
+            },
+            "bodyColliderEnabled": true,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 89,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 446816763
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 3,
+      "variant": "after",
+      "capturedAt": "2026-11-01T15:43:26.982Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793547859283,
+            "totalMs": 33567.2,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 1028.7,
+                "deltaMs": 1028.7
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 1028.9,
+                "deltaMs": 0.2
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 1029.3,
+                "deltaMs": 0.4
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 2813.6,
+                "deltaMs": 1784.3
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 3405.5,
+                "deltaMs": 591.9
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 4409.5,
+                "deltaMs": 1004
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 15329,
+                "deltaMs": 10919.5
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 15329.5,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 15329.6,
+                "deltaMs": 0.1
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 19640.8,
+                "deltaMs": 4311.2
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 29009.7,
+                "deltaMs": 9368.9
+              },
+              {
+                "name": "flight-start",
+                "atMs": 29268,
+                "deltaMs": 258.3
+              },
+              {
+                "name": "flight-end",
+                "atMs": 33124.8,
+                "deltaMs": 3856.8
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 33125,
+                "deltaMs": 0.2
+              }
+            ],
+            "framesOver50Ms": 29,
+            "worstFrameMs": 4750.6,
+            "longFrames": [
+              [
+                1024.5,
+                607.9
+              ],
+              [
+                1632.4,
+                2608.8
+              ],
+              [
+                4241.2,
+                2980
+              ],
+              [
+                7221.2,
+                516.7
+              ],
+              [
+                7745.6,
+                1116.3
+              ],
+              [
+                8889.3,
+                1031.6
+              ],
+              [
+                9930.5,
+                4750.6
+              ],
+              [
+                15323.2,
+                229.8
+              ],
+              [
+                15602.9,
+                249.6
+              ],
+              [
+                15861.8,
+                548.5
+              ],
+              [
+                16410.3,
+                1211.1
+              ],
+              [
+                17671.1,
+                264.7
+              ],
+              [
+                17935.8,
+                442.9
+              ],
+              [
+                18378.7,
+                1132.7
+              ],
+              [
+                19511.4,
+                51
+              ],
+              [
+                19562.4,
+                50.1
+              ],
+              [
+                19620.5,
+                57.6
+              ],
+              [
+                19678.1,
+                84.3
+              ],
+              [
+                19803.7,
+                1183.1
+              ],
+              [
+                20986.8,
+                132.9
+              ],
+              [
+                21119.7,
+                108.5
+              ],
+              [
+                21228.2,
+                74.6
+              ],
+              [
+                21302.8,
+                458.7
+              ],
+              [
+                21761.5,
+                258.9
+              ],
+              [
+                22036.7,
+                1627.9
+              ],
+              [
+                23681.4,
+                647.3
+              ],
+              [
+                24337.4,
+                4617.5
+              ],
+              [
+                29005.2,
+                499.1
+              ],
+              [
+                29504.3,
+                267.7
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "alive",
+            "pendingRespawn": false,
+            "model": "bfaf83dd-837b-4051-a70b-925392e7d1dc",
+            "materials": [
+              "e52bab46-d58c-473d-94db-f40b17a2443b",
+              "3bf418d9-142f-4ec2-a286-d24e40c40566",
+              "b53d9500-6334-41cb-b860-22e824d7e559",
+              "ecdc86d7-7259-45ee-87b1-359da1f27470",
+              "77bf45c7-2472-4c35-abca-e93af6b3c2da"
+            ],
+            "position": {
+              "x": 256.61968994140625,
+              "y": 396.4842834472656,
+              "z": -164.64541625976562
+            },
+            "bodyColliderEnabled": true,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 83,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 803936970
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 4,
+      "variant": "after",
+      "capturedAt": "2026-11-01T15:44:20.141Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793547913081,
+            "totalMs": 34265.9,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 1305.9,
+                "deltaMs": 1305.9
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 1306.2,
+                "deltaMs": 0.3
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 1306.7,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 2959,
+                "deltaMs": 1652.3
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 3691.9,
+                "deltaMs": 732.9
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 7919,
+                "deltaMs": 4227.1
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 16343.4,
+                "deltaMs": 8424.4
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 16343.9,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 16344.1,
+                "deltaMs": 0.2
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 20512.2,
+                "deltaMs": 4168.1
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 29711.8,
+                "deltaMs": 9199.6
+              },
+              {
+                "name": "flight-start",
+                "atMs": 29970.3,
+                "deltaMs": 258.5
+              },
+              {
+                "name": "flight-end",
+                "atMs": 33809.8,
+                "deltaMs": 3839.5
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 33809.9,
+                "deltaMs": 0.1
+              }
+            ],
+            "framesOver50Ms": 30,
+            "worstFrameMs": 5012.2,
+            "longFrames": [
+              [
+                1299.4,
+                566.8
+              ],
+              [
+                1866.2,
+                1093.9
+              ],
+              [
+                2960.1,
+                4932.4
+              ],
+              [
+                7892.5,
+                651.2
+              ],
+              [
+                8543.7,
+                499.6
+              ],
+              [
+                9053.6,
+                304.7
+              ],
+              [
+                9368.2,
+                1114.8
+              ],
+              [
+                10508.6,
+                5012.2
+              ],
+              [
+                16338.9,
+                226.4
+              ],
+              [
+                16638.1,
+                269.4
+              ],
+              [
+                16922.7,
+                296.5
+              ],
+              [
+                17219.2,
+                707.3
+              ],
+              [
+                17926.5,
+                61.7
+              ],
+              [
+                18093.2,
+                260.6
+              ],
+              [
+                18436.9,
+                52.1
+              ],
+              [
+                18529.4,
+                266.8
+              ],
+              [
+                18796.2,
+                447.7
+              ],
+              [
+                19250.6,
+                1101.7
+              ],
+              [
+                20393.7,
+                109.3
+              ],
+              [
+                20503,
+                55.8
+              ],
+              [
+                20631,
+                1116.9
+              ],
+              [
+                21747.9,
+                119.3
+              ],
+              [
+                21867.2,
+                118.8
+              ],
+              [
+                21986,
+                477.3
+              ],
+              [
+                22463.3,
+                283.2
+              ],
+              [
+                22752.1,
+                1660.7
+              ],
+              [
+                24426,
+                558.2
+              ],
+              [
+                24989.6,
+                4642.8
+              ],
+              [
+                29707.8,
+                496.9
+              ],
+              [
+                30204.7,
+                242
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "alive",
+            "pendingRespawn": false,
+            "model": "3a03c694-d89b-4df6-a2c0-43b7b2f851c6",
+            "materials": [
+              "82fbfff2-666e-4d41-9533-f207d33b88f3",
+              "71d0d587-047e-460e-ac6d-b42fb4081b1f",
+              "b046be41-bdd3-475f-84b7-8906cfc7f2c7",
+              "12bc4da0-7509-46a1-b1fa-0508b9ba22bb",
+              "2388ac77-23ea-4065-be40-2bff8a5bdd87"
+            ],
+            "position": {
+              "x": 495.14459228515625,
+              "y": 0.8090337514877319,
+              "z": -79.47109985351562
+            },
+            "bodyColliderEnabled": true,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 88,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 830151346
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 4,
+      "variant": "before",
+      "capturedAt": "2026-11-01T15:45:14.258Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793547964917,
+            "totalMs": 32338.2,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 934.6,
+                "deltaMs": 934.6
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 934.9,
+                "deltaMs": 0.3
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 935.4,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 2006.8,
+                "deltaMs": 1071.4
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 3508.5,
+                "deltaMs": 1501.7
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 4948.4,
+                "deltaMs": 1439.9
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 14642,
+                "deltaMs": 9693.6
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 14642.5,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 14642.7,
+                "deltaMs": 0.2
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 18900.3,
+                "deltaMs": 4257.6
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 27816.6,
+                "deltaMs": 8916.3
+              },
+              {
+                "name": "flight-start",
+                "atMs": 28060.9,
+                "deltaMs": 244.3
+              },
+              {
+                "name": "flight-end",
+                "atMs": 31897.3,
+                "deltaMs": 3836.4
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 31897.4,
+                "deltaMs": 0.1
+              }
+            ],
+            "framesOver50Ms": 31,
+            "worstFrameMs": 4583.3,
+            "longFrames": [
+              [
+                929.4,
+                682.7
+              ],
+              [
+                1612.1,
+                397.8
+              ],
+              [
+                2009.9,
+                2918.8
+              ],
+              [
+                4928.7,
+                2533.5
+              ],
+              [
+                7462.2,
+                341.5
+              ],
+              [
+                7809.3,
+                264.3
+              ],
+              [
+                8101.3,
+                1113.8
+              ],
+              [
+                9230.2,
+                4583.3
+              ],
+              [
+                14636.3,
+                288.2
+              ],
+              [
+                15007.3,
+                262.3
+              ],
+              [
+                15280.5,
+                286.8
+              ],
+              [
+                15567.3,
+                709
+              ],
+              [
+                16409.5,
+                54.3
+              ],
+              [
+                16463.8,
+                289.6
+              ],
+              [
+                16792.3,
+                50.4
+              ],
+              [
+                16924.3,
+                264.5
+              ],
+              [
+                17188.8,
+                461
+              ],
+              [
+                17649.8,
+                1141.1
+              ],
+              [
+                18886.4,
+                75.2
+              ],
+              [
+                18961.6,
+                88.3
+              ],
+              [
+                19088.9,
+                1129.9
+              ],
+              [
+                20218.8,
+                117.6
+              ],
+              [
+                20336.4,
+                96.2
+              ],
+              [
+                20432.6,
+                67.2
+              ],
+              [
+                20499.8,
+                415.7
+              ],
+              [
+                20915.5,
+                280.3
+              ],
+              [
+                21201.4,
+                1590.5
+              ],
+              [
+                22808.7,
+                627.2
+              ],
+              [
+                23441.4,
+                4313.9
+              ],
+              [
+                27813.1,
+                467.7
+              ],
+              [
+                28280.8,
+                267
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "alive",
+            "pendingRespawn": false,
+            "model": "4b62dc81-9271-4e35-aca0-eed957c7d96a",
+            "materials": [
+              "72926d06-1420-4d8f-9a93-81d0ac0572d6",
+              "0009615c-d46a-4b05-a93e-1326e7475daa",
+              "a8b3c415-27d0-46b9-b4f7-cc4e055d9fa1",
+              "09c606d2-04d9-46f7-8ed6-072294606bac",
+              "31f3d03f-e13a-4364-9d4e-4abb934224e8"
+            ],
+            "position": {
+              "x": 312.3194885253906,
+              "y": -386.3126220703125,
+              "z": 62.95835876464844
+            },
+            "bodyColliderEnabled": true,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 84,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 508384061
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 5,
+      "variant": "before",
+      "capturedAt": "2026-11-01T15:46:06.159Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793548018470,
+            "totalMs": 33883.7,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 925.8,
+                "deltaMs": 925.8
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 926,
+                "deltaMs": 0.2
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 926.5,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 1984.2,
+                "deltaMs": 1057.7
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 3300.7,
+                "deltaMs": 1316.5
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 3556.9,
+                "deltaMs": 256.2
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 15908.1,
+                "deltaMs": 12351.2
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 15910.8,
+                "deltaMs": 2.7
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 15910.9,
+                "deltaMs": 0.1
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 20219.5,
+                "deltaMs": 4308.6
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 29314.9,
+                "deltaMs": 9095.4
+              },
+              {
+                "name": "flight-start",
+                "atMs": 29592.9,
+                "deltaMs": 278
+              },
+              {
+                "name": "flight-end",
+                "atMs": 33427.8,
+                "deltaMs": 3834.9
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 33428,
+                "deltaMs": 0.2
+              }
+            ],
+            "framesOver50Ms": 31,
+            "worstFrameMs": 5133.9,
+            "longFrames": [
+              [
+                916.1,
+                688.2
+              ],
+              [
+                1604.3,
+                387.6
+              ],
+              [
+                1991.9,
+                1291.6
+              ],
+              [
+                3283.5,
+                1727.9
+              ],
+              [
+                5011.4,
+                2809.1
+              ],
+              [
+                7820.5,
+                421.2
+              ],
+              [
+                8241.7,
+                303.2
+              ],
+              [
+                8573.5,
+                1295.7
+              ],
+              [
+                9874.8,
+                5133.9
+              ],
+              [
+                15901.6,
+                249.6
+              ],
+              [
+                16212.9,
+                246
+              ],
+              [
+                16470.1,
+                293.9
+              ],
+              [
+                16764,
+                736.5
+              ],
+              [
+                17546.1,
+                50.4
+              ],
+              [
+                17688,
+                262.2
+              ],
+              [
+                17991.8,
+                51.1
+              ],
+              [
+                18136.3,
+                255.9
+              ],
+              [
+                18392.2,
+                466.6
+              ],
+              [
+                18858.8,
+                1179.7
+              ],
+              [
+                20085.4,
+                103.2
+              ],
+              [
+                20195.7,
+                55.7
+              ],
+              [
+                20331.1,
+                1114.4
+              ],
+              [
+                21445.5,
+                123.4
+              ],
+              [
+                21568.9,
+                119
+              ],
+              [
+                21693.5,
+                478.3
+              ],
+              [
+                22171.8,
+                82.9
+              ],
+              [
+                22254.7,
+                1743.1
+              ],
+              [
+                24014.4,
+                580.9
+              ],
+              [
+                24607.1,
+                4642.1
+              ],
+              [
+                29310.3,
+                505
+              ],
+              [
+                29815.3,
+                255.7
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "alive",
+            "pendingRespawn": false,
+            "model": "29c6001d-7745-4813-b60f-9d318710dfc1",
+            "materials": [
+              "c632c89c-54ef-4832-925e-5cb94334ed2b",
+              "2e0580ce-cc56-49d0-b5d5-b78c9454c366",
+              "7011e5ed-774f-4467-9c72-d4a99c236dee",
+              "67cd65a1-ef5b-45cc-bf34-d6ce030dbbea",
+              "be3c0f33-9d57-40b0-8c0e-eadc86e1c61c"
+            ],
+            "position": {
+              "x": -1.5543447732925415,
+              "y": -151.90907287597656,
+              "z": -493.3453674316406
+            },
+            "bodyColliderEnabled": true,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 92,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 805232816
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    },
+    {
+      "pair": 5,
+      "variant": "after",
+      "capturedAt": "2026-11-01T15:46:59.305Z",
+      "mode": "offline rendering isolation",
+      "backend": "webgpu",
+      "scene": "EMBER_PLANET",
+      "cycles": [
+        {
+          "cycle": 0,
+          "loading": {
+            "segment": "landing",
+            "recordedAt": 1793548071495,
+            "totalMs": 32999.9,
+            "steps": [
+              {
+                "name": "select-yielded",
+                "atMs": 963.9,
+                "deltaMs": 963.9
+              },
+              {
+                "name": "planet-access-ready",
+                "atMs": 964.2,
+                "deltaMs": 0.3
+              },
+              {
+                "name": "landing-planned",
+                "atMs": 964.7,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "shaders-compile-start",
+                "atMs": 2750.6,
+                "deltaMs": 1785.9
+              },
+              {
+                "name": "close-lods-ready",
+                "atMs": 3487.5,
+                "deltaMs": 736.9
+              },
+              {
+                "name": "player-spawn-ready",
+                "atMs": 7668.7,
+                "deltaMs": 4181.2
+              },
+              {
+                "name": "shaders-complete",
+                "atMs": 14828.5,
+                "deltaMs": 7159.8
+              },
+              {
+                "name": "landing-cpu-ready",
+                "atMs": 14829,
+                "deltaMs": 0.5
+              },
+              {
+                "name": "snow-depth-ready",
+                "atMs": 14829.2,
+                "deltaMs": 0.2
+              },
+              {
+                "name": "landing-shaders-compiled",
+                "atMs": 18999.4,
+                "deltaMs": 4170.2
+              },
+              {
+                "name": "landing-gpu-ready",
+                "atMs": 28364.9,
+                "deltaMs": 9365.5
+              },
+              {
+                "name": "flight-start",
+                "atMs": 28636.5,
+                "deltaMs": 271.6
+              },
+              {
+                "name": "flight-end",
+                "atMs": 32574.3,
+                "deltaMs": 3937.8
+              },
+              {
+                "name": "gameplay-scene-set",
+                "atMs": 32574.4,
+                "deltaMs": 0.1
+              }
+            ],
+            "framesOver50Ms": 29,
+            "worstFrameMs": 4671.5,
+            "longFrames": [
+              [
+                955.5,
+                638.8
+              ],
+              [
+                1594.3,
+                1155.6
+              ],
+              [
+                2749.9,
+                4400.1
+              ],
+              [
+                7155.6,
+                500
+              ],
+              [
+                7655.6,
+                316.6
+              ],
+              [
+                8022.2,
+                255.6
+              ],
+              [
+                8277.8,
+                1172.3
+              ],
+              [
+                9450.1,
+                4650.1
+              ],
+              [
+                14822.5,
+                327.7
+              ],
+              [
+                15155.8,
+                61.2
+              ],
+              [
+                15228,
+                366.7
+              ],
+              [
+                15594.7,
+                848.6
+              ],
+              [
+                16576.8,
+                267.1
+              ],
+              [
+                17020.6,
+                258.5
+              ],
+              [
+                17279.1,
+                459
+              ],
+              [
+                17738.1,
+                1161.8
+              ],
+              [
+                18988.8,
+                72.6
+              ],
+              [
+                19061.4,
+                88.9
+              ],
+              [
+                19195.6,
+                1161.1
+              ],
+              [
+                20356.7,
+                129.1
+              ],
+              [
+                20485.8,
+                100
+              ],
+              [
+                20585.8,
+                62.2
+              ],
+              [
+                20653.5,
+                470
+              ],
+              [
+                21123.5,
+                95.7
+              ],
+              [
+                21219.2,
+                1739.4
+              ],
+              [
+                22978.4,
+                638.9
+              ],
+              [
+                23628.5,
+                4671.5
+              ],
+              [
+                28361,
+                550.1
+              ],
+              [
+                28911.1,
+                316.7
+              ]
+            ],
+            "hidden": false,
+            "context": {
+              "planet": "ember",
+              "online": false
+            },
+            "resources": {}
+          },
+          "state": {
+            "scene": "EMBER_PLANET",
+            "spawn": "ready",
+            "error": null,
+            "revealed": true,
+            "frozen": false,
+            "shaders": "complete",
+            "preview": true,
+            "selected": 1,
+            "pendingPreview": null,
+            "preparedPreviews": [
+              0,
+              1
+            ],
+            "returnPhase": "idle",
+            "network": "disconnected",
+            "room": "",
+            "initialSync": true,
+            "death": "alive",
+            "pendingRespawn": false,
+            "model": "ed09c8bd-6909-4c06-9a5e-0a5e1cee2d0a",
+            "materials": [
+              "e796187c-f20c-41e6-9057-bee5b7b68581",
+              "b63aa2b7-08d2-4300-9412-acedca5e1711",
+              "fefb8b3d-fef1-43d1-b8fd-0894408f24c3",
+              "58ef875c-91ee-4c03-8e1a-4c53e6b56c75",
+              "3213063c-b661-4851-afcf-2ecda94c0a7e"
+            ],
+            "position": {
+              "x": -197.3919677734375,
+              "y": -347.1401062011719,
+              "z": 300.3321533203125
+            },
+            "bodyColliderEnabled": true,
+            "controllers": 1,
+            "bodies": 67,
+            "colliders": 92,
+            "remoteBodies": 0,
+            "remoteCount": 0,
+            "renderer": "webgpu",
+            "visible": true,
+            "focused": false,
+            "captureMovement": false,
+            "forwardInput": false,
+            "menuOpen": false,
+            "activityAllowed": false,
+            "colliderReady": true,
+            "heapBytes": 498931064
+          }
+        }
+      ],
+      "exceptions": [],
+      "consoleErrors": [
+        "THREE.Destroyed texture [Texture \"ShadowMap\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+        "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+      ],
+      "environment": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+        "hardwareConcurrency": 16,
+        "gpu": {
+          "vendor": "nvidia",
+          "architecture": "blackwell",
+          "device": "",
+          "description": ""
+        }
+      },
+      "success": true
+    }
+  ],
+  "summary": {
+    "before": {
+      "totalMedianMs": 33467.4,
+      "minMs": 32181.9,
+      "maxMs": 37360.4,
+      "framesOver50Ms": 31,
+      "steps": {
+        "landing-planned": 935.4,
+        "player-spawn-ready": 4969.6,
+        "shaders-complete": 15243.4,
+        "landing-cpu-ready": 15243.8,
+        "landing-shaders-compiled": 19593.8,
+        "landing-gpu-ready": 28955.3,
+        "flight-start": 29201.4,
+        "flight-end": 33010.2
+      }
+    },
+    "after": {
+      "totalMedianMs": 34265.9,
+      "minMs": 32999.9,
+      "maxMs": 36130.5,
+      "framesOver50Ms": 30,
+      "steps": {
+        "landing-planned": 1306.7,
+        "player-spawn-ready": 7919,
+        "shaders-complete": 15329,
+        "landing-cpu-ready": 15329.5,
+        "landing-shaders-compiled": 19640.8,
+        "landing-gpu-ready": 29711.8,
+        "flight-start": 29970.3,
+        "flight-end": 33809.8
+      }
+    },
+    "diffMs": 798.5,
+    "diffPercent": 2.3859038945361752
+  }
+}

@@ -1,0 +1,268 @@
+{
+  "capturedAt": "2026-11-01T10:34:54.996Z",
+  "actualGameplay": false,
+  "mode": "Local browser fixtures",
+  "rendering": [
+    {
+      "backend": "webgl2",
+      "preparationMs": 44.40000003576279,
+      "firstWarmCpuSubmitMs": 1.399999976158142,
+      "firstWarmPipelines": 0,
+      "hiddenPreparationMs": 72.80000001192093,
+      "firstHiddenPipelines": 0,
+      "passed": [
+        "offscreen preparation",
+        "no pipelines on first prepared frame",
+        "rear targets",
+        "no mirror flip",
+        "local model exclusion",
+        "main preservation",
+        "GPU composite",
+        "20Hz cache",
+        "state restoration",
+        "aim scale and opacity",
+        "rear hit flash and expiry",
+        "aim restoration",
+        "configured layouts and sizes",
+        "disabled rendering"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "preparationMs": 102.69999998807907,
+      "firstWarmCpuSubmitMs": 0.800000011920929,
+      "firstWarmPipelines": 0,
+      "hiddenPreparationMs": 157.30000001192093,
+      "firstHiddenPipelines": 0,
+      "passed": [
+        "offscreen preparation",
+        "no pipelines on first prepared frame",
+        "rear targets",
+        "no mirror flip",
+        "local model exclusion",
+        "main preservation",
+        "GPU composite",
+        "20Hz cache",
+        "state restoration",
+        "aim scale and opacity",
+        "rear hit flash and expiry",
+        "aim restoration",
+        "configured layouts and sizes",
+        "disabled rendering"
+      ]
+    }
+  ],
+  "canvas": [
+    {
+      "backend": "webgl2",
+      "passed": [
+        "post-processing canvas preservation",
+        "direct canvas preservation",
+        "upright upper and lower markers",
+        "stale output buffer isolation",
+        "fresh and cached mirrors",
+        "aim transparency",
+        "output conversion restoration"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "passed": [
+        "post-processing canvas preservation",
+        "direct canvas preservation",
+        "upright upper and lower markers",
+        "stale output buffer isolation",
+        "fresh and cached mirrors",
+        "aim transparency",
+        "output conversion restoration"
+      ]
+    }
+  ],
+  "integration": [
+    {
+      "backend": "webgl2",
+      "passed": [
+        "inactive landing preparation and reuse",
+        "retained prepared pass on reveal",
+        "ECS damage to HUD",
+        "300 HP feedback",
+        "camera-relative live arcs",
+        "replay suppression",
+        "live settings toggle",
+        "target recreation/disposal",
+        "death/respawn",
+        "tab visibility",
+        "spawn loading",
+        "scene transitions",
+        "GPU validation"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "passed": [
+        "inactive landing preparation and reuse",
+        "retained prepared pass on reveal",
+        "ECS damage to HUD",
+        "300 HP feedback",
+        "camera-relative live arcs",
+        "replay suppression",
+        "live settings toggle",
+        "target recreation/disposal",
+        "death/respawn",
+        "tab visibility",
+        "spawn loading",
+        "scene transitions",
+        "GPU validation"
+      ]
+    }
+  ],
+  "performance": [
+    {
+      "backend": "webgl2",
+      "adapter": null,
+      "fixture": {
+        "resolution": [
+          960,
+          540
+        ],
+        "boxes": 256,
+        "shadowMap": 512,
+        "csmCascades": 0,
+        "water": true,
+        "mainMrt": true,
+        "samplesPerMode": 60,
+        "warmupPerMode": 12,
+        "simulatedFrameIntervalMs": 17,
+        "actualGameplay": false
+      },
+      "off": {
+        "cpuSubmitMs": {
+          "mean": 0.8716666628917058,
+          "median": 0.8999999761581421,
+          "p95": 1.100000023841858
+        },
+        "gpuMs": {
+          "mean": 0.02197973333333333,
+          "median": 0.02032,
+          "p95": 0.028544
+        },
+        "drawCalls": {
+          "mean": 143,
+          "median": 143,
+          "p95": 143
+        },
+        "rearUpdates": 0
+      },
+      "on": {
+        "cpuSubmitMs": {
+          "mean": 1.1266666650772095,
+          "median": 1,
+          "p95": 1.699999988079071
+        },
+        "gpuMs": {
+          "mean": 0.08056320000000002,
+          "median": 0.020256,
+          "p95": 0.443104
+        },
+        "drawCalls": {
+          "mean": 180.66666666666666,
+          "median": 148,
+          "p95": 246
+        },
+        "rearUpdates": 20
+      },
+      "deltaMedianCpuMs": 0.10000002384185791,
+      "deltaMedianGpuMs": -0.00006400000000000156,
+      "deltaMeanCpuMs": 0.25500000218550367,
+      "deltaMeanGpuMs": 0.05858346666666668
+    },
+    {
+      "backend": "webgpu",
+      "adapter": {
+        "vendor": "nvidia",
+        "architecture": "blackwell",
+        "device": "",
+        "description": ""
+      },
+      "fixture": {
+        "resolution": [
+          960,
+          540
+        ],
+        "boxes": 256,
+        "shadowMap": 512,
+        "csmCascades": 1,
+        "water": true,
+        "mainMrt": true,
+        "samplesPerMode": 60,
+        "warmupPerMode": 12,
+        "simulatedFrameIntervalMs": 17,
+        "actualGameplay": false
+      },
+      "off": {
+        "cpuSubmitMs": {
+          "mean": 0.6450000037749608,
+          "median": 0.6000000238418579,
+          "p95": 0.800000011920929
+        },
+        "gpuMs": {
+          "mean": 0.02156799999999999,
+          "median": 0.0216,
+          "p95": 0.022496000000000002
+        },
+        "drawCalls": {
+          "mean": 143,
+          "median": 143,
+          "p95": 143
+        },
+        "rearUpdates": 0
+      },
+      "on": {
+        "cpuSubmitMs": {
+          "mean": 0.8983333329359691,
+          "median": 0.8999999761581421,
+          "p95": 1.2999999523162842
+        },
+        "gpuMs": {
+          "mean": 0.035424533333333334,
+          "median": 0.026496000000000002,
+          "p95": 0.036544
+        },
+        "drawCalls": {
+          "mean": 180.66666666666666,
+          "median": 148,
+          "p95": 246
+        },
+        "rearUpdates": 20
+      },
+      "deltaMedianCpuMs": 0.2999999523162842,
+      "deltaMedianGpuMs": 0.004896000000000001,
+      "deltaMeanCpuMs": 0.25333332916100826,
+      "deltaMeanGpuMs": 0.013856533333333344
+    }
+  ],
+  "settings": null,
+  "mobile": null,
+  "atmosphere": [
+    {
+      "backend": "webgl2",
+      "recreatedPipelines": 0,
+      "passed": [
+        "final bounce graph installed while gameplay is inactive",
+        "no material changes on activation",
+        "persistent fog identity through lobby/gameplay/reentry",
+        "no shader pipelines recreated by atmosphere transition"
+      ]
+    },
+    {
+      "backend": "webgpu",
+      "recreatedPipelines": 0,
+      "passed": [
+        "final bounce graph installed while gameplay is inactive",
+        "no material changes on activation",
+        "persistent fog identity through lobby/gameplay/reentry",
+        "no shader pipelines recreated by atmosphere transition"
+      ]
+    }
+  ]
+}

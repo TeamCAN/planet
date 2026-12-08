@@ -1,28 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { RigidBody, TrimeshCollider } from '@react-three/rapier';
+import { useTexture } from '@react-three/drei';
+import { RigidBody, TrimeshCollider, type RapierCollider } from '@react-three/rapier';
 import * as THREE from 'three';
 import { COLLISION_GROUPS } from '@/global/constants';
 import { useCameraStore } from '@/features/camera/stores/useCameraStore';
 import { useCullableGeometry } from '@/features/planet/hooks/useCullableObject';
 import { createIcePlateShader } from '@/features/graphic/shader/tsl/icePlateShader';
-import { buildIcePlateGeometry } from './icePlateGeometry';
+import { IcePlateRuntimeWorker } from './icePlateRuntimeWorker';
+import { IcePlateResidency } from './IcePlateResidency';
+import { StaticSphereIndex } from '@/global/utils/staticSphereIndex';
+import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import { WATER_DEPTH_EXCLUDED_LAYER } from '@/features/planet/renderLayers';
-import { prepareIcePlates } from './icePlatePreparation';
+import { getPreparedIcePlate, prepareIcePlates } from './icePlatePreparation';
 import { useProgressiveMeshCount } from '@/features/planet/hooks/useProgressiveMeshCount';
+import { planetSettings } from '@/features/planet/constants';
 
 const PLATE_SHOW_DISTANCE = 170;
 const PLATE_RELEASE_DISTANCE = 205;
 const GENERATION_DELAY_MS = 250;
 const MINIATURE_PLATE_SURFACE_OFFSET = 0.24;
-const MINIATURE_CRACK_COLOR = new THREE.Color('#438eae');
-const MINIATURE_ICE_SIDE_COLOR = new THREE.Color('#4f9fbe');
 const miniaturePlateGeometryCache = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry | null>();
 
 function liftMiniaturePlate(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-  const color = geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
   const radial = new THREE.Vector3();
   for (let index = 0; index < position.count; index++) {
     radial.fromBufferAttribute(position, index).normalize().multiplyScalar(MINIATURE_PLATE_SURFACE_OFFSET);
@@ -32,32 +34,8 @@ function liftMiniaturePlate(geometry: THREE.BufferGeometry): THREE.BufferGeometr
       position.getY(index) + radial.y,
       position.getZ(index) + radial.z,
     );
-    if (color) {
-      const red = color.getX(index);
-      const green = color.getY(index);
-      const blue = color.getZ(index);
-      if (red > 0.98 && green > 0.98 && blue > 0.98) {
-        color.setXYZ(
-          index,
-          MINIATURE_CRACK_COLOR.r,
-          MINIATURE_CRACK_COLOR.g,
-          MINIATURE_CRACK_COLOR.b,
-        );
-      // Colors stored in BufferAttributes are linear. The original #d8edf3 side
-      // becomes roughly (0.69, 0.85, 0.90), so an sRGB-style > 0.8 test misses it.
-      } else if (red > 0.62 && green > 0.78 && blue > 0.84) {
-        color.setXYZ(
-          index,
-          MINIATURE_ICE_SIDE_COLOR.r,
-          MINIATURE_ICE_SIDE_COLOR.g,
-          MINIATURE_ICE_SIDE_COLOR.b,
-        );
-      }
-    }
   }
   position.needsUpdate = true;
-  if (color) color.needsUpdate = true;
-  geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -66,6 +44,8 @@ interface IcePlateRendererProps {
   chunks: readonly THREE.BufferGeometry[];
   physics?: boolean;
   subtle?: boolean;
+  collidersOnly?: boolean;
+  physicsAnchor?: readonly [number, number, number];
 }
 
 interface PlateChunk {
@@ -74,11 +54,27 @@ interface PlateChunk {
   bounds: THREE.Sphere;
   colliderVertices: Float32Array;
   colliderIndices: Uint32Array;
+  ownsGeometry: boolean;
 }
 
 interface SourceChunk {
   geometry: THREE.BufferGeometry;
   bounds: THREE.Sphere;
+}
+
+function createPlateChunk(geometry: THREE.BufferGeometry | null, sourceIndex: number, ownsGeometry: boolean): PlateChunk | null {
+  if (!geometry?.boundingSphere) return null;
+  const colliderVertices = geometry.getAttribute('position').array as Float32Array;
+  const colliderIndices = new Uint32Array(colliderVertices.length / 3);
+  for (let index = 0; index < colliderIndices.length; index++) colliderIndices[index] = index;
+  return {
+    sourceIndex,
+    geometry,
+    bounds: geometry.boundingSphere.clone(),
+    colliderVertices,
+    colliderIndices,
+    ownsGeometry,
+  };
 }
 
 interface IcePlateChunkMeshProps {
@@ -105,10 +101,12 @@ function IcePlateChunkMesh({ chunk, material }: IcePlateChunkMeshProps) {
   useCullableGeometry(meshRef, chunk.geometry, {
     insideBehavior: 'show',
     isEnabled,
+    frustumCulling: true,
   });
 
   return (
     <mesh
+      matrixAutoUpdate={false}
       ref={(mesh) => {
         meshRef.current = mesh;
         mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
@@ -128,10 +126,11 @@ interface PreviewIcePlateChunkMeshProps {
 
 function PreviewIcePlateChunkMesh({ geometry, material }: PreviewIcePlateChunkMeshProps) {
   const meshRef = useRef<THREE.Mesh>(null);
-  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show' });
+  useCullableGeometry(meshRef, geometry, { insideBehavior: 'show', frustumCulling: true });
 
   return (
     <mesh
+      matrixAutoUpdate={false}
       ref={(mesh) => {
         meshRef.current = mesh;
         mesh?.layers.set(WATER_DEPTH_EXCLUDED_LAYER);
@@ -143,7 +142,23 @@ function PreviewIcePlateChunkMesh({ geometry, material }: PreviewIcePlateChunkMe
   );
 }
 
-export function IcePlateRenderer({ chunks, physics = true, subtle = false }: IcePlateRendererProps) {
+export function IcePlateRenderer({
+  chunks,
+  physics = true,
+  subtle = false,
+  collidersOnly = false,
+  physicsAnchor,
+}: IcePlateRendererProps) {
+  const loadedSnowTexture = useTexture('/assets/textures/snow/snow-surface.png');
+  const snowTexture = useMemo(() => {
+    const texture = loadedSnowTexture.clone();
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.MirroredRepeatWrapping;
+    texture.wrapT = THREE.MirroredRepeatWrapping;
+    texture.needsUpdate = true;
+    return texture;
+  }, [loadedSnowTexture]);
+  useEffect(() => () => snowTexture.dispose(), [snowTexture]);
   const sourceChunks = useMemo<SourceChunk[]>(() => chunks.map((geometry) => {
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     return {
@@ -151,7 +166,14 @@ export function IcePlateRenderer({ chunks, physics = true, subtle = false }: Ice
       bounds: geometry.boundingSphere?.clone() ?? new THREE.Sphere(),
     };
   }), [chunks]);
+  const runtimeWorker = useMemo(() => new IcePlateRuntimeWorker(chunks), [chunks]);
+  const sourceIndex = useMemo(() => new StaticSphereIndex(sourceChunks.map((source, index) => ({ ...source, index })), source => source.bounds), [sourceChunks]);
+  const nearbySources = useRef<{ index: number; bounds: THREE.Sphere; geometry: THREE.BufferGeometry }[]>([]);
   const [plateChunks, setPlateChunks] = useState<PlateChunk[]>([]);
+  // Residency only needs bounds/IDs. Passing the full collider buffers makes
+  // React's dev prop-change records enumerate hundreds of thousands of values
+  // whenever nearby chunks are added/evicted.
+  const residentChunks = useMemo(() => plateChunks.map(({ sourceIndex, bounds }) => ({ sourceIndex, bounds })), [plateChunks]);
   const [preview, setPreview] = useState<{ geometries: THREE.BufferGeometry[]; ready: boolean }>({ geometries: [], ready: false });
   const previewGeometries = preview.geometries;
   const previewMeshCount = useProgressiveMeshCount(previewGeometries.length);
@@ -179,46 +201,109 @@ export function IcePlateRenderer({ chunks, physics = true, subtle = false }: Ice
   const material = useMemo(() => {
     const created = new MeshPhysicalNodeMaterial({
       color: 0xffffff,
-      vertexColors: true,
-      roughness: subtle ? 0.9 : 0.4,
+      roughness: subtle ? 0.82 : 0.22,
       metalness: 0,
       ior: 1.31,
-      transmission: subtle ? 0 : 0.07,
-      thickness: 0.3,
-      attenuationColor: new THREE.Color('#bcecf4'),
-      attenuationDistance: 7,
-      specularIntensity: subtle ? 0.04 : 0.46,
+      transmission: 0,
+      specularIntensity: subtle ? 0.04 : 0.35,
       specularColor: new THREE.Color('#d9f6ff'),
-      clearcoat: subtle ? 0 : 0.1,
-      clearcoatRoughness: subtle ? 0.7 : 0.38,
-      envMapIntensity: subtle ? 0.06 : 0.62,
-      flatShading: !subtle,
-      side: subtle ? THREE.FrontSide : THREE.DoubleSide,
+      clearcoat: 0,
+      envMapIntensity: subtle ? 0.06 : 0.7,
+      flatShading: false,
+      side: THREE.DoubleSide,
       polygonOffset: subtle,
       polygonOffsetFactor: subtle ? -1 : 0,
       polygonOffsetUnits: subtle ? -4 : 0,
     });
-    const shader = createIcePlateShader(subtle);
+    const shader = createIcePlateShader(subtle, snowTexture);
+    created.colorNode = shader.colorNode;
     created.roughnessNode = shader.roughnessNode;
-    created.transmissionNode = shader.transmissionNode;
+    created.normalNode = shader.normalNode;
     return created;
-  }, [subtle]);
+  }, [snowTexture, subtle]);
   const plateChunksRef = useRef<PlateChunk[]>([]);
   const generatedIndicesRef = useRef(new Set<number>());
   const generationPendingRef = useRef(false);
   const generationEpochRef = useRef(0);
   const generationReadyAtRef = useRef(Number.POSITIVE_INFINITY);
+  const [preparedAnchor, setPreparedAnchor] = useState<{ key: string; source: SourceChunk[] } | null>(null);
+  const [requiredColliderIds, setRequiredColliderIds] = useState<number[]>([]);
+  const [readyColliderIds, setReadyColliderIds] = useState<ReadonlySet<number>>(new Set());
+  const anchorKey = physicsAnchor?.join(',') ?? '';
 
   useEffect(() => {
-    plateChunksRef.current = plateChunks;
-  }, [plateChunks]);
+    generatedIndicesRef.current.clear();
+    plateChunksRef.current = [];
+    const epochState = generationEpochRef;
+    const epoch = epochState.current;
+    queueMicrotask(() => {
+      if (epoch !== epochState.current) return;
+      setPlateChunks([]);
+      setReadyColliderIds(new Set());
+    });
+    generationPendingRef.current = false;
+    return () => {
+      epochState.current++;
+      runtimeWorker.dispose();
+      for (const chunk of plateChunksRef.current) if (chunk.ownsGeometry) chunk.geometry.dispose();
+      plateChunksRef.current = [];
+    };
+  }, [runtimeWorker]);
+
+  const generateChunk = useCallback(async (index: number) => {
+    const prepared = getPreparedIcePlate(sourceChunks[index].geometry);
+    const geometry = prepared === undefined ? await runtimeWorker.generate(sourceChunks[index].geometry) : prepared;
+    return createPlateChunk(geometry, index, prepared === undefined);
+  }, [runtimeWorker, sourceChunks]);
+
+  useEffect(() => {
+    if (!physics || !anchorKey) return;
+    let cancelled = false;
+    const epochState = generationEpochRef;
+    const epoch = epochState.current;
+    const coordinates = anchorKey.split(',').map(Number);
+    const anchor = new THREE.Vector3(coordinates[0], coordinates[1], coordinates[2]).normalize().multiplyScalar(planetSettings.radius);
+    const nearby = sourceIndex.query(anchor, 8, [])
+      .map((source) => ({ index: source.index, distance: Math.max(0, anchor.distanceTo(source.bounds.center) - source.bounds.radius) }))
+      .sort((a, b) => a.distance - b.distance);
+    generationPendingRef.current = true;
+    void (async () => {
+      for (const { index } of nearby) {
+        if (cancelled || epoch !== generationEpochRef.current) return;
+        if (generatedIndicesRef.current.has(index)) continue;
+        const chunk = await generateChunk(index);
+        if (cancelled || epoch !== generationEpochRef.current) {
+          if (chunk?.ownsGeometry) chunk.geometry.dispose();
+          return;
+        }
+        generatedIndicesRef.current.add(index);
+        if (chunk) {
+          plateChunksRef.current = [...plateChunksRef.current, chunk];
+          setPlateChunks(plateChunksRef.current);
+        }
+      }
+      if (cancelled) return;
+      const nearbyIds = new Set(nearby.map(({ index }) => index));
+      setRequiredColliderIds(plateChunksRef.current.filter(chunk => nearbyIds.has(chunk.sourceIndex)).map(chunk => chunk.sourceIndex));
+      setPreparedAnchor({ key: anchorKey, source: sourceChunks });
+    })().catch((error: unknown) => {
+      if (!cancelled) console.error('얼음판 런타임 준비 실패', error);
+    }).finally(() => { if (!cancelled && epoch === generationEpochRef.current) generationPendingRef.current = false; });
+    return () => { cancelled = true; epochState.current++; runtimeWorker.dispose(); generationPendingRef.current = false; };
+  }, [anchorKey, physics, sourceChunks, sourceIndex, generateChunk, runtimeWorker]);
 
   useEffect(() => {
     generationReadyAtRef.current = performance.now() + GENERATION_DELAY_MS;
   }, []);
 
-  useFrame(() => {
+  const searchElapsed = useRef(0);
+  useFrame((_, delta) => {
+    searchElapsed.current += delta;
+    if (searchElapsed.current < 0.1) return;
+    searchElapsed.current = 0;
     if (!physics) return;
+    if (requiredColliderIds.length && preparedAnchor?.key === anchorKey && preparedAnchor.source === sourceChunks
+      && useLoadingStore.getState().playerSpawnStatus === 'ready' && requiredColliderIds.every(id => readyColliderIds.has(id))) setRequiredColliderIds([]);
     const basicCamera = useCameraStore.getState().basicCameraRef;
     if (!basicCamera) return;
 
@@ -226,9 +311,10 @@ export function IcePlateRenderer({ chunks, physics = true, subtle = false }: Ice
 
     let nearestIndex = -1;
     let nearestDistance = Number.POSITIVE_INFINITY;
-    for (let index = 0; index < sourceChunks.length; index++) {
+    for (const source of sourceIndex.query(basicCamera.position, PLATE_RELEASE_DISTANCE, nearbySources.current)) {
+      const index = source.index;
       if (generatedIndicesRef.current.has(index)) continue;
-      const bounds = sourceChunks[index].bounds;
+      const bounds = source.bounds;
       const centerDistance = basicCamera.position.distanceTo(bounds.center);
       const surfaceDistance = Math.max(0, centerDistance - bounds.radius);
       if (surfaceDistance <= PLATE_RELEASE_DISTANCE && centerDistance < nearestDistance) {
@@ -238,37 +324,48 @@ export function IcePlateRenderer({ chunks, physics = true, subtle = false }: Ice
     }
 
     if (nearestIndex < 0) return;
-    generatedIndicesRef.current.add(nearestIndex);
     generationPendingRef.current = true;
     const epoch = generationEpochRef.current;
-    const source = sourceChunks[nearestIndex];
-    window.setTimeout(() => {
-      const geometry = buildIcePlateGeometry(source.geometry);
+    void generateChunk(nearestIndex).then((chunk) => {
       if (epoch !== generationEpochRef.current) {
-        geometry?.dispose();
+        if (chunk?.ownsGeometry) chunk.geometry.dispose();
         return;
       }
-      if (geometry?.boundingSphere) {
-        const colliderVertices = geometry.getAttribute('position').array as Float32Array;
-        const colliderIndices = new Uint32Array(colliderVertices.length / 3);
-        for (let index = 0; index < colliderIndices.length; index++) colliderIndices[index] = index;
-        setPlateChunks((current) => [...current, {
-          sourceIndex: nearestIndex,
-          geometry,
-          bounds: geometry.boundingSphere!.clone(),
-          colliderVertices,
-          colliderIndices,
-        }]);
+      generatedIndicesRef.current.add(nearestIndex);
+      if (chunk) {
+        plateChunksRef.current = [...plateChunksRef.current, chunk];
+        setPlateChunks(plateChunksRef.current);
       }
-      generationPendingRef.current = false;
-    }, 0);
+    }).catch((error: unknown) => {
+      if (epoch === generationEpochRef.current) {
+        generatedIndicesRef.current.delete(nearestIndex);
+        generationReadyAtRef.current = performance.now() + 1000;
+        console.error('얼음판 런타임 생성 실패', error);
+      }
+    }).finally(() => { if (epoch === generationEpochRef.current) generationPendingRef.current = false; });
   });
 
-  useEffect(() => () => {
-    generationEpochRef.current += 1;
-    for (const chunk of plateChunksRef.current) chunk.geometry.dispose();
-    material.dispose();
-  }, [material]);
+  useEffect(() => () => material.dispose(), [material]);
+
+  const handleColliderReady = useCallback((sourceIndex: number, collider: RapierCollider | null) => {
+    if (!collider) return;
+    queueMicrotask(() => {
+      if (collider.isValid()) setReadyColliderIds((current) => (
+        current.has(sourceIndex) ? current : new Set([...current, sourceIndex])
+      ));
+    });
+  }, []);
+
+  const evictChunks = useCallback((indices: number[]) => {
+    const evicted = new Set(indices);
+    const removed = plateChunksRef.current.filter(chunk => evicted.has(chunk.sourceIndex));
+    plateChunksRef.current = plateChunksRef.current.filter(chunk => !evicted.has(chunk.sourceIndex));
+    for (const id of evicted) generatedIndicesRef.current.delete(id);
+    setPlateChunks(plateChunksRef.current);
+    setReadyColliderIds(current => new Set([...current].filter(id => !evicted.has(id))));
+    // React의 collider·mesh 해제 후 소유 geometry 해제
+    requestAnimationFrame(() => { for (const chunk of removed) if (chunk.ownsGeometry) chunk.geometry.dispose(); });
+  }, []);
 
   if (!physics) {
     return (
@@ -285,7 +382,14 @@ export function IcePlateRenderer({ chunks, physics = true, subtle = false }: Ice
   }
 
   return (
-    <group>
+    <group name={collidersOnly ? 'ice-plate-colliders' : undefined}
+      userData={{
+        prepared: !collidersOnly || (
+          preparedAnchor?.key === anchorKey && preparedAnchor.source === sourceChunks
+          && requiredColliderIds.every((id) => readyColliderIds.has(id))
+        ),
+      }}>
+      <IcePlateResidency chunks={residentChunks} pinned={requiredColliderIds} onEvict={evictChunks} />
       {plateChunks.map((chunk) => (
         <RigidBody
           key={`${chunk.sourceIndex}-${chunk.geometry.uuid}`}
@@ -293,8 +397,12 @@ export function IcePlateRenderer({ chunks, physics = true, subtle = false }: Ice
           colliders={false}
           collisionGroups={COLLISION_GROUPS.GROUND}
         >
-          <TrimeshCollider args={[chunk.colliderVertices, chunk.colliderIndices]} />
-          <IcePlateChunkMesh chunk={chunk} material={material} />
+          <TrimeshCollider
+            ref={(collider) => handleColliderReady(chunk.sourceIndex, collider)}
+            args={[chunk.colliderVertices, chunk.colliderIndices]}
+            collisionGroups={COLLISION_GROUPS.GROUND}
+          />
+          {!collidersOnly && <IcePlateChunkMesh chunk={chunk} material={material} />}
         </RigidBody>
       ))}
     </group>

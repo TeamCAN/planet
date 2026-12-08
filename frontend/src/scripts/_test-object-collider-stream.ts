@@ -54,7 +54,57 @@ assert.deepEqual(distantCreated, [1], 'Include large obstacles whose surface is 
 bounded.update([300, 500, 0], () => 0);
 assert.deepEqual(distantCreated, [1, 2], 'Movement must load newly nearby obstacles');
 
+const breakableCreated: string[] = [];
+const breakableRemoved: string[] = [];
+const breakable = new ObjectColliderStream<string>((collider) => breakableRemoved.push(collider));
+breakable.register([
+  { id: 'tree-a', position: [0, 500, 0], radius: 1, create: () => { breakableCreated.push('tree-a'); return 'tree-a'; } },
+  { id: 'rock-b', position: [2, 500, 0], radius: 1, create: () => { breakableCreated.push('rock-b'); return 'rock-b'; } },
+]);
+assert.equal(breakable.update([0, 500, 0], () => 0), true);
+breakable.setSuppressed('tree-a', true);
+assert.deepEqual(breakableRemoved, ['tree-a'], 'Breaking an obstacle must release its live collider immediately');
+assert.equal(breakable.update([0, 500, 0], () => 0), true, 'Broken obstacles must not block collider readiness');
+assert.deepEqual(breakableCreated, ['tree-a', 'rock-b'], 'Broken obstacles must not be recreated while suppressed');
+assert.deepEqual(breakable.getBounds('rock-b'), { position: [2, 500, 0], radius: 1 });
+breakable.setSuppressed('tree-a', false);
+breakable.update([0, 500, 0], () => 0);
+assert.deepEqual(breakableCreated, ['tree-a', 'rock-b', 'tree-a'], 'Restored obstacles must stream back in');
+
 await RAPIER.init();
+const activeIds = new Set<number>();
+const indexed = new ObjectColliderStream<number>((id) => { activeIds.delete(id); });
+let seed = 91;
+const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+const indexedItems: StreamedCollider<number>[] = Array.from({ length: 1000 }, (_, id) => ({
+  id: `indexed-${id}`,
+  position: [(random() - 0.5) * 1800, (random() - 0.5) * 1800, (random() - 0.5) * 1800],
+  radius: id === 0 ? 1200 : random() * 100,
+  create: () => { activeIds.add(id); return id; },
+}));
+const unregisterIndexed = indexed.register(indexedItems);
+for (let step = 0; step < 40; step++) {
+  const anchor: [number, number, number] = step < 20
+    ? [step * 3 - 30, 0, 0]
+    : [(random() - 0.5) * 1800, (random() - 0.5) * 1800, (random() - 0.5) * 1800];
+  for (let frame = 0; frame < 150; frame++) indexed.update(anchor, () => 0);
+  indexedItems.forEach((item, id) => {
+    const distance = Math.hypot(...item.position.map((value, i) => value - anchor[i])) - item.radius;
+    if (distance <= 140) assert.ok(activeIds.has(id), `Missing indexed collider ${id} at step ${step}`);
+    if (distance > 200) assert.ok(!activeIds.has(id), `Distant collider retained ${id}`);
+  });
+  const searches = indexed.stats.searches;
+  for (let frame = 0; frame < 100; frame++) indexed.update(anchor, () => 0);
+  assert.equal(indexed.stats.searches, searches, 'Stationary frames must not repeat spatial searches');
+}
+indexed.setSuppressed('indexed-0', true);
+assert.ok(!activeIds.has(0));
+indexed.setSuppressed('indexed-0', false);
+indexed.update([0, 0, 0], () => 0);
+assert.ok(activeIds.has(0), 'Restoration must invalidate stationary search caches');
+unregisterIndexed();
+assert.equal(activeIds.size, 0);
+assert.equal(indexed.update([0, 0, 0], () => 0), true);
 const geometry = new BoxGeometry(2, 4, 6);
 const hull = getRockColliderHull(geometry);
 assert.equal(getRockColliderHull(geometry), hull, 'Reuse hull data for every instance of a variant');

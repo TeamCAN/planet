@@ -1,0 +1,52 @@
+{
+  "capturedAt": "2026-10-31T08:21:04.586Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "forceWebGL": true,
+      "actualGameplay": false,
+      "fixture": "retained Snow player, ball and track with fixed rock proxy",
+      "samples": [
+        {
+          "sequence": 0,
+          "landingY": 518.0101000070572
+        },
+        {
+          "sequence": 1,
+          "landingY": 518.0101000070572
+        },
+        {
+          "sequence": 2,
+          "landingY": 518.0101000070572
+        },
+        {
+          "sequence": 3,
+          "landingY": 518.0101000070572
+        }
+      ]
+    },
+    {
+      "forceWebGL": false,
+      "actualGameplay": false,
+      "fixture": "retained Snow player, ball and track with fixed rock proxy",
+      "samples": [
+        {
+          "sequence": 0,
+          "landingY": 518.0101000070572
+        },
+        {
+          "sequence": 1,
+          "landingY": 518.0101000070572
+        },
+        {
+          "sequence": 2,
+          "landingY": 518.0101000070572
+        },
+        {
+          "sequence": 3,
+          "landingY": 518.0101000070572
+        }
+      ]
+    }
+  ]
+}

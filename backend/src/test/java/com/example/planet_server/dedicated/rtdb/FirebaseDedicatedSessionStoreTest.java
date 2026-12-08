@@ -18,6 +18,60 @@ import com.example.planet_server.dedicated.DedicatedSessionException;
 import com.google.firebase.database.ServerValue;
 
 class FirebaseDedicatedSessionStoreTest {
+    @Test void planetSurvivesEveryPersistenceOperation() {
+        var record = ownedRecord("active-server").withPlanet("EMBER_PLANET");
+        assertThat(FirebaseDedicatedSessionStore.toFirebaseCreateValue(record)).containsEntry("planet", "EMBER_PLANET");
+        assertThat(FirebaseDedicatedSessionStore.toFirebaseUpdateValue(record)).containsEntry("planet", "EMBER_PLANET");
+        assertThat(FirebaseDedicatedSessionStore.toFirebaseTransactionValue(record)).containsEntry("planet", "EMBER_PLANET");
+        assertThat(record.toView("room").planet()).isEqualTo("EMBER_PLANET");
+        assertThat(new DedicatedSessionRecord().getPlanet()).isEqualTo("PLANET");
+    }
+
+
+    @Test void uncachedNullAllowsServerRetryBeforeReportingMissingSession() throws Exception {
+        var reference = org.mockito.Mockito.mock(com.google.firebase.database.DatabaseReference.class);
+        var captured = new java.util.concurrent.atomic.AtomicReference<com.google.firebase.database.Transaction.Handler>();
+        org.mockito.Mockito.doAnswer(call -> { captured.set(call.getArgument(0)); return null; })
+                .when(reference).runTransaction(org.mockito.ArgumentMatchers.any(com.google.firebase.database.Transaction.Handler.class));
+        var missing = new DedicatedSessionException(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
+        var method = FirebaseDedicatedSessionStore.class.getDeclaredMethod("runTransaction", com.google.firebase.database.DatabaseReference.class, java.util.function.Function.class);
+        method.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        var future = (CompletableFuture<DedicatedSessionRecord>) method.invoke(null, reference,
+                (java.util.function.Function<DedicatedSessionRecord, DedicatedSessionRecord>) current -> {
+                    if (current == null) throw missing;
+                    return current;
+                });
+        var cold = org.mockito.Mockito.mock(com.google.firebase.database.MutableData.class);
+        assertThat(captured.get().doTransaction(cold).isSuccess()).isTrue();
+        assertThat(future).isNotDone();
+        var record = ownedRecord("active-server");
+        var warm = org.mockito.Mockito.mock(com.google.firebase.database.MutableData.class);
+        org.mockito.Mockito.when(warm.getValue(DedicatedSessionRecord.class)).thenReturn(record);
+        org.mockito.Mockito.when(warm.getValue()).thenReturn(Map.of("ownerServerId", "active-server"));
+        assertThat(captured.get().doTransaction(warm).isSuccess()).isTrue();
+        var snapshot = org.mockito.Mockito.mock(com.google.firebase.database.DataSnapshot.class);
+        org.mockito.Mockito.when(snapshot.getValue(DedicatedSessionRecord.class)).thenReturn(record);
+        captured.get().onComplete(null, true, snapshot);
+        assertThat(future.join()).isSameAs(record);
+    }
+
+    @Test void authoritativeNullStillReportsMissingSessionAfterCommit() throws Exception {
+        var reference = org.mockito.Mockito.mock(com.google.firebase.database.DatabaseReference.class);
+        var captured = new java.util.concurrent.atomic.AtomicReference<com.google.firebase.database.Transaction.Handler>();
+        org.mockito.Mockito.doAnswer(call -> { captured.set(call.getArgument(0)); return null; })
+                .when(reference).runTransaction(org.mockito.ArgumentMatchers.any(com.google.firebase.database.Transaction.Handler.class));
+        var missing = new DedicatedSessionException(DedicatedSessionErrorCodes.SESSION_NOT_FOUND, "Session not found.");
+        var method = FirebaseDedicatedSessionStore.class.getDeclaredMethod("runTransaction", com.google.firebase.database.DatabaseReference.class, java.util.function.Function.class);
+        method.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        var future = (CompletableFuture<DedicatedSessionRecord>) method.invoke(null, reference,
+                (java.util.function.Function<DedicatedSessionRecord, DedicatedSessionRecord>) current -> { throw missing; });
+        var cold = org.mockito.Mockito.mock(com.google.firebase.database.MutableData.class);
+        assertThat(captured.get().doTransaction(cold).isSuccess()).isTrue();
+        captured.get().onComplete(null, true, org.mockito.Mockito.mock(com.google.firebase.database.DataSnapshot.class));
+        assertThatThrownBy(future::join).hasCause(missing);
+    }
 
 	@Test
 	void toFirebaseCreateValueUsesServerTimestampForZeroTimestamps() {

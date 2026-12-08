@@ -38,9 +38,13 @@ export class Character {
   steeringYaw: number = 0;
   targetTranslation: { x: number, y: number, z: number } | null = null;
   targetRotation: THREE.Quaternion | null = null;
+  knockbackVelocity = new THREE.Vector3();
 
   visualObject: THREE.Object3D | null = null;
+  // Point on the animated body the held weapon is carried at, so it follows hops and squash.
+  weaponAnchor: THREE.Object3D | null = null;
   private _visualPos = new THREE.Vector3();
+  private disposed = false;
 
   constructor(world: World, characterCollider: Collider, characterRigidBody: RapierRigidBody) {
     this.world = world;
@@ -48,6 +52,15 @@ export class Character {
     this.characterRigidBody = characterRigidBody;
     // Configure Rapier's kinematic character controller with slope/step/ground-snap behavior from settings
     this.characterController = world.createCharacterController(playerSettings.controller.offset);
+    try {
+      this.initializeController();
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+  }
+
+  private initializeController() {
     this.characterController.setUp({ x: 0, y: 1, z: 0 });
     this.characterController.setMaxSlopeClimbAngle(playerSettings.controller.maxSlopeClimbAngle);
     this.characterController.setMinSlopeSlideAngle(playerSettings.controller.minSlopeSlideAngle);
@@ -60,7 +73,7 @@ export class Character {
     this.characterController.setApplyImpulsesToDynamicBodies(true);
 
     // 구면의 임의 spawn 지점에서도 첫 프레임부터 올바른 로컬 좌표계 사용
-    const spawnPosition = characterRigidBody.translation();
+    const spawnPosition = this.characterRigidBody.translation();
     this.currentUp.set(spawnPosition.x, spawnPosition.y, spawnPosition.z).normalize();
     if (this.currentUp.lengthSq() < 0.000001) this.currentUp.set(0, 1, 0);
     this.oldUp.copy(this.currentUp);
@@ -73,6 +86,16 @@ export class Character {
 
     this.characterController.setUp(this.currentUp);
     this.applyPostureCollider();
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.world.characterControllers.has(this.characterController)) {
+      this.world.removeCharacterController(this.characterController);
+    }
+    this.visualObject = null;
+    this.weaponAnchor = null;
   }
 
   get collider() {
@@ -194,7 +217,7 @@ export class Character {
     return hasJumpSupport(this.world, this.collider, this.characterRigidBody, this.currentUp, this.verticalVelocity);
   }
 
-  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion) {
+  move(movement: THREE.Vector3, delta: number, targetRotation?: THREE.Quaternion, collisionGroups?: number) {
     const currentPos = this.characterRigidBody.translation();
 
     this.oldUp.copy(this.currentUp);
@@ -224,17 +247,26 @@ export class Character {
     }
 
     const gravityMovement = this.currentUp.clone().multiplyScalar(this.verticalVelocity * delta);
-    const finalMovement = movement.clone().add(gravityMovement);
+    // 넉백 속도를 지면 접선으로 유지하고 프레임마다 감쇠
+    this.knockbackVelocity.projectOnPlane(this.currentUp);
+    const finalMovement = movement.clone().add(gravityMovement)
+      .addScaledVector(this.knockbackVelocity, delta);
+    this.knockbackVelocity.multiplyScalar(Math.exp(-7 * delta));
+    if (this.knockbackVelocity.lengthSq() < 0.01) this.knockbackVelocity.set(0, 0, 0);
 
     this.characterController.computeColliderMovement(
       this.collider,
       finalMovement,
       QueryFilterFlags.EXCLUDE_SENSORS,
-      undefined,
-      undefined
+      collisionGroups ?? this.collider.collisionGroups(),
     );
 
     const computed = this.characterController.computedMovement();
+    // The full capsule can rest on a rock edge that the smaller foot probe misses.
+    // Do not accumulate falling speed while Rapier is already supporting the body.
+    if (this.verticalVelocity < 0 && this.characterController.computedGrounded()) {
+      this.verticalVelocity = -0.1;
+    }
 
     this.targetTranslation = {
       x: currentPos.x + computed.x,

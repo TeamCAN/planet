@@ -1,0 +1,137 @@
+{
+  "defaults": {
+    "schemaVersion": 2,
+    "revision": 0,
+    "updatedAt": 0,
+    "graphics": {
+      "preset": "high",
+      "values": {
+        "resolution": {
+          "renderScale": 1,
+          "maxDpr": 2
+        },
+        "particles": {
+          "density": 1
+        },
+        "shadows": {
+          "enabled": true,
+          "cascades": 3,
+          "mapSizes": [
+            4096,
+            2048,
+            2048
+          ],
+          "maxDistance": 150
+        },
+        "postprocessing": {
+          "enabled": true,
+          "dofEnabled": true,
+          "radialBlurEnabled": true,
+          "speedLinesEnabled": true
+        },
+        "water": {
+          "depthEnabled": true,
+          "depthScale": 1
+        }
+      }
+    },
+    "audio": {
+      "masterVolume": 0,
+      "sfxVolume": 1,
+      "musicVolume": 0.5
+    },
+    "controls": {
+      "mouseSensitivity": 0.002,
+      "invertY": false,
+      "mobileLayout": {
+        "snow": {
+          "stick": { "x": 0.16, "y": 0.79 },
+          "jump": { "x": 0.86, "y": 0.58 },
+          "boost": { "x": 0.72, "y": 0.71 },
+          "prone": { "x": 0.86, "y": 0.71 }
+        },
+        "ember": {
+          "stick": { "x": 0.16, "y": 0.75 },
+          "sprint": { "x": 0.16, "y": 0.5 },
+          "fireLeft": { "x": 0.07, "y": 0.5 },
+          "fire": { "x": 0.85, "y": 0.75 },
+          "aim": { "x": 0.95, "y": 0.52 },
+          "jump": { "x": 0.95, "y": 0.7 },
+          "prone": { "x": 0.94, "y": 0.91 },
+          "reload": { "x": 0.72, "y": 0.92 },
+          "weapons": { "x": 0.5, "y": 0.92 },
+          "blink": { "x": 0.73, "y": 0.52 },
+          "shield": { "x": 0.83, "y": 0.4 }
+        }
+      }
+    },
+    "hud": {
+      "rearView": {
+        "enabled": true,
+        "position": "top-center",
+        "size": "medium",
+        "horizontalOffset": 0,
+        "topMargin": 0.03
+      }
+    }
+  },
+  "validPatches": [
+    { "changes": { "hud": { "rearView": { "customPosition": { "x": 0.7, "y": 0.6 } } } } },
+    { "changes": { "hud": { "rearView": { "customPosition": null } } } },
+    {
+      "schemaVersion": 2,
+      "expectedRevision": 0,
+      "changes": {
+        "audio": {
+          "masterVolume": 0.6
+        },
+        "controls": {
+          "invertY": true
+        },
+        "hud": {
+          "rearView": { "position": "top-right", "horizontalOffset": -0.1 }
+        }
+      }
+    }
+  ],
+  "invalidChanges": [
+    { "hud": { "rearView": { "customPosition": { "x": -0.1, "y": 0.5 } } } },
+    { "hud": { "rearView": { "customPosition": { "x": 0.5, "y": 1.1 } } } },
+    { "hud": { "rearView": { "customPosition": { "x": 0.5 } } } },
+    { "hud": null },
+    { "hud": { "rearView": null } },
+    { "hud": { "rearView": { "enabled": "true" } } },
+    { "hud": { "rearView": { "position": "bottom-left" } } },
+    { "hud": { "rearView": { "size": "huge" } } },
+    { "hud": { "rearView": { "horizontalOffset": 0.21 } } },
+    { "hud": { "rearView": { "topMargin": 0.01 } } },
+    { "hud": { "rearView": { "topMargin": 0.26 } } },
+    { "hud": { "rearView": { "unknown": 1 } } },
+    {
+      "audio": {
+        "masterVolume": 2
+      }
+    },
+    {
+      "controls": {
+        "movementSpeed": 20
+      }
+    },
+    {
+      "audio": null
+    },
+    {
+      "controls": {
+        "mouseSensitivity": "0.002"
+      }
+    },
+    {
+      "controls": {
+        "mobileLayout": { "stick": { "x": 2, "y": 0.5 } }
+      }
+    },
+    {
+      "uid": "another-user"
+    }
+  ]
+}

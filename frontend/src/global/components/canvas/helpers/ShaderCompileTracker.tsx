@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react';
+import { useThree } from '@react-three/fiber';
+import { enqueueGpuPreparation } from '@/features/graphic/gpuPreparation/preparationQueue';
 import { useProgress } from '@react-three/drei';
 import { useLoadingStore } from '@/features/ui/stores/useLoadingStore';
 import {
@@ -6,8 +8,13 @@ import {
   type GpuPreparationTask,
 } from '@/features/graphic/gpuPreparation/GpuPreparationRegistry';
 import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { markLoading } from '@/global/utils/loadingMetrics';
+import { prepareLandingScene } from '@/features/graphic/gpuPreparation/landingScenePreparation';
+import { prepareSceneView } from '@/features/graphic/gpuPreparation/sceneViewPreparation';
 
-export default function ShaderCompileTracker({ waitForGameplay = true }: { waitForGameplay?: boolean }) {
+export default function ShaderCompileTracker({ waitForGameplay = true, prepareGameplay = false }: { waitForGameplay?: boolean; prepareGameplay?: boolean }) {
+  const renderer = useThree((state) => state.gl);
+  const get = useThree((state) => state.get);
   const preparedTaskIdsRef = useRef(new Set<number>());
   const compileQueueRef = useRef<Promise<void>>(Promise.resolve());
   const lastRequestKeyRef = useRef('');
@@ -38,16 +45,25 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
         const customTasks = preparationTasks.filter((task) => (
           task.prepare && !preparedTaskIdsRef.current.has(task.id)
         ));
+        markLoading('shaders-compile-start');
         loadingStore.setShaderStatus('compiling');
         loadingStore.beginGpuPreparation(customTasks.length);
         try {
-          await prepareRegisteredGpuTasks(
-            preparationTasks,
-            customTasks,
-            preparedTaskIdsRef.current,
-            (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
-            () => disposed,
-          );
+          await enqueueGpuPreparation(renderer, async () => {
+            await prepareRegisteredGpuTasks(
+              preparationTasks,
+              customTasks,
+              preparedTaskIdsRef.current,
+              (completed, label) => useLoadingStore.getState().setGpuPreparationCompleted(completed, label),
+              () => disposed,
+            );
+            // The resident lobby prepares its landing view separately. Dedicated canvases
+            // use their live camera here, before exposing gameplay.
+            if (prepareGameplay && readyForFinalPass && !disposed) {
+              const { scene, camera } = get();
+              await prepareLandingScene(scene, camera, renderer, prepareSceneView, undefined, () => disposed);
+            }
+          }, () => disposed);
         } catch (error: unknown) {
           if (disposed) return;
           useLoadingStore.getState().setShaderStatus('idle');
@@ -55,7 +71,9 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
           console.error('셰이더 사전 컴파일 실패', error);
           return;
         }
-        if (!disposed && readyForFinalPass) useLoadingStore.getState().setShaderStatus('complete');
+        if (disposed || !readyForFinalPass) return;
+        markLoading('shaders-complete');
+        useLoadingStore.getState().setShaderStatus('complete');
       });
     });
 
@@ -64,7 +82,7 @@ export default function ShaderCompileTracker({ waitForGameplay = true }: { waitF
       cancelStart();
       if (lastRequestKeyRef.current === requestKey) lastRequestKeyRef.current = '';
     };
-  }, [preparationTasks, readyForFinalPass, resourcesReady, total]);
+  }, [preparationTasks, readyForFinalPass, resourcesReady, total, renderer, get, prepareGameplay]);
 
   return null;
 }
@@ -96,7 +114,6 @@ async function prepareRegisteredGpuTasks(
       onProgress(completed, task.label);
       preparedTaskIds.add(task.id);
       task.reveal();
-      await yieldToLoadingTask();
     }
   } catch (error) {
     for (const task of registeredTasks) task.reveal();

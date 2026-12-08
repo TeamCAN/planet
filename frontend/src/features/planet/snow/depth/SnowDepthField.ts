@@ -1,3 +1,4 @@
+import { snowProjectionTouchesChunks } from './snowProjectionFootprint';
 import * as THREE from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { texture } from 'three/tsl';
@@ -42,12 +43,14 @@ class SnowDepthFieldImpl {
   private renderer: WebGPURenderer | null = null;
   private backend: SnowDepthBackend | null = null;
   private initialized = false;
+  private hasInitializedBefore = false;
   private snowCamera: THREE.OrthographicCamera | null = null;
   private pendingSnowCamera: THREE.OrthographicCamera | null = null;
   private activeProjection: SnowDepthProjection = createProjection();
   private pendingProjection: SnowDepthProjection = createProjection();
   private snowCameraCentered = false;
   private recenterPending = false;
+  private needsWorldRefresh = false;
 
   readonly snowDepthUniform: { value: THREE.Texture };
   readonly snowDepthNode: ReturnType<typeof texture>;
@@ -115,6 +118,8 @@ class SnowDepthFieldImpl {
     this.pendingSnowCamera = this.snowCamera.clone();
     this.snowCameraCentered = false;
     this.recenterPending = false;
+    if (this.hasInitializedBefore) this.needsWorldRefresh = true;
+    this.hasInitializedBefore = true;
     this.initialized = true;
   }
 
@@ -128,7 +133,9 @@ class SnowDepthFieldImpl {
     if (backend.prepared === false) return;
     if (snowballPosition.lengthSq() < 1e-8) return;
 
+    if (this.needsWorldRefresh && this.snowCameraCentered) this.refreshWorld();
     backend.flush();
+    backend.update?.();
     if (!this.snowCameraCentered) {
       this.activateCamera(snowballPosition);
       return;
@@ -154,7 +161,7 @@ class SnowDepthFieldImpl {
 
   stampTrail(fromWorld: THREE.Vector3, toWorld: THREE.Vector3, radius: number): void {
     const backend = this.backend;
-    if (!this.initialized || !backend || radius <= 0) return;
+    if (radius <= 0) return;
 
     const event: SnowTrailEvent = {
       fromWorld,
@@ -173,7 +180,8 @@ class SnowDepthFieldImpl {
       this.configValue.trailSubdivisionRatio,
       this.configValue.brushHardness,
     );
-    backend.stampTrail(event);
+    if (this.initialized && backend) backend.stampTrail(event);
+    else this.needsWorldRefresh = true;
   }
 
   hasSnowAt(worldPosition: THREE.Vector3): boolean {
@@ -189,19 +197,53 @@ class SnowDepthFieldImpl {
     return SnowChunkStore.sample(worldPosition.x, worldPosition.y, worldPosition.z);
   }
 
-  clearSnowArea(centerWorld: THREE.Vector3, radius: number): void {
-    if (radius <= 0) return;
-    const clearRadius = radius * 1.35;
-    SnowChunkStore.restorePoint(
-      centerWorld.x,
-      centerWorld.y,
-      centerWorld.z,
-      clearRadius,
-    );
-    if (!this.initialized || !this.backend || !this.snowCameraCentered) return;
+  resetWorld(): void {
+    SnowChunkStore.resetAll();
+    this.needsWorldRefresh = false;
+    if (this.initialized && this.backend && this.snowCameraCentered) {
+      this.refreshWorld();
+    }
+  }
+
+  refreshWorld(chunks?: readonly number[]): void {
+    if (chunks && this.snowCameraCentered && !snowProjectionTouchesChunks(this.activeProjection.center, this.configValue.orthoHalfSize, chunks)
+      && (!this.recenterPending || !snowProjectionTouchesChunks(this.pendingProjection.center, this.configValue.orthoHalfSize, chunks))) return;
+    if (!this.initialized || !this.backend || !this.snowCameraCentered
+      || this.backend.prepared === false) {
+      this.needsWorldRefresh = true;
+      return;
+    }
     this.backend.refresh(this.activeProjection);
-    this.snowDepthUniform.value = this.backend.texture;
-    this.snowDepthNode.value = this.backend.texture;
+    this.needsWorldRefresh = false;
+  }
+
+  clearSnowArea(centerWorld: THREE.Vector3, radius: number): void {
+    this.clearSnowAreas([{ centerWorld, radius }]);
+  }
+
+  clearSnowAreas(areas: ReadonlyArray<{ centerWorld: THREE.Vector3; radius: number }>, flush = true): void {
+    const restoreEvents: SnowTrailEvent[] = [];
+    for (const { centerWorld, radius } of areas) {
+      if (radius <= 0) continue;
+      const clearRadius = radius;
+      SnowChunkStore.restorePoint(
+        centerWorld.x,
+        centerWorld.y,
+        centerWorld.z,
+        clearRadius,
+      );
+      restoreEvents.push({
+        fromWorld: centerWorld,
+        toWorld: centerWorld,
+        radius: clearRadius,
+        hardness: this.configValue.brushHardness,
+      });
+    }
+    if (restoreEvents.length === 0) return;
+    if (!this.initialized || !this.backend || !this.snowCameraCentered) return;
+    if (this.backend.prepared === false) return;
+    for (const event of restoreEvents) this.backend.restoreSnow(event);
+    if (flush) this.backend.flush();
   }
 
   dispose(renderer?: WebGPURenderer): void {
@@ -213,6 +255,7 @@ class SnowDepthFieldImpl {
     this.pendingSnowCamera = null;
     this.snowCameraCentered = false;
     this.recenterPending = false;
+    this.needsWorldRefresh = false;
     this.initialized = false;
     this.snowDepthUniform.value = this.fallbackTexture;
     this.snowDepthNode.value = this.fallbackTexture;
@@ -222,6 +265,10 @@ class SnowDepthFieldImpl {
     if (!this.snowCamera || !this.backend) return;
     this.configureProjection(this.snowCamera, snowballPosition, this.activeProjection);
     this.backend.activate(this.activeProjection);
+    if (this.needsWorldRefresh) {
+      this.backend.refresh(this.activeProjection);
+      this.needsWorldRefresh = false;
+    }
     this.snowCameraCentered = true;
   }
 

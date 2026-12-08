@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode }
 import { useFrame, useThree } from '@react-three/fiber';
 import type { WebGPURenderer } from 'three/webgpu';
 import { readRendererCapabilities } from '../renderer/rendererCapabilities';
-import { resolveGraphicsSettings } from './resolveGraphicsSettings';
+import { resolveGraphicsSettings, resizeEffectiveGraphics } from './resolveGraphicsSettings';
 import { useGraphicsSettingsStore } from './useGraphicsSettingsStore';
 import { GraphicsRuntimeContext } from './GraphicsRuntimeContext';
 import type { EffectiveGraphics } from './types';
@@ -37,8 +37,12 @@ function createSession(renderer: WebGPURenderer, id: string, revision: number, e
   const checks: Promise<void>[] = [];
   const device = (renderer.backend as unknown as { device?: ValidationDevice }).device;
   const fail = (error: unknown) => {
+    if (failed) return;
     failed = true;
-    if (active) useGraphicsSettingsStore.getState().failApply(revision, error);
+    if (active) {
+      console.error('[Graphics runtime] Application failed', error);
+      useGraphicsSettingsStore.getState().failApply(revision, error);
+    }
   };
   return {
     effective,
@@ -60,7 +64,7 @@ function createSession(renderer: WebGPURenderer, id: string, revision: number, e
         }
       }
     },
-    rendered: () => {
+    rendered: (viewportEffective = effective) => {
       frames += 1;
       if (submitted || failed || frames < 2) return;
       submitted = true;
@@ -68,7 +72,7 @@ function createSession(renderer: WebGPURenderer, id: string, revision: number, e
       void Promise.all([...checks, device?.queue.onSubmittedWorkDone()]).then(() => {
         if (!active || failed) return;
         checks.length = 0;
-        useGraphicsSettingsStore.getState().reportRuntime(id, revision, effective);
+        useGraphicsSettingsStore.getState().reportRuntime(id, revision, viewportEffective);
       }).catch(fail);
     },
   };
@@ -85,12 +89,17 @@ export default function GraphicsRuntimeBridge({ children, scope = 'game' }: {
   const deviceDpr = useSyncExternalStore(subscribeDpr, () => window.devicePixelRatio, () => 1);
   const requested = useGraphicsSettingsStore((state) => state.requested);
   const revision = useGraphicsSettingsStore((state) => state.revision);
-  const effective = useMemo(() => resolveGraphicsSettings(requested, {
+  // Size is target allocation state, not a new graphics application. Keep the
+  // validation session and shader settings alive throughout a window resize.
+  const baseEffective = useMemo(() => resolveGraphicsSettings(requested, {
     backend: capabilities.backend, maxTextureSize: capabilities.limits.maxTextureSize,
-    deviceDpr, width: size.width, height: size.height, scope,
+    deviceDpr, width: 1, height: 1, scope,
     postprocessingDisabled: new URLSearchParams(window.location.search).get('postprocessing') === 'false',
-  }), [requested, capabilities, deviceDpr, size.width, size.height, scope]);
-  const session = useMemo(() => createSession(renderer, id, revision, effective), [renderer, id, revision, effective]);
+  }), [requested, capabilities, deviceDpr, scope]);
+  const effective = useMemo(() => resizeEffectiveGraphics(baseEffective, size.width, size.height,
+    capabilities.limits.maxTextureSize ?? 2048), [baseEffective, size.width, size.height, capabilities]);
+  const session = useMemo(() => createSession(renderer, id, revision, baseEffective), [renderer, id, revision, baseEffective]);
+  const runtime = useMemo(() => ({ effective, run: session.run, rendered: () => session.rendered(effective) }), [session, effective]);
 
   useLayoutEffect(() => useGraphicsSettingsStore.getState().registerRuntime(id), [id]);
   useLayoutEffect(() => {
@@ -106,8 +115,8 @@ export default function GraphicsRuntimeBridge({ children, scope = 'game' }: {
   }, [session, setDpr, effective.dpr, viewport.dpr]);
 
   useFrame(({ scene, camera }) => {
-    if (scope === 'menu' && session.run(() => gl.render(scene, camera))) session.rendered();
+    if (scope === 'menu' && session.run(() => gl.render(scene, camera))) runtime.rendered();
   }, scope === 'menu' ? 1 : 0);
 
-  return <GraphicsRuntimeContext.Provider value={session}>{children}</GraphicsRuntimeContext.Provider>;
+  return <GraphicsRuntimeContext.Provider value={runtime}>{children}</GraphicsRuntimeContext.Provider>;
 }

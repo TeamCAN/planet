@@ -3,16 +3,21 @@ import * as THREE from "three";
 import { CharacterRef } from "@/core/traits/CharacterRef";
 import { IsPlayer } from "@/core/traits/IsPlayer";
 import { ThrowableRef } from "@/core/traits/ThrowableRef";
-import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
+import { canPerformNetworkActivity, useNetworkStore } from "@/features/network/stores/useNetworkStore";
 import { useGrenadeStore } from "@/features/weapon/stores/useGrenadeStore";
 import { THROWABLE_DEFS } from "@/features/weapon/throwableDefs";
 import { computeGrenadeThrowKinematics } from "@/features/weapon/utils/computeGrenadeThrowKinematics";
 
+const GRENADE_ID_PREFIX = Date.now().toString(36);
 const _spawnPosition = new THREE.Vector3();
 const _velocity = new THREE.Vector3();
 const _throwKinematics = { position: _spawnPosition, velocity: _velocity };
 
 export function updateThrowableSystem(world: World) {
+  if (!canPerformNetworkActivity()) {
+    world.query(ThrowableRef).updateEach(([throwable]) => { throwable.isCooking = false; throwable.cookStartedAt = 0; });
+    return;
+  }
   const now = performance.now();
 
   world.query(IsPlayer, CharacterRef, ThrowableRef).updateEach(([, character, throwable]) => {
@@ -50,7 +55,8 @@ export function updateThrowableSystem(world: World) {
     const cookedFuseMs = cookedMs < def.tapThresholdMs ? 0 : Math.min(cookedMs, def.cookMaxMs);
     const remainingFuseMs = Math.max(0, def.fuseTimeMs - cookedFuseMs);
     const ownerPeerId = useNetworkStore.getState().playerId || "local";
-    const grenadeId = `${ownerPeerId}:${throwable.throwSequence}`;
+    // throwSequence는 리스폰하면 1부터 다시 세므로, 접두사를 붙여 이전 생의 수류탄과 id가 겹치지 않게 한다.
+    const grenadeId = `${ownerPeerId}:${GRENADE_ID_PREFIX}:${throwable.throwSequence}`;
     const request = {
       grenadeId,
       ownerPeerId,

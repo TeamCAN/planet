@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Group, Mesh, Scene } from 'three';
+import { DirectionalLight, Group, Mesh, Scene } from 'three';
 import { isGameplayBackgroundObject, withGameplayBackground } from '../features/graphic/gpuPreparation/gameplayBackgroundPreparation';
 
 const scene = new Scene();
@@ -12,6 +12,9 @@ gameplay.visible = false;
 const cloud = new Mesh();
 gameplay.add(cloud);
 scene.add(lobby, gameplay);
+const fill = new DirectionalLight(); fill.name = 'planet-select-camera-fill';
+const lobbyMoon = new DirectionalLight(); lobbyMoon.name = 'lobby-moon-light';
+scene.add(fill, lobbyMoon);
 const celestial = new Group();
 celestial.name = 'gameplay-celestials';
 celestial.visible = false;
@@ -25,12 +28,16 @@ const fence = withGameplayBackground(scene, celestialScene, () => {
   assert.equal(lobby.visible, false);
   assert.equal(celestial.visible, true);
   assert.equal(moon.visible, true);
+  assert.equal(fill.visible, false, 'prewarm must exclude the selection fill light, as gameplay does');
+  assert.equal(lobbyMoon.visible, false);
   return new Promise<void>((resolve) => { complete = resolve; });
 });
 assert.equal(gameplay.visible, false);
 assert.equal(lobby.visible, true);
 assert.equal(celestial.visible, false);
 assert.equal(moon.visible, false);
+assert.equal(fill.visible, true, 'lobby light state must be restored before the GPU fence');
+assert.equal(lobbyMoon.visible, true);
 assert.equal(isGameplayBackgroundObject(cloud), true);
 assert.equal(isGameplayBackgroundObject(lobby), false);
 complete();
@@ -39,4 +46,6 @@ assert.throws(() => withGameplayBackground(scene, celestialScene, () => { throw 
 assert.equal(gameplay.visible, false);
 assert.equal(lobby.visible, true);
 assert.equal(moon.visible, false);
+assert.equal(fill.visible, true);
+assert.equal(lobbyMoon.visible, true);
 console.log('PASS: gameplay sky preparation restores visibility before GPU fences and after failures');

@@ -1,0 +1,485 @@
+{
+  "capturedAt": "2026-11-01T07:16:43.226Z",
+  "focus": [
+    {
+      "name": "baseline",
+      "frames": 721,
+      "cpuMeanMs": 3.471844659764294,
+      "cpuP95Ms": 4.199999988079071,
+      "frameMeanMs": 5.550346740621469,
+      "frameP95Ms": 5.600000000000364,
+      "drawsPerFrame": {
+        "main:terrain": 8,
+        "shadow:vegetation": 28,
+        "main:vegetation": 17,
+        "main:grass": 1,
+        "main:water": 5,
+        "main:other": 1
+      },
+      "sections": {
+        "Planet culling tick": {
+          "meanMs": 0.008876559473109146,
+          "p95": 0.09999996423721313
+        },
+        "Physics bridge": {
+          "meanMs": 0.1332870991319294,
+          "p95": 0.20000004768371582
+        },
+        "Physics events": {
+          "meanMs": 0.0012482664290810424,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.23106796086743867,
+          "p95": 0.5
+        },
+        "Shadow/aux render inclusive": {
+          "meanMs": 2.0059639391555204,
+          "p95": 2.5
+        },
+        "Shadow/aux render": {
+          "meanMs": 2.0054091541677836,
+          "p95": 2.5
+        },
+        "planet-csm-shadow-0": {
+          "meanMs": 0.9922330103370254,
+          "p95": 1.300000011920929
+        },
+        "planet-csm-shadow-1": {
+          "meanMs": 0.5668515944943845,
+          "p95": 0.7000000476837158
+        },
+        "planet-csm-shadow-2": {
+          "meanMs": 0.4463245493363739,
+          "p95": 0.6000000238418579
+        },
+        "Main view render inclusive": {
+          "meanMs": 3.1619972268354544,
+          "p95": 3.800000011920929
+        },
+        "Main view render": {
+          "meanMs": 1.1550624137447214,
+          "p95": 1.4000000357627869
+        },
+        "Physics step": {
+          "meanMs": 0.07142857101522437,
+          "p95": 0.30000001192092896
+        },
+        "Planet culling": {
+          "meanMs": 0.004576976107492857,
+          "p95": 0
+        }
+      }
+    },
+    {
+      "name": "no-vegetation",
+      "frames": 720,
+      "cpuMeanMs": 2.1486111097865637,
+      "cpuP95Ms": 2.799999952316284,
+      "frameMeanMs": 5.552083333316776,
+      "frameP95Ms": 5.600000000002183,
+      "drawsPerFrame": {
+        "main:terrain": 8,
+        "main:grass": 1,
+        "main:water": 5,
+        "main:other": 1
+      },
+      "sections": {
+        "Planet culling tick": {
+          "meanMs": 0.00916666661699613,
+          "p95": 0.10000002384185791
+        },
+        "Physics bridge": {
+          "meanMs": 0.13138888974984486,
+          "p95": 0.20000004768371582
+        },
+        "Physics events": {
+          "meanMs": 0.0011111111276679568,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.21611111097865635,
+          "p95": 0.40000003576278687
+        },
+        "Shadow/aux render inclusive": {
+          "meanMs": 1.1190277788374159,
+          "p95": 1.5999999642372131
+        },
+        "Shadow/aux render": {
+          "meanMs": 1.1187500011589793,
+          "p95": 1.5999999642372131
+        },
+        "planet-csm-shadow-0": {
+          "meanMs": 0.3659722223877907,
+          "p95": 0.5999999642372131
+        },
+        "planet-csm-shadow-1": {
+          "meanMs": 0.3801388891206847,
+          "p95": 0.5999999642372131
+        },
+        "planet-csm-shadow-2": {
+          "meanMs": 0.3726388896505038,
+          "p95": 0.5
+        },
+        "Main view render inclusive": {
+          "meanMs": 1.8608333305352265,
+          "p95": 2.400000035762787
+        },
+        "Main view render": {
+          "meanMs": 0.7415277738538053,
+          "p95": 1
+        },
+        "Physics step": {
+          "meanMs": 0.06347222146060731,
+          "p95": 0.2999999523162842
+        },
+        "Planet culling": {
+          "meanMs": 0.00444444434510337,
+          "p95": 0
+        }
+      }
+    },
+    {
+      "name": "baseline",
+      "frames": 720,
+      "cpuMeanMs": 2.870416667726305,
+      "cpuP95Ms": 3.5,
+      "frameMeanMs": 5.551805555538997,
+      "frameP95Ms": 5.69999999999709,
+      "drawsPerFrame": {
+        "main:terrain": 8,
+        "shadow:vegetation": 28,
+        "main:vegetation": 17,
+        "main:grass": 1,
+        "main:water": 5,
+        "main:other": 1
+      },
+      "sections": {
+        "Planet culling tick": {
+          "meanMs": 0.006666666517655055,
+          "p95": 0.09999996423721313
+        },
+        "Physics bridge": {
+          "meanMs": 0.13541666832235125,
+          "p95": 0.20000004768371582
+        },
+        "Physics events": {
+          "meanMs": 0.0013888887233204311,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.2198611138595475,
+          "p95": 0.40000003576278687
+        },
+        "Shadow/aux render inclusive": {
+          "meanMs": 1.604444443434477,
+          "p95": 2
+        },
+        "Shadow/aux render": {
+          "meanMs": 1.603888887912035,
+          "p95": 2
+        },
+        "planet-csm-shadow-0": {
+          "meanMs": 0.7523611118396123,
+          "p95": 1.0999999642372131
+        },
+        "planet-csm-shadow-1": {
+          "meanMs": 0.4647222224209044,
+          "p95": 0.6000000238418579
+        },
+        "planet-csm-shadow-2": {
+          "meanMs": 0.3868055536515183,
+          "p95": 0.5
+        },
+        "Main view render inclusive": {
+          "meanMs": 2.5858333327704006,
+          "p95": 3.199999988079071
+        },
+        "Main view render": {
+          "meanMs": 0.980555555721124,
+          "p95": 1.2999999523162842
+        },
+        "Physics step": {
+          "meanMs": 0.059305556366841,
+          "p95": 0.20000004768371582
+        },
+        "Planet culling": {
+          "meanMs": 0.0033333333002196416,
+          "p95": 0
+        }
+      }
+    },
+    {
+      "name": "no-shadows",
+      "frames": 721,
+      "cpuMeanMs": 2.2991678236923008,
+      "cpuP95Ms": 2.800000011920929,
+      "frameMeanMs": 5.552011095650816,
+      "frameP95Ms": 5.600000000002183,
+      "drawsPerFrame": {
+        "main:terrain": 8,
+        "main:vegetation": 17,
+        "main:grass": 1,
+        "main:water": 5,
+        "main:other": 1
+      },
+      "sections": {
+        "Planet culling tick": {
+          "meanMs": 0.007073509213663173,
+          "p95": 0.09999996423721313
+        },
+        "Physics bridge": {
+          "meanMs": 0.13245492388239846,
+          "p95": 0.20000004768371582
+        },
+        "Physics events": {
+          "meanMs": 0.0011095700581427587,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.21719833567800534,
+          "p95": 0.40000003576278687
+        },
+        "Shadow/aux render inclusive": {
+          "meanMs": 1.0314840483433991,
+          "p95": 1.399999976158142
+        },
+        "Shadow/aux render": {
+          "meanMs": 1.0314840484260686,
+          "p95": 1.399999976158142
+        },
+        "planet-csm-shadow-0": {
+          "meanMs": 0.3382801646663809,
+          "p95": 0.5
+        },
+        "planet-csm-shadow-1": {
+          "meanMs": 0.35312066503106804,
+          "p95": 0.5
+        },
+        "planet-csm-shadow-2": {
+          "meanMs": 0.3400832187286197,
+          "p95": 0.5
+        },
+        "Main view render inclusive": {
+          "meanMs": 2.011789182105441,
+          "p95": 2.5
+        },
+        "Main view render": {
+          "meanMs": 0.9793342597441601,
+          "p95": 1.2000000476837158
+        },
+        "Physics step": {
+          "meanMs": 0.05894590887381862,
+          "p95": 0.20000004768371582
+        },
+        "Planet culling": {
+          "meanMs": 0.0038834953275037705,
+          "p95": 0
+        }
+      }
+    },
+    {
+      "name": "baseline",
+      "frames": 720,
+      "cpuMeanMs": 2.93694444588489,
+      "cpuP95Ms": 3.700000047683716,
+      "frameMeanMs": 5.551111111061436,
+      "frameP95Ms": 5.600000000002183,
+      "drawsPerFrame": {
+        "main:terrain": 8,
+        "shadow:vegetation": 28,
+        "main:vegetation": 17,
+        "main:grass": 1,
+        "main:water": 5,
+        "main:other": 1
+      },
+      "sections": {
+        "Planet culling tick": {
+          "meanMs": 0.008194444411330753,
+          "p95": 0.09999996423721313
+        },
+        "Physics bridge": {
+          "meanMs": 0.12888888840874035,
+          "p95": 0.20000004768371582
+        },
+        "Physics events": {
+          "meanMs": 0.0015277780592441558,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.21416666640175713,
+          "p95": 0.40000003576278687
+        },
+        "Shadow/aux render inclusive": {
+          "meanMs": 1.6631944425404073,
+          "p95": 2.199999988079071
+        },
+        "Shadow/aux render": {
+          "meanMs": 1.6615277759730815,
+          "p95": 2.200000047683716
+        },
+        "planet-csm-shadow-0": {
+          "meanMs": 0.7949999990562598,
+          "p95": 1.199999988079071
+        },
+        "planet-csm-shadow-1": {
+          "meanMs": 0.4737500000331137,
+          "p95": 0.699999988079071
+        },
+        "planet-csm-shadow-2": {
+          "meanMs": 0.39277777688370813,
+          "p95": 0.5
+        },
+        "Main view render inclusive": {
+          "meanMs": 2.6541666673289406,
+          "p95": 3.5
+        },
+        "Main view render": {
+          "meanMs": 0.9915277800626225,
+          "p95": 1.2999999523162842
+        },
+        "Planet culling": {
+          "meanMs": 0.003611110895872116,
+          "p95": 0
+        },
+        "Physics step": {
+          "meanMs": 0.06305555527408918,
+          "p95": 0.20000004768371582
+        }
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "refresh20Hz": false,
+      "packets": 0,
+      "dispatchMs": 0,
+      "colorWrites": 5,
+      "firstItemIdentityPreserved": true,
+      "name": "baseline",
+      "frames": 630,
+      "cpuMeanMs": 0.16619047503622753,
+      "cpuP95Ms": 0.30000001192092896,
+      "frameMeanMs": 5.5552380952570175,
+      "frameP95Ms": 5.600000000005821,
+      "drawsPerFrame": {
+        "main:other": 1
+      },
+      "sections": {
+        "Physics step": {
+          "meanMs": 0.0066666658908601795,
+          "p95": 0.09999996423721313
+        },
+        "Physics bridge": {
+          "meanMs": 0.0007936508882613409,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.0011111111867995488,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.01523809414061289,
+          "p95": 0.10000002384185791
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.11444444400923592,
+          "p95": 0.20000004768371582
+        },
+        "Main view render": {
+          "meanMs": 0.11317460290969364,
+          "p95": 0.19999998807907104
+        }
+      }
+    },
+    {
+      "refresh20Hz": true,
+      "packets": 73,
+      "dispatchMs": 2.3000001311302185,
+      "colorWrites": 0,
+      "firstItemIdentityPreserved": true,
+      "name": "baseline",
+      "frames": 630,
+      "cpuMeanMs": 0.1474603160979256,
+      "cpuP95Ms": 0.20000004768371582,
+      "frameMeanMs": 5.555238095181324,
+      "frameP95Ms": 5.600000000005821,
+      "drawsPerFrame": {
+        "main:other": 1
+      },
+      "sections": {
+        "Physics step": {
+          "meanMs": 0.004285714550623818,
+          "p95": 0
+        },
+        "Physics bridge": {
+          "meanMs": 0.0003174603931487553,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.000952380895614624,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.010952380914536734,
+          "p95": 0.10000002384185791
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.10825396691049849,
+          "p95": 0.19999998807907104
+        },
+        "Main view render": {
+          "meanMs": 0.10650793531584361,
+          "p95": 0.19999998807907104
+        }
+      }
+    },
+    {
+      "refresh20Hz": false,
+      "packets": 0,
+      "dispatchMs": 0,
+      "colorWrites": 0,
+      "firstItemIdentityPreserved": true,
+      "name": "baseline",
+      "frames": 630,
+      "cpuMeanMs": 0.15126984176181613,
+      "cpuP95Ms": 0.20000004768371582,
+      "frameMeanMs": 5.555396825358981,
+      "frameP95Ms": 5.600000000005821,
+      "drawsPerFrame": {
+        "main:other": 1
+      },
+      "sections": {
+        "Physics step": {
+          "meanMs": 0.005396824980538989,
+          "p95": 0.09999996423721313
+        },
+        "Physics bridge": {
+          "meanMs": 0.0006349205970764161,
+          "p95": 0
+        },
+        "Physics events": {
+          "meanMs": 0.000952380895614624,
+          "p95": 0
+        },
+        "Physics total": {
+          "meanMs": 0.013174602625862,
+          "p95": 0.10000002384185791
+        },
+        "Main view render inclusive": {
+          "meanMs": 0.10904761988019186,
+          "p95": 0.20000004768371582
+        },
+        "Main view render": {
+          "meanMs": 0.1073015880963159,
+          "p95": 0.20000004768371582
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "High-settings isolated WebGPU fixtures; not full TPS FPS.",
+    "Repeated map baselines address drift in the first audit. Render omissions are not equivalent to a complete feature optimization.",
+    "256 unchanged item snapshots at 20 Hz is a synthetic upper-bound update stream; actual server item updates are dirty-state driven."
+  ]
+}

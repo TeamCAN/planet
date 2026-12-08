@@ -1,50 +1,43 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useWorld } from 'koota/react';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import { CharacterRef } from '@/core/traits/CharacterRef';
 import { IsPlayer } from '@/core/traits/IsPlayer';
 import Geometry from '@/features/planet/Geometry';
-import { getBiomeAtIntersection } from './biomeQuery';
+import { BiomeId } from './types';
+import { getSharedTerrainSurfaceIndex, type TerrainSurfaceSample } from '@/features/planet/terrainSurfaceIndex';
 import { biomeManager } from './BiomeManager';
+import { isCpuFrameProfilerActive, recordCpuSection } from '@/global/utils/cpuFrameProfiler';
 
 const CHECK_INTERVAL_SECONDS = 0.25;
-const raycaster = new THREE.Raycaster();
-const rayOrigin = new THREE.Vector3();
-const rayDirection = new THREE.Vector3();
 
-// Tracks the biome beneath the local player: throttled raycast against the terrain mesh
-// classifies which biome is underfoot, and BiomeManager runs onEnter/onStay/onExit for it.
-export default function PlayerBiomeTracker() {
+export default function PlayerBiomeTracker({ terrain }: { terrain?: readonly THREE.BufferGeometry[] }) {
   const world = useWorld();
   const lastCheckedAt = useRef(0);
 
-  const terrainMeshes = useMemo(() => {
-    const geometry = new Geometry();
-    return geometry.snowyPlanetGeometry.map((chunk) => new THREE.Mesh(chunk));
-  }, []);
+  const surfaceIndex = useMemo(() => {
+    const chunks = terrain ?? new Geometry().snowyPlanetGeometry;
+    return getSharedTerrainSurfaceIndex(chunks);
+  }, [terrain]);
+  const sample = useRef<TerrainSurfaceSample>({ position: [0, 0, 0], normal: [0, 0, 0], triangleRef: -1, biomeId: BiomeId.Snow, biomeWeights: [1, 0, 0, 0] });
 
   useFrame(({ clock }, delta) => {
     const now = clock.elapsedTime;
     if (now - lastCheckedAt.current >= CHECK_INTERVAL_SECONDS) {
+      const profiling = isCpuFrameProfilerActive();
+      const startedAt = profiling ? performance.now() : 0;
       lastCheckedAt.current = now;
 
       world.query(IsPlayer, CharacterRef).updateEach(([, character]) => {
         const position = character.position;
-        rayOrigin.set(position.x, position.y, position.z);
-        if (rayOrigin.lengthSq() === 0) return;
-
-        rayDirection.copy(rayOrigin).normalize().negate();
-        raycaster.set(rayOrigin, rayDirection);
-
-        const hit = raycaster.intersectObjects(terrainMeshes, false)[0];
+        const radius = Math.hypot(position.x, position.y, position.z);
+        if (radius === 0) return;
+        const hit = surfaceIndex.sampleInto(position.x, position.y, position.z, radius, sample.current);
         if (!hit) return;
-
-        const biome = getBiomeAtIntersection(hit);
-        if (!biome) return;
-
-        biomeManager.transitionTo(biome.id, world);
+        biomeManager.transitionTo(hit.biomeId, world);
       });
+      if (profiling) recordCpuSection('Biome terrain raycast', performance.now() - startedAt);
     }
 
     biomeManager.update(world, delta);

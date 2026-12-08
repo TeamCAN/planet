@@ -1,5 +1,5 @@
-import { useRef, useEffect } from 'react';
-import { RigidBody, RapierRigidBody, CapsuleCollider } from '@react-three/rapier';
+import { useRef, useEffect, useLayoutEffect } from 'react';
+import { RigidBody, RapierRigidBody, CapsuleCollider, type RapierCollider } from '@react-three/rapier';
 import { useFrame } from '@react-three/fiber';
 import { useShallow } from 'zustand/react/shallow';
 import * as THREE from 'three';
@@ -21,7 +21,13 @@ import {
     ProceduralPlayerModel,
 } from '@/features/player/components/ProceduralPlayerModel';
 import { getPlayerColor } from '@/features/player/playerColor';
+import { useNetworkStore } from '@/features/network/stores/useNetworkStore';
 import type { NetworkTransform } from '@/features/network/types';
+import { StunStars } from '@/features/graphic/effects/StunStars';
+import { useRemotePlayerStore } from './stores/useRemotePlayerStore';
+import { useSpawnProtectionStore } from '@/features/spawn/stores/useSpawnProtectionStore';
+import { applyBodyScale, clampBodyScale } from '@/features/player/bodyScale';
+import { registerRemoteAvatar, type RemoteAvatarVisualState } from './remoteAvatarCulling';
 
 const _remoteUp = new THREE.Vector3();
 const _remoteForward = new THREE.Vector3();
@@ -35,6 +41,7 @@ const _proneScale = new THREE.Vector3(
     playerSettings.proneVisualScale.z,
 );
 const _visualOffset = new THREE.Vector3();
+const _targetScale = new THREE.Vector3();
 const MIN_FORWARD_LENGTH_SQ = 0.000001;
 const MAX_REMOTE_ANIMATION_SPEED = 22;
 
@@ -42,17 +49,24 @@ const MAX_REMOTE_ANIMATION_SPEED = 22;
 interface RemotePlayerProps {
     peerId: string;
     initialTransform: NetworkTransform;
+    active?: boolean;
 }
 
 // 보간(interpolation) 속도 조절 상수
 // 값이 클수록 빠르게 목표 위치에 도달 (0~1 사이 권장)
 const INTERPOLATION_DAMPING = 13.4;
+// Farther than any player covers between two transforms, even dashing or knocked back.
+const TELEPORT_DISTANCE_SQ = 25 * 25;
 
 function RemoteSnowballSlot({ peerId }: { peerId: string }) {
     const shape = useRemoteSnowballStore(useShallow((state) => {
         const snowball = state.snowballs[peerId];
         return snowball
-            ? { snowballId: snowball.snowballId, radius: snowball.radius }
+            ? {
+                snowballId: snowball.snowballId,
+                radius: snowball.radius,
+                isInvulnerable: snowball.isInvulnerable === true,
+            }
             : null;
     }));
     if (!shape) return null;
@@ -61,6 +75,7 @@ function RemoteSnowballSlot({ peerId }: { peerId: string }) {
             ownerPeerId={peerId}
             snowballId={shape.snowballId}
             radius={shape.radius}
+            isInvulnerable={shape.isInvulnerable}
             parented
         />
     );
@@ -68,12 +83,24 @@ function RemoteSnowballSlot({ peerId }: { peerId: string }) {
 
 // Renders a remote player's kinematic rigid body, smoothly interpolating toward the latest
 // network transform each frame and exposing the interpolated pose via the shared registry.
-export default function RemotePlayerRenderer({ peerId, initialTransform }: RemotePlayerProps) {
+export default function RemotePlayerRenderer({ peerId, initialTransform, active = true }: RemotePlayerProps) {
+    const appearance = useRemotePlayerStore(state => state.remotePlayers[peerId]?.appearance ?? initialTransform.appearance);
+    const playerColors = useNetworkStore(state => state.playerColors);
     const { position, rotation } = initialTransform;
     // groupRef 대신 rbRef를 중심으로 제어합니다.
     const rbRef = useRef<RapierRigidBody>(null);
+    const colliderRef = useRef<RapierCollider>(null);
     const nameMeta = useNameTagStore(state => state.nameTags[peerId]);
     const displayName = nameMeta?.displayName ?? peerId.slice(0, 8);
+    const isInvulnerable = useRemoteSnowballStore(
+        state => state.snowballs[peerId]?.isInvulnerable === true,
+    );
+    const isSpawnProtected = useSpawnProtectionStore(state => state.protectedPlayers[peerId] === true);
+    const isDead = useRemotePlayerStore(state => state.remoteHealth[peerId]?.hp === 0);
+
+    useEffect(() => {
+        colliderRef.current?.setEnabled(!isDead);
+    }, [isDead]);
 
     const targetPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
     const currentPositionRef = useRef(new THREE.Vector3(position.x, position.y, position.z));
@@ -84,11 +111,19 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
     const previousPositionRef = useRef<THREE.Vector3 | null>(null);
     const motionSpeedRef = useRef(0);
     const isProneRef = useRef(initialTransform.isProne ?? false);
+    const bodyScaleRef = useRef(clampBodyScale(initialTransform.bodyScale));
 
     const meshRef = useRef<THREE.Group>(null);
+    const avatarRef = useRef<THREE.Group>(null);
+    const visualStateRef = useRef<RemoteAvatarVisualState>({ visible: true, animationInterval: 0 });
+    useLayoutEffect(() => {
+        if (!avatarRef.current) return;
+        return registerRemoteAvatar(avatarRef.current, () => active, visualStateRef.current, () => remoteInterpolatedPositions.get(peerId));
+    }, [active, peerId]);
     usePlanetLightBounceEntity(meshRef);
      // 플레이어 입장 시 dissolve 효과로 등장
     useDissolveEntry(meshRef, {
+      enabled: active,
       duration: 3.0,
       freq: 4.0,
       edgeIntensity: 2.0,
@@ -120,11 +155,22 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
                 latestTransform.rotation.w,
             );
             isProneRef.current = latestTransform.isProne ?? false;
+            bodyScaleRef.current = clampBodyScale(latestTransform.bodyScale);
         }
 
-        const interpolationAlpha = 1 - Math.exp(-delta * INTERPOLATION_DAMPING);
-        currentPositionRef.current.lerp(targetPositionRef.current, interpolationAlpha);
-        currentRotationRef.current.slerp(targetRotationRef.current, interpolationAlpha);
+        // A jump this large is a respawn or recovery teleport, not movement: snap instead of
+        // gliding across the planet for the next second.
+        const teleported = currentPositionRef.current.distanceToSquared(targetPositionRef.current) > TELEPORT_DISTANCE_SQ;
+        if (teleported) {
+            currentPositionRef.current.copy(targetPositionRef.current);
+            currentRotationRef.current.copy(targetRotationRef.current);
+            previousPositionRef.current?.copy(targetPositionRef.current);
+            motionSpeedRef.current = 0;
+        } else {
+            const interpolationAlpha = 1 - Math.exp(-delta * INTERPOLATION_DAMPING);
+            currentPositionRef.current.lerp(targetPositionRef.current, interpolationAlpha);
+            currentRotationRef.current.slerp(targetRotationRef.current, interpolationAlpha);
+        }
 
         if (previousPositionRef.current && delta > 0) {
             const measuredSpeed = Math.min(
@@ -171,14 +217,21 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
         surfaceRotationRef.current.copy(_remoteLookObject.quaternion);
 
         if (rbRef.current) {
-            rbRef.current.setNextKinematicTranslation(currentPositionRef.current);
-            rbRef.current.setNextKinematicRotation(surfaceRotationRef.current);
+            if (teleported) {
+                // A kinematic step across the planet would sweep (and shove) everything in between.
+                rbRef.current.setTranslation(currentPositionRef.current, true);
+                rbRef.current.setRotation(surfaceRotationRef.current, true);
+            } else {
+                rbRef.current.setNextKinematicTranslation(currentPositionRef.current);
+                rbRef.current.setNextKinematicRotation(surfaceRotationRef.current);
+            }
         }
 
         if (meshRef.current) {
-            const targetScale = isProneRef.current ? _proneScale : _standingScale;
-            meshRef.current.scale.lerp(targetScale, 1 - Math.exp(-delta * 14));
+            _targetScale.copy(isProneRef.current ? _proneScale : _standingScale);
             _visualOffset.set(0, isProneRef.current ? playerSettings.proneVisualYOffset : 0, 0);
+            applyBodyScale(_targetScale, _visualOffset, bodyScaleRef.current);
+            meshRef.current.scale.lerp(_targetScale, 1 - Math.exp(-delta * 14));
             meshRef.current.position.lerp(_visualOffset, 1 - Math.exp(-delta * 14));
         }
 
@@ -204,26 +257,39 @@ export default function RemotePlayerRenderer({ peerId, initialTransform }: Remot
             type="kinematicPosition"
             colliders={false}
             enabledRotations={[true, true, true]}
-            collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
+            collisionGroups={isInvulnerable
+                ? COLLISION_GROUPS.REMOTE_PLAYER_INVULNERABLE
+                : COLLISION_GROUPS.REMOTE_PLAYER}
             userData={{ peerId }}
         >
             <CapsuleCollider
+                ref={colliderRef}
                 args={[playerSettings.standingCollider.halfHeight, playerSettings.standingCollider.radius]}
                 friction={playerSettings.colliderFriction}
-                collisionGroups={COLLISION_GROUPS.REMOTE_PLAYER}
+                collisionGroups={isInvulnerable
+                    ? COLLISION_GROUPS.REMOTE_PLAYER_INVULNERABLE
+                    : COLLISION_GROUPS.REMOTE_PLAYER}
             />
 
-            <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]}>
-                <NameTagLabel displayName={displayName} />
+            <group ref={avatarRef} name="remote-player-avatar">
+                <group position={[0, PLAYER_NAME_TAG_HEIGHT, 0]} userData={{ remoteAvatarLabel: true }}>
+                    {!isDead && <NameTagLabel displayName={displayName} peerId={peerId} />}
+                </group>
+                <ProceduralPlayerModel
+                    appearance={appearance}
+                    hitPlayerId={peerId}
+                    rootRef={meshRef}
+                    motionSpeedRef={motionSpeedRef}
+                    bodyColor={getPlayerColor(peerId, playerColors)}
+                    sampleGround={false}
+                    visualLod
+                    visualStateRef={visualStateRef}
+                    isInvulnerable={isInvulnerable || isSpawnProtected}
+                    isDead={isDead}
+                />
+                <StunStars playerId={peerId} visualStateRef={visualStateRef} />
             </group>
-
-            <ProceduralPlayerModel
-                rootRef={meshRef}
-                motionSpeedRef={motionSpeedRef}
-                bodyColor={getPlayerColor(peerId)}
-                sampleGround={false}
-            />
-            <RemoteSnowballSlot peerId={peerId} />
+            {!isDead && <RemoteSnowballSlot peerId={peerId} />}
         </RigidBody>
     );
 }

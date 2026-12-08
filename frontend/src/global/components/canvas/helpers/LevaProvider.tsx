@@ -11,18 +11,25 @@ import { useToonRenderingLeva } from '@/global/hooks/leva/useToonRenderingLeva';
 import { useSnowImpactHillLeva } from '@/global/hooks/leva/useSnowImpactHillLeva';
 import { useWeaponRecoilLeva } from '@/global/hooks/leva/useWeaponRecoilLeva';
 import { useWeatherLeva } from '@/global/hooks/leva/useWeatherLeva';
+import { useItemLeva } from '@/global/hooks/leva/useItemLeva';
+import { useSnowballDummyLeva } from '@/global/hooks/leva/useSnowballDummyLeva';
 import { useHitFeelLeva } from '@/global/hooks/leva/useHitFeelLeva';
+import { useEnemyBalanceLeva } from '@/global/hooks/leva/useEnemyBalanceLeva';
+import { useAugmentLeva } from '@/global/hooks/leva/useAugmentLeva';
+import { useGameplayTestLeva } from '@/global/hooks/leva/useGameplayTestLeva';
+import { usePlayerTeleportLeva } from '@/global/hooks/leva/usePlayerTeleportLeva';
+import { useSessionBotsLeva } from '@/global/hooks/leva/useSessionBotsLeva';
+import { useGrenadeLeva } from '@/global/hooks/leva/useGrenadeLeva';
 import { useLevaRuntimeStore } from '@/global/stores/useLevaRuntimeStore';
 import { useSceneStore } from '@/scenes/stores/useSceneStore';
-import { usePlanetUiModeStore } from '@/features/ui/stores/usePlanetUiModeStore';
+import { useDevelopmentMode } from '@/features/ui/hooks/useDevelopmentMode';
 
 const HIDDEN_LEVA_SCENES = new Set(['ENTRY', 'PLANET_SELECT']);
 
 export default function LevaProvider() {
   const currentScene = useSceneStore((state) => state.currentScene);
-  const planetUiMode = usePlanetUiModeStore((state) => state.mode);
-  const hidden = HIDDEN_LEVA_SCENES.has(currentScene)
-    || (currentScene === 'PLANET' && planetUiMode === 'game');
+  const developmentMode = useDevelopmentMode();
+  const hidden = HIDDEN_LEVA_SCENES.has(currentScene) || !developmentMode;
 
   return (
     <>
@@ -37,21 +44,65 @@ export default function LevaProvider() {
       <SnowImpactHillControls />
       <WeatherControls />
       <WeaponRecoilControls />
+      <GrenadeControls />
       <HitFeelControls />
-      <Leva hidden={hidden} />
+      <ItemControls />
+      <SnowballDummyControls />
+      <EnemyBalanceControls />
+      <AugmentControls />
+      <GameplayTestControls />
+      <MultiplayerTestControls />
+      <Leva hidden={hidden} collapsed />
     </>
   );
 }
 
+function GameplayTestControls() {
+  useGameplayTestLeva();
+  return null;
+}
+
+function MultiplayerTestControls() {
+  usePlayerTeleportLeva();
+  useSessionBotsLeva();
+  return null;
+}
+
+function GrenadeControls() {
+  useGrenadeLeva();
+  return null;
+}
+
+function ItemControls() {
+  useItemLeva();
+  return null;
+}
+
+function AugmentControls() {
+  useAugmentLeva();
+  return null;
+}
+
+function EnemyBalanceControls() {
+  useEnemyBalanceLeva();
+  return null;
+}
+
+function SnowballDummyControls() {
+  useSnowballDummyLeva();
+  return null;
+}
+
 function DebugCameraControls() {
-  const { isDebugCameraActive, showCulling } = useDebugCameraLeva();
+  const { isDebugCameraActive, showCulling, showCullingBounds } = useDebugCameraLeva();
 
   useEffect(() => {
     useLevaRuntimeStore.setState({
       debugCamera: isDebugCameraActive,
       showCulling,
+      showCullingBounds,
     });
-  }, [isDebugCameraActive, showCulling]);
+  }, [isDebugCameraActive, showCulling, showCullingBounds]);
   return null;
 }
 

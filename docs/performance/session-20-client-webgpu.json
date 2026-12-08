@@ -1,0 +1,4677 @@
+{
+  "capturedAt": "2026-11-01T02:20:25.316Z",
+  "actualGameplay": true,
+  "server": "existing local backend; separate temporary session",
+  "backend": "webgpu",
+  "viewport": [
+    960,
+    640
+  ],
+  "passed": [],
+  "errors": [],
+  "screenshots": [],
+  "limitations": [
+    "Headless Chrome, 960x640, development build, shared GPU with the user browser; FPS is not comparable to the user measurement.",
+    "Synthetic peers exercise the real event drainer, remote models, labels and physics. Socket transport, JSON decoding, snowballs and combat are excluded.",
+    "Hidden-model runs also hide labels but keep frame callbacks. Physics-disabled runs retain body objects. Camera-away changes the world view as well.",
+    "GPU timestamp samples describe renderer query scopes, not a validated whole-frame GPU time. Do not compare their sum to CPU frame time."
+  ],
+  "browser": "Chrome/156.0.8078.74",
+  "initialEntry": {
+    "ms": 25403.3281,
+    "state": {
+      "scene": "PLANET",
+      "spawn": "ready",
+      "error": null,
+      "revealed": true,
+      "frozen": false,
+      "shaders": "complete",
+      "preview": true,
+      "selected": 0,
+      "pendingPreview": null,
+      "preparedPreviews": [
+        0
+      ],
+      "returnPhase": "idle",
+      "network": "connected",
+      "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+      "initialSync": true,
+      "death": "alive",
+      "pendingRespawn": false,
+      "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+      "materials": [
+        "cc1caa54-e723-4e57-be5c-f69c434d0051",
+        "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+        "00632c5b-e607-4939-80d5-315ee2be2a3a",
+        "d3329422-66bd-497c-ba2e-3004fd315edc",
+        "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+      ],
+      "position": {
+        "x": -95.26311492919922,
+        "y": -376.9736328125,
+        "z": -312.5293273925781
+      },
+      "bodyColliderEnabled": true,
+      "controllers": 1,
+      "bodies": 62,
+      "colliders": 78,
+      "remoteBodies": 0,
+      "remoteCount": 0,
+      "renderer": "webgpu",
+      "visible": true,
+      "focused": true,
+      "captureMovement": false,
+      "forwardInput": false,
+      "menuOpen": false,
+      "activityAllowed": true,
+      "colliderReady": true,
+      "heapBytes": 643469618
+    }
+  },
+  "setup": {
+    "snapshot": {
+      "scene": "PLANET",
+      "spawn": "ready",
+      "error": null,
+      "revealed": true,
+      "frozen": false,
+      "shaders": "complete",
+      "preview": true,
+      "selected": 0,
+      "pendingPreview": null,
+      "preparedPreviews": [
+        0
+      ],
+      "returnPhase": "idle",
+      "network": "connected",
+      "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+      "initialSync": true,
+      "death": "alive",
+      "pendingRespawn": false,
+      "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+      "materials": [
+        "cc1caa54-e723-4e57-be5c-f69c434d0051",
+        "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+        "00632c5b-e607-4939-80d5-315ee2be2a3a",
+        "d3329422-66bd-497c-ba2e-3004fd315edc",
+        "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+      ],
+      "position": {
+        "x": -95.17048645019531,
+        "y": -376.60736083984375,
+        "z": -312.2268371582031
+      },
+      "bodyColliderEnabled": true,
+      "controllers": 1,
+      "bodies": 62,
+      "colliders": 78,
+      "remoteBodies": 0,
+      "remoteCount": 0,
+      "renderer": "webgpu",
+      "visible": true,
+      "focused": true,
+      "captureMovement": false,
+      "forwardInput": false,
+      "menuOpen": false,
+      "activityAllowed": true,
+      "colliderReady": true,
+      "heapBytes": 655532827
+    },
+    "capabilities": {
+      "backend": "webgpu",
+      "compute": true,
+      "timestampQuery": true,
+      "indirectFirstInstance": true,
+      "limits": {
+        "maxTextureSize": 8192,
+        "maxStorageBufferBindingSize": 134217728,
+        "maxComputeInvocationsPerWorkgroup": 256,
+        "maxComputeWorkgroupSizeX": 256
+      }
+    },
+    "fixture": "19 synthetic peers through the real network event drainer at 20 Hz; no socket or JSON parsing"
+  },
+  "scenarios": [
+    {
+      "name": "baseline",
+      "options": {
+        "count": 0
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17048645019531,
+            "y": -376.60736083984375,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 62,
+          "colliders": 78,
+          "remoteBodies": 0,
+          "remoteCount": 0,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 661768987
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 0,
+        "distanceMin": null,
+        "distanceMax": null,
+        "inCameraFrustum": 0
+      },
+      "frames": 1440,
+      "frameP50": 5.599999999998545,
+      "frameP95": 5.600000000005821,
+      "frameP99": 5.700000000004366,
+      "meanMs": 5.552500000012419,
+      "over16msPct": 0,
+      "drawPassP50": {
+        "Main view render draws": 78,
+        "Shadow/aux render draws": 58,
+        "Celestial render draws": 0,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.24563200000000002,
+      "gpuComputeP50": null,
+      "updates": 0,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 1,
+        "Model animation callbacks (all models)": 1
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 9.799999922513962,
+          "p95": 0.09999999403953552,
+          "calls": 1440,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 179.20000013709068,
+          "p95": 0.20000001788139343,
+          "calls": 1440,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.4000000059604645
+        },
+        "Snowball ground probe": {
+          "total": 96.99999964237213,
+          "p95": 0.19999998807907104,
+          "calls": 1440,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.5
+        },
+        "Snowball overlap": {
+          "total": 16.30000001192093,
+          "p95": 0.09999999403953552,
+          "calls": 1440,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.19999998807907104
+        },
+        "Snowball gameplay": {
+          "total": 146.69999945163727,
+          "p95": 0.20000001788139343,
+          "calls": 1440,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Planet culling tick": {
+          "total": 54.90000033378601,
+          "p95": 0.20000001788139343,
+          "calls": 1440,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Physics step": {
+          "total": 40.79999980330467,
+          "p95": 0.10000002384185791,
+          "calls": 1440,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.29999998211860657
+        },
+        "Physics step window": {
+          "total": 47.29999980330467,
+          "p95": 0.10000002384185791,
+          "calls": 1440,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.29999998211860657
+        },
+        "Physics bridge": {
+          "total": 42.799999952316284,
+          "p95": 0.10000002384185791,
+          "calls": 1440,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics events": {
+          "total": 2.199999898672104,
+          "p95": 0,
+          "calls": 1440,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Physics total": {
+          "total": 104.99999961256981,
+          "p95": 0.19999998807907104,
+          "calls": 1440,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.5999999940395355
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 1.899999976158142,
+          "p95": 0,
+          "calls": 1440,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 61.70000019669533,
+          "p95": 0.10000002384185791,
+          "calls": 1440,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.30000001192092896
+        },
+        "Skid marks": {
+          "total": 2.399999976158142,
+          "p95": 0,
+          "calls": 1440,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.8999999463558197,
+          "p95": 0,
+          "calls": 1440,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 138.10000014305115,
+          "p95": 0.20000001788139343,
+          "calls": 1440,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Shadow/aux render inclusive": {
+          "total": 2701.7999995946884,
+          "p95": 2.2000000178813934,
+          "calls": 4320,
+          "callP95": 1.100000023841858,
+          "callMax": 2
+        },
+        "Shadow/aux render": {
+          "total": 2702.399999767542,
+          "p95": 2.2000000178813934,
+          "calls": 4320,
+          "callP95": 1.100000023841858,
+          "callMax": 2
+        },
+        "planet-csm-shadow-0": {
+          "total": 1431.699999898672,
+          "p95": 1.300000011920929,
+          "calls": 1440,
+          "callP95": 1.300000011920929,
+          "callMax": 2
+        },
+        "planet-csm-shadow-1": {
+          "total": 660.099999576807,
+          "p95": 0.5999999940395355,
+          "calls": 1440,
+          "callP95": 0.5999999940395355,
+          "callMax": 0.7000000178813934
+        },
+        "planet-csm-shadow-2": {
+          "total": 610.6000002920628,
+          "p95": 0.5,
+          "calls": 1440,
+          "callP95": 0.5,
+          "callMax": 0.7000000178813934
+        },
+        "Main view render inclusive": {
+          "total": 4746.000000298023,
+          "p95": 3.800000011920929,
+          "calls": 1440,
+          "callP95": 3.800000011920929,
+          "callMax": 5.5
+        },
+        "Main view render": {
+          "total": 2042.5000005066395,
+          "p95": 1.7999999821186066,
+          "calls": 1440,
+          "callP95": 1.7999999821186066,
+          "callMax": 2.7999999821186066
+        },
+        "Celestial render inclusive": {
+          "total": 68.39999979734421,
+          "p95": 0.10000002384185791,
+          "calls": 1440,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Celestial render": {
+          "total": 68.69999974966049,
+          "p95": 0.10000002384185791,
+          "calls": 1440,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Other render call inclusive": {
+          "total": 4911.399999946356,
+          "p95": 4,
+          "calls": 1440,
+          "callP95": 4,
+          "callMax": 5.5
+        },
+        "Other render call": {
+          "total": 97.39999997615814,
+          "p95": 0.20000001788139343,
+          "calls": 1440,
+          "callP95": 0.20000001788139343,
+          "callMax": 1.5
+        },
+        "Output quad render inclusive": {
+          "total": 5015.600000113249,
+          "p95": 4,
+          "calls": 1440,
+          "callP95": 4,
+          "callMax": 5.699999988079071
+        },
+        "Output quad render": {
+          "total": 103.60000002384186,
+          "p95": 0.20000001788139343,
+          "calls": 1440,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000004172325134
+        },
+        "Render setup": {
+          "total": 7.900000035762787,
+          "p95": 0.09999999403953552,
+          "calls": 1440,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.19999998807907104
+        },
+        "Render + post": {
+          "total": 5024.700000166893,
+          "p95": 4,
+          "calls": 1440,
+          "callP95": 4,
+          "callMax": 5.699999988079071
+        },
+        "Network apply": {
+          "total": 0.5999999940395355,
+          "p95": 0,
+          "calls": 1440,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow shell LOD": {
+          "total": 74.10000017285347,
+          "p95": 0.30000001192092896,
+          "calls": 267,
+          "callP95": 0.5,
+          "callMax": 0.800000011920929
+        },
+        "Planet culling": {
+          "total": 41.50000011920929,
+          "p95": 0.20000001788139343,
+          "calls": 267,
+          "callP95": 0.29999998211860657,
+          "callMax": 0.5
+        },
+        "Biome terrain raycast": {
+          "total": 0.8000000417232513,
+          "p95": 0,
+          "calls": 32,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.19999998807907104
+        },
+        "Water depth render inclusive": {
+          "total": 41.10000014305115,
+          "p95": 0.20000001788139343,
+          "calls": 356,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.4000000059604645
+        },
+        "Water depth render": {
+          "total": 41.00000014901161,
+          "p95": 0.20000001788139343,
+          "calls": 356,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.4000000059604645
+        },
+        "Terrain collider tiles": {
+          "total": 0.20000004768371582,
+          "p95": 0,
+          "calls": 3,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.10000002384185791
+        }
+      },
+      "cpuFrames": 1440,
+      "cpuMeanMs": 4.4203472224167655,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/baseline.json"
+    },
+    {
+      "name": "seven-moving",
+      "options": {
+        "count": 7
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 69,
+          "colliders": 85,
+          "remoteBodies": 7,
+          "remoteCount": 7,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 734866548
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 7,
+        "distanceMin": 9.013144781026236,
+        "distanceMax": 14.370894140102893,
+        "inCameraFrustum": 7
+      },
+      "frames": 1396,
+      "frameP50": 5.599999999991269,
+      "frameP95": 5.69999999999709,
+      "frameP99": 11.10000000000582,
+      "meanMs": 5.7256446991446746,
+      "over16msPct": 0,
+      "drawPassP50": {
+        "Main view render draws": 113,
+        "Shadow/aux render draws": 79,
+        "Celestial render draws": 0,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.2546240000000001,
+      "gpuComputeP50": null,
+      "updates": 1120,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 8,
+        "Model animation callbacks (all models)": 8,
+        "Remote pose callbacks": 7
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 5.399999916553497,
+          "p95": 0,
+          "calls": 1396,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 133.69999986886978,
+          "p95": 0.20000001788139343,
+          "calls": 1396,
+          "callP95": 0.20000001788139343,
+          "callMax": 1
+        },
+        "Snowball ground probe": {
+          "total": 75.09999999403954,
+          "p95": 0.10000002384185791,
+          "calls": 1396,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.30000001192092896
+        },
+        "Snowball overlap": {
+          "total": 12.09999993443489,
+          "p95": 0.09999999403953552,
+          "calls": 1396,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snowball gameplay": {
+          "total": 110.19999998807907,
+          "p95": 0.19999998807907104,
+          "calls": 1396,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Planet culling tick": {
+          "total": 19.899999856948853,
+          "p95": 0.09999999403953552,
+          "calls": 1396,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step": {
+          "total": 43.20000007748604,
+          "p95": 0.10000002384185791,
+          "calls": 1396,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 47.00000002980232,
+          "p95": 0.10000002384185791,
+          "calls": 1396,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 48.199999898672104,
+          "p95": 0.10000002384185791,
+          "calls": 1396,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics events": {
+          "total": 1.9999999701976776,
+          "p95": 0,
+          "calls": 1396,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 108.49999979138374,
+          "p95": 0.19999998807907104,
+          "calls": 1396,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 4.799999982118607,
+          "p95": 0,
+          "calls": 11168,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 64.79999977350235,
+          "p95": 0.10000002384185791,
+          "calls": 11168,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 2.2000000178813934,
+          "p95": 0,
+          "calls": 1396,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.9000000953674316,
+          "p95": 0,
+          "calls": 1396,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 116.40000000596046,
+          "p95": 0.19999998807907104,
+          "calls": 1396,
+          "callP95": 0.19999998807907104,
+          "callMax": 1.100000023841858
+        },
+        "Remote pose callbacks": {
+          "total": 25.100000143051147,
+          "p95": 0.09999999403953552,
+          "calls": 9772,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Shadow/aux render inclusive": {
+          "total": 3149.99999961257,
+          "p95": 3,
+          "calls": 4188,
+          "callP95": 1.5,
+          "callMax": 2.5
+        },
+        "Shadow/aux render": {
+          "total": 3149.7999995946884,
+          "p95": 3,
+          "calls": 4188,
+          "callP95": 1.5,
+          "callMax": 2.5
+        },
+        "planet-csm-shadow-0": {
+          "total": 1780.7999995052814,
+          "p95": 1.7000000178813934,
+          "calls": 1396,
+          "callP95": 1.7000000178813934,
+          "callMax": 2.5
+        },
+        "planet-csm-shadow-1": {
+          "total": 698.9999996423721,
+          "p95": 0.699999988079071,
+          "calls": 1396,
+          "callP95": 0.699999988079071,
+          "callMax": 1.399999976158142
+        },
+        "planet-csm-shadow-2": {
+          "total": 670.0000004470348,
+          "p95": 0.699999988079071,
+          "calls": 1396,
+          "callP95": 0.699999988079071,
+          "callMax": 1.4000000059604645
+        },
+        "Main view render inclusive": {
+          "total": 5773.900000602007,
+          "p95": 5.299999982118607,
+          "calls": 1396,
+          "callP95": 5.299999982118607,
+          "callMax": 7
+        },
+        "Main view render": {
+          "total": 2623.8000009953976,
+          "p95": 2.5,
+          "calls": 1396,
+          "callP95": 2.5,
+          "callMax": 3.5
+        },
+        "Celestial render inclusive": {
+          "total": 61.29999977350235,
+          "p95": 0.10000002384185791,
+          "calls": 1396,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Celestial render": {
+          "total": 61.59999978542328,
+          "p95": 0.10000002384185791,
+          "calls": 1396,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Other render call inclusive": {
+          "total": 5913.200000166893,
+          "p95": 5.4000000059604645,
+          "calls": 1396,
+          "callP95": 5.4000000059604645,
+          "callMax": 7.199999988079071
+        },
+        "Other render call": {
+          "total": 77.99999979138374,
+          "p95": 0.19999998807907104,
+          "calls": 1396,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Output quad render inclusive": {
+          "total": 6008.999999850988,
+          "p95": 5.5,
+          "calls": 1396,
+          "callP95": 5.5,
+          "callMax": 7.199999988079071
+        },
+        "Output quad render": {
+          "total": 94.79999968409538,
+          "p95": 0.19999998807907104,
+          "calls": 1396,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Render setup": {
+          "total": 4.799999982118607,
+          "p95": 0,
+          "calls": 1396,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 6014.499999910593,
+          "p95": 5.5,
+          "calls": 1396,
+          "callP95": 5.5,
+          "callMax": 7.199999988079071
+        },
+        "Network apply": {
+          "total": 6.099999964237213,
+          "p95": 0,
+          "calls": 1396,
+          "callP95": 0,
+          "callMax": 0.19999998807907104
+        },
+        "DOM labels projection": {
+          "total": 35.30000016093254,
+          "p95": 0.10000002384185791,
+          "calls": 1396,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Biome terrain raycast": {
+          "total": 0.6000000238418579,
+          "p95": 0,
+          "calls": 32,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.10000002384185791
+        },
+        "Snow shell LOD": {
+          "total": 29.10000005364418,
+          "p95": 0.20000001788139343,
+          "calls": 103,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.5
+        },
+        "Planet culling": {
+          "total": 11.700000017881393,
+          "p95": 0.09999999403953552,
+          "calls": 103,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.20000001788139343
+        }
+      },
+      "cpuFrames": 1396,
+      "cpuMeanMs": 5.152578796369469,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/seven-moving.json"
+    },
+    {
+      "name": "eleven-moving",
+      "options": {
+        "count": 11
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 73,
+          "colliders": 89,
+          "remoteBodies": 11,
+          "remoteCount": 11,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 800010459
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 11,
+        "distanceMin": 10.276498179993458,
+        "distanceMax": 18.93625425526907,
+        "inCameraFrustum": 11
+      },
+      "frames": 1185,
+      "frameP50": 5.599999999991269,
+      "frameP95": 11.19999999999709,
+      "frameP99": 16.69999999999709,
+      "meanMs": 6.74767932489955,
+      "over16msPct": 0.42194092827004215,
+      "drawPassP50": {
+        "Main view render draws": 131,
+        "Shadow/aux render draws": 91,
+        "Celestial render draws": 0,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.26480000000000004,
+      "gpuComputeP50": null,
+      "updates": 1760,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 12,
+        "Model animation callbacks (all models)": 12,
+        "Remote pose callbacks": 11
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 5.1000001430511475,
+          "p95": 0,
+          "calls": 1185,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 107.799999833107,
+          "p95": 0.20000001788139343,
+          "calls": 1185,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Snowball ground probe": {
+          "total": 65.09999984502792,
+          "p95": 0.10000002384185791,
+          "calls": 1185,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball overlap": {
+          "total": 8.899999976158142,
+          "p95": 0.09999999403953552,
+          "calls": 1185,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snowball gameplay": {
+          "total": 90.59999975562096,
+          "p95": 0.19999998807907104,
+          "calls": 1185,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.20000001788139343
+        },
+        "Planet culling tick": {
+          "total": 19.30000016093254,
+          "p95": 0.10000002384185791,
+          "calls": 1185,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.4000000059604645
+        },
+        "Physics step": {
+          "total": 35.50000020861626,
+          "p95": 0.10000002384185791,
+          "calls": 1185,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 39.80000030994415,
+          "p95": 0.10000002384185791,
+          "calls": 1185,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 52.79999986290932,
+          "p95": 0.10000002384185791,
+          "calls": 1185,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.800000011920929
+        },
+        "Physics events": {
+          "total": 1.0000000298023224,
+          "p95": 0,
+          "calls": 1185,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 102.40000042319298,
+          "p95": 0.20000001788139343,
+          "calls": 1185,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.800000011920929
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 6.60000005364418,
+          "p95": 0.09999999403953552,
+          "calls": 14220,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 54.40000009536743,
+          "p95": 0.10000002384185791,
+          "calls": 14220,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 1.7999999523162842,
+          "p95": 0,
+          "calls": 1185,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.100000023841858,
+          "p95": 0,
+          "calls": 1185,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 100.49999928474426,
+          "p95": 0.19999998807907104,
+          "calls": 1185,
+          "callP95": 0.19999998807907104,
+          "callMax": 1.0999999940395355
+        },
+        "Remote pose callbacks": {
+          "total": 30.899999737739563,
+          "p95": 0.10000002384185791,
+          "calls": 13035,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Shadow/aux render inclusive": {
+          "total": 3079.500000536442,
+          "p95": 3.4000000059604645,
+          "calls": 3555,
+          "callP95": 1.7999999821186066,
+          "callMax": 14.800000011920929
+        },
+        "Shadow/aux render": {
+          "total": 3078.8000005185604,
+          "p95": 3.4000000059604645,
+          "calls": 3555,
+          "callP95": 1.7999999821186066,
+          "callMax": 14.800000011920929
+        },
+        "planet-csm-shadow-0": {
+          "total": 1744.0000001490116,
+          "p95": 2,
+          "calls": 1185,
+          "callP95": 2,
+          "callMax": 14.800000011920929
+        },
+        "planet-csm-shadow-1": {
+          "total": 683.1000005304813,
+          "p95": 0.800000011920929,
+          "calls": 1185,
+          "callP95": 0.800000011920929,
+          "callMax": 1.5999999940395355
+        },
+        "planet-csm-shadow-2": {
+          "total": 651.6999998390675,
+          "p95": 0.7999999821186066,
+          "calls": 1185,
+          "callP95": 0.7999999821186066,
+          "callMax": 2
+        },
+        "Main view render inclusive": {
+          "total": 5693.899999290705,
+          "p95": 6.0999999940395355,
+          "calls": 1185,
+          "callP95": 6.0999999940395355,
+          "callMax": 22.700000017881393
+        },
+        "Main view render": {
+          "total": 2614.999998778105,
+          "p95": 2.9999999701976776,
+          "calls": 1185,
+          "callP95": 2.9999999701976776,
+          "callMax": 5.5
+        },
+        "Celestial render inclusive": {
+          "total": 51.799999713897705,
+          "p95": 0.10000002384185791,
+          "calls": 1185,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.800000011920929
+        },
+        "Celestial render": {
+          "total": 51.69999971985817,
+          "p95": 0.10000002384185791,
+          "calls": 1185,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.800000011920929
+        },
+        "Other render call inclusive": {
+          "total": 5811.899998754263,
+          "p95": 6.199999988079071,
+          "calls": 1185,
+          "callP95": 6.199999988079071,
+          "callMax": 22.900000005960464
+        },
+        "Other render call": {
+          "total": 66.09999972581863,
+          "p95": 0.19999998807907104,
+          "calls": 1185,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Output quad render inclusive": {
+          "total": 5888.599999755621,
+          "p95": 6.200000017881393,
+          "calls": 1185,
+          "callP95": 6.200000017881393,
+          "callMax": 23
+        },
+        "Output quad render": {
+          "total": 76.10000085830688,
+          "p95": 0.19999998807907104,
+          "calls": 1185,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Render setup": {
+          "total": 3.9999999403953552,
+          "p95": 0,
+          "calls": 1185,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Render + post": {
+          "total": 5893.199999690056,
+          "p95": 6.200000017881393,
+          "calls": 1185,
+          "callP95": 6.200000017881393,
+          "callMax": 23
+        },
+        "Network apply": {
+          "total": 6.600000083446503,
+          "p95": 0.09999999403953552,
+          "calls": 1185,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "DOM labels projection": {
+          "total": 42.10000005364418,
+          "p95": 0.10000002384185791,
+          "calls": 1185,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snow shell LOD": {
+          "total": 29.300000190734863,
+          "p95": 0.29999998211860657,
+          "calls": 104,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.5
+        },
+        "Planet culling": {
+          "total": 13.300000101327896,
+          "p95": 0.09999999403953552,
+          "calls": 104,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Biome terrain raycast": {
+          "total": 0.699999988079071,
+          "p95": 0,
+          "calls": 32,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.30000001192092896
+        },
+        "Water depth render inclusive": {
+          "total": 0.5999999940395355,
+          "p95": 0,
+          "calls": 4,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.20000001788139343
+        },
+        "Water depth render": {
+          "total": 0.5999999940395355,
+          "p95": 0,
+          "calls": 4,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.20000001788139343
+        }
+      },
+      "cpuFrames": 1185,
+      "cpuMeanMs": 5.899915611693627,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/eleven-moving.json"
+    },
+    {
+      "name": "near-moving",
+      "options": {
+        "count": 19
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 481127954
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 9.00206274590332,
+        "distanceMax": 18.962154270705295,
+        "inCameraFrustum": 19
+      },
+      "frames": 1029,
+      "frameP50": 5.600000000005821,
+      "frameP95": 11.19999999999709,
+      "frameP99": 11.200000000011642,
+      "meanMs": 7.780660835786044,
+      "over16msPct": 0.09718172983479105,
+      "drawPassP50": {
+        "Main view render draws": 171,
+        "Shadow/aux render draws": 115,
+        "Celestial render draws": 0,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.285728,
+      "gpuComputeP50": null,
+      "updates": 3040,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 5.299999922513962,
+          "p95": 0.09999999403953552,
+          "calls": 1029,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 91.79999989271164,
+          "p95": 0.20000001788139343,
+          "calls": 1029,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball ground probe": {
+          "total": 58.79999968409538,
+          "p95": 0.10000002384185791,
+          "calls": 1029,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball overlap": {
+          "total": 9.299999922513962,
+          "p95": 0.09999999403953552,
+          "calls": 1029,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snowball gameplay": {
+          "total": 82.99999958276749,
+          "p95": 0.20000001788139343,
+          "calls": 1029,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.20000001788139343
+        },
+        "Planet culling tick": {
+          "total": 16.299999922513962,
+          "p95": 0.09999999403953552,
+          "calls": 1029,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.800000011920929
+        },
+        "Physics step": {
+          "total": 36.09999993443489,
+          "p95": 0.10000002384185791,
+          "calls": 1029,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 38.90000003576279,
+          "p95": 0.10000002384185791,
+          "calls": 1029,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 54.499999821186066,
+          "p95": 0.10000002384185791,
+          "calls": 1029,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.7000000178813934
+        },
+        "Physics events": {
+          "total": 1.0999999344348907,
+          "p95": 0,
+          "calls": 1029,
+          "callP95": 0,
+          "callMax": 0.09999999403953552
+        },
+        "Physics total": {
+          "total": 104.0999998152256,
+          "p95": 0.20000001788139343,
+          "calls": 1029,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.7000000178813934
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 9.899999856948853,
+          "p95": 0.09999999403953552,
+          "calls": 20580,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 56.29999956488609,
+          "p95": 0.19999998807907104,
+          "calls": 20580,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 0.7000000178813934,
+          "p95": 0,
+          "calls": 1029,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.4999999701976776,
+          "p95": 0,
+          "calls": 1029,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 82.40000054240227,
+          "p95": 0.19999998807907104,
+          "calls": 1029,
+          "callP95": 0.19999998807907104,
+          "callMax": 1
+        },
+        "Remote pose callbacks": {
+          "total": 39.200000166893005,
+          "p95": 0.10000002384185791,
+          "calls": 19551,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Shadow/aux render inclusive": {
+          "total": 3124.100000321865,
+          "p95": 4,
+          "calls": 3087,
+          "callP95": 2,
+          "callMax": 3.2000000178813934
+        },
+        "Shadow/aux render": {
+          "total": 3123.7000002861023,
+          "p95": 4,
+          "calls": 3087,
+          "callP95": 2,
+          "callMax": 3.2000000178813934
+        },
+        "planet-csm-shadow-0": {
+          "total": 1736.4000000953674,
+          "p95": 2.4000000059604645,
+          "calls": 1029,
+          "callP95": 2.4000000059604645,
+          "callMax": 3.2000000178813934
+        },
+        "planet-csm-shadow-1": {
+          "total": 708.0000003576279,
+          "p95": 0.9000000059604645,
+          "calls": 1029,
+          "callP95": 0.9000000059604645,
+          "callMax": 1.800000011920929
+        },
+        "planet-csm-shadow-2": {
+          "total": 679.299999833107,
+          "p95": 0.9000000059604645,
+          "calls": 1029,
+          "callP95": 0.9000000059604645,
+          "callMax": 1.5
+        },
+        "Main view render inclusive": {
+          "total": 5933.600000321865,
+          "p95": 7.199999988079071,
+          "calls": 1029,
+          "callP95": 7.199999988079071,
+          "callMax": 9
+        },
+        "Main view render": {
+          "total": 2809.5999999940395,
+          "p95": 3.5,
+          "calls": 1029,
+          "callP95": 3.5,
+          "callMax": 5.299999982118607
+        },
+        "Celestial render inclusive": {
+          "total": 45.399999767541885,
+          "p95": 0.10000002384185791,
+          "calls": 1029,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Celestial render": {
+          "total": 45.49999979138374,
+          "p95": 0.10000002384185791,
+          "calls": 1029,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Other render call inclusive": {
+          "total": 6039.500000298023,
+          "p95": 7.299999982118607,
+          "calls": 1029,
+          "callP95": 7.299999982118607,
+          "callMax": 9
+        },
+        "Other render call": {
+          "total": 60.40000021457672,
+          "p95": 0.19999998807907104,
+          "calls": 1029,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.699999988079071
+        },
+        "Output quad render inclusive": {
+          "total": 6107.1000001728535,
+          "p95": 7.4000000059604645,
+          "calls": 1029,
+          "callP95": 7.4000000059604645,
+          "callMax": 9.199999988079071
+        },
+        "Output quad render": {
+          "total": 67.19999980926514,
+          "p95": 0.19999998807907104,
+          "calls": 1029,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Render setup": {
+          "total": 3.799999952316284,
+          "p95": 0,
+          "calls": 1029,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 6111.600000143051,
+          "p95": 7.4000000059604645,
+          "calls": 1029,
+          "callP95": 7.4000000059604645,
+          "callMax": 9.199999988079071
+        },
+        "Network apply": {
+          "total": 7.39999994635582,
+          "p95": 0.09999999403953552,
+          "calls": 1029,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "DOM labels projection": {
+          "total": 56.40000003576279,
+          "p95": 0.10000002384185791,
+          "calls": 1029,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snow shell LOD": {
+          "total": 27.000000059604645,
+          "p95": 0.29999998211860657,
+          "calls": 102,
+          "callP95": 0.4000000059604645,
+          "callMax": 1.0999999940395355
+        },
+        "Planet culling": {
+          "total": 11.099999964237213,
+          "p95": 0.09999999403953552,
+          "calls": 102,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.800000011920929
+        },
+        "Biome terrain raycast": {
+          "total": 1,
+          "p95": 0,
+          "calls": 31,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.10000002384185791
+        }
+      },
+      "cpuFrames": 1029,
+      "cpuMeanMs": 7.0000971821005535,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/near-moving.json"
+    },
+    {
+      "name": "near-hidden",
+      "options": {
+        "count": 19,
+        "hidden": true
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 501721922
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 9.276286262286623,
+        "distanceMax": 18.973391336961345,
+        "inCameraFrustum": 19
+      },
+      "frames": 1421,
+      "frameP50": 5.599999999991269,
+      "frameP95": 5.69999999999709,
+      "frameP99": 11.10000000000582,
+      "meanMs": 5.6261083743968205,
+      "over16msPct": 0,
+      "drawPassP50": {
+        "Main view render draws": 73,
+        "Shadow/aux render draws": 58,
+        "Celestial render draws": 1,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.256,
+      "gpuComputeP50": null,
+      "updates": 3040,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 6.999999940395355,
+          "p95": 0,
+          "calls": 1421,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 143.90000081062317,
+          "p95": 0.20000001788139343,
+          "calls": 1421,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Snowball ground probe": {
+          "total": 84.2999995648861,
+          "p95": 0.10000002384185791,
+          "calls": 1421,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.30000001192092896
+        },
+        "Snowball overlap": {
+          "total": 14.099999964237213,
+          "p95": 0.09999999403953552,
+          "calls": 1421,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.19999998807907104
+        },
+        "Snowball gameplay": {
+          "total": 123.99999958276749,
+          "p95": 0.19999998807907104,
+          "calls": 1421,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Planet culling tick": {
+          "total": 22,
+          "p95": 0.09999999403953552,
+          "calls": 1421,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.29999998211860657
+        },
+        "Physics step": {
+          "total": 52.800000220537186,
+          "p95": 0.10000002384185791,
+          "calls": 1421,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 58.50000008940697,
+          "p95": 0.10000002384185791,
+          "calls": 1421,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 81.1000007390976,
+          "p95": 0.10000002384185791,
+          "calls": 1421,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.3999999761581421
+        },
+        "Physics events": {
+          "total": 1.0999999940395355,
+          "p95": 0,
+          "calls": 1421,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 152.80000066757202,
+          "p95": 0.20000001788139343,
+          "calls": 1421,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.6000000238418579
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 13.199999779462814,
+          "p95": 0.09999999403953552,
+          "calls": 28420,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 79.59999990463257,
+          "p95": 0.19999998807907104,
+          "calls": 28420,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 0.8000000417232513,
+          "p95": 0,
+          "calls": 1421,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.5999999642372131,
+          "p95": 0,
+          "calls": 1421,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 112.39999976754189,
+          "p95": 0.19999998807907104,
+          "calls": 1421,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Remote pose callbacks": {
+          "total": 57.70000037550926,
+          "p95": 0.10000002384185791,
+          "calls": 26999,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Shadow/aux render inclusive": {
+          "total": 3017.999999254942,
+          "p95": 2.699999988079071,
+          "calls": 4263,
+          "callP95": 1.2999999821186066,
+          "callMax": 2.300000011920929
+        },
+        "Shadow/aux render": {
+          "total": 3016.699999332428,
+          "p95": 2.7000000178813934,
+          "calls": 4263,
+          "callP95": 1.2999999821186066,
+          "callMax": 2.300000011920929
+        },
+        "planet-csm-shadow-0": {
+          "total": 1547.2999996244907,
+          "p95": 1.5,
+          "calls": 1421,
+          "callP95": 1.5,
+          "callMax": 2.300000011920929
+        },
+        "planet-csm-shadow-1": {
+          "total": 746.5000001192093,
+          "p95": 0.7000000178813934,
+          "calls": 1421,
+          "callP95": 0.7000000178813934,
+          "callMax": 1.0999999940395355
+        },
+        "planet-csm-shadow-2": {
+          "total": 722.899999588728,
+          "p95": 0.7000000178813934,
+          "calls": 1421,
+          "callP95": 0.7000000178813934,
+          "callMax": 1.2999999821186066
+        },
+        "Main view render inclusive": {
+          "total": 5051.399999201298,
+          "p95": 4.5,
+          "calls": 1421,
+          "callP95": 4.5,
+          "callMax": 5.5
+        },
+        "Main view render": {
+          "total": 2034.099999934435,
+          "p95": 1.899999976158142,
+          "calls": 1421,
+          "callP95": 1.899999976158142,
+          "callMax": 2.4000000059604645
+        },
+        "Celestial render inclusive": {
+          "total": 107.60000020265579,
+          "p95": 0.19999998807907104,
+          "calls": 1421,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.3999999761581421
+        },
+        "Celestial render": {
+          "total": 107.80000019073486,
+          "p95": 0.19999998807907104,
+          "calls": 1421,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.3999999761581421
+        },
+        "Other render call inclusive": {
+          "total": 5228.799999773502,
+          "p95": 4.5999999940395355,
+          "calls": 1421,
+          "callP95": 4.5999999940395355,
+          "callMax": 5.699999988079071
+        },
+        "Other render call": {
+          "total": 69.90000030398369,
+          "p95": 0.19999998807907104,
+          "calls": 1421,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Output quad render inclusive": {
+          "total": 5324,
+          "p95": 4.699999988079071,
+          "calls": 1421,
+          "callP95": 4.699999988079071,
+          "callMax": 5.699999988079071
+        },
+        "Output quad render": {
+          "total": 94.10000017285347,
+          "p95": 0.19999998807907104,
+          "calls": 1421,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.699999988079071
+        },
+        "Render setup": {
+          "total": 5.700000017881393,
+          "p95": 0,
+          "calls": 1421,
+          "callP95": 0,
+          "callMax": 0.19999998807907104
+        },
+        "Render + post": {
+          "total": 5330.800000041723,
+          "p95": 4.699999988079071,
+          "calls": 1421,
+          "callP95": 4.699999988079071,
+          "callMax": 5.699999988079071
+        },
+        "Network apply": {
+          "total": 6.799999982118607,
+          "p95": 0,
+          "calls": 1421,
+          "callP95": 0,
+          "callMax": 0.19999998807907104
+        },
+        "DOM labels projection": {
+          "total": 17.19999998807907,
+          "p95": 0.09999999403953552,
+          "calls": 1421,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.19999998807907104
+        },
+        "Snow shell LOD": {
+          "total": 29.199999898672104,
+          "p95": 0.20000001788139343,
+          "calls": 103,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.6000000238418579
+        },
+        "Planet culling": {
+          "total": 11.599999964237213,
+          "p95": 0.09999999403953552,
+          "calls": 103,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.29999998211860657
+        },
+        "Biome terrain raycast": {
+          "total": 1,
+          "p95": 0,
+          "calls": 32,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.10000002384185791
+        }
+      },
+      "cpuFrames": 1421,
+      "cpuMeanMs": 4.8009148490714155,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/near-hidden.json"
+    },
+    {
+      "name": "near-hidden-no-physics",
+      "options": {
+        "count": 19,
+        "hidden": true,
+        "physicsDisabled": true
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 546740570
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 8.998371643298158,
+        "distanceMax": 18.951049148523843,
+        "inCameraFrustum": 19
+      },
+      "frames": 1425,
+      "frameP50": 5.599999999991269,
+      "frameP95": 5.69999999999709,
+      "frameP99": 11,
+      "meanMs": 5.610175438604855,
+      "over16msPct": 0,
+      "drawPassP50": {
+        "Main view render draws": 73,
+        "Shadow/aux render draws": 58,
+        "Celestial render draws": 2,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.24415999999999996,
+      "gpuComputeP50": null,
+      "updates": 3040,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 6.199999928474426,
+          "p95": 0,
+          "calls": 1425,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 139.30000028014183,
+          "p95": 0.20000001788139343,
+          "calls": 1425,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Snowball ground probe": {
+          "total": 84.69999983906746,
+          "p95": 0.10000002384185791,
+          "calls": 1425,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball overlap": {
+          "total": 13.40000006556511,
+          "p95": 0.09999999403953552,
+          "calls": 1425,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.19999998807907104
+        },
+        "Snowball gameplay": {
+          "total": 121.09999999403954,
+          "p95": 0.20000001788139343,
+          "calls": 1425,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.9000000059604645
+        },
+        "Planet culling tick": {
+          "total": 20.399999856948853,
+          "p95": 0.09999999403953552,
+          "calls": 1425,
+          "callP95": 0.09999999403953552,
+          "callMax": 1.0999999940395355
+        },
+        "Physics step": {
+          "total": 40.90000009536743,
+          "p95": 0.10000002384185791,
+          "calls": 1425,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 45.10000005364418,
+          "p95": 0.10000002384185791,
+          "calls": 1425,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 73.19999969005585,
+          "p95": 0.10000002384185791,
+          "calls": 1425,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics events": {
+          "total": 1.800000011920929,
+          "p95": 0,
+          "calls": 1425,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 130.09999975562096,
+          "p95": 0.20000001788139343,
+          "calls": 1425,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 12.500000178813934,
+          "p95": 0.09999999403953552,
+          "calls": 28500,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 78.59999984502792,
+          "p95": 0.19999998807907104,
+          "calls": 28500,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 1.1999999582767487,
+          "p95": 0,
+          "calls": 1425,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.0999999642372131,
+          "p95": 0,
+          "calls": 1425,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 114.10000020265579,
+          "p95": 0.19999998807907104,
+          "calls": 1425,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.7999999821186066
+        },
+        "Remote pose callbacks": {
+          "total": 50.700000554323196,
+          "p95": 0.10000002384185791,
+          "calls": 27075,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Shadow/aux render inclusive": {
+          "total": 3001.300000011921,
+          "p95": 2.600000023841858,
+          "calls": 4275,
+          "callP95": 1.2999999821186066,
+          "callMax": 2.300000011920929
+        },
+        "Shadow/aux render": {
+          "total": 3000.2999999821186,
+          "p95": 2.600000023841858,
+          "calls": 4275,
+          "callP95": 1.2999999821186066,
+          "callMax": 2.300000011920929
+        },
+        "planet-csm-shadow-0": {
+          "total": 1541.4999995529652,
+          "p95": 1.4000000059604645,
+          "calls": 1425,
+          "callP95": 1.4000000059604645,
+          "callMax": 2.300000011920929
+        },
+        "planet-csm-shadow-1": {
+          "total": 748.7000002264977,
+          "p95": 0.7000000178813934,
+          "calls": 1425,
+          "callP95": 0.7000000178813934,
+          "callMax": 1.5
+        },
+        "planet-csm-shadow-2": {
+          "total": 710.1000002026558,
+          "p95": 0.699999988079071,
+          "calls": 1425,
+          "callP95": 0.699999988079071,
+          "callMax": 1.5
+        },
+        "Main view render inclusive": {
+          "total": 5017.599999308586,
+          "p95": 4.300000011920929,
+          "calls": 1425,
+          "callP95": 4.300000011920929,
+          "callMax": 6.399999976158142
+        },
+        "Main view render": {
+          "total": 2016.499999344349,
+          "p95": 1.800000011920929,
+          "calls": 1425,
+          "callP95": 1.800000011920929,
+          "callMax": 2.9000000059604645
+        },
+        "Celestial render inclusive": {
+          "total": 111.00000086426735,
+          "p95": 0.19999998807907104,
+          "calls": 1425,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Celestial render": {
+          "total": 111.10000088810921,
+          "p95": 0.19999998807907104,
+          "calls": 1425,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Other render call inclusive": {
+          "total": 5197.099999964237,
+          "p95": 4.5,
+          "calls": 1425,
+          "callP95": 4.5,
+          "callMax": 6.5
+        },
+        "Other render call": {
+          "total": 69.29999974370003,
+          "p95": 0.19999998807907104,
+          "calls": 1425,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.7000000178813934
+        },
+        "Output quad render inclusive": {
+          "total": 5287.900000482798,
+          "p95": 4.5,
+          "calls": 1425,
+          "callP95": 4.5,
+          "callMax": 6.5
+        },
+        "Output quad render": {
+          "total": 89.20000046491623,
+          "p95": 0.19999998807907104,
+          "calls": 1425,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.4000000059604645
+        },
+        "Render setup": {
+          "total": 5.000000029802322,
+          "p95": 0,
+          "calls": 1425,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 5293.300000578165,
+          "p95": 4.5,
+          "calls": 1425,
+          "callP95": 4.5,
+          "callMax": 6.5
+        },
+        "Network apply": {
+          "total": 6.199999988079071,
+          "p95": 0,
+          "calls": 1425,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "DOM labels projection": {
+          "total": 7.600000113248825,
+          "p95": 0.09999999403953552,
+          "calls": 1425,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snow shell LOD": {
+          "total": 28.100000083446503,
+          "p95": 0.20000001788139343,
+          "calls": 103,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.800000011920929
+        },
+        "Planet culling": {
+          "total": 11.999999970197678,
+          "p95": 0.09999999403953552,
+          "calls": 103,
+          "callP95": 0.20000001788139343,
+          "callMax": 1.0999999940395355
+        },
+        "Biome terrain raycast": {
+          "total": 0.9000000357627869,
+          "p95": 0,
+          "calls": 32,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.10000002384185791
+        }
+      },
+      "cpuFrames": 1425,
+      "cpuMeanMs": 4.719087719917297,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/near-hidden-no-physics.json"
+    },
+    {
+      "name": "near-static",
+      "options": {
+        "count": 19,
+        "moving": false
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 577860271
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 9.022887774657761,
+        "distanceMax": 18.98240350913746,
+        "inCameraFrustum": 19
+      },
+      "frames": 1127,
+      "frameP50": 5.600000000005821,
+      "frameP95": 11.10000000000582,
+      "frameP99": 11.200000000011642,
+      "meanMs": 7.091748003554534,
+      "over16msPct": 0,
+      "drawPassP50": {
+        "Main view render draws": 171,
+        "Shadow/aux render draws": 115,
+        "Celestial render draws": 2,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.27548800000000007,
+      "gpuComputeP50": null,
+      "updates": 3059,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 4.899999976158142,
+          "p95": 0,
+          "calls": 1127,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 98.70000025629997,
+          "p95": 0.20000001788139343,
+          "calls": 1127,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.800000011920929
+        },
+        "Snowball ground probe": {
+          "total": 62.200000286102295,
+          "p95": 0.10000002384185791,
+          "calls": 1127,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball overlap": {
+          "total": 9.79999989271164,
+          "p95": 0.09999999403953552,
+          "calls": 1127,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snowball gameplay": {
+          "total": 90.20000025629997,
+          "p95": 0.19999998807907104,
+          "calls": 1127,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.20000001788139343
+        },
+        "Planet culling tick": {
+          "total": 18.000000089406967,
+          "p95": 0.09999999403953552,
+          "calls": 1127,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.30000001192092896
+        },
+        "Physics step": {
+          "total": 35.599999994039536,
+          "p95": 0.10000002384185791,
+          "calls": 1127,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 39.60000005364418,
+          "p95": 0.10000002384185791,
+          "calls": 1127,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 56.70000043511391,
+          "p95": 0.10000002384185791,
+          "calls": 1127,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.30000001192092896
+        },
+        "Physics events": {
+          "total": 1.399999976158142,
+          "p95": 0,
+          "calls": 1127,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 106.40000066161156,
+          "p95": 0.20000001788139343,
+          "calls": 1127,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.4000000059604645
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 7.700000017881393,
+          "p95": 0.09999999403953552,
+          "calls": 22540,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 59.00000020861626,
+          "p95": 0.19999998807907104,
+          "calls": 22540,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 0.7999999523162842,
+          "p95": 0,
+          "calls": 1127,
+          "callP95": 0,
+          "callMax": 0.09999999403953552
+        },
+        "Snow depth update": {
+          "total": 0.8999999761581421,
+          "p95": 0,
+          "calls": 1127,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 81.69999998807907,
+          "p95": 0.19999998807907104,
+          "calls": 1127,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.699999988079071
+        },
+        "Remote pose callbacks": {
+          "total": 40.19999998807907,
+          "p95": 0.10000002384185791,
+          "calls": 21413,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Shadow/aux render inclusive": {
+          "total": 3379.200000166893,
+          "p95": 3.7999999821186066,
+          "calls": 3381,
+          "callP95": 2,
+          "callMax": 3.2000000178813934
+        },
+        "Shadow/aux render": {
+          "total": 3379.000000268221,
+          "p95": 3.7999999821186066,
+          "calls": 3381,
+          "callP95": 2,
+          "callMax": 3.2000000178813934
+        },
+        "planet-csm-shadow-0": {
+          "total": 1905.1000005602837,
+          "p95": 2.2000000178813934,
+          "calls": 1127,
+          "callP95": 2.2000000178813934,
+          "callMax": 3.2000000178813934
+        },
+        "planet-csm-shadow-1": {
+          "total": 747.5999996364117,
+          "p95": 0.9000000059604645,
+          "calls": 1127,
+          "callP95": 0.9000000059604645,
+          "callMax": 1.4000000059604645
+        },
+        "planet-csm-shadow-2": {
+          "total": 726.3000000715256,
+          "p95": 0.8999999761581421,
+          "calls": 1127,
+          "callP95": 0.8999999761581421,
+          "callMax": 1.5999999940395355
+        },
+        "Main view render inclusive": {
+          "total": 6368.599999606609,
+          "p95": 7,
+          "calls": 1127,
+          "callP95": 7,
+          "callMax": 9.5
+        },
+        "Main view render": {
+          "total": 2989.499999344349,
+          "p95": 3.4000000059604645,
+          "calls": 1127,
+          "callP95": 3.4000000059604645,
+          "callMax": 6.000000029802322
+        },
+        "Celestial render inclusive": {
+          "total": 87.30000060796738,
+          "p95": 0.19999998807907104,
+          "calls": 1127,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.20000001788139343
+        },
+        "Celestial render": {
+          "total": 87.30000057816505,
+          "p95": 0.19999998807907104,
+          "calls": 1127,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.20000001788139343
+        },
+        "Other render call inclusive": {
+          "total": 6506.000000238419,
+          "p95": 7.199999988079071,
+          "calls": 1127,
+          "callP95": 7.199999988079071,
+          "callMax": 9.699999988079071
+        },
+        "Other render call": {
+          "total": 49.90000006556511,
+          "p95": 0.19999998807907104,
+          "calls": 1127,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Output quad render inclusive": {
+          "total": 6582.600000143051,
+          "p95": 7.200000017881393,
+          "calls": 1127,
+          "callP95": 7.200000017881393,
+          "callMax": 9.800000011920929
+        },
+        "Output quad render": {
+          "total": 76.39999985694885,
+          "p95": 0.19999998807907104,
+          "calls": 1127,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.7000000178813934
+        },
+        "Render setup": {
+          "total": 4.89999994635582,
+          "p95": 0,
+          "calls": 1127,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 6588.300000071526,
+          "p95": 7.200000017881393,
+          "calls": 1127,
+          "callP95": 7.200000017881393,
+          "callMax": 9.800000011920929
+        },
+        "Network apply": {
+          "total": 2.499999910593033,
+          "p95": 0,
+          "calls": 1127,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "DOM labels projection": {
+          "total": 9.199999928474426,
+          "p95": 0.09999999403953552,
+          "calls": 1127,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snow shell LOD": {
+          "total": 26.699999898672104,
+          "p95": 0.20000001788139343,
+          "calls": 101,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.5
+        },
+        "Planet culling": {
+          "total": 10.000000178813934,
+          "p95": 0.09999999403953552,
+          "calls": 101,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Biome terrain raycast": {
+          "total": 0.9999999701976776,
+          "p95": 0,
+          "calls": 31,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        }
+      },
+      "cpuFrames": 1127,
+      "cpuMeanMs": 6.812511091303169,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/near-static.json"
+    },
+    {
+      "name": "near-no-shadows",
+      "options": {
+        "count": 19,
+        "noShadows": true
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 627018969
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 9.375411778613781,
+        "distanceMax": 18.56996387227589,
+        "inCameraFrustum": 19
+      },
+      "frames": 996,
+      "frameP50": 5.600000000005821,
+      "frameP95": 11.200000000011642,
+      "frameP99": 16.60000000000582,
+      "meanMs": 8.029216867481837,
+      "over16msPct": 0.7028112449799196,
+      "drawPassP50": {
+        "Main view render draws": 169,
+        "Shadow/aux render draws": 58,
+        "Celestial render draws": 18,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.270144,
+      "gpuComputeP50": null,
+      "updates": 3040,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 3.5000000596046448,
+          "p95": 0,
+          "calls": 996,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 90.00000035762787,
+          "p95": 0.20000001788139343,
+          "calls": 996,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Snowball ground probe": {
+          "total": 58.69999995827675,
+          "p95": 0.10000002384185791,
+          "calls": 996,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball overlap": {
+          "total": 9.799999982118607,
+          "p95": 0.09999999403953552,
+          "calls": 996,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.800000011920929
+        },
+        "Snowball gameplay": {
+          "total": 81.89999988675117,
+          "p95": 0.19999998807907104,
+          "calls": 996,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.800000011920929
+        },
+        "Planet culling tick": {
+          "total": 17.200000137090683,
+          "p95": 0.10000002384185791,
+          "calls": 996,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.29999998211860657
+        },
+        "Physics step": {
+          "total": 34.700000286102295,
+          "p95": 0.10000002384185791,
+          "calls": 996,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 37.90000036358833,
+          "p95": 0.10000002384185791,
+          "calls": 996,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 53.799999713897705,
+          "p95": 0.10000002384185791,
+          "calls": 996,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics events": {
+          "total": 1.5999999642372131,
+          "p95": 0,
+          "calls": 996,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 100.70000025629997,
+          "p95": 0.20000001788139343,
+          "calls": 996,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 9.89999982714653,
+          "p95": 0.09999999403953552,
+          "calls": 19920,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 56.59999969601631,
+          "p95": 0.19999998807907104,
+          "calls": 19920,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 0.7999999821186066,
+          "p95": 0,
+          "calls": 996,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.300000011920929,
+          "p95": 0,
+          "calls": 996,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 80.70000019669533,
+          "p95": 0.19999998807907104,
+          "calls": 996,
+          "callP95": 0.19999998807907104,
+          "callMax": 1.2000000178813934
+        },
+        "Remote pose callbacks": {
+          "total": 40.100000113248825,
+          "p95": 0.10000002384185791,
+          "calls": 18924,
+          "callP95": 0,
+          "callMax": 0.9000000059604645
+        },
+        "Shadow/aux render inclusive": {
+          "total": 2443.199999809265,
+          "p95": 3.2000000178813934,
+          "calls": 2988,
+          "callP95": 1.5,
+          "callMax": 2.5
+        },
+        "Shadow/aux render": {
+          "total": 2442.899999856949,
+          "p95": 3.2000000178813934,
+          "calls": 2988,
+          "callP95": 1.5,
+          "callMax": 2.5
+        },
+        "planet-csm-shadow-0": {
+          "total": 1273.4999997019768,
+          "p95": 1.800000011920929,
+          "calls": 996,
+          "callP95": 1.800000011920929,
+          "callMax": 2.5
+        },
+        "planet-csm-shadow-1": {
+          "total": 603.0000003576279,
+          "p95": 0.800000011920929,
+          "calls": 996,
+          "callP95": 0.800000011920929,
+          "callMax": 1.5
+        },
+        "planet-csm-shadow-2": {
+          "total": 566.3999997973442,
+          "p95": 0.800000011920929,
+          "calls": 996,
+          "callP95": 0.800000011920929,
+          "callMax": 1.4000000059604645
+        },
+        "Main view render inclusive": {
+          "total": 5341.899999171495,
+          "p95": 6.9000000059604645,
+          "calls": 996,
+          "callP95": 6.9000000059604645,
+          "callMax": 10.199999988079071
+        },
+        "Main view render": {
+          "total": 2899.099999278784,
+          "p95": 3.9000000059604645,
+          "calls": 996,
+          "callP95": 3.9000000059604645,
+          "callMax": 6.5
+        },
+        "Celestial render inclusive": {
+          "total": 139.40000075101852,
+          "p95": 0.20000001788139343,
+          "calls": 996,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Celestial render": {
+          "total": 139.20000076293945,
+          "p95": 0.20000001788139343,
+          "calls": 996,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Other render call inclusive": {
+          "total": 5530.50000038743,
+          "p95": 7.100000023841858,
+          "calls": 996,
+          "callP95": 7.100000023841858,
+          "callMax": 10.5
+        },
+        "Other render call": {
+          "total": 49.00000047683716,
+          "p95": 0.19999998807907104,
+          "calls": 996,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Output quad render inclusive": {
+          "total": 5602.300000846386,
+          "p95": 7.199999988079071,
+          "calls": 996,
+          "callP95": 7.199999988079071,
+          "callMax": 10.5
+        },
+        "Output quad render": {
+          "total": 71.00000050663948,
+          "p95": 0.20000001788139343,
+          "calls": 996,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000004172325134
+        },
+        "Render setup": {
+          "total": 3.9000000655651093,
+          "p95": 0,
+          "calls": 996,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 5607.000000923872,
+          "p95": 7.199999988079071,
+          "calls": 996,
+          "callP95": 7.199999988079071,
+          "callMax": 10.5
+        },
+        "Network apply": {
+          "total": 8.500000059604645,
+          "p95": 0.09999999403953552,
+          "calls": 996,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.20000001788139343
+        },
+        "DOM labels projection": {
+          "total": 55.39999979734421,
+          "p95": 0.10000002384185791,
+          "calls": 996,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snow shell LOD": {
+          "total": 26.600000023841858,
+          "p95": 0.20000001788139343,
+          "calls": 101,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.9000000059604645
+        },
+        "Planet culling": {
+          "total": 11.400000035762787,
+          "p95": 0.09999999403953552,
+          "calls": 101,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.29999998211860657
+        },
+        "Biome terrain raycast": {
+          "total": 0.5999999940395355,
+          "p95": 0,
+          "calls": 31,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.19999998807907104
+        }
+      },
+      "cpuFrames": 996,
+      "cpuMeanMs": 6.7002008035779,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/near-no-shadows.json"
+    },
+    {
+      "name": "far-150m",
+      "options": {
+        "count": 19,
+        "distance": 150
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 467758391
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 140.46867697691644,
+        "distanceMax": 149.61221950308837,
+        "inCameraFrustum": 19
+      },
+      "frames": 998,
+      "frameP50": 5.600000000005821,
+      "frameP95": 16.60000000000582,
+      "frameP99": 22.10000000000582,
+      "meanMs": 8.009318637286494,
+      "over16msPct": 3.406813627254509,
+      "drawPassP50": {
+        "Main view render draws": 173,
+        "Shadow/aux render draws": 96,
+        "Celestial render draws": 18,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.28038399999999997,
+      "gpuComputeP50": null,
+      "updates": 3040,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 3.5999999940395355,
+          "p95": 0,
+          "calls": 998,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 89.60000026226044,
+          "p95": 0.20000001788139343,
+          "calls": 998,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Snowball ground probe": {
+          "total": 53.10000041127205,
+          "p95": 0.10000002384185791,
+          "calls": 998,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball overlap": {
+          "total": 7.699999839067459,
+          "p95": 0.09999999403953552,
+          "calls": 998,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball gameplay": {
+          "total": 77.70000010728836,
+          "p95": 0.19999998807907104,
+          "calls": 998,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.9000000059604645
+        },
+        "Planet culling tick": {
+          "total": 20.899999618530273,
+          "p95": 0.19999998807907104,
+          "calls": 998,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.4000000059604645
+        },
+        "Physics step": {
+          "total": 36.199999898672104,
+          "p95": 0.10000002384185791,
+          "calls": 998,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 40.29999986290932,
+          "p95": 0.10000002384185791,
+          "calls": 998,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 57.70000019669533,
+          "p95": 0.10000002384185791,
+          "calls": 998,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.30000001192092896
+        },
+        "Physics events": {
+          "total": 0.6000000238418579,
+          "p95": 0,
+          "calls": 998,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 106.20000010728836,
+          "p95": 0.20000001788139343,
+          "calls": 998,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.3999999761581421
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 7.800000101327896,
+          "p95": 0.09999999403953552,
+          "calls": 19960,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 44.100000232458115,
+          "p95": 0.10000002384185791,
+          "calls": 19960,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 0.29999998211860657,
+          "p95": 0,
+          "calls": 998,
+          "callP95": 0,
+          "callMax": 0.09999999403953552
+        },
+        "Snow depth update": {
+          "total": 0.699999988079071,
+          "p95": 0,
+          "calls": 998,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 79.6999998986721,
+          "p95": 0.19999998807907104,
+          "calls": 998,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Remote pose callbacks": {
+          "total": 37.70000007748604,
+          "p95": 0.19999998807907104,
+          "calls": 18962,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Shadow/aux render inclusive": {
+          "total": 2657.299999296665,
+          "p95": 3.5999999940395355,
+          "calls": 2994,
+          "callP95": 1.699999988079071,
+          "callMax": 2.699999988079071
+        },
+        "Shadow/aux render": {
+          "total": 2655.799999296665,
+          "p95": 3.5999999940395355,
+          "calls": 2994,
+          "callP95": 1.699999988079071,
+          "callMax": 2.699999988079071
+        },
+        "planet-csm-shadow-0": {
+          "total": 1280.9999999701977,
+          "p95": 2,
+          "calls": 998,
+          "callP95": 2,
+          "callMax": 2.699999988079071
+        },
+        "planet-csm-shadow-1": {
+          "total": 699.2999998629093,
+          "p95": 0.9000000059604645,
+          "calls": 998,
+          "callP95": 0.9000000059604645,
+          "callMax": 1.600000023841858
+        },
+        "planet-csm-shadow-2": {
+          "total": 675.4999994635582,
+          "p95": 0.9000000059604645,
+          "calls": 998,
+          "callP95": 0.9000000059604645,
+          "callMax": 1.7000000178813934
+        },
+        "Main view render inclusive": {
+          "total": 5404.400000035763,
+          "p95": 6.800000011920929,
+          "calls": 998,
+          "callP95": 6.800000011920929,
+          "callMax": 20.19999998807907
+        },
+        "Main view render": {
+          "total": 2748.4000007510185,
+          "p95": 3.5,
+          "calls": 998,
+          "callP95": 3.5,
+          "callMax": 15.599999994039536
+        },
+        "Celestial render inclusive": {
+          "total": 134.9999998509884,
+          "p95": 0.20000001788139343,
+          "calls": 998,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Celestial render": {
+          "total": 134.9999998807907,
+          "p95": 0.20000001788139343,
+          "calls": 998,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Other render call inclusive": {
+          "total": 5591.899999856949,
+          "p95": 7,
+          "calls": 998,
+          "callP95": 7,
+          "callMax": 20.799999982118607
+        },
+        "Other render call": {
+          "total": 53.8999999165535,
+          "p95": 0.19999998807907104,
+          "calls": 998,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.9999999701976776
+        },
+        "Output quad render inclusive": {
+          "total": 5657.899999469519,
+          "p95": 7.0999999940395355,
+          "calls": 998,
+          "callP95": 7.0999999940395355,
+          "callMax": 21
+        },
+        "Output quad render": {
+          "total": 63.499999701976776,
+          "p95": 0.19999998807907104,
+          "calls": 998,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Render setup": {
+          "total": 4.300000011920929,
+          "p95": 0,
+          "calls": 998,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 5663.199999511242,
+          "p95": 7.0999999940395355,
+          "calls": 998,
+          "callP95": 7.0999999940395355,
+          "callMax": 21
+        },
+        "Network apply": {
+          "total": 7.300000011920929,
+          "p95": 0.09999999403953552,
+          "calls": 998,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.20000001788139343
+        },
+        "DOM labels projection": {
+          "total": 55.90000021457672,
+          "p95": 0.10000002384185791,
+          "calls": 998,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snow shell LOD": {
+          "total": 30.900000363588333,
+          "p95": 0.30000001192092896,
+          "calls": 118,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.5
+        },
+        "Planet culling": {
+          "total": 15.999999791383743,
+          "p95": 0.10000002384185791,
+          "calls": 118,
+          "callP95": 0.29999998211860657,
+          "callMax": 0.4000000059604645
+        },
+        "Water depth render inclusive": {
+          "total": 5.499999970197678,
+          "p95": 0,
+          "calls": 48,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.29999998211860657
+        },
+        "Water depth render": {
+          "total": 5.499999970197678,
+          "p95": 0,
+          "calls": 48,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.29999998211860657
+        },
+        "Biome terrain raycast": {
+          "total": 0.699999988079071,
+          "p95": 0,
+          "calls": 31,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        }
+      },
+      "cpuFrames": 998,
+      "cpuMeanMs": 6.752204408984863,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/far-150m.json"
+    },
+    {
+      "name": "far-350m",
+      "options": {
+        "count": 19,
+        "distance": 350
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 500555885
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 295.7737248058244,
+        "distanceMax": 305.1335401621443,
+        "inCameraFrustum": 19
+      },
+      "frames": 1095,
+      "frameP50": 5.600000000005821,
+      "frameP95": 11.199999999982538,
+      "frameP99": 11.200000000011642,
+      "meanMs": 7.3075799086975834,
+      "over16msPct": 0.45662100456621,
+      "drawPassP50": {
+        "Main view render draws": 173,
+        "Shadow/aux render draws": 77,
+        "Celestial render draws": 18,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.254816,
+      "gpuComputeP50": null,
+      "updates": 3040,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 5.5000001192092896,
+          "p95": 0.09999999403953552,
+          "calls": 1095,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 97.59999990463257,
+          "p95": 0.20000001788139343,
+          "calls": 1095,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Snow shell LOD": {
+          "total": 27.299999982118607,
+          "p95": 0.20000001788139343,
+          "calls": 103,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.5999999940395355
+        },
+        "Snowball ground probe": {
+          "total": 55.900000244379044,
+          "p95": 0.10000002384185791,
+          "calls": 1095,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.30000001192092896
+        },
+        "Snowball overlap": {
+          "total": 8.89999994635582,
+          "p95": 0.09999999403953552,
+          "calls": 1095,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snowball gameplay": {
+          "total": 81.70000052452087,
+          "p95": 0.19999998807907104,
+          "calls": 1095,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Planet culling": {
+          "total": 12.899999737739563,
+          "p95": 0.09999999403953552,
+          "calls": 103,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Planet culling tick": {
+          "total": 18.39999970793724,
+          "p95": 0.09999999403953552,
+          "calls": 1095,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.5999999940395355
+        },
+        "Physics step": {
+          "total": 40.599999725818634,
+          "p95": 0.10000002384185791,
+          "calls": 1095,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 43.999999672174454,
+          "p95": 0.10000002384185791,
+          "calls": 1095,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 61.49999991059303,
+          "p95": 0.10000002384185791,
+          "calls": 1095,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.800000011920929
+        },
+        "Physics events": {
+          "total": 0.800000011920929,
+          "p95": 0,
+          "calls": 1095,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 114.59999957680702,
+          "p95": 0.20000001788139343,
+          "calls": 1095,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.9000000059604645
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 9.799999922513962,
+          "p95": 0.09999999403953552,
+          "calls": 21900,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 51.499999821186066,
+          "p95": 0.10000002384185791,
+          "calls": 21900,
+          "callP95": 0,
+          "callMax": 0.7000000178813934
+        },
+        "Skid marks": {
+          "total": 0.6000000238418579,
+          "p95": 0,
+          "calls": 1095,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.0999999940395355,
+          "p95": 0,
+          "calls": 1095,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 91.79999980330467,
+          "p95": 0.19999998807907104,
+          "calls": 1095,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.6000000238418579
+        },
+        "Remote pose callbacks": {
+          "total": 46.70000013709068,
+          "p95": 0.19999998807907104,
+          "calls": 20805,
+          "callP95": 0,
+          "callMax": 0.800000011920929
+        },
+        "Shadow/aux render inclusive": {
+          "total": 2804.1999997496605,
+          "p95": 3.4000000059604645,
+          "calls": 3285,
+          "callP95": 1.699999988079071,
+          "callMax": 2.800000011920929
+        },
+        "Shadow/aux render": {
+          "total": 2803.599999755621,
+          "p95": 3.4000000059604645,
+          "calls": 3285,
+          "callP95": 1.699999988079071,
+          "callMax": 2.800000011920929
+        },
+        "planet-csm-shadow-0": {
+          "total": 1404.699999332428,
+          "p95": 1.9000000059604645,
+          "calls": 1095,
+          "callP95": 1.9000000059604645,
+          "callMax": 2.800000011920929
+        },
+        "planet-csm-shadow-1": {
+          "total": 641.0000002682209,
+          "p95": 0.800000011920929,
+          "calls": 1095,
+          "callP95": 0.800000011920929,
+          "callMax": 1.5999999940395355
+        },
+        "planet-csm-shadow-2": {
+          "total": 757.9000001549721,
+          "p95": 1,
+          "calls": 1095,
+          "callP95": 1,
+          "callMax": 1.7999999821186066
+        },
+        "Main view render inclusive": {
+          "total": 5856.500000268221,
+          "p95": 6.9000000059604645,
+          "calls": 1095,
+          "callP95": 6.9000000059604645,
+          "callMax": 20.30000001192093
+        },
+        "Main view render": {
+          "total": 3052.700000524521,
+          "p95": 3.7999999821186066,
+          "calls": 1095,
+          "callP95": 3.7999999821186066,
+          "callMax": 15.10000005364418
+        },
+        "Celestial render inclusive": {
+          "total": 150.0999995470047,
+          "p95": 0.20000001788139343,
+          "calls": 1095,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Celestial render": {
+          "total": 149.99999949336052,
+          "p95": 0.20000001788139343,
+          "calls": 1095,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Other render call inclusive": {
+          "total": 6060.099999785423,
+          "p95": 7.199999988079071,
+          "calls": 1095,
+          "callP95": 7.199999988079071,
+          "callMax": 20.80000001192093
+        },
+        "Other render call": {
+          "total": 54.29999998211861,
+          "p95": 0.19999998807907104,
+          "calls": 1095,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.40000003576278687
+        },
+        "Output quad render inclusive": {
+          "total": 6135.899999886751,
+          "p95": 7.299999982118607,
+          "calls": 1095,
+          "callP95": 7.299999982118607,
+          "callMax": 21.099999994039536
+        },
+        "Output quad render": {
+          "total": 73.50000008940697,
+          "p95": 0.19999998807907104,
+          "calls": 1095,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Render setup": {
+          "total": 3.399999976158142,
+          "p95": 0,
+          "calls": 1095,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 6140.099999815226,
+          "p95": 7.299999982118607,
+          "calls": 1095,
+          "callP95": 7.299999982118607,
+          "callMax": 21.19999998807907
+        },
+        "Network apply": {
+          "total": 7.299999982118607,
+          "p95": 0.09999999403953552,
+          "calls": 1095,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.20000001788139343
+        },
+        "DOM labels projection": {
+          "total": 58.700000405311584,
+          "p95": 0.10000002384185791,
+          "calls": 1095,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Biome terrain raycast": {
+          "total": 0.5000000298023224,
+          "p95": 0,
+          "calls": 31,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.10000002384185791
+        },
+        "Water depth render inclusive": {
+          "total": 0.6000000238418579,
+          "p95": 0,
+          "calls": 4,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.20000001788139343
+        },
+        "Water depth render": {
+          "total": 0.6000000238418579,
+          "p95": 0,
+          "calls": 4,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.20000001788139343
+        }
+      },
+      "cpuFrames": 1095,
+      "cpuMeanMs": 6.681461187448676,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/far-350m.json"
+    },
+    {
+      "name": "near-camera-away",
+      "options": {
+        "count": 19,
+        "rearCamera": true
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 499031402
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 9.069489384014837,
+        "distanceMax": 18.99211605854384,
+        "inCameraFrustum": 0
+      },
+      "frames": 1411,
+      "frameP50": 5.599999999976717,
+      "frameP95": 5.699999999982538,
+      "frameP99": 11.10000000000582,
+      "meanMs": 5.668462083632848,
+      "over16msPct": 0,
+      "drawPassP50": {
+        "Main view render draws": 63,
+        "Shadow/aux render draws": 108,
+        "Celestial render draws": 18,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.189216,
+      "gpuComputeP50": null,
+      "updates": 3040,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 7.400000065565109,
+          "p95": 0.09999999403953552,
+          "calls": 1411,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 134.80000007152557,
+          "p95": 0.20000001788139343,
+          "calls": 1411,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.4000000059604645
+        },
+        "Snowball ground probe": {
+          "total": 79.80000004172325,
+          "p95": 0.10000002384185791,
+          "calls": 1411,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball overlap": {
+          "total": 11.700000017881393,
+          "p95": 0.09999999403953552,
+          "calls": 1411,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snowball gameplay": {
+          "total": 113.29999977350235,
+          "p95": 0.19999998807907104,
+          "calls": 1411,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.29999998211860657
+        },
+        "Planet culling tick": {
+          "total": 20.60000029206276,
+          "p95": 0.09999999403953552,
+          "calls": 1411,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.30000001192092896
+        },
+        "Physics step": {
+          "total": 55.599999845027924,
+          "p95": 0.10000002384185791,
+          "calls": 1411,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 60.099999994039536,
+          "p95": 0.10000002384185791,
+          "calls": 1411,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 75.39999988675117,
+          "p95": 0.10000002384185791,
+          "calls": 1411,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics events": {
+          "total": 0.9999999701976776,
+          "p95": 0,
+          "calls": 1411,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 148.20000010728836,
+          "p95": 0.20000001788139343,
+          "calls": 1411,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 12.600000083446503,
+          "p95": 0.09999999403953552,
+          "calls": 28220,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 74.89999982714653,
+          "p95": 0.19999998807907104,
+          "calls": 28220,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 0.5000000596046448,
+          "p95": 0,
+          "calls": 1411,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 1.4000000953674316,
+          "p95": 0,
+          "calls": 1411,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 108.19999992847443,
+          "p95": 0.19999998807907104,
+          "calls": 1411,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.4000000059604645
+        },
+        "Remote pose callbacks": {
+          "total": 55.70000034570694,
+          "p95": 0.19999998807907104,
+          "calls": 26809,
+          "callP95": 0,
+          "callMax": 0.29999998211860657
+        },
+        "Shadow/aux render inclusive": {
+          "total": 3773.9999999403954,
+          "p95": 3.4000000059604645,
+          "calls": 4233,
+          "callP95": 1.5,
+          "callMax": 2.699999988079071
+        },
+        "Shadow/aux render": {
+          "total": 3773.099999934435,
+          "p95": 3.4000000059604645,
+          "calls": 4233,
+          "callP95": 1.5,
+          "callMax": 2.699999988079071
+        },
+        "planet-csm-shadow-0": {
+          "total": 1934.800000101328,
+          "p95": 1.800000011920929,
+          "calls": 1411,
+          "callP95": 1.800000011920929,
+          "callMax": 2.699999988079071
+        },
+        "planet-csm-shadow-1": {
+          "total": 935.3000003397465,
+          "p95": 0.9000000059604645,
+          "calls": 1411,
+          "callP95": 0.9000000059604645,
+          "callMax": 1.5999999940395355
+        },
+        "planet-csm-shadow-2": {
+          "total": 902.9999994933605,
+          "p95": 0.9000000059604645,
+          "calls": 1411,
+          "callP95": 0.9000000059604645,
+          "callMax": 1.5
+        },
+        "Main view render inclusive": {
+          "total": 5707.900000870228,
+          "p95": 5,
+          "calls": 1411,
+          "callP95": 5,
+          "callMax": 8.699999988079071
+        },
+        "Main view render": {
+          "total": 1934.1000008881092,
+          "p95": 1.7999999523162842,
+          "calls": 1411,
+          "callP95": 1.7999999523162842,
+          "callMax": 3.300000011920929
+        },
+        "Celestial render inclusive": {
+          "total": 184.00000044703484,
+          "p95": 0.20000001788139343,
+          "calls": 1411,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.800000011920929
+        },
+        "Celestial render": {
+          "total": 183.80000045895576,
+          "p95": 0.20000001788139343,
+          "calls": 1411,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.800000011920929
+        },
+        "Other render call inclusive": {
+          "total": 5959.300000876188,
+          "p95": 5.299999982118607,
+          "calls": 1411,
+          "callP95": 5.299999982118607,
+          "callMax": 9
+        },
+        "Other render call": {
+          "total": 68.49999958276749,
+          "p95": 0.19999998807907104,
+          "calls": 1411,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Output quad render inclusive": {
+          "total": 6056.200000345707,
+          "p95": 5.300000011920929,
+          "calls": 1411,
+          "callP95": 5.300000011920929,
+          "callMax": 9
+        },
+        "Output quad render": {
+          "total": 95.69999951124191,
+          "p95": 0.19999998807907104,
+          "calls": 1411,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Render setup": {
+          "total": 4.299999892711639,
+          "p95": 0,
+          "calls": 1411,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 6061.500000208616,
+          "p95": 5.300000011920929,
+          "calls": 1411,
+          "callP95": 5.300000011920929,
+          "callMax": 9
+        },
+        "Network apply": {
+          "total": 7.399999886751175,
+          "p95": 0.09999999403953552,
+          "calls": 1411,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.20000001788139343
+        },
+        "DOM labels projection": {
+          "total": 16.69999995827675,
+          "p95": 0.09999999403953552,
+          "calls": 1411,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.699999988079071
+        },
+        "Snow shell LOD": {
+          "total": 28.199999928474426,
+          "p95": 0.20000001788139343,
+          "calls": 103,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.5
+        },
+        "Planet culling": {
+          "total": 12.200000017881393,
+          "p95": 0.09999999403953552,
+          "calls": 103,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Biome terrain raycast": {
+          "total": 1.0000000298023224,
+          "p95": 0,
+          "calls": 32,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.10000002384185791
+        }
+      },
+      "cpuFrames": 1411,
+      "cpuMeanMs": 5.312756910064726,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/near-camera-away.json"
+    },
+    {
+      "name": "near-moving-repeat",
+      "options": {
+        "count": 19
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 81,
+          "colliders": 97,
+          "remoteBodies": 19,
+          "remoteCount": 19,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 467948227
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 19,
+        "distanceMin": 9.289914050878775,
+        "distanceMax": 18.97060238091649,
+        "inCameraFrustum": 19
+      },
+      "frames": 817,
+      "frameP50": 11.10000000000582,
+      "frameP95": 16.60000000000582,
+      "frameP99": 16.70000000001164,
+      "meanMs": 9.782986536136901,
+      "over16msPct": 2.3255813953488373,
+      "drawPassP50": {
+        "Main view render draws": 171,
+        "Shadow/aux render draws": 115,
+        "Celestial render draws": 18,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.29622400000000004,
+      "gpuComputeP50": null,
+      "updates": 3040,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 20,
+        "Model animation callbacks (all models)": 20,
+        "Remote pose callbacks": 19
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 3.0999999940395355,
+          "p95": 0,
+          "calls": 817,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 76.90000012516975,
+          "p95": 0.20000001788139343,
+          "calls": 817,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Snow shell LOD": {
+          "total": 30.80000013113022,
+          "p95": 0.30000001192092896,
+          "calls": 100,
+          "callP95": 0.4000000059604645,
+          "callMax": 0.5
+        },
+        "Snowball ground probe": {
+          "total": 48.90000009536743,
+          "p95": 0.19999998807907104,
+          "calls": 817,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.20000001788139343
+        },
+        "Snowball overlap": {
+          "total": 7.900000125169754,
+          "p95": 0.09999999403953552,
+          "calls": 817,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snowball gameplay": {
+          "total": 68.70000031590462,
+          "p95": 0.20000001788139343,
+          "calls": 817,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.29999998211860657
+        },
+        "Planet culling": {
+          "total": 13.39999982714653,
+          "p95": 0.10000002384185791,
+          "calls": 100,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Planet culling tick": {
+          "total": 18.299999862909317,
+          "p95": 0.19999998807907104,
+          "calls": 817,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000001192092896
+        },
+        "Physics step": {
+          "total": 34.49999988079071,
+          "p95": 0.10000002384185791,
+          "calls": 817,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 37.39999985694885,
+          "p95": 0.10000002384185791,
+          "calls": 817,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 50.30000013113022,
+          "p95": 0.10000002384185791,
+          "calls": 817,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics events": {
+          "total": 0.6000000238418579,
+          "p95": 0,
+          "calls": 817,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Physics total": {
+          "total": 96.00000002980232,
+          "p95": 0.20000001788139343,
+          "calls": 817,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.800000011920929
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 9.800000220537186,
+          "p95": 0.09999999403953552,
+          "calls": 16340,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 51.399999380111694,
+          "p95": 0.19999998807907104,
+          "calls": 16340,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Skid marks": {
+          "total": 1.0999999642372131,
+          "p95": 0,
+          "calls": 817,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow depth update": {
+          "total": 0.9999999701976776,
+          "p95": 0,
+          "calls": 817,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 82.80000001192093,
+          "p95": 0.20000001788139343,
+          "calls": 817,
+          "callP95": 0.20000001788139343,
+          "callMax": 1
+        },
+        "Remote pose callbacks": {
+          "total": 38.49999988079071,
+          "p95": 0.19999998807907104,
+          "calls": 15523,
+          "callP95": 0,
+          "callMax": 0.19999998807907104
+        },
+        "Shadow/aux render inclusive": {
+          "total": 2973.0999998748302,
+          "p95": 4.5,
+          "calls": 2451,
+          "callP95": 2.4000000059604645,
+          "callMax": 3.399999976158142
+        },
+        "Shadow/aux render": {
+          "total": 2972.399999886751,
+          "p95": 4.500000029802322,
+          "calls": 2451,
+          "callP95": 2.4000000059604645,
+          "callMax": 3.399999976158142
+        },
+        "planet-csm-shadow-0": {
+          "total": 1633.799999833107,
+          "p95": 2.5,
+          "calls": 817,
+          "callP95": 2.5,
+          "callMax": 3.399999976158142
+        },
+        "planet-csm-shadow-1": {
+          "total": 677.1999995410442,
+          "p95": 1.0999999940395355,
+          "calls": 817,
+          "callP95": 1.0999999940395355,
+          "callMax": 1.800000011920929
+        },
+        "planet-csm-shadow-2": {
+          "total": 661.4000005126,
+          "p95": 1,
+          "calls": 817,
+          "callP95": 1,
+          "callMax": 1.9000000059604645
+        },
+        "Main view render inclusive": {
+          "total": 5883.900000035763,
+          "p95": 9.099999994039536,
+          "calls": 817,
+          "callP95": 9.099999994039536,
+          "callMax": 10.800000011920929
+        },
+        "Main view render": {
+          "total": 2911.2000001966953,
+          "p95": 4.699999988079071,
+          "calls": 817,
+          "callP95": 4.699999988079071,
+          "callMax": 5.5
+        },
+        "Celestial render inclusive": {
+          "total": 130.1999998986721,
+          "p95": 0.29999998211860657,
+          "calls": 817,
+          "callP95": 0.29999998211860657,
+          "callMax": 0.30000001192092896
+        },
+        "Celestial render": {
+          "total": 130.29999986290932,
+          "p95": 0.29999998211860657,
+          "calls": 817,
+          "callP95": 0.29999998211860657,
+          "callMax": 0.30000001192092896
+        },
+        "Other render call inclusive": {
+          "total": 6062.499999523163,
+          "p95": 9.399999976158142,
+          "calls": 817,
+          "callP95": 9.399999976158142,
+          "callMax": 11.199999988079071
+        },
+        "Other render call": {
+          "total": 48.29999956488609,
+          "p95": 0.19999998807907104,
+          "calls": 817,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Output quad render inclusive": {
+          "total": 6122.099999189377,
+          "p95": 9.5,
+          "calls": 817,
+          "callP95": 9.5,
+          "callMax": 11.199999988079071
+        },
+        "Output quad render": {
+          "total": 59.69999969005585,
+          "p95": 0.20000001788139343,
+          "calls": 817,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.40000003576278687
+        },
+        "Render setup": {
+          "total": 4.5,
+          "p95": 0.09999999403953552,
+          "calls": 817,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Render + post": {
+          "total": 6127.499999165535,
+          "p95": 9.5,
+          "calls": 817,
+          "callP95": 9.5,
+          "callMax": 11.199999988079071
+        },
+        "Network apply": {
+          "total": 8.000000029802322,
+          "p95": 0.09999999403953552,
+          "calls": 817,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.20000001788139343
+        },
+        "DOM labels projection": {
+          "total": 51.20000025629997,
+          "p95": 0.10000002384185791,
+          "calls": 817,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Biome terrain raycast": {
+          "total": 0.7999999821186066,
+          "p95": 0,
+          "calls": 31,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        }
+      },
+      "cpuFrames": 817,
+      "cpuMeanMs": 8.737821297371257,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/near-moving-repeat.json"
+    },
+    {
+      "name": "baseline-repeat",
+      "options": {
+        "count": 0
+      },
+      "configured": {
+        "snapshot": {
+          "scene": "PLANET",
+          "spawn": "ready",
+          "error": null,
+          "revealed": true,
+          "frozen": false,
+          "shaders": "complete",
+          "preview": true,
+          "selected": 0,
+          "pendingPreview": null,
+          "preparedPreviews": [
+            0
+          ],
+          "returnPhase": "idle",
+          "network": "connected",
+          "room": "0f64580a-12fc-41fd-96c0-3f3cf22606f8",
+          "initialSync": true,
+          "death": "alive",
+          "pendingRespawn": false,
+          "model": "30e6288f-97b2-4285-8697-63dfc53e7825",
+          "materials": [
+            "cc1caa54-e723-4e57-be5c-f69c434d0051",
+            "3ea5100a-47dd-4d6b-a306-55044cd9f9fc",
+            "00632c5b-e607-4939-80d5-315ee2be2a3a",
+            "d3329422-66bd-497c-ba2e-3004fd315edc",
+            "5d5d5958-86dd-4f8a-8fcc-5261945b70b9"
+          ],
+          "position": {
+            "x": -95.17039489746094,
+            "y": -376.6073913574219,
+            "z": -312.2268371582031
+          },
+          "bodyColliderEnabled": true,
+          "controllers": 1,
+          "bodies": 62,
+          "colliders": 78,
+          "remoteBodies": 0,
+          "remoteCount": 0,
+          "renderer": "webgpu",
+          "visible": true,
+          "focused": true,
+          "captureMovement": false,
+          "forwardInput": false,
+          "menuOpen": false,
+          "activityAllowed": true,
+          "colliderReady": true,
+          "heapBytes": 444143856
+        },
+        "remoteGroupFound": true,
+        "fixtureBodies": 0,
+        "distanceMin": null,
+        "distanceMax": null,
+        "inCameraFrustum": 0
+      },
+      "frames": 1438,
+      "frameP50": 5.599999999976717,
+      "frameP95": 5.699999999982538,
+      "frameP99": 5.7000000000116415,
+      "meanMs": 5.563769123791318,
+      "over16msPct": 0.06954102920723226,
+      "drawPassP50": {
+        "Main view render draws": 78,
+        "Shadow/aux render draws": 58,
+        "Celestial render draws": 18,
+        "Water depth render draws": 0
+      },
+      "gpuRenderP50": 0.25254400000000005,
+      "gpuComputeP50": null,
+      "updates": 0,
+      "callbackCounts": {
+        "Model hit/blink callbacks (all models)": 1,
+        "Model animation callbacks (all models)": 1
+      },
+      "sections": {
+        "Collider stream": {
+          "total": 5.799999892711639,
+          "p95": 0,
+          "calls": 1438,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Player movement": {
+          "total": 170.6999998986721,
+          "p95": 0.20000001788139343,
+          "calls": 1438,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.4000000059604645
+        },
+        "Snowball ground probe": {
+          "total": 95.59999996423721,
+          "p95": 0.19999998807907104,
+          "calls": 1438,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.5
+        },
+        "Snowball overlap": {
+          "total": 11.19999971985817,
+          "p95": 0.09999999403953552,
+          "calls": 1438,
+          "callP95": 0.09999999403953552,
+          "callMax": 0.10000002384185791
+        },
+        "Snowball gameplay": {
+          "total": 136.29999938607216,
+          "p95": 0.20000001788139343,
+          "calls": 1438,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5
+        },
+        "Planet culling tick": {
+          "total": 56.999999821186066,
+          "p95": 0.20000001788139343,
+          "calls": 1438,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5999999940395355
+        },
+        "Physics step": {
+          "total": 42.000000447034836,
+          "p95": 0.10000002384185791,
+          "calls": 1438,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics step window": {
+          "total": 47.400000512599945,
+          "p95": 0.10000002384185791,
+          "calls": 1438,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.20000001788139343
+        },
+        "Physics bridge": {
+          "total": 46.20000022649765,
+          "p95": 0.10000002384185791,
+          "calls": 1438,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.30000001192092896
+        },
+        "Physics events": {
+          "total": 0.9999999403953552,
+          "p95": 0,
+          "calls": 1438,
+          "callP95": 0,
+          "callMax": 0.19999998807907104
+        },
+        "Physics total": {
+          "total": 106.00000071525574,
+          "p95": 0.19999998807907104,
+          "calls": 1438,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.4000000059604645
+        },
+        "Model hit/blink callbacks (all models)": {
+          "total": 1.0999999940395355,
+          "p95": 0,
+          "calls": 1438,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Model animation callbacks (all models)": {
+          "total": 57.299999713897705,
+          "p95": 0.10000002384185791,
+          "calls": 1438,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.29999998211860657
+        },
+        "Skid marks": {
+          "total": 1.7999998927116394,
+          "p95": 0,
+          "calls": 1438,
+          "callP95": 0,
+          "callMax": 0.09999999403953552
+        },
+        "Snow depth update": {
+          "total": 1.199999988079071,
+          "p95": 0,
+          "calls": 1438,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Item field": {
+          "total": 130.19999995827675,
+          "p95": 0.20000001788139343,
+          "calls": 1438,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.30000001192092896
+        },
+        "Shadow/aux render inclusive": {
+          "total": 2687.9999998509884,
+          "p95": 2.299999952316284,
+          "calls": 4314,
+          "callP95": 1.199999988079071,
+          "callMax": 1.9000000059604645
+        },
+        "Shadow/aux render": {
+          "total": 2686.2999997735023,
+          "p95": 2.2000000178813934,
+          "calls": 4314,
+          "callP95": 1.199999988079071,
+          "callMax": 1.9000000059604645
+        },
+        "planet-csm-shadow-0": {
+          "total": 1434.7000003159046,
+          "p95": 1.300000011920929,
+          "calls": 1438,
+          "callP95": 1.300000011920929,
+          "callMax": 1.9000000059604645
+        },
+        "planet-csm-shadow-1": {
+          "total": 646.3999998271465,
+          "p95": 0.5999999940395355,
+          "calls": 1438,
+          "callP95": 0.5999999940395355,
+          "callMax": 0.7000000178813934
+        },
+        "planet-csm-shadow-2": {
+          "total": 605.1999996304512,
+          "p95": 0.5,
+          "calls": 1438,
+          "callP95": 0.5,
+          "callMax": 0.699999988079071
+        },
+        "Main view render inclusive": {
+          "total": 4704.800000935793,
+          "p95": 3.9000000059604645,
+          "calls": 1438,
+          "callP95": 3.9000000059604645,
+          "callMax": 5.9000000059604645
+        },
+        "Main view render": {
+          "total": 2018.5000011622906,
+          "p95": 1.7999999821186066,
+          "calls": 1438,
+          "callP95": 1.7999999821186066,
+          "callMax": 3.4000000059604645
+        },
+        "Celestial render inclusive": {
+          "total": 225.59999936819077,
+          "p95": 0.20000001788139343,
+          "calls": 1438,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.699999988079071
+        },
+        "Celestial render": {
+          "total": 225.29999941587448,
+          "p95": 0.20000001788139343,
+          "calls": 1438,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.699999988079071
+        },
+        "Other render call inclusive": {
+          "total": 5010.400000780821,
+          "p95": 4.0999999940395355,
+          "calls": 1438,
+          "callP95": 4.0999999940395355,
+          "callMax": 6.0999999940395355
+        },
+        "Other render call": {
+          "total": 80.10000041127205,
+          "p95": 0.19999998807907104,
+          "calls": 1438,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.40000003576278687
+        },
+        "Output quad render inclusive": {
+          "total": 5110.700000286102,
+          "p95": 4.199999988079071,
+          "calls": 1438,
+          "callP95": 4.199999988079071,
+          "callMax": 6.199999988079071
+        },
+        "Output quad render": {
+          "total": 98.99999955296516,
+          "p95": 0.19999998807907104,
+          "calls": 1438,
+          "callP95": 0.19999998807907104,
+          "callMax": 0.30000004172325134
+        },
+        "Render setup": {
+          "total": 6.100000083446503,
+          "p95": 0,
+          "calls": 1438,
+          "callP95": 0,
+          "callMax": 0.20000001788139343
+        },
+        "Render + post": {
+          "total": 5118.000000327826,
+          "p95": 4.199999988079071,
+          "calls": 1438,
+          "callP95": 4.199999988079071,
+          "callMax": 6.199999988079071
+        },
+        "Network apply": {
+          "total": 1.2000000774860382,
+          "p95": 0,
+          "calls": 1438,
+          "callP95": 0,
+          "callMax": 0.10000002384185791
+        },
+        "Snow shell LOD": {
+          "total": 80.5000002682209,
+          "p95": 0.30000001192092896,
+          "calls": 288,
+          "callP95": 0.5,
+          "callMax": 0.6000000238418579
+        },
+        "Planet culling": {
+          "total": 43.99999976158142,
+          "p95": 0.19999998807907104,
+          "calls": 288,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.5999999940395355
+        },
+        "Biome terrain raycast": {
+          "total": 1.200000137090683,
+          "p95": 0,
+          "calls": 31,
+          "callP95": 0.10000002384185791,
+          "callMax": 0.19999998807907104
+        },
+        "Water depth render inclusive": {
+          "total": 50.99999997019768,
+          "p95": 0.29999998211860657,
+          "calls": 400,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.699999988079071
+        },
+        "Water depth render": {
+          "total": 50.599999994039536,
+          "p95": 0.29999998211860657,
+          "calls": 400,
+          "callP95": 0.20000001788139343,
+          "callMax": 0.699999988079071
+        }
+      },
+      "cpuFrames": 1438,
+      "cpuMeanMs": 4.464116828912489,
+      "rawCapture": "frontend/node_modules/.cache/planet-session-measure/session-20-client-webgpu/baseline-repeat.json"
+    }
+  ],
+  "success": true
+}

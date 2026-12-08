@@ -12,8 +12,32 @@
 .snowball-scoreboard__color { width:7px; height:7px; border:1px solid rgba(255,255,255,.45); border-radius:50%; background:var(--player-color); box-shadow:0 0 8px color-mix(in srgb,var(--player-color) 65%,transparent); }
 .snowball-scoreboard__name { display:flex; min-width:0; align-items:center; justify-content:flex-end; gap:8px; overflow:hidden; color:rgba(249,252,253,.92); font-size:16px; font-weight:500; text-overflow:ellipsis; white-space:nowrap; }
 .snowball-scoreboard__name small { order:-1; color:rgba(223,245,248,.72); font-size:11px; font-weight:500; }
+.snowball-scoreboard__name-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.snowball-scoreboard__name small { flex:none; }
 .snowball-scoreboard__player strong { min-width:52px; color:rgba(255,255,255,.98); font-size:17px; font-weight:600; font-variant-numeric:tabular-nums; text-align:right; }
 .snowball-scoreboard__track { height:2px; margin:4px 0 0 34px; overflow:hidden; background:rgba(255,255,255,.08); }
 .snowball-scoreboard__progress { height:100%; background:var(--player-color); box-shadow:0 0 7px var(--player-color); transition:width 220ms ease-out; }
 @media (max-width:680px) { .snowball-scoreboard { top:max(72px,calc(env(safe-area-inset-top) + 62px)); right:max(14px,env(safe-area-inset-right)); width:205px; } .snowball-scoreboard__header { margin-bottom:8px; } .snowball-scoreboard__list { gap:7px; } .snowball-scoreboard__track { height:2px; margin-top:3px; } .snowball-scoreboard__name { font-size:11px; } }
+@media (max-width:680px) {
+  .snowball-scoreboard { width:min(205px, 46vw); }
+  .snowball-scoreboard__player { grid-template-columns:14px 7px minmax(0,1fr) auto; gap:4px; }
+  .snowball-scoreboard__player strong { min-width:30px; font-size:13px; }
+  .snowball-scoreboard__rank { font-size:10px; }
+  .snowball-scoreboard__header h2 { font-size:13px; }
+}
+@media (max-height:430px) and (orientation:landscape) {
+  .snowball-scoreboard { top:max(12px,env(safe-area-inset-top)); width:min(175px, 24vw); }
+  .snowball-scoreboard__list { gap:4px; }
+}
+html.gameplay-aspect-locked .snowball-scoreboard { width:min(165px, 30cqw); }
+html.gameplay-aspect-locked .snowball-scoreboard__header { margin-bottom:4px; }
+html.gameplay-aspect-locked .snowball-scoreboard__header h2 { font-size:11px; }
+html.gameplay-aspect-locked .snowball-scoreboard__list { gap:4px; }
+html.gameplay-aspect-locked .snowball-scoreboard__player { grid-template-columns:12px 6px minmax(0,1fr) auto; gap:3px; }
+html.gameplay-aspect-locked .snowball-scoreboard__rank { font-size:9px; }
+html.gameplay-aspect-locked .snowball-scoreboard__color { width:5px; height:5px; }
+html.gameplay-aspect-locked .snowball-scoreboard__name { gap:3px; font-size:10px; }
+html.gameplay-aspect-locked .snowball-scoreboard__name small { font-size:8px; }
+html.gameplay-aspect-locked .snowball-scoreboard__player strong { min-width:26px; font-size:11px; }
+html.gameplay-aspect-locked .snowball-scoreboard__track { margin-left:24px; }
 @media (prefers-reduced-motion:reduce) { .snowball-scoreboard__row,.snowball-scoreboard__progress { transition:none; } }

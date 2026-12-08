@@ -1,0 +1,82 @@
+{
+  "capturedAt": "2026-10-27T09:47:43.196Z",
+  "mode": "Vite development fixture",
+  "results": [
+    {
+      "backend": "webgl2",
+      "objects": 138,
+      "meshes": 95,
+      "draws": 40,
+      "timings": {
+        "Planet culling tick": {
+          "avgMs": 0.01666666865348816,
+          "maxMs": 0.20000004768371582
+        },
+        "Shadow/aux render inclusive": {
+          "avgMs": 0.6916666686534881,
+          "maxMs": 1.2999999523162842
+        },
+        "Shadow/aux render": {
+          "avgMs": 0.6883333365122477,
+          "maxMs": 1.2000000476837158
+        },
+        "Main view render inclusive": {
+          "avgMs": 1.1916666726271312,
+          "maxMs": 2.0999999046325684
+        },
+        "Main view render": {
+          "avgMs": 0.5050000031789144,
+          "maxMs": 0.9999998807907104
+        },
+        "Planet culling": {
+          "avgMs": 0.0066666682561238606,
+          "maxMs": 0.10000002384185791
+        }
+      }
+    },
+    {
+      "backend": "webgpu",
+      "objects": 144,
+      "meshes": 95,
+      "draws": 60,
+      "timings": {
+        "Planet culling tick": {
+          "avgMs": 0.02166666785875956,
+          "maxMs": 0.10000002384185791
+        },
+        "Shadow/aux render inclusive": {
+          "avgMs": 1.0566666702429452,
+          "maxMs": 0.8999999761581421
+        },
+        "Shadow/aux render": {
+          "avgMs": 1.0533333361148833,
+          "maxMs": 0.8999999761581421
+        },
+        "planet-csm-shadow-0": {
+          "avgMs": 0.6516666650772095,
+          "maxMs": 0.8999999761581421
+        },
+        "planet-csm-shadow-1": {
+          "avgMs": 0.21000000635782878,
+          "maxMs": 0.40000009536743164
+        },
+        "planet-csm-shadow-2": {
+          "avgMs": 0.19166666467984517,
+          "maxMs": 0.3999999761581421
+        },
+        "Main view render inclusive": {
+          "avgMs": 1.6233333269755046,
+          "maxMs": 2.100000023841858
+        },
+        "Main view render": {
+          "avgMs": 0.5699999908606211,
+          "maxMs": 0.8999999761581421
+        },
+        "Planet culling": {
+          "avgMs": 0.008333333333333333,
+          "maxMs": 0.10000002384185791
+        }
+      }
+    }
+  ]
+}

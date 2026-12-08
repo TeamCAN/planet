@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { PerspectiveCamera } from 'three';
+import { ShadowUpdateSchedule } from '../features/shadow/shadowUpdateSchedule';
+
+const camera = new PerspectiveCamera(70, 1, .1, 1000);
+const cadence = new ShadowUpdateSchedule();
+const frame = (request = false, automatic: boolean | undefined = false, active = true) => cadence.requested(camera, active, automatic, request);
+assert(frame(), 'first view always refreshes');
+assert(!frame(), 'unrequested frame retains shadow maps and their camera');
+assert(frame(true), 'renderer request reaches per-light WebGPU shadows');
+assert(!frame());
+camera.position.x += .1; assert(!frame(), 'small motion can reuse one frame');
+camera.position.x += 3; assert(frame(), 'teleports force refresh even between scheduled frames');
+camera.rotation.y += .2; assert(frame(), 'large camera turns force refresh');
+camera.fov = 50; camera.updateProjectionMatrix(); assert(frame(), 'aim/FOV changes force refresh');
+assert(frame(false, true)); assert(cadence.requested(camera, true, undefined, false), 'automatic default stays active');
+assert(!frame(false, false, false)); assert(frame(), 'resume forces a fresh view');
+const nextCamera = new PerspectiveCamera(70, 1, .1, 1000);
+assert(cadence.requested(nextCamera, true, false, false), 'camera switches invalidate captured shadows');
+console.log('Shadow request cadence, camera discontinuities, automatic updates and resume passed');

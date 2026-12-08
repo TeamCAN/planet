@@ -1,8 +1,10 @@
+import { VisualUpdateBudget, visualAnimationInterval } from '@/features/player/visualAnimationLod';
 import { getHitFeelSettings } from "@/features/weapon/hitFeelSettings";
 import { latestEnemySnapshots, latestEnemyHits } from "@/features/network/networkEventQueue";
 import { CuboidCollider, RigidBody, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef, useLayoutEffect } from "react";
 import { useFrame } from "@react-three/fiber";
+import type { Entity } from "koota";
 import { useWorld } from "koota/react";
 import * as THREE from "three";
 import type { MeshStandardNodeMaterial } from "three/webgpu";
@@ -16,27 +18,45 @@ import {
   ENEMY_ELITE_BODY_COLOR,
   ENEMY_ELITE_SCALE,
   ENEMY_NORMAL_SCALE,
+  ENEMY_PROJECTILE_COLOR,
+  ENEMY_BOSS_BODY_COLOR,
+  ENEMY_RANGED_BODY_COLOR,
+  ENEMY_RANGED_ELITE_BODY_COLOR,
 } from "@/features/enemy/constants";
 import type { EnemySpawnConfig } from "@/features/enemy/types";
 import { EnemyHealthBar } from "@/features/enemy/components/EnemyHealthBar";
+import { registerRemoteAvatar, type RemoteAvatarVisualState } from '@/features/player/remoteAvatarCulling';
 
-export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfig) {
+// Memoized: the spawner re-renders on every spawn or death, and each enemy is a full model.
+export const EnemyRenderer = memo(function EnemyRenderer({ id, position, isElite = false, type = "MELEE", active = true, compactVisuals = true }: EnemySpawnConfig & { active?: boolean; compactVisuals?: boolean }) {
   const world = useWorld();
   const rbRef = useRef<RapierRigidBody>(null);
   const colliderRef = useRef<RapierCollider | null>(null);
   const meshRef = useRef<THREE.Group>(null);
+  const avatarRef = useRef<THREE.Group>(null);
+  const visualStateRef = useRef<RemoteAvatarVisualState>({ visible: true, animationInterval: 0 });
   const hitReactionRef = useRef<THREE.Group>(null);
   const materialRef = useRef<MeshStandardNodeMaterial>(null);
   const motionSpeedRef = useRef(0);
+  const visualBudget = useRef(new VisualUpdateBudget());
   const seenHit = useRef(latestEnemyHits.get(id)?.hitSequence ?? 0);
-  const smoothedPosition = useRef(new THREE.Vector3());
+  const smoothedPosition = useRef(new THREE.Vector3(...position));
   const smoothedRotation = useRef(new THREE.Quaternion());
   const serverRotation = useRef(new THREE.Quaternion());
   const localHit = useRef(new THREE.Vector3());
   const inverseRotation = useRef(new THREE.Quaternion());
+  const entityRef = useRef<Entity | null>(null);
   const scale = isElite ? ENEMY_ELITE_SCALE : ENEMY_NORMAL_SCALE;
 
-  const bodyColor = isElite ? ENEMY_ELITE_BODY_COLOR : ENEMY_BODY_COLOR;
+  const isRanged = type === "RANGED";
+  const bodyColor = type === "BOSS" ? ENEMY_BOSS_BODY_COLOR : isRanged
+    ? (isElite ? ENEMY_RANGED_ELITE_BODY_COLOR : ENEMY_RANGED_BODY_COLOR)
+    : (isElite ? ENEMY_ELITE_BODY_COLOR : ENEMY_BODY_COLOR);
+
+  useLayoutEffect(() => {
+    if (!avatarRef.current) return;
+    return registerRemoteAvatar(avatarRef.current, () => active, visualStateRef.current, () => smoothedPosition.current);
+  }, [active, id]);
 
   useEffect(() => {
     const colliderHandle = colliderRef.current?.handle ?? null;
@@ -75,11 +95,16 @@ export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfi
       }),
       ThreeRef(meshRef.current ?? undefined),
     );
+    entityRef.current = entity;
 
-    return () => entity.destroy();
+    return () => {
+      entityRef.current = null;
+      entity.destroy();
+    };
   }, [id, isElite, world]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
+    let newHit = false;
     let flashUntil = 0;
     let hitStopUntil = 0;
     let hitReactUntil = 0;
@@ -87,14 +112,17 @@ export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfi
     let hitDirection = { x: 0, y: 0, z: 1 };
     let hitWeaponId = "RIFLE";
 
-    world.query(EnemyRef).updateEach(([enemy]) => {
-      if (enemy.id !== id) return;
+    // Read this enemy's own entity directly: querying every enemy from every renderer made
+    // each frame O(enemies^2). AoS traits hand back the stored object, so writes persist.
+    const enemy = entityRef.current?.isAlive() ? entityRef.current.get(EnemyRef) : undefined;
+    if (enemy) {
       const snapshot = latestEnemySnapshots.get(id);
       if (snapshot) {
         const hit = latestEnemyHits.get(id);
         const sequence = hit?.hitSequence ?? 0;
         if (sequence > seenHit.current) {
           seenHit.current = sequence;
+          newHit = true;
           const weapon = hit?.weapon ?? "RIFLE";
           const settings = getHitFeelSettings(weapon);
           const hitAt = performance.now();
@@ -132,8 +160,15 @@ export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfi
       lastHitAt = enemy.lastHitAt;
       hitDirection = enemy.lastHitDirection;
       hitWeaponId = enemy.lastHitWeaponId;
-    });
+    }
 
+    const modelPosition = meshRef.current?.matrixWorld.elements;
+    const cameraPosition = state.camera.matrixWorld.elements;
+    const distanceSq = modelPosition ? (modelPosition[12] - cameraPosition[12]) ** 2
+      + (modelPosition[13] - cameraPosition[13]) ** 2 + (modelPosition[14] - cameraPosition[14]) ** 2 : 0;
+    // Pose interpolation and collider targets above still run every frame.
+    const interval = Math.max(visualAnimationInterval(distanceSq), visualStateRef.current.animationInterval);
+    if (!visualBudget.current.consume(delta, interval, newHit && visualStateRef.current.visible)) return;
     const now = performance.now();
     const reactionGroup = hitReactionRef.current;
     if (reactionGroup) {
@@ -180,20 +215,34 @@ export function EnemyRenderer({ id, position, isElite = false }: EnemySpawnConfi
         position={[0, ENEMY_COLLIDER.centerY * scale, 0]}
         collisionGroups={COLLISION_GROUPS.ENEMY}
       />
-      <group scale={scale}>
+      <group ref={avatarRef} scale={scale}>
         <group position={[0, 2.25, 0]}>
-          <EnemyHealthBar enemyId={id} />
+          <EnemyHealthBar enemyId={id} entityRef={entityRef} />
         </group>
+        {/* 원거리 몹은 투사체와 같은 색의 코어를 띄워 멀리서도 구분되게 한다 */}
+        {isRanged && (
+          <mesh position={[0, 1.55, 0]}>
+            <icosahedronGeometry args={[0.22, 1]} />
+            <meshBasicMaterial color={ENEMY_PROJECTILE_COLOR} toneMapped={false} />
+          </mesh>
+        )}
         <group ref={hitReactionRef}>
           <ProceduralPlayerModel
             rootRef={meshRef}
             primaryMaterialRef={materialRef}
             motionSpeedRef={motionSpeedRef}
             sampleGround={false}
+            visualLod
+            visualStateRef={visualStateRef}
             bodyColor={bodyColor}
+            // Enemies come in crowds; one shadow caster each in every cascade is too many draws.
+            castShadow={false}
+            // Enemies mount constantly; per-enemy shader graphs recompiled every material each spawn.
+            sharedShaders
+            compactEnemy={compactVisuals}
           />
         </group>
       </group>
     </RigidBody>
   );
-}
+});

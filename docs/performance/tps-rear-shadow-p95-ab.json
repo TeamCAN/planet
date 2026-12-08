@@ -1,0 +1,133 @@
+{
+  "capturedAt": "2026-11-01T10:08:49.072Z",
+  "mode": "offline rendering isolation",
+  "backend": "webgpu",
+  "scene": "EMBER_PLANET",
+  "cycles": [
+    {
+      "cycle": 0,
+      "state": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": true,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [
+          0,
+          1
+        ],
+        "returnPhase": "idle",
+        "network": "disconnected",
+        "room": "",
+        "initialSync": true,
+        "death": "alive",
+        "pendingRespawn": false,
+        "model": "c2888233-ccdf-4059-9952-ed00bb0a82c1",
+        "materials": [
+          "4b54ae28-0f98-4bd1-9b52-ef0159a91f28",
+          "8d850e86-0bf6-4ce8-a5e4-531985f42027",
+          "fa6c6585-3892-4d6e-b15e-066b961fa6e7",
+          "93da0fdf-1388-4242-926c-4bad6b647464",
+          "ebc94445-82c6-47c9-9102-2382e004827a"
+        ],
+        "position": {
+          "x": -60.91617202758789,
+          "y": 224.01748657226562,
+          "z": 445.91192626953125
+        },
+        "bodyColliderEnabled": true,
+        "controllers": 1,
+        "bodies": 67,
+        "colliders": 82,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgpu",
+        "visible": true,
+        "focused": false,
+        "captureMovement": false,
+        "forwardInput": false,
+        "menuOpen": false,
+        "activityAllowed": false,
+        "colliderReady": true,
+        "heapBytes": 723523017
+      },
+      "validationError": null,
+      "viewportColors": 58,
+      "screenshot": "planet-reentry-ember-webgpu-p95-0.png"
+    }
+  ],
+  "exceptions": [],
+  "consoleErrors": [
+    "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n",
+    "THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\n - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\n"
+  ],
+  "p95Ab": {
+    "samples": [
+      {
+        "staggered": false,
+        "frames": 850,
+        "cpuMeanMs": 5.3552941174366895,
+        "cpuP95Ms": 8.599999964237213,
+        "cpuP99Ms": 10.300000011920929,
+        "maxMs": 11.599999964237213,
+        "overlapPct": 7.882352941176471,
+        "rearHz": 20.009604610117442,
+        "deferred": 0
+      },
+      {
+        "staggered": true,
+        "frames": 880,
+        "cpuMeanMs": 5.117500000176105,
+        "cpuP95Ms": 7.400000035762787,
+        "cpuP99Ms": 8.199999988079071,
+        "maxMs": 10.800000011920929,
+        "overlapPct": 0,
+        "rearHz": 20.017615501784746,
+        "deferred": 72
+      },
+      {
+        "staggered": false,
+        "frames": 876,
+        "cpuMeanMs": 5.1796803664262985,
+        "cpuP95Ms": 8.100000023841858,
+        "cpuP99Ms": 10,
+        "maxMs": 11,
+        "overlapPct": 7.077625570776256,
+        "rearHz": 20.00120007205201,
+        "deferred": 0
+      },
+      {
+        "staggered": true,
+        "frames": 859,
+        "cpuMeanMs": 5.370197904054444,
+        "cpuP95Ms": 7.699999988079071,
+        "cpuP99Ms": 9.199999988079071,
+        "maxMs": 10.5,
+        "overlapPct": 0,
+        "rearHz": 19.99560096769176,
+        "deferred": 54
+      },
+      {
+        "staggered": false,
+        "frames": 792,
+        "cpuMeanMs": 5.908333332625904,
+        "cpuP95Ms": 9.599999964237213,
+        "cpuP99Ms": 12.400000035762787,
+        "maxMs": 14.400000035762787,
+        "overlapPct": 7.828282828282828,
+        "rearHz": 20.00840352957783,
+        "deferred": 0
+      }
+    ],
+    "limitations": [
+      "Offline production TPS, 24 real enemy models/colliders and gentle camera motion; synthetic snapshots, frozen time of day, no bot transport/combat.",
+      "Shared GPU with user apps; repeated CPU and overlap comparisons, not a measured user-session FPS improvement."
+    ]
+  },
+  "success": false,
+  "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   'THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\\n' +\n+     ' - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\\n',\n+   'THREE.Destroyed texture [Texture \"ShadowDepthTexture\"] used in a submit.\\n' +\n+     ' - While calling [Queue].Submit([[CommandBuffer from CommandEncoder \"renderContext_20\"]])\\n'\n+ ]\n- []\n"
+}

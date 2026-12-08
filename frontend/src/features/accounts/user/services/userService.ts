@@ -1,6 +1,9 @@
 import { apiBaseUrl } from "@/global/utils/backendOrigin";
 import { getIdToken } from "@/features/accounts/auth/services/authService";
 import type { UserProfile } from "@/features/accounts/user/types";
+import { settingsSync } from '@/features/accounts/settings/services/settingsSyncRuntime';
+import { useAuthStore } from '@/features/accounts/auth/stores/useAuthStore';
+import { apiRequest } from '@/global/services/apiClient';
 
 // Shared fetch wrapper for the user API: attaches the Firebase id token, sends cookies,
 // parses JSON, and throws on non-OK responses.
@@ -42,7 +45,7 @@ export const getProfile = async (uid: string): Promise<UserProfile | null> => {
   return request<UserProfile | null>(`/api/users/${encodeURIComponent(uid)}`);
 };
 
-// Updates the current user's display name/photo (uid is implicit from the session on the backend).
+// Updates the current user's profile (uid is implicit from the session on the backend).
 export const updateProfile = async (
   _uid: string,
   data: Partial<UserProfile>,
@@ -52,13 +55,24 @@ export const updateProfile = async (
     body: JSON.stringify({
       displayName: data.displayName,
       photoURL: data.photoURL,
+      lastEntryNickname: data.lastEntryNickname,
     }),
   });
 };
 
 // Deletes the current user's profile.
 export const removeProfile = async (_uid: string): Promise<void> => {
-  await request<void>("/api/users/me", { method: "DELETE" });
+  const uid = useAuthStore.getState().user?.uid;
+  if (!uid || uid !== _uid) throw new Error('현재 계정만 삭제할 수 있습니다.');
+  settingsSync.stop();
+  try {
+    await apiRequest<void>(uid, "/api/users/me", { method: "DELETE" });
+    settingsSync.deleteCache(uid);
+    useAuthStore.getState().clearUser();
+  } catch (error) {
+    if (useAuthStore.getState().user?.uid === uid) settingsSync.start(uid);
+    throw error;
+  }
 };
 
 // Looks up a user profile by exact email match.

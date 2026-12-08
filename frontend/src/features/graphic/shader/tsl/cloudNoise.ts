@@ -8,6 +8,7 @@ import {
   triNoise3D,
   vec3,
 } from 'three/tsl';
+import { getSolarColorWeights } from '@/features/time/timeMath';
 
 interface FractalNoiseOptions {
   octaves: number;
@@ -30,10 +31,10 @@ const cloudTimePalette = {
   dayLight: new THREE.Color('#fffdf8'),
   nightShadow: new THREE.Color('#4f5a75'),
   nightLight: new THREE.Color('#909bb7'),
-  dawnShadow: new THREE.Color('#b9989d'),
-  dawnLight: new THREE.Color('#f8d4c1'),
-  duskShadow: new THREE.Color('#9b8595'),
-  duskLight: new THREE.Color('#f0c2ab'),
+  dawnShadow: new THREE.Color('#c08781'),
+  dawnLight: new THREE.Color('#f8d4ad'),
+  duskShadow: new THREE.Color('#a3677d'),
+  duskLight: new THREE.Color('#f8b597'),
 };
 
 export function cloudSeed(seed: number, salt: number) {
@@ -113,18 +114,17 @@ export function normalizeVolumetricCloudLight(accumulatedLight: Node, alpha: Nod
 }
 
 export function calculateCloudTimeColors(solarElevation: number, isRising: boolean) {
-  const daylight = THREE.MathUtils.smoothstep(solarElevation, -0.2, 0.32);
-  const twilight = 1 - THREE.MathUtils.smoothstep(Math.abs(solarElevation), 0.25, 0.58);
+  const { daylight, twilight } = getSolarColorWeights(solarElevation);
   const twilightShadow = isRising ? cloudTimePalette.dawnShadow : cloudTimePalette.duskShadow;
   const twilightLight = isRising ? cloudTimePalette.dawnLight : cloudTimePalette.duskLight;
 
   return {
     shadowColor: cloudTimePalette.nightShadow.clone()
       .lerp(cloudTimePalette.dayShadow, daylight)
-      .lerp(twilightShadow, twilight * 0.58),
+      .lerp(twilightShadow, twilight * 0.8),
     lightColor: cloudTimePalette.nightLight.clone()
       .lerp(cloudTimePalette.dayLight, daylight)
-      .lerp(twilightLight, twilight * 0.64),
+      .lerp(twilightLight, twilight * 0.82),
     opacity: THREE.MathUtils.lerp(0.62, 1, daylight) + twilight * 0.08,
   };
 }

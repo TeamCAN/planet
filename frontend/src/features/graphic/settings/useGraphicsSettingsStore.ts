@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { loadGraphicsPreset, saveGraphicsPreset } from './graphicsPresetStorage';
+import { defaultGraphicsPreset } from './defaultGraphicsPreset';
 import { cloneGraphics, GRAPHICS_SNAPSHOTS, graphicsEqual } from './snapshots';
 import { validateGraphicsSettings } from './validateGraphicsSettings';
 import type { EffectiveGraphics, GraphicsPatch, GraphicsPresetId, GraphicsSnapshots, GraphicsValues } from './types';
@@ -19,6 +19,10 @@ interface GraphicsSettingsState {
   status: 'idle' | 'preparing' | 'recovering' | 'applied' | 'error';
   error: string;
   message: string;
+  origin: 'user' | 'hydrate' | 'recovery';
+  userAppliedRevision: number;
+  draftDirty: boolean;
+  hydratePreferences: (preferences: AppliedGraphics, reset?: boolean) => void;
   runtimes: Record<string, RuntimeReport>;
   selectPreset: (preset: GraphicsPresetId) => void;
   editDraft: (patch: GraphicsPatch) => void;
@@ -33,18 +37,19 @@ interface GraphicsSettingsState {
   failApply: (revision: number, error: unknown) => void;
 }
 
-export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'high') {
+export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = defaultGraphicsPreset()) {
   return create<GraphicsSettingsState>((set, get) => {
     function finishIfReady() {
       const state = get();
       const reports = Object.values(state.runtimes);
       if (!reports.length || reports.some((report) => report.revision !== state.revision)) return;
-      if (state.status === 'error') return;
+      if (state.status === 'error' || state.status === 'applied') return;
       const changed = state.applied && !graphicsEqual(state.applied.values, state.requested);
       set({
         previousApplied: changed && state.status !== 'recovering' ? state.applied : state.previousApplied,
         applied: { values: cloneGraphics(state.requested), preset: state.requestedPreset },
         status: state.status === 'recovering' ? 'error' : 'applied',
+        userAppliedRevision: state.origin === 'user' ? state.revision : state.userAppliedRevision,
       });
     }
 
@@ -52,7 +57,7 @@ export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'h
       validateGraphicsSettings(values);
       set((state) => ({
         requested: cloneGraphics(values), requestedPreset: preset,
-        revision: state.revision + 1, status: 'preparing', error: '',
+        revision: state.revision + 1, status: 'preparing', error: '', origin: 'user', draftDirty: false,
       }));
     }
 
@@ -61,8 +66,21 @@ export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'h
       draft: cloneGraphics(GRAPHICS_SNAPSHOTS[initialPreset].values),
       requested: cloneGraphics(GRAPHICS_SNAPSHOTS[initialPreset].values), requestedPreset: initialPreset,
       applied: null, previousApplied: null, revision: 0, status: 'idle', error: '', message: '', runtimes: {},
+      origin: 'hydrate', userAppliedRevision: -1, draftDirty: false,
+      hydratePreferences: (preferences, reset = false) => {
+        validateGraphicsSettings(preferences.values);
+        const state = get();
+        if (!reset && (state.origin === 'user' && state.status === 'preparing')) return;
+        if (!reset && state.requestedPreset === preferences.preset && graphicsEqual(state.requested, preferences.values)) return;
+        set({
+          requested: cloneGraphics(preferences.values), requestedPreset: preferences.preset,
+          revision: state.revision + 1, status: 'preparing', origin: 'hydrate', error: '', message: '',
+          ...((reset || !state.draftDirty) ? { draft: cloneGraphics(preferences.values), selectedPreset: preferences.preset, draftDirty: false } : {}),
+          ...(reset ? { applied: null, previousApplied: null, snapshots: structuredClone(GRAPHICS_SNAPSHOTS), userAppliedRevision: -1 } : {}),
+        });
+      },
       selectPreset: (preset) => set((state) => ({
-        selectedPreset: preset, draft: cloneGraphics(state.snapshots[preset].values),
+        selectedPreset: preset, draft: cloneGraphics(state.snapshots[preset].values), draftDirty: true,
       })),
       editDraft: (patch) => set((state) => {
         const draft: GraphicsValues = {
@@ -73,7 +91,7 @@ export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'h
           water: { ...state.draft.water, ...patch.water },
         };
         validateGraphicsSettings(draft);
-        return { draft: cloneGraphics(draft) };
+        return { draft: cloneGraphics(draft), draftDirty: true };
       }),
       applyDraft: () => request(get().draft, get().selectedPreset),
       undo: () => {
@@ -121,26 +139,14 @@ export function createGraphicsSettingsStore(initialPreset: GraphicsPresetId = 'h
           set({ status: 'error', error: `복구 실패: ${message}` });
           return;
         }
-        const fallback = state.applied ?? { values: GRAPHICS_SNAPSHOTS.high.values, preset: 'high' as const };
+        const fallback = state.applied ?? { values: GRAPHICS_SNAPSHOTS[initialPreset].values, preset: initialPreset };
         set({
           requested: cloneGraphics(fallback.values), requestedPreset: fallback.preset,
-          revision: state.revision + 1, status: 'recovering', error: `적용 실패: ${message}`,
+          revision: state.revision + 1, status: 'recovering', origin: 'recovery', error: `적용 실패: ${message}`,
         });
       },
     };
   });
 }
 
-const browserStorage = typeof window === 'undefined' ? null : window.localStorage;
-
-export const useGraphicsSettingsStore = createGraphicsSettingsStore(
-  browserStorage ? loadGraphicsPreset(browserStorage) : 'high',
-);
-
-if (browserStorage) {
-  useGraphicsSettingsStore.subscribe((state, previousState) => {
-    if (state.applied !== previousState.applied && state.applied) {
-      saveGraphicsPreset(browserStorage, state.applied.preset);
-    }
-  });
-}
+export const useGraphicsSettingsStore = createGraphicsSettingsStore();

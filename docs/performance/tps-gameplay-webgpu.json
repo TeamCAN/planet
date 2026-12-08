@@ -1,0 +1,153 @@
+{
+  "capturedAt": "2026-10-25T23:30:50.579Z",
+  "actualGameplay": true,
+  "server": "local isolated RTDB namespace",
+  "backend": "webgpu",
+  "viewport": [
+    960,
+    640
+  ],
+  "passed": [
+    "real guest authentication, automatic room join and TPS entry",
+    "3 real server-approved respawns; persistent model/materials; one live character controller",
+    "death screen -> selection -> TPS reentry twice, with interactive selector",
+    "actual controller setup retry exhaustion, failure dialog and successful retry"
+  ],
+  "respawns": [
+    {
+      "iteration": 1,
+      "readyMs": 2468.5641999999934,
+      "controllers": 1,
+      "bodies": 76,
+      "colliders": 117,
+      "heapBytes": 499076873
+    },
+    {
+      "iteration": 2,
+      "readyMs": 2068.7753999999986,
+      "controllers": 1,
+      "bodies": 76,
+      "colliders": 107,
+      "heapBytes": 618559816
+    },
+    {
+      "iteration": 3,
+      "readyMs": 2253.5727000000043,
+      "controllers": 1,
+      "bodies": 78,
+      "colliders": 98,
+      "heapBytes": 760790738
+    }
+  ],
+  "cycles": [
+    {
+      "cycle": 1,
+      "selectionInteractive": true,
+      "reentryMs": 15448.400500000003,
+      "controllers": 1
+    },
+    {
+      "cycle": 2,
+      "selectionInteractive": true,
+      "reentryMs": 14983.896799999988,
+      "controllers": 1
+    }
+  ],
+  "errors": [],
+  "screenshots": [
+    "tps-gameplay-webgpu-initial.png",
+    "tps-gameplay-webgpu-recovered.png"
+  ],
+  "limitations": [
+    "Development build and headless browser; timings are not a production/device performance baseline."
+  ],
+  "initialEntryMs": 23516.754800000002,
+  "wasmMemory": [
+    {
+      "label": "initial entry",
+      "bytes": [
+        9764864
+      ],
+      "totalBytes": 9764864
+    },
+    {
+      "label": "after 3 respawns",
+      "bytes": [
+        9764864
+      ],
+      "totalBytes": 9764864
+    },
+    {
+      "label": "after return/reentry and setup recovery, collected garbage",
+      "bytes": [
+        9830400
+      ],
+      "totalBytes": 9830400
+    }
+  ],
+  "frameSamples": [
+    {
+      "label": "post-reentry idle",
+      "frames": 286,
+      "medianMs": 16.699999999982538,
+      "p95Ms": 33.29999999998836,
+      "p99Ms": 33.5,
+      "context": {
+        "scene": "EMBER_PLANET",
+        "spawn": "ready",
+        "error": null,
+        "revealed": true,
+        "frozen": false,
+        "shaders": "complete",
+        "preview": false,
+        "selected": 1,
+        "pendingPreview": null,
+        "preparedPreviews": [],
+        "returnPhase": "idle",
+        "network": "connected",
+        "room": "b9ad9cd9-90c2-4c8e-aed8-5822f307c63b",
+        "initialSync": true,
+        "death": "dead",
+        "pendingRespawn": false,
+        "model": "1b04a156-76b9-4463-8810-cfb65e54c216",
+        "materials": [
+          "ca32f2fc-8316-48fb-abda-17a0ec05a0e2",
+          "9822bf8d-0d41-4d58-93b2-7708b6d9cb28",
+          "b610fa71-633e-4f3b-8c5e-5d667295b33c",
+          "66655863-687b-4a44-a08f-75b5e152d899",
+          "45a5f2b1-22f0-4d36-a61a-4761c5bb013f"
+        ],
+        "position": {
+          "x": 121.2974624633789,
+          "y": -243.0741424560547,
+          "z": 427.3686218261719
+        },
+        "bodyColliderEnabled": false,
+        "controllers": 1,
+        "bodies": 74,
+        "colliders": 92,
+        "remoteBodies": 0,
+        "remoteCount": 0,
+        "renderer": "webgpu",
+        "visible": true,
+        "heapBytes": 564699804
+      }
+    }
+  ],
+  "expectedErrors": [
+    {
+      "expected": true,
+      "text": "[PlayerRenderer] Player collider was not ready; camera/player ECS setup was skipped."
+    }
+  ],
+  "activityRtt": [
+    {
+      "page": 0,
+      "samples": 399,
+      "medianMs": 2.069000001938548,
+      "p95Ms": 49.06900000059977,
+      "maxMs": 6839.552000004915
+    }
+  ],
+  "success": true
+}

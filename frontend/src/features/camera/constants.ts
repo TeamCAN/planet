@@ -4,13 +4,15 @@ export const cameraSettings = {
   yOffset: 1,
   radiusDistanceMultiplier: 4.0,
   initialDistance: 5,
-  aimDistance: 3.1,
+  aimDistance: 2.7,
   aimYOffset: 1.25,
   proneYOffset: 0.45,
   proneAimYOffset: 0.62,
-  aimShoulderOffset: 0.65,
+  aimShoulderOffset: 0.95,
   aimBlendLerpFactor: 14,
-  aimFov: 50,
+  aimFov: 55,
+  tpsFollowLerpFactor: 18, // TPS 카메라가 플레이어 이동을 따라오는 속도 — 작을수록 지연이 커짐
+  tpsFollowSnapDistance: 3, // 이 거리 이상 벌어지면(리스폰/순간이동) 지연 없이 즉시 따라붙음
   defaultFov: 75,
   dashDistanceSpeedThreshold: 10,
   dashDistanceSpeedFullEffect: 22,

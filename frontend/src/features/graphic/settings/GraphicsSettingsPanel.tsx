@@ -1,13 +1,13 @@
 import type { CSSProperties } from 'react';
-import { graphicsEqual } from './snapshots';
+import SettingsSyncStatus from '@/features/accounts/settings/components/SettingsSyncStatus';
 import { useGraphicsSettingsStore } from './useGraphicsSettingsStore';
 import type { GraphicsPresetId, GraphicsValues, ShadowMapSize } from './types';
 
 const store = useGraphicsSettingsStore;
-const PRESETS: Array<{ id: GraphicsPresetId; name: string; description: string }> = [
-  { id: 'low', name: '가볍게', description: '성능 우선' },
-  { id: 'medium', name: '균형 있게', description: '품질과 성능의 균형' },
-  { id: 'high', name: '선명하게', description: '풍부한 렌더링 효과' },
+const PRESETS: Array<{ id: GraphicsPresetId; name: string }> = [
+  { id: 'low', name: '가볍게' },
+  { id: 'medium', name: '균형 있게' },
+  { id: 'high', name: '선명하게' },
 ];
 
 function action(callback: () => void) {
@@ -21,19 +21,6 @@ function action(callback: () => void) {
 export default function GraphicsSettingsPanel() {
   const state = store();
   const values = state.draft;
-  const reports = Object.values(state.runtimes);
-  const effective = (reports.find((report) => report.effective?.scope === 'game') ?? reports[0])?.effective;
-  const draftName = graphicsEqual(values, state.snapshots[state.selectedPreset].values)
-    ? state.selectedPreset
-    : 'custom';
-  const appliedName = state.applied
-    ? graphicsEqual(state.applied.values, state.snapshots[state.applied.preset].values)
-      ? state.applied.preset
-      : 'custom'
-    : '대기';
-  const statusLabels = {
-    idle: '대기', preparing: '적용 중', recovering: '복구 중', applied: '적용 완료', error: '오류',
-  } as const;
   const edit = store.getState().editDraft;
 
   const setMapSize = (index: 0 | 1 | 2, value: ShadowMapSize) => {
@@ -45,19 +32,15 @@ export default function GraphicsSettingsPanel() {
   return (
     <section className="settings-page graphics-settings" aria-label="그래픽 설정">
       <div className="graphics-settings__preset">
-        <div className="settings-section-heading"><h3>화면 품질</h3><span>PRESET</span></div>
         <div className="graphics-settings__preset-options" role="group" aria-label="화면 품질 프리셋">
           {PRESETS.map((preset) => (
             <button key={preset.id} type="button" aria-pressed={state.selectedPreset === preset.id}
               onClick={() => store.getState().selectPreset(preset.id)}>
-              <span className="settings-eyebrow">{preset.id.toUpperCase()}</span>
-              <strong>{preset.name}</strong><small>{preset.description}</small>
+              <strong>{preset.name}</strong>
             </button>
           ))}
         </div>
       </div>
-
-      <p className="graphics-settings__status">편집값: {draftName} · 적용값: {appliedName} · 상태: {statusLabels[state.status]}</p>
 
       <div className="graphics-settings__groups">
       <section className="graphics-settings__group" aria-labelledby="graphics-resolution-title">
@@ -142,17 +125,6 @@ export default function GraphicsSettingsPanel() {
         </Field>}
       </section>
 
-      <details className="graphics-settings__group graphics-settings__group--runtime">
-        <summary>실제 적용값 자세히 보기</summary>
-        <p>Backend: {effective?.backend ?? '대기'}</p>
-        <p>DPR: {effective?.dpr.toFixed(2) ?? '대기'}</p>
-        <p>입자 밀도: {effective ? `${Math.round(effective.values.particles.density * 100)}%` : '대기'}</p>
-        <p>그림자: {effective?.values.shadows.enabled
-          ? `${effective.values.shadows.cascades} / ${effective.values.shadows.mapSizes.slice(0, effective.values.shadows.cascades).join(', ')}`
-          : 'OFF'}</p>
-        <p>물 depth: {effective?.values.water.depthEnabled ? effective.waterSize.join(' × ') : 'OFF'}</p>
-        <p>제한: {effective?.reasons.join(' / ') || '없음'}</p>
-      </details>
       </div>
 
       <div className="graphics-settings__actions">
@@ -160,6 +132,7 @@ export default function GraphicsSettingsPanel() {
         <button type="button" onClick={() => action(() => store.getState().undo())}>이전 적용값</button>
       </div>
       {(state.error || state.message) && <p role="status">{[state.error, state.message].filter(Boolean).join(' / ')}</p>}
+      <SettingsSyncStatus />
     </section>
   );
 }

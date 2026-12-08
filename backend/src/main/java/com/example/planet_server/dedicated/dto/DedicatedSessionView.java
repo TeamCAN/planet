@@ -10,5 +10,10 @@ public record DedicatedSessionView(
 		boolean autoMatch,
 		boolean inviteOnly,
 		long createdAt,
-		long updatedAt) {
+		long updatedAt,
+        String planet) {
+    public DedicatedSessionView(String sessionId, String sessionName, List<String> members, int maxPlayers,
+            boolean autoMatch, boolean inviteOnly, long createdAt, long updatedAt) {
+        this(sessionId, sessionName, members, maxPlayers, autoMatch, inviteOnly, createdAt, updatedAt, "PLANET");
+    }
 }

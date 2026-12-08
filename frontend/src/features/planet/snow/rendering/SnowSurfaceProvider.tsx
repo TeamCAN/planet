@@ -1,27 +1,27 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import { SnowDepthField, type SnowDepthFieldConfig } from '../depth/SnowDepthField';
-import { SnowChunkStore } from '../depth/SnowChunkStore';
 import type { WebGPURenderer } from 'three/webgpu';
 
 interface SnowSurfaceProviderProps {
     config?: Partial<SnowDepthFieldConfig>;
 }
 
-let snowSessionInitialized = false;
+// 상주 월드와 착륙 물리가 공유하므로 마지막 사용처가 사라질 때만 해제
+let providerCount = 0;
 
 // SnowDepthField 초기화
 export function SnowSurfaceProvider({ config }: SnowSurfaceProviderProps) {
     const gl = useThree((s) => s.gl);
 
     useEffect(() => {
-        if (!snowSessionInitialized) {
-            SnowChunkStore.resetAll();
-            snowSessionInitialized = true;
-        }
         const renderer = gl as unknown as WebGPURenderer;
+        providerCount += 1;
         SnowDepthField.init(renderer, config);
-        return () => SnowDepthField.dispose(renderer);
+        return () => {
+            providerCount -= 1;
+            if (providerCount === 0) SnowDepthField.dispose(renderer);
+        };
     }, [gl, config]);
 
     return null;

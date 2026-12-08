@@ -1,0 +1,17 @@
+{
+  "reproduced": true,
+  "fixed": true,
+  "stale": {
+    "bodyPixels": 27854,
+    "changed": 750,
+    "maxDiff": 136
+  },
+  "fresh": {
+    "bodyPixels": 27854,
+    "changed": 0,
+    "maxDiff": 0
+  },
+  "passed": [
+    "moving self-shadow comparison against fully refreshed reference"
+  ]
+}

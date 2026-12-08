@@ -1,17 +1,22 @@
+import { planetEntryErrorMessage } from '@/features/network/sessionEntryError';
+import { preparePlanetAccess } from './entry/planetAccess';
 import { usePlanetReturnStore } from '@/scenes/stores/usePlanetReturnStore';
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import HtmlButton from "@/features/ui/components/HtmlButton";
 import { useSceneStore } from "@/scenes/stores/useSceneStore";
 import { useEntryUiStore } from "@/scenes/stores/useEntryUiStore";
 import "@/features/ui/styles/planet-select-screen.css";
 import { setEntryPlanetMotionTarget, waitForEntryPlanetMotion } from "@/scenes/entry/entryPlanetTransitionState";
-import { planPlayerSpawn } from "@/features/spawn/playerSpawn";
+import { planEmberSpawn, planPlayerSpawn } from "@/features/spawn/playerSpawn";
+import { getNetworkSpawnPlayers } from '@/features/spawn/getNetworkSpawnPlayers';
 import { useSpawnStore } from "@/features/spawn/stores/useSpawnStore";
 import { useNetworkStore } from "@/features/network/stores/useNetworkStore";
-import { useRemotePlayerStore } from "@/features/player/stores/useRemotePlayerStore";
 import LoadingScreen from "@/features/ui/components/LoadingScreen";
+import { useLoadingStore } from "@/features/ui/stores/useLoadingStore";
 import { waitForLandingResources } from '@/scenes/entry/landingReadiness';
-import { scheduleLoadingTask, yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { yieldToLoadingTask } from '@/global/utils/loadingScheduler';
+import { sound } from '@/features/audio/sound';
+import { beginLoadingSegment, cancelLoadingSegment, endLoadingSegment, markLoading } from '@/global/utils/loadingMetrics';
 
 type PlanetOption = {
   scene: string;
@@ -26,18 +31,18 @@ const PLANETS: readonly PlanetOption[] = [
   {
     scene: "PLANET",
     name: "Snow Planet",
-    subtitle: "Open World",
-    description: "A wide snowy planet with water, terrain, and free exploration.",
+    subtitle: "Competition",
+    description: "Roll the Snow!",
     theme: "snow",
     locked: false,
   },
   {
     scene: "EMBER_PLANET",
     name: "Ember Planet",
-    subtitle: "Coming Soon",
-    description: "This destination is still being formed in orbit.",
+    subtitle: "Survival",
+    description: "Kill enemy with gun",
     theme: "ember",
-    locked: true,
+    locked: false,
   },
   {
     scene: "VIOLET_PLANET",
@@ -52,85 +57,137 @@ const PLANETS: readonly PlanetOption[] = [
 export default function PlanetSelectScreen({ active = true }: { active?: boolean }) {
   const setCurrentScene = useSceneStore((state) => state.setCurrentScene);
   const selectedIndex = useEntryUiStore((state) => state.selectedPlanetIndex);
-  const setSelectedIndex = useEntryUiStore((state) => state.setSelectedPlanetIndex);
+  const pendingIndex = useEntryUiStore((state) => state.pendingPlanetIndex);
+  const requestPlanetIndex = useEntryUiStore((state) => state.requestPlanetIndex);
   const setPhase = useEntryUiStore((state) => state.setPhase);
   const phase = useEntryUiStore((state) => state.phase);
   const previewReady = useEntryUiStore((state) => state.previewReady);
+  const [loadingVisible, setLoadingVisible] = useState(() => !previewReady);
+  const [revealing, setRevealing] = useState(false);
+  // 로더가 걷히기 시작하면 드러난 부분부터 조작 가능. 아직 덮인 부분의 입력은 로더가 받는다.
+  const startReveal = useCallback(() => {
+    endLoadingSegment('select');
+    endLoadingSegment('restore');
+    setRevealing(true);
+  }, []);
+  const completeLoading = useCallback(() => setLoadingVisible(false), []);
   const resetTransition = useEntryUiStore((state) => state.resetTransition);
   const [isLaunching, setIsLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const launchAbortRef = useRef<AbortController | null>(null);
-  useEffect(() => () => launchAbortRef.current?.abort(), []);
-  const roomId = useNetworkStore((state) => state.roomId);
-  const remotePlayers = useRemotePlayerStore((state) => state.remotePlayers);
+  const plannedRoomIdRef = useRef<string | undefined>(undefined);
+  const plannedSpawnRequestIdRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => {
+    launchAbortRef.current?.abort();
+  }, []);
   const selectedPlanet = PLANETS[selectedIndex] ?? PLANETS[0];
   const returning = usePlanetReturnStore(state => state.phase !== 'idle');
   const busy = isLaunching || returning;
   const flightStarted = isLaunching && phase === "launching";
 
   useEffect(() => {
-    if (!active || !previewReady || useSpawnStore.getState().landingPosition) return;
-    // The selection UI is already usable. Start the only available planet's
-    // landing preparation now so waiting here actually warms gameplay.
-    return scheduleLoadingTask(() => {
-      if (!active || useSpawnStore.getState().landingPosition) return;
-      useSpawnStore.getState().setLandingPlan(planPlayerSpawn(remotePlayers, Boolean(roomId)));
-    });
-  }, [active, previewReady, remotePlayers, roomId]);
-
-  useEffect(() => {
     if (!active) return;
     const resetTimer = window.setTimeout(() => {
+      launchAbortRef.current = null;
       setIsLaunching(false);
       setPhase("idle");
     }, 0);
     return () => window.clearTimeout(resetTimer);
   }, [active, setPhase]);
 
+  const ensureLandingPlan = useCallback(() => {
+    const network = useNetworkStore.getState();
+    if (!useSpawnStore.getState().landingPosition || plannedRoomIdRef.current !== network.roomId
+      || plannedSpawnRequestIdRef.current !== network.spawnRequestId) {
+      const planner = selectedPlanet.scene === 'EMBER_PLANET' ? planEmberSpawn : planPlayerSpawn;
+      const planned = planner(getNetworkSpawnPlayers(), Boolean(network.roomId && network.initialSyncRoomId === network.roomId));
+      useEntryUiStore.getState().setResourcesReady(false);
+      useSpawnStore.getState().setLandingPlan(planned);
+      markLoading('landing-planned');
+      plannedRoomIdRef.current = network.roomId;
+      plannedSpawnRequestIdRef.current = network.spawnRequestId;
+    }
+  }, [selectedPlanet.scene]);
+  // 미준비 행성은 기존 모델을 유지하고 준비 완료 후 전환
   const moveSelection = (direction: -1 | 1) => {
     if (busy) return;
-    setSelectedIndex((selectedIndex + direction + PLANETS.length) % PLANETS.length);
+    const from = pendingIndex ?? selectedIndex;
+    requestPlanetIndex((from + direction + PLANETS.length) % PLANETS.length);
   };
+  const waitingForPreview = pendingIndex !== null;
 
   const handleSelect = async () => {
-    if (selectedPlanet.locked || busy) return;
+    if (selectedPlanet.locked || busy || waitingForPreview) return;
+    beginLoadingSegment('landing', { planet: selectedPlanet.theme });
     setIsLaunching(true);
+    setLaunchError(null);
     const controller = new AbortController();
     launchAbortRef.current = controller;
     try {
-      // Select 대기 상태가 그려진 뒤 물리·근거리 눈·착륙 준비 시작
+      // 선택 화면의 대기 상태를 표시한 뒤 GPU·물리 준비 시작
       await yieldToLoadingTask();
       await yieldToLoadingTask();
       if (controller.signal.aborted) return;
-      if (!useSpawnStore.getState().landingPosition) {
-        const planned = planPlayerSpawn(remotePlayers, Boolean(roomId));
-        useSpawnStore.getState().setLandingPlan(planned);
+      markLoading('select-yielded');
+      await preparePlanetAccess(selectedPlanet.scene, controller.signal);
+      markLoading('planet-access-ready', { online: useNetworkStore.getState().connectionState !== 'disconnected' });
+      while (!controller.signal.aborted) {
+        await preparePlanetAccess(selectedPlanet.scene, controller.signal);
+        const network = useNetworkStore.getState();
+        ensureLandingPlan();
+        await waitForLandingResources(controller.signal);
+        const current = useNetworkStore.getState();
+        if (current.roomId === network.roomId && current.spawnRequestId === network.spawnRequestId
+          && (current.connectionState === 'disconnected'
+            || (current.connectionState === 'connected' && current.roomId && current.initialSyncRoomId === current.roomId))) break;
       }
-      await waitForLandingResources(controller.signal);
       if (controller.signal.aborted) return;
+      useLoadingStore.getState().setWorldRevealActive(false);
+      markLoading('flight-start');
       setPhase("launching");
+      const entryAudioPromise = sound.play('planetEntry', { volume: 0.8 }).catch(() => undefined);
       const motionVersion = setEntryPlanetMotionTarget("launch");
       await waitForEntryPlanetMotion(motionVersion, controller.signal);
+      markLoading('flight-end');
+      void entryAudioPromise.then((entryAudio) => {
+        if (entryAudio?.isPlaying) entryAudio.stop();
+      }).catch(() => undefined);
+      markLoading('gameplay-scene-set');
       if (useSceneStore.getState().currentScene === 'PLANET_SELECT') setCurrentScene(selectedPlanet.scene);
-    } catch {
-      if (!controller.signal.aborted) { setIsLaunching(false); setPhase("idle"); }
+      launchAbortRef.current = null;
+    } catch (error) {
+      cancelLoadingSegment('landing');
+      launchAbortRef.current = null;
+      if (!controller.signal.aborted) {
+        console.error('행성 입장 준비 실패', error);
+        setLaunchError(planetEntryErrorMessage(error));
+        useSpawnStore.getState().clearLandingPlan();
+        useEntryUiStore.getState().setResourcesReady(false);
+        setEntryPlanetMotionTarget('select');
+        setIsLaunching(false);
+        setPhase("idle");
+      }
     }
   };
 
   const handleBackToEntry = () => {
     if (busy) return;
+    cancelLoadingSegment('select');
     setEntryPlanetMotionTarget("entry");
     resetTransition();
     setPhase("idle");
     setCurrentScene("ENTRY");
   };
 
-  if (!previewReady) return <LoadingScreen presentationOnly />;
-
   return (
+    <>
+    {loadingVisible && (
+      <LoadingScreen presentationOnly entered presentationReady={previewReady} onExitStart={startReveal} onComplete={completeLoading} />
+    )}
     <div
       className={`ps ps--${selectedPlanet.theme}${flightStarted ? " ps--launching" : ""} ${active ? "ps--active" : "ps--inactive"}`}
       aria-hidden={!active}
-      inert={!active || returning ? true : undefined}
+      inert={!active || returning || (loadingVisible && !revealing) ? true : undefined}
     >
       <div className="ps__vignette" />
       <main className="ps__overlay">
@@ -185,10 +242,10 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             size="md"
             type="button"
             onClick={handleSelect}
-            disabled={selectedPlanet.locked || busy}
-            aria-busy={isLaunching}
+            disabled={selectedPlanet.locked || busy || waitingForPreview}
+            aria-busy={isLaunching || waitingForPreview}
           >
-            {selectedPlanet.locked ? "Coming Soon" : flightStarted ? "Launching" : isLaunching ? "Please Wait" : "Select Planet"}
+            {selectedPlanet.locked && !waitingForPreview ? "Coming Soon" : flightStarted ? "Launching" : isLaunching || waitingForPreview ? "Please Wait" : "Select Planet"}
           </HtmlButton>
 
           <HtmlButton
@@ -201,10 +258,12 @@ export default function PlanetSelectScreen({ active = true }: { active?: boolean
             Back to Entry
           </HtmlButton>
         </div>
+        {launchError && <p className="ps__error" role="alert">{launchError}</p>}
       </main>
 
       {selectedPlanet.locked && <span className="ps__lock">LOCKED</span>}
       <span className="ps__version">v0.1.0 alpha</span>
     </div>
+    </>
   );
 }

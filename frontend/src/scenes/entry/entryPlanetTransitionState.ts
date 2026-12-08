@@ -1,6 +1,7 @@
 let sharedSpin = -0.4;
 let motionTarget: 0 | 1 | 2 | 3 | 4 = 0;
 let motionVersion = 0;
+let motionStartedAt = 0;
 let completedMotionVersion = -1;
 let entryIntroPlayed = false;
 
@@ -15,6 +16,7 @@ export function setEntryPlanetSpin(spin: number) {
 export function setEntryPlanetMotionTarget(target: "entry" | "select" | "launch" | "return") {
   motionTarget = target === "return" ? 4 : target === "launch" ? 2 : target === "select" ? 1 : 0;
   motionVersion += 1;
+  motionStartedAt = performance.now();
   return motionVersion;
 }
 
@@ -49,9 +51,10 @@ export function requestEntryPlanetIntro() {
   entryIntroPlayed = true;
   motionTarget = 3;
   motionVersion += 1;
+  motionStartedAt = performance.now();
   return true;
 }
 
 export function getEntryPlanetMotion() {
-  return { target: motionTarget, version: motionVersion } as const;
+  return { target: motionTarget, version: motionVersion, startedAt: motionStartedAt } as const;
 }
